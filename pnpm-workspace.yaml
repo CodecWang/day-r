@@ -1,0 +1,8 @@
+packages:
+  - 'apps/*'
+
+autoInstallPeers: true
+allowBuilds:
+  nx: true
+  sharp: false
+  '@swc/core': false

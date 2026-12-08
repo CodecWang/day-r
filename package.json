@@ -1,0 +1,43 @@
+{
+  "name": "@day-r/source",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {},
+  "dependencies": {
+    "next": "~16.4.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@nx/devkit": "24.1.0",
+    "@nx/js": "24.1.0",
+    "@nx/next": "24.1.0",
+    "@nx/oxlint": "24.1.0",
+    "@nx/playwright": "24.1.0",
+    "@nx/vitest": "24.1.0",
+    "@nx/workspace": "24.1.0",
+    "@playwright/test": "^1.37.0",
+    "@swc-node/register": "~1.11.1",
+    "@swc/cli": "~0.8.1",
+    "@swc/core": "~1.15.5",
+    "@swc/helpers": "~0.5.18",
+    "@testing-library/dom": "10.4.0",
+    "@testing-library/react": "16.3.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "@vitest/coverage-v8": "~5.0.1",
+    "@vitest/ui": "~5.0.1",
+    "jsdom": "^27.1.0",
+    "nx": "24.1.0",
+    "oxfmt": "^0.72.0",
+    "oxlint": "^1.75.0",
+    "tslib": "^2.3.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0",
+    "vitest": "~5.0.1"
+  },
+  "packageManager": "pnpm@12.25.1"
+}
