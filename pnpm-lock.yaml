@@ -294,6 +294,12 @@ importers:
 
   apps/web-e2e: {}
 
+  libs/db:
+    dependencies:
+      tslib:
+        specifier: ^2.3.0
+        version: 2.9.1
+
 packages:
 
   '@acemir/cssom@0.9.33':

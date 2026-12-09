@@ -1,6 +1,6 @@
 packages:
   - 'apps/*'
-
+  - 'libs/*'
 autoInstallPeers: true
 allowBuilds:
   nx: true
