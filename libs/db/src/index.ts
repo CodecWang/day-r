@@ -1,1 +1,3 @@
 export * from './lib/db.js';
+export * from './lib/dao/index.js';
+export { PrismaClient, Prisma } from '../generated/prisma/client.js';

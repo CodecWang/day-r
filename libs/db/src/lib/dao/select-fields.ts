@@ -1,0 +1,27 @@
+import type { Prisma } from '../../../generated/prisma/client.js';
+
+export const albumSelect = {
+  albumId: true,
+  title: true,
+  coverId: true,
+  pinned: true,
+} as const satisfies Prisma.AlbumSelect;
+
+export const albumListSelect = {
+  ...albumSelect,
+  createdAt: true,
+  _count: { select: { AlbumPhoto: true } },
+} as const satisfies Prisma.AlbumSelect;
+
+export const photoSelect = {
+  photoId: true,
+  blurHash: true,
+  birthTime: true,
+  ratio: true,
+} as const satisfies Prisma.PhotoSelect;
+
+export const photoDetailsInclude = {
+  Exif: true,
+  Thumbnail: true,
+  PhotoFile: true,
+} as const satisfies Prisma.PhotoInclude;

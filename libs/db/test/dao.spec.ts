@@ -1,0 +1,240 @@
+import { PrismaMariaDb } from '@prisma/adapter-mariadb';
+import { afterAll, afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import {
+  createAlbumDao,
+  createAlbumPhotoDao,
+  createDaos,
+  createExifDao,
+  createPhotoDao,
+  createSettingDao,
+  PrismaClient,
+  type AlbumListOptions,
+  type DaoClient,
+  type Prisma,
+} from '../src/index.js';
+
+function createClient() {
+  return new PrismaClient({
+    adapter: new PrismaMariaDb({
+      host: 'localhost',
+      user: 'dao_test',
+      database: 'dao_test',
+    }),
+  });
+}
+
+const client = createClient();
+const transactionClient = createClient();
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+  await Promise.all([client.$disconnect(), transactionClient.$disconnect()]);
+});
+
+describe('DAO', () => {
+  it('lists albums with a stable summary and photo counts', async () => {
+    const findMany = vi.spyOn(client.album, 'findMany').mockResolvedValue([]);
+    const options = {
+      where: { pinned: true },
+      orderBy: { createdAt: 'desc' },
+      skip: 10,
+      take: 20,
+    } satisfies AlbumListOptions;
+
+    const result = await createAlbumDao(client).list(options);
+
+    expect(findMany).toHaveBeenCalledExactlyOnceWith({
+      ...options,
+      select: {
+        albumId: true,
+        title: true,
+        coverId: true,
+        pinned: true,
+        createdAt: true,
+        _count: { select: { AlbumPhoto: true } },
+      },
+    });
+    expectTypeOf(result).toEqualTypeOf<
+      {
+        albumId: string;
+        title: string;
+        coverId: string | null;
+        pinned: boolean;
+        createdAt: Date;
+        _count: { AlbumPhoto: number };
+      }[]
+    >();
+  });
+
+  it('retains the album restriction when additional photo filters are supplied', async () => {
+    const findMany = vi.spyOn(client.photo, 'findMany').mockResolvedValue([]);
+    const where = {
+      ratio: { gt: 1 },
+      AlbumPhoto: { some: { albumId: 'album002' } },
+    };
+
+    const result = await createPhotoDao(client).listByAlbumId('album001', {
+      where,
+      orderBy: { birthTime: 'desc' },
+      take: 20,
+    });
+
+    expect(findMany).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        AlbumPhoto: { some: { albumId: 'album001' } },
+        AND: where,
+      },
+      orderBy: { birthTime: 'desc' },
+      take: 20,
+      select: { photoId: true, blurHash: true, birthTime: true, ratio: true },
+    });
+    expectTypeOf(result).toEqualTypeOf<
+      { photoId: string; blurHash: string; birthTime: Date; ratio: number }[]
+    >();
+  });
+
+  it('supports album photo listing without extra filters', async () => {
+    const findMany = vi.spyOn(client.photo, 'findMany').mockResolvedValue([]);
+
+    await createPhotoDao(client).listByAlbumId('album001');
+
+    expect(findMany).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        AlbumPhoto: { some: { albumId: 'album001' } },
+        AND: undefined,
+      },
+      select: { photoId: true, blurHash: true, birthTime: true, ratio: true },
+    });
+  });
+
+  it('uses the injected transaction for adding photos and changing the cover', async () => {
+    const addPhotos = vi
+      .spyOn(transactionClient.albumPhoto, 'createMany')
+      .mockResolvedValue({ count: 2 });
+    const updateCover = vi
+      .spyOn(transactionClient.album, 'update')
+      .mockRejectedValue(new Error('Cover update failed'));
+    const rootAddPhotos = vi.spyOn(client.albumPhoto, 'createMany');
+    const rootUpdateCover = vi.spyOn(client.album, 'update');
+    const dao = createDaos(transactionClient);
+
+    await expect(dao.album.addPhotos('album001', ['photo001', 'photo002'])).resolves.toEqual({
+      count: 2,
+    });
+    await expect(dao.album.setCover('album001', 'photo001')).rejects.toThrow('Cover update failed');
+
+    expect(addPhotos).toHaveBeenCalledExactlyOnceWith({
+      data: [
+        { albumId: 'album001', photoId: 'photo001' },
+        { albumId: 'album001', photoId: 'photo002' },
+      ],
+      skipDuplicates: true,
+    });
+    expect(updateCover).toHaveBeenCalledExactlyOnceWith({
+      where: { albumId: 'album001' },
+      data: { coverId: 'photo001' },
+      select: { albumId: true, title: true, coverId: true, pinned: true },
+    });
+    expect(rootAddPhotos).not.toHaveBeenCalled();
+    expect(rootUpdateCover).not.toHaveBeenCalled();
+    expectTypeOf<Prisma.TransactionClient>().toExtend<DaoClient>();
+  });
+
+  it('removes only the requested album memberships', async () => {
+    const removePhotos = vi.spyOn(client.albumPhoto, 'deleteMany').mockResolvedValue({ count: 1 });
+    const deletePhotos = vi.spyOn(client.photo, 'deleteMany');
+
+    await createAlbumDao(client).removePhotos('album001', ['photo001']);
+
+    expect(removePhotos).toHaveBeenCalledExactlyOnceWith({
+      where: { albumId: 'album001', photoId: { in: ['photo001'] } },
+    });
+    expect(deletePhotos).not.toHaveBeenCalled();
+  });
+
+  it('looks up album membership by its composite key', async () => {
+    const findUnique = vi.spyOn(client.albumPhoto, 'findUnique').mockResolvedValue(null);
+
+    await expect(
+      createAlbumPhotoDao(client).findByAlbumAndPhotoId('album001', 'photo001'),
+    ).resolves.toBeNull();
+
+    expect(findUnique).toHaveBeenCalledExactlyOnceWith({
+      where: { albumId_photoId: { albumId: 'album001', photoId: 'photo001' } },
+    });
+  });
+
+  it.each(['value', null])('upserts setting values, including %s', async (value) => {
+    const setting = {
+      id: 1,
+      key: 'theme',
+      value,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const upsert = vi.spyOn(client.setting, 'upsert').mockResolvedValue(setting);
+
+    await expect(createSettingDao(client).setValue('theme', value)).resolves.toEqual(setting);
+
+    expect(upsert).toHaveBeenCalledExactlyOnceWith({
+      where: { key: 'theme' },
+      create: { key: 'theme', value },
+      update: { value },
+    });
+  });
+
+  it('distinguishes a missing setting from a setting with a null value', async () => {
+    vi.spyOn(client.setting, 'findUnique').mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: 1,
+      key: 'theme',
+      value: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const dao = createSettingDao(client);
+
+    await expect(dao.findByKey('missing')).resolves.toBeNull();
+    await expect(dao.findByKey('theme')).resolves.toMatchObject({
+      key: 'theme',
+      value: null,
+    });
+  });
+
+  it('upserts EXIF metadata under the specified photo ID', async () => {
+    const upsert = vi.spyOn(client.exif, 'upsert').mockRejectedValue(new Error('Write failed'));
+    const data = { cameraMake: 'Camera', iso: 100, gpsLatitude: null };
+
+    await expect(createExifDao(client).upsertByPhotoId('photo001', data)).rejects.toThrow(
+      'Write failed',
+    );
+
+    expect(upsert).toHaveBeenCalledExactlyOnceWith({
+      where: { photoId: 'photo001' },
+      create: { ...data, photoId: 'photo001' },
+      update: data,
+    });
+  });
+
+  it('returns null for a missing photo and propagates database errors unchanged', async () => {
+    const error = new Error('Database unavailable');
+    const findUnique = vi
+      .spyOn(client.photo, 'findUnique')
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(error);
+    const dao = createPhotoDao(client);
+
+    await expect(dao.findByHash('missing')).resolves.toBeNull();
+    await expect(dao.findByPhotoId('photo001')).rejects.toBe(error);
+    expect(findUnique).toHaveBeenNthCalledWith(1, {
+      where: { hash: 'missing' },
+      include: { Exif: true, Thumbnail: true, PhotoFile: true },
+    });
+    expect(findUnique).toHaveBeenNthCalledWith(2, {
+      where: { photoId: 'photo001' },
+      include: { Exif: true, Thumbnail: true, PhotoFile: true },
+    });
+  });
+});

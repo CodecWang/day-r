@@ -6,3 +6,5 @@ allowBuilds:
   nx: true
   sharp: false
   '@swc/core': false
+  '@prisma/engines': true
+  prisma: true
