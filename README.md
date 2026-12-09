@@ -1,5 +1,12 @@
 # DayR
 
+## API and shared DTOs
+
+- [Fastify API](apps/api/README.md): photo, album, and settings endpoints.
+- [Zod DTO library](libs/dto/README.md): shared request and response contracts.
+
+With `DATABASE_URL` configured, run `pnpm exec nx serve api` (port 3001).
+
 <a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
 
 ✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.

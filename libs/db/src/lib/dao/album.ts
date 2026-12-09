@@ -49,6 +49,13 @@ export function createAlbumDao(client: Pick<DaoClient, 'album' | 'albumPhoto'>) 
       });
     },
 
+    clearCoversByPhotoIds(photoIds: string[]) {
+      return client.album.updateMany({
+        where: { coverId: { in: photoIds } },
+        data: { coverId: null },
+      });
+    },
+
     addPhotos: albumPhoto.addPhotos,
     removePhotos: albumPhoto.removePhotos,
   };

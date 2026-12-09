@@ -1,0 +1,51 @@
+import { z } from 'zod';
+import { idListSchema, idSchema, paginationSchema } from './common.js';
+
+export const photoParamsSchema = z.strictObject({ photoId: idSchema });
+export const photoListQuerySchema = paginationSchema
+  .extend({
+    timeline: z.enum(['none', 'year', 'month', 'day']).default('none'),
+    orderBy: z.enum(['createdAt', 'birthTime']).default('birthTime'),
+    order: z.enum(['asc', 'desc']).default('desc'),
+  })
+  .strict();
+export const photoDeleteBodySchema = z.strictObject({ photoIds: idListSchema });
+
+export const photoDtoSchema = z.strictObject({
+  photoId: idSchema,
+  ratio: z.number().positive(),
+  blurHash: z.string().max(32),
+  birthTime: z.iso.datetime(),
+});
+export const photoGroupDtoSchema = z.strictObject({
+  title: z.string(),
+  photos: z.array(photoDtoSchema),
+});
+export const photoGroupsDtoSchema = z.array(photoGroupDtoSchema);
+export const photoDetailDtoSchema = photoDtoSchema.extend({
+  modifiedTime: z.iso.datetime(),
+  exif: z
+    .strictObject({
+      shotTime: z.iso.datetime().nullable(),
+      cameraMake: z.string().nullable(),
+      cameraModel: z.string().nullable(),
+      iso: z.number().int().nullable(),
+      gpsLatitude: z.number().nullable(),
+      gpsLongitude: z.number().nullable(),
+    })
+    .nullable(),
+  thumbnails: z.array(
+    z.strictObject({
+      type: z.string(),
+      size: z.number().int().nonnegative(),
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+      format: z.string(),
+    }),
+  ),
+});
+
+export type PhotoListQuery = z.infer<typeof photoListQuerySchema>;
+export type PhotoDto = z.infer<typeof photoDtoSchema>;
+export type PhotoGroupDto = z.infer<typeof photoGroupDtoSchema>;
+export type PhotoDetailDto = z.infer<typeof photoDetailDtoSchema>;

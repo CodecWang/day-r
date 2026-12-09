@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import {
+  albumCreateBodySchema,
+  albumPhotosBodySchema,
+  albumUpdateBodySchema,
+  photoListQuerySchema,
+  settingsUpdateBodySchema,
+} from '../index.js';
+
+describe('request DTOs', () => {
+  it('coerces pagination and supplies sorting defaults', () => {
+    expect(photoListQuerySchema.parse({ skip: '10', take: '100' })).toEqual({
+      skip: 10,
+      take: 100,
+      timeline: 'none',
+      orderBy: 'birthTime',
+      order: 'desc',
+    });
+  });
+
+  it.each([{ take: '101' }, { take: '0' }, { skip: '-1' }, { take: '1.5' }, { orderBy: 'hash' }])(
+    'rejects invalid photo query %j',
+    (query) => {
+      expect(photoListQuerySchema.safeParse(query).success).toBe(false);
+    },
+  );
+
+  it('trims titles and rejects empty updates or unexpected fields', () => {
+    expect(albumCreateBodySchema.parse({ title: '  Travel  ' })).toEqual({ title: 'Travel' });
+    expect(albumCreateBodySchema.safeParse({ title: '  ' }).success).toBe(false);
+    expect(albumUpdateBodySchema.safeParse({}).success).toBe(false);
+    expect(albumUpdateBodySchema.safeParse({ pinned: false }).success).toBe(true);
+    expect(albumUpdateBodySchema.safeParse({ coverId: 'photo001' }).success).toBe(false);
+  });
+
+  it('enforces ID and batch size limits', () => {
+    expect(albumPhotosBodySchema.safeParse({ photoIds: [] }).success).toBe(false);
+    expect(albumPhotosBodySchema.safeParse({ photoIds: ['invalid'] }).success).toBe(false);
+    expect(
+      albumPhotosBodySchema.safeParse({ photoIds: Array(1000).fill('photo001') }).success,
+    ).toBe(true);
+    expect(
+      albumPhotosBodySchema.safeParse({ photoIds: Array(1001).fill('photo001') }).success,
+    ).toBe(false);
+  });
+
+  it('accepts JSON settings and rejects empty batches or oversized keys', () => {
+    const settings = { photoDirs: ['/photos'], nested: { enabled: true }, optional: null };
+    expect(settingsUpdateBodySchema.parse(settings)).toEqual(settings);
+    expect(settingsUpdateBodySchema.safeParse({}).success).toBe(false);
+    expect(settingsUpdateBodySchema.safeParse({ ['x'.repeat(33)]: true }).success).toBe(false);
+  });
+});

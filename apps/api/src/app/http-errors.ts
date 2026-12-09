@@ -1,0 +1,68 @@
+import { Prisma } from '@day-r/db';
+import { errorResponseSchema } from '@day-r/dto';
+import type { FastifyInstance } from 'fastify';
+import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
+
+export const errorResponses = {
+  400: errorResponseSchema,
+  404: errorResponseSchema,
+  409: errorResponseSchema,
+  413: errorResponseSchema,
+  415: errorResponseSchema,
+  500: errorResponseSchema,
+};
+
+export class NotFoundError extends Error {
+  constructor(resource: string) {
+    super(`${resource} not found`);
+  }
+}
+
+export function installErrorHandler(fastify: FastifyInstance) {
+  fastify.setNotFoundHandler((_request, reply) => {
+    return reply.code(404).send({
+      error: { code: 'NOT_FOUND', message: 'Route not found' },
+    });
+  });
+
+  fastify.setErrorHandler((error, request, reply) => {
+    if (hasZodFastifySchemaValidationErrors(error)) {
+      return reply.code(400).send({
+        error: { code: 'VALIDATION_ERROR', message: 'Request validation failed' },
+      });
+    }
+
+    if (error instanceof NotFoundError) {
+      return reply.code(404).send({
+        error: { code: 'NOT_FOUND', message: error.message },
+      });
+    }
+
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2025') {
+        return reply.code(404).send({
+          error: { code: 'NOT_FOUND', message: 'Record not found' },
+        });
+      }
+      if (error.code === 'P2002' || error.code === 'P2003') {
+        return reply.code(409).send({
+          error: { code: 'CONFLICT', message: 'A database constraint prevents this operation' },
+        });
+      }
+    }
+
+    if (error instanceof Error && 'statusCode' in error) {
+      const status = error.statusCode;
+      if (status === 400 || status === 413 || status === 415) {
+        return reply.code(status).send({
+          error: { code: 'INVALID_REQUEST', message: 'Invalid request body or content type' },
+        });
+      }
+    }
+
+    request.log.error({ err: error }, 'Request failed');
+    return reply.code(500).send({
+      error: { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
+    });
+  });
+}

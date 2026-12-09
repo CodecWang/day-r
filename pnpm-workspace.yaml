@@ -8,3 +8,5 @@ allowBuilds:
   '@swc/core': false
   '@prisma/engines': true
   prisma: true
+  '@parcel/watcher': false
+  unrs-resolver: false

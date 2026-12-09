@@ -22,16 +22,16 @@ entry point is `dist/src/index.js`.
 QueueTask, Setting, and Thumbnail, in separate model files. They expose business
 operations rather than forwarding the full Prisma CRUD API:
 
-| DAO        | Operations                                                                                               |
-| ---------- | -------------------------------------------------------------------------------------------------------- |
-| Album      | `findByAlbumId`, `list`, `create`, `update`, `setCover`, `deleteByAlbumIds`, `addPhotos`, `removePhotos` |
-| AlbumPhoto | `findByAlbumAndPhotoId`, `addPhotos`, `removePhotos`                                                     |
-| Photo      | `findByHash`, `findByPhotoId`, `list`, `listByAlbumId`, `create`, `update`, `deleteByPhotoIds`           |
-| Exif       | `findByPhotoId`, `upsertByPhotoId`                                                                       |
-| PhotoFile  | `findByPath`, `listByPhotoId`, `addToPhoto`                                                              |
-| QueueTask  | `findByTaskId`, `create`, `update`                                                                       |
-| Setting    | `list`, `findByKey`, `setValue`                                                                          |
-| Thumbnail  | `findByPhotoIdAndType`, `listByPhotoId`, `create`                                                        |
+| DAO        | Operations                                                                                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Album      | `findByAlbumId`, `list`, `create`, `update`, `setCover`, `deleteByAlbumIds`, `clearCoversByPhotoIds`, `addPhotos`, `removePhotos` |
+| AlbumPhoto | `findByAlbumAndPhotoId`, `addPhotos`, `removePhotos`                                                                              |
+| Photo      | `findByHash`, `findByPhotoId`, `list`, `listByAlbumId`, `create`, `update`, `deleteByPhotoIds`                                    |
+| Exif       | `findByPhotoId`, `upsertByPhotoId`                                                                                                |
+| PhotoFile  | `findByPath`, `listByPhotoId`, `addToPhoto`                                                                                       |
+| QueueTask  | `findByTaskId`, `create`, `update`                                                                                                |
+| Setting    | `list`, `findByKey`, `setValue`                                                                                                   |
+| Thumbnail  | `findByPhotoIdAndType`, `listByPhotoId`, `create`                                                                                 |
 
 `findBy*` methods return `null` when no record exists; lists return arrays.
 Database errors, including writes targeting missing records, propagate to the
@@ -66,7 +66,7 @@ const albums = await dao.album.list({
 });
 
 const photo = await dao.photo.findByHash('0123456789abcdef0123456789abcdef');
-await dao.setting.setValue('theme', 'dark');
+await dao.setting.setValue('theme', JSON.stringify('dark'));
 
 await prisma.$transaction(async (tx) => {
   const transactionDao = createDaos(tx);
@@ -86,6 +86,11 @@ memberships, not the photos. `setCover(albumId, null)` clears the cover; setting
 a cover follows the schema's foreign-key constraint and does not itself enforce
 album membership. IDs, timestamps, and database constraints retain their
 schema-defined behavior.
+
+`clearCoversByPhotoIds` clears matching album covers before photo deletion;
+compose it with `photo.deleteByPhotoIds` in a transaction to satisfy the cover
+foreign key. The DAO stores setting strings as supplied; the API service handles
+JSON encoding and decoding.
 
 ## Testing
 

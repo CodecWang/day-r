@@ -1,0 +1,17 @@
+{
+  "name": "api-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "tags": ["platform:server", "type:e2e"],
+  "implicitDependencies": ["api"],
+  "targets": {
+    "e2e": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "vitest run --config vitest.config.mts",
+        "cwd": "apps/api-e2e"
+      }
+    }
+  }
+}

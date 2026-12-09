@@ -11,6 +11,15 @@
     },
     {
       "path": "./libs/db"
+    },
+    {
+      "path": "./apps/api"
+    },
+    {
+      "path": "./libs/dto"
+    },
+    {
+      "path": "./apps/api-e2e"
     }
   ]
 }

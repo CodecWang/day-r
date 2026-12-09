@@ -50,10 +50,26 @@
     },
     {
       "plugin": "@nx/vitest",
+      "exclude": ["apps/api-e2e/**/*"],
       "options": {
         "testTargetName": "test",
         "ciTargetName": "test-ci",
         "testMode": "watch"
+      }
+    },
+    "@nx/js/node",
+    {
+      "plugin": "@nx/js/typescript",
+      "include": ["apps/api/*"],
+      "options": {
+        "typecheck": false,
+        "build": {
+          "targetName": "build",
+          "configName": "tsconfig.app.json",
+          "buildDepsName": "build-deps",
+          "watchDepsName": "watch-deps",
+          "skipBuildCheck": true
+        }
       }
     }
   ],

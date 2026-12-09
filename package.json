@@ -5,6 +5,7 @@
   "license": "MIT",
   "scripts": {},
   "dependencies": {
+    "fastify": "~5.12.5",
     "next": "~16.4.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -13,6 +14,7 @@
     "@nx/devkit": "24.1.0",
     "@nx/js": "24.1.0",
     "@nx/next": "24.1.0",
+    "@nx/node": "24.1.0",
     "@nx/oxlint": "24.1.0",
     "@nx/playwright": "24.1.0",
     "@nx/vitest": "24.1.0",

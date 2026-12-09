@@ -155,6 +155,18 @@ describe('DAO', () => {
     expect(deletePhotos).not.toHaveBeenCalled();
   });
 
+  it('clears only covers referencing the photos being deleted', async () => {
+    const updateMany = vi.spyOn(client.album, 'updateMany').mockResolvedValue({ count: 2 });
+    const dao = createAlbumDao(client);
+
+    await expect(dao.clearCoversByPhotoIds(['photo001'])).resolves.toEqual({ count: 2 });
+
+    expect(updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { coverId: { in: ['photo001'] } },
+      data: { coverId: null },
+    });
+  });
+
   it('looks up album membership by its composite key', async () => {
     const findUnique = vi.spyOn(client.albumPhoto, 'findUnique').mockResolvedValue(null);
 
