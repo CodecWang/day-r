@@ -29,6 +29,7 @@
     "src/**/*.tsx",
     "src/**/*.js",
     "src/**/*.jsx",
+    "src/messages/**/*.json",
     "../../apps/web/.next/types/**/*.ts",
     "../../dist/apps/web/.next/types/**/*.ts",
     "index.d.ts",
@@ -53,5 +54,10 @@
     "src/**/*.test.jsx",
     "src/**/*.spec.jsx",
     ".next"
+  ],
+  "references": [
+    {
+      "path": "../../libs/dto"
+    }
   ]
 }

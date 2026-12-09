@@ -6,6 +6,8 @@
 - [Zod DTO library](libs/dto/README.md): shared request and response contracts.
 - [Photo worker](apps/worker/README.md): BullMQ/Redis scanning and upload ingestion.
 - [Shared queue library](libs/queue/README.md): validated jobs and connection factories.
+- [Web app](apps/web/README.md): photo library, albums, upload/scan progress,
+  bilingual settings, and themes.
 
 Copy [`.env.example`](.env.example) to `.env` in the workspace root and replace
 the placeholder database credentials and media path. Nx automatically loads

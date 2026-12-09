@@ -1,0 +1,417 @@
+'use client';
+
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, usePresence, useReducedMotion } from 'motion/react';
+import * as m from 'motion/react-m';
+import { ChevronLeft, ChevronRight, Info, Trash2, X } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
+import { api } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { useAppStore } from '@/lib/store';
+import { IconButton } from './icon-button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
+import { ErrorNotice, Loading } from './feedback';
+import { viewerImageOptions } from '@/hooks/use-viewer-image';
+import {
+  PhotoViewerImage,
+  type ImageBounds,
+  type ImageOrigin,
+  type ViewerFrame,
+} from './photo-viewer-image';
+import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
+import { Button } from './ui/button';
+import { PortalScope } from './ui/portal-scope';
+import { ActionToolbar } from './ui/action-toolbar';
+
+export function PhotoViewer({
+  id,
+  ids,
+  onNavigate,
+  onClose,
+  origin,
+  getSource,
+  onDisplayChange,
+}: {
+  id: string;
+  ids: string[];
+  onNavigate: (id: string) => void;
+  onClose: () => void;
+  origin: ImageOrigin | null;
+  getSource: (id: string, scroll?: boolean) => ImageOrigin | null;
+  onDisplayChange: (id: string | null) => void;
+}) {
+  const t = useTranslations();
+  const format = useFormatter();
+  const material = useAppStore((state) => state.material);
+  const setViewerActive = useAppStore((state) => state.setViewerActive);
+  useLayoutEffect(() => {
+    setViewerActive(true);
+    return () => setViewerActive(false);
+  }, [setViewerActive]);
+  const [showDetails, setShowDetails] = useState(false);
+  const [present, safeToRemove] = usePresence();
+  const reduced = useReducedMotion();
+  const client = useQueryClient();
+  const requested = useRef(id);
+  const [frame, setFrame] = useState<ViewerFrame | null>(() =>
+    origin?.thumbnail ? { id, base: origin.thumbnail, direction: 0, origin } : null,
+  );
+  const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  const [bounds, setBounds] = useState<ImageBounds | null>(null);
+  const [closingOrigin, setClosingOrigin] = useState<ImageOrigin | null | undefined>();
+  const closeRequested = useRef(false);
+  const [transitioning, setTransitioning] = useState(false);
+  const finishClose = () => {
+    onDisplayChange(null);
+    safeToRemove?.();
+  };
+  const displayedId = frame?.id ?? id;
+  const imageQuery = useQuery({ ...viewerImageOptions(id), enabled: present });
+  const query = useQuery({
+    queryKey: ['photo', displayedId],
+    queryFn: ({ signal }) => api.photo(displayedId, signal),
+  });
+  const index = ids.indexOf(displayedId);
+  const requestedIndex = ids.indexOf(id);
+  const previous = requestedIndex > 0 ? ids[requestedIndex - 1] : undefined;
+  const next = requestedIndex >= 0 ? ids[requestedIndex + 1] : undefined;
+  const close = () => {
+    if (!present || closeRequested.current) return;
+    closeRequested.current = true;
+    onClose();
+  };
+  const navigate = (direction: number) => {
+    if (!present) return;
+    const position = ids.indexOf(requested.current);
+    const target = position >= 0 ? ids[position + direction] : undefined;
+    if (target) {
+      requested.current = target;
+      onNavigate(target);
+    }
+  };
+
+  useEffect(() => {
+    requested.current = id;
+  }, [id]);
+
+  useEffect(() => {
+    if (present) closeRequested.current = false;
+  }, [present]);
+
+  if (present && closingOrigin !== undefined) setClosingOrigin(undefined);
+  const decoded = imageQuery.data;
+  // Keep the last decoded frame visible until the requested image is ready.
+  if (present && decoded?.id === id) {
+    if (frame?.id === id && frame.large !== decoded) {
+      setFrame({ ...frame, large: decoded });
+    } else if (frame?.id !== id && !transitioning) {
+      setTransitioning(!!frame);
+      setFrame({
+        id,
+        base: decoded,
+        large: decoded,
+        direction: frame ? Math.sign(ids.indexOf(id) - ids.indexOf(frame.id)) : 0,
+        origin: null,
+      });
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (!stage) return;
+    const measure = () => {
+      const rect = stage.getBoundingClientRect();
+      setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [stage]);
+
+  useLayoutEffect(() => {
+    if (present) return;
+    const request = requestAnimationFrame(() => {
+      const source = getSource(displayedId, true);
+      setClosingOrigin(source?.thumbnail ? source : null);
+    });
+    return () => cancelAnimationFrame(request);
+  }, [present, displayedId, getSource]);
+
+  useLayoutEffect(() => {
+    onDisplayChange(frame?.id ?? null);
+  }, [frame?.id, onDisplayChange]);
+
+  useEffect(
+    () => () => {
+      onDisplayChange(null);
+      void client.cancelQueries({ queryKey: ['viewer-image'] });
+      client.removeQueries({ queryKey: ['viewer-image'] });
+    },
+    [client, onDisplayChange],
+  );
+
+  useEffect(() => {
+    if (!present) return;
+    const keep = new Set([id, previous, next, frame?.id]);
+    const obsolete = {
+      predicate: (entry: { queryKey: readonly unknown[] }) =>
+        entry.queryKey[0] === 'viewer-image' && !keep.has(String(entry.queryKey[1])),
+    };
+    void client.cancelQueries(obsolete);
+    client.removeQueries(obsolete);
+    for (const neighbor of [previous, next]) {
+      if (!neighbor) continue;
+      void client.prefetchQuery(viewerImageOptions(neighbor));
+      void client.prefetchQuery({
+        queryKey: ['photo', neighbor],
+        queryFn: ({ signal }) => api.photo(neighbor, signal),
+        staleTime: 30_000,
+      });
+    }
+  }, [id, previous, next, frame?.id, present, client]);
+
+  const photo = query.data;
+  return (
+    <PortalScope className="dark text-foreground" data-material={material}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogContent
+        placement="fullscreen"
+        showCloseButton={false}
+        animated={false}
+        overlayClassName="bg-transparent backdrop-blur-none"
+        className="block overflow-hidden bg-transparent"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          getSource(displayedId)?.tile.querySelector('button')?.focus({ preventScroll: true });
+        }}
+        onKeyDown={(event) => {
+          if (!present) return;
+          if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target))
+            return;
+          // Tooltips must not consume the viewer's Escape shortcut.
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            close();
+            return;
+          }
+          if (event.defaultPrevented) return;
+          if (
+            event.target instanceof HTMLElement &&
+            (event.target.matches('input,textarea,select') || event.target.isContentEditable)
+          )
+            return;
+          if (event.key === 'ArrowLeft' && previous) {
+            event.preventDefault();
+            navigate(-1);
+          }
+          if (event.key === 'ArrowRight' && next) {
+            event.preventDefault();
+            navigate(1);
+          }
+        }}
+      >
+        <DialogTitle className="sr-only">{t('details')}</DialogTitle>
+        <DialogDescription className="sr-only">{id}</DialogDescription>
+        <m.div
+          data-viewer-backdrop=""
+          className="absolute inset-0 bg-background"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: present ? 1 : 0 }}
+          transition={{ duration: reduced ? 0 : 0.2 }}
+          onAnimationComplete={() => {
+            if (!present && !frame) finishClose();
+          }}
+        />
+        <div ref={setStage} className={cn('absolute inset-0', showDetails && 'lg:right-80')}>
+          <AnimatePresence
+            initial={!!origin}
+            custom={frame?.direction ?? 0}
+            onExitComplete={() => setTransitioning(false)}
+          >
+            {frame && bounds && (
+              <PhotoViewerImage
+                key={frame.id}
+                frame={frame}
+                bounds={bounds}
+                closingOrigin={closingOrigin}
+                onExitComplete={finishClose}
+              />
+            )}
+          </AnimatePresence>
+        </div>
+        <m.header
+          className="absolute inset-x-0 top-0 z-30 flex items-center justify-between bg-gradient-to-b from-background/50 to-transparent p-3 sm:p-4"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: present ? 1 : 0 }}
+          transition={{ duration: reduced ? 0 : 0.15 }}
+        >
+          <Button
+            aria-label={t('close')}
+            variant="ghost"
+            size="icon"
+            className="glass rounded-full"
+            onClick={close}
+            disabled={!present}
+          >
+            <X />
+          </Button>
+          <span className="glass pointer-events-none absolute left-1/2 -translate-x-1/2 px-3 py-1.5 text-xs text-foreground tabular-nums">
+            {index >= 0
+              ? `${format.number(index + 1)} / ${format.number(ids.length)}`
+              : displayedId}
+          </span>
+          <fieldset disabled={displayedId !== id || !present}>
+            <ActionToolbar>
+              <AddToAlbumDialog photoIds={[displayedId]} onDone={() => undefined} iconOnly />
+              <ConfirmDialog
+                label={t('delete')}
+                description={t('deletePhotosHint')}
+                action={() => api.deletePhotos([displayedId])}
+                onDone={close}
+                icon={<Trash2 />}
+                iconOnly
+              />
+              <IconButton
+                label={t(showDetails ? 'hideDetails' : 'details')}
+                aria-pressed={showDetails}
+                className={cn(showDetails && 'bg-muted')}
+                onClick={() => setShowDetails((value) => !value)}
+              >
+                <Info />
+              </IconButton>
+            </ActionToolbar>
+          </fieldset>
+        </m.header>
+        <m.div
+          className="pointer-events-none absolute inset-0"
+          animate={{ opacity: present ? 1 : 0 }}
+          transition={{ duration: reduced ? 0 : 0.15 }}
+        >
+          <IconButton
+            label={t('previous')}
+            disabled={!previous || !present}
+            className={cn(
+              'glass pointer-events-auto absolute top-1/2 left-3 z-10 -translate-y-1/2 sm:left-4',
+              showDetails && 'hidden lg:inline-flex',
+            )}
+            onClick={() => navigate(-1)}
+          >
+            <ChevronLeft />
+          </IconButton>
+          <IconButton
+            label={t('next')}
+            disabled={!next || !present}
+            className={cn(
+              'glass pointer-events-auto absolute top-1/2 right-3 z-10 -translate-y-1/2 sm:right-4',
+              showDetails && 'hidden lg:right-84 lg:inline-flex',
+            )}
+            onClick={() => navigate(1)}
+          >
+            <ChevronRight />
+          </IconButton>
+          {(query.isPending || imageQuery.isPending) && (
+            <div className="absolute bottom-4 left-4">
+              <Loading />
+            </div>
+          )}
+          {(imageQuery.error || query.error) && (
+            <div className="pointer-events-auto absolute right-4 bottom-4 left-4 z-30 space-y-2">
+              {imageQuery.error && (
+                <ErrorNotice
+                  error={new Error(t('imageError'), { cause: imageQuery.error })}
+                  retry={() => void imageQuery.refetch()}
+                />
+              )}
+              {query.error && (
+                <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+              )}
+            </div>
+          )}
+        </m.div>
+        {showDetails && (
+          <m.aside
+            aria-label={t('details')}
+            className="material-surface absolute inset-y-0 right-0 z-20 w-full overflow-y-auto border-l px-6 pt-24 pb-8 sm:w-80"
+            animate={{ opacity: present ? 1 : 0 }}
+            transition={{ duration: reduced ? 0 : 0.15 }}
+          >
+            <h2 className="mb-6 text-base font-medium">{t('details')}</h2>
+            {photo && (
+              <dl className="space-y-6 break-words text-sm">
+                <div>
+                  <dt className="mb-1 text-xs text-muted-foreground">{t('birthTime')}</dt>
+                  <dd>
+                    {format.dateTime(new Date(photo.birthTime), {
+                      year: 'numeric',
+                      month: 'numeric',
+                      day: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    })}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="mb-1 text-xs text-muted-foreground">{t('modified')}</dt>
+                  <dd>
+                    {format.dateTime(new Date(photo.modifiedTime), {
+                      year: 'numeric',
+                      month: 'numeric',
+                      day: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    })}
+                  </dd>
+                </div>
+                {photo.exif ? (
+                  <>
+                    <div>
+                      <dt className="mb-1 text-xs text-muted-foreground">{t('camera')}</dt>
+                      <dd>
+                        {[photo.exif.cameraMake, photo.exif.cameraModel]
+                          .filter(Boolean)
+                          .join(' ') || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="mb-1 text-xs text-muted-foreground">ISO</dt>
+                      <dd>{photo.exif.iso ?? '—'}</dd>
+                    </div>
+                    {photo.exif.gpsLatitude !== null && photo.exif.gpsLongitude !== null && (
+                      <div>
+                        <dt className="mb-1 text-xs text-muted-foreground">{t('location')}</dt>
+                        <dd>
+                          {photo.exif.gpsLatitude}, {photo.exif.gpsLongitude}
+                        </dd>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div>
+                    <dd className="text-muted-foreground">{t('noExif')}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="mb-1 text-xs text-muted-foreground">{t('dimensions')}</dt>
+                  {photo.thumbnails.map((thumb) => (
+                    <dd key={thumb.type}>
+                      {thumb.type}: {thumb.width} × {thumb.height} · {thumb.format}
+                    </dd>
+                  ))}
+                </div>
+              </dl>
+            )}
+          </m.aside>
+        )}
+      </DialogContent>
+    </Dialog>
+    </PortalScope>
+  );
+}

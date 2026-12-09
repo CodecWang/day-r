@@ -1,8 +1,1407 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
-test('has title', async ({ page }) => {
-  await page.goto('/');
+const date = '2026-01-02T03:04:05.000Z';
+const photo = (index: number) => ({
+  photoId: `p${String(index).padStart(7, '0')}`,
+  ratio: 1.5,
+  blurHash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
+  birthTime: date,
+});
 
-  // Expect h1 to contain a substring.
-  expect(await page.locator('h1').innerText()).toContain('Welcome');
+async function mockApi(page: Page, count = 2, ratios?: readonly number[]) {
+  let photos = Array.from({ length: count }, (_, index) => ({
+    ...photo(index + 1),
+    ratio: ratios?.length ? ratios[index % ratios.length] : 1.5,
+  }));
+  const albums = [
+    {
+      albumId: 'album001',
+      title: 'Weekend',
+      coverId: null as string | null,
+      pinned: false,
+    },
+  ];
+  const membership = new Set(photos.map((item) => item.photoId));
+  let settings = { photoDirs: ['/photos'] };
+  let polls = 0;
+  let imported = false;
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.replace('/api/v1', '');
+    const method = request.method();
+    const respond = (body: unknown, status = 200) => route.fulfill({ json: body, status });
+    if (path.includes('/thumbnails')) {
+      const item = photos.find((photo) => photo.photoId === path.split('/')[2]);
+      const width = Math.round((item?.ratio ?? 1.5) * 240);
+      const scale = url.searchParams.get('type') === 'lg' ? 4 : 1;
+      const hue = (Number(path.split('/')[2]?.slice(1)) * 29 + 165) % 360;
+      return route.fulfill({
+        contentType: 'image/svg+xml',
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${240 * scale}" viewBox="0 0 ${width} 240"><rect width="100%" height="100%" fill="hsl(${hue} 25% 80%)"/><circle cx="${width * 0.7}" cy="60" r="20" fill="#fff9"/><path d="M0 180L${width * 0.3} 70L${width * 0.7} 190L${width} 110V240H0Z" fill="hsl(${hue} 20% 35%)"/><path d="M0 210L${width * 0.45} 145L${width} 210V240H0Z" fill="hsl(${hue} 15% 23%)"/></svg>`,
+      });
+    }
+    if (path === '/photos/upload' || path === '/photos/scan') {
+      polls = 0;
+      return respond({ taskId: 'task0001', jobId: 'job00001' }, 202);
+    }
+    if (/^\/photos\/(scan|upload)\/task0001$/.test(path)) {
+      polls += 1;
+      if (polls > 1 && !imported) {
+        photos.push(photo(photos.length + 1));
+        imported = true;
+      }
+      return respond({
+        taskId: 'task0001',
+        type: path.includes('/scan/') ? 'scan' : 'upload',
+        status: polls > 1 ? 'completed' : 'running',
+        total: 1,
+        processed: polls > 1 ? 1 : 0,
+        success: polls > 1 ? 1 : 0,
+        failed: 0,
+        skipped: 0,
+        createdAt: date,
+        updatedAt: date,
+      });
+    }
+    if (path === '/settings') {
+      if (method === 'PUT') settings = { ...settings, ...request.postDataJSON() };
+      return respond(settings);
+    }
+    if (path === '/albums') {
+      if (method === 'POST') {
+        const album = {
+          albumId: 'album002',
+          title: request.postDataJSON().title,
+          coverId: null,
+          pinned: false,
+        };
+        albums.push(album);
+        return respond(album, 201);
+      }
+      if (method === 'DELETE') {
+        const index = albums.findIndex((album) =>
+          request.postDataJSON().albumIds.includes(album.albumId),
+        );
+        if (index >= 0) albums.splice(index, 1);
+        return respond({ count: 1 });
+      }
+      return respond(
+        albums.length
+          ? [
+              {
+                title: url.searchParams.get('groupBy') === 'year' ? '2026' : '',
+                albums: albums.map((album) => ({
+                  ...album,
+                  createdAt: date,
+                  photosCount: membership.size,
+                })),
+              },
+            ]
+          : [],
+      );
+    }
+    if (/^\/albums\/[^/]+(?:\/cover)?$/.test(path)) {
+      const album = albums.find((item) => item.albumId === path.split('/')[2]);
+      if (!album) return respond({ error: { code: 'NOT_FOUND', message: 'Album not found' } }, 404);
+      if (method === 'PUT') {
+        const body = request.postDataJSON();
+        if (path.endsWith('/cover')) album.coverId = body.photoId;
+        else Object.assign(album, body);
+      }
+      return respond(album);
+    }
+    if (path.endsWith('/photos') && path.startsWith('/albums/') && method !== 'GET') {
+      const ids: string[] = request.postDataJSON().photoIds;
+      ids.forEach((id) => (method === 'POST' ? membership.add(id) : membership.delete(id)));
+      return respond({ count: ids.length });
+    }
+    if (path === '/photos' && method === 'DELETE') {
+      const ids: string[] = request.postDataJSON().photoIds;
+      photos = photos.filter((item) => !ids.includes(item.photoId));
+      return respond({ count: ids.length });
+    }
+    if (path === '/photos' || path.endsWith('/photos')) {
+      const skip = Number(url.searchParams.get('skip') || 0);
+      const take = Number(url.searchParams.get('take') || 60);
+      const items = (
+        path.startsWith('/albums/') ? photos.filter((item) => membership.has(item.photoId)) : photos
+      ).slice(skip, skip + take);
+      const timeline = url.searchParams.get('timeline');
+      return respond(
+        items.length
+          ? [
+              {
+                title:
+                  timeline === 'none'
+                    ? ''
+                    : timeline === 'day'
+                      ? '2026-01-02'
+                      : timeline === 'year'
+                        ? '2026'
+                        : '2026-01',
+                photos: items,
+              },
+            ]
+          : [],
+      );
+    }
+    if (path.startsWith('/photos/')) {
+      const item = photos.find((item) => item.photoId === path.split('/')[2]);
+      return item
+        ? respond({
+            ...item,
+            modifiedTime: date,
+            exif: {
+              shotTime: date,
+              cameraMake: 'Test',
+              cameraModel: 'Camera',
+              iso: 100,
+              gpsLatitude: 0,
+              gpsLongitude: 0,
+            },
+            thumbnails: [{ type: 'lg', size: 1024, width: 300, height: 200, format: 'webp' }],
+          })
+        : respond({ error: { code: 'NOT_FOUND', message: 'Photo not found' } }, 404);
+    }
+    return respond(
+      { error: { code: 'NOT_FOUND', message: `Unhandled mock: ${method} ${path}` } },
+      404,
+    );
+  });
+}
+
+test('paginates without duplicating timeline groups and changes grouping', async ({ page }) => {
+  await mockApi(page, 61);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '月', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(60);
+  await page.getByRole('button', { name: '加载更多', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(61);
+  await expect(page.getByRole('heading', { name: '2026年1月', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: '日', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '2026年1月2日', exact: true })).toBeVisible();
+});
+
+test('keeps loaded-photo selection in the toolbar and adapts upload to viewport width', async ({ page }) => {
+  await mockApi(page, 61);
+  await page.goto('/photos');
+  const toolbar = page.locator('[data-slot="action-toolbar"]');
+  const uploadLabel = toolbar.getByRole('button', { name: '上传照片', exact: true }).locator('span');
+  await expect(uploadLabel).toBeVisible();
+  await expect(uploadLabel).toHaveText('上传');
+  await toolbar.getByRole('button', { name: '上传照片', exact: true }).hover();
+  await expect(page.getByRole('tooltip', { name: '上传照片', exact: true })).toBeVisible();
+  await expect(toolbar.getByRole('button')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(60);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(uploadLabel).toBeHidden();
+  await expect(toolbar.getByRole('button', { name: '上传照片', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await expect(toolbar.getByText('已选择：1', { exact: true })).toBeVisible();
+  await toolbar.getByRole('button', { name: '选择已加载照片', exact: true }).click();
+  await expect(toolbar.getByText('已选择：60', { exact: true })).toBeVisible();
+  await expect(toolbar.locator('hr')).toBeVisible();
+  expect(await page.getByText('已选择：60', { exact: true }).evaluate((element) => {
+    const toolbar = element.closest('[data-slot="action-toolbar"]')!;
+    return getComputedStyle(element).color !== getComputedStyle(toolbar).color;
+  })).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await toolbar.getByRole('button', { name: '取消选择', exact: true }).click();
+  await expect(toolbar.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
+  await expect(toolbar.getByText(/^已选择/)).toHaveCount(0);
+});
+
+test.describe('localized timeline calendar dates', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+
+  test('preserves group dates and precision when switching languages', async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/photos');
+    for (const [label, title] of [
+      ['年', '2026年'],
+      ['月', '2026年1月'],
+      ['日', '2026年1月2日'],
+    ]) {
+      await page.getByRole('button', { name: label, exact: true }).click();
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    }
+    await page.getByRole('link', { name: '设置', exact: true }).click();
+    await page.getByRole('combobox', { name: '语言', exact: true }).click();
+    await page.getByRole('option', { name: 'English', exact: true }).click();
+    await page.getByRole('link', { name: 'Photos', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Jan 2, 2026', exact: true })).toBeVisible();
+  });
+});
+
+test('opens a linkable viewer, navigates with arrows and closes with Escape', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await expect(page).toHaveURL(/photo=p0000001/);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveCSS('width', `${page.viewportSize()?.width}px`);
+  await dialog.getByRole('button', { name: '照片信息', exact: true }).click();
+  await expect(dialog.getByText('Test Camera', { exact: true })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/photo=p0000002/);
+  await page.reload();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await dialog.getByRole('button', { name: '加入相册', exact: true }).click();
+  const albumPicker = page.getByRole('dialog', { name: '加入相册', exact: true });
+  await expect(albumPicker.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/photo=p0000001/);
+  await page.keyboard.press('Escape');
+  await expect(albumPicker).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '加入相册', exact: true })).toBeFocused();
+  await dialog.getByRole('button', { name: '照片信息', exact: true }).focus();
+  await expect(page.getByRole('tooltip', { name: '照片信息', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('batch deletion sends selected IDs and refreshes the library', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '删除', exact: true }).click();
+  const deleted = page.waitForRequest(
+    (request) => request.method() === 'DELETE' && request.url().endsWith('/photos'),
+  );
+  await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click();
+  expect((await deleted).postDataJSON()).toEqual({ photoIds: ['p0000001'] });
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
+});
+
+test('creates an album and manages membership and covers', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/albums');
+  await page.getByRole('button', { name: '新建相册', exact: true }).click();
+  await page.getByLabel('相册名称', { exact: true }).fill('Trip');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Trip', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: /Weekend/ }).click();
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '设为封面', exact: true }).click();
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: '清除封面', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '移出相册', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '移出相册', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
+  await page.goto('/photos');
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '加入相册', exact: true }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /Weekend/ })
+    .click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto('/albums/album002');
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: '重命名', exact: true }).click();
+  await page.getByLabel('相册名称', { exact: true }).fill('Journey');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Journey', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: '置顶', exact: true }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: '取消置顶', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: '删除', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click();
+  await expect(page).toHaveURL(/\/albums$/);
+  await expect(page.getByRole('heading', { name: 'Journey', exact: true })).toHaveCount(0);
+});
+
+async function sampleViewer(page: Page, action: () => Promise<unknown>) {
+  const samples = page.evaluate(async () => {
+    const frames: { id: string; x: number; y: number; width: number; height: number; clip: string; layers: number }[] = [];
+    const start = performance.now();
+    while (performance.now() - start < 750) {
+      const layers = document.querySelectorAll('[data-viewer-image]');
+      const layer = layers.item(layers.length - 1);
+      const image = layer?.querySelector('img');
+      if (image) {
+        const bounds = image.getBoundingClientRect();
+        frames.push({
+          id: layer.getAttribute('data-viewer-image') ?? '',
+          x: bounds.x,
+          y: bounds.y,
+          width: bounds.width,
+          height: bounds.height,
+          clip: getComputedStyle(layer).clipPath,
+          layers: layers.length,
+        });
+      }
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
+    return frames;
+  });
+  await action();
+  return samples;
+}
+
+test('morphs from a decoded thumbnail, upgrades resolution and closes to the current photo', async ({ page }, testInfo) => {
+  await mockApi(page, 12, [2, 0.6, 1.5]);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/thumbnails?type=lg', async (route) => {
+    await gate;
+    await route.fallback();
+  });
+
+  try {
+    await page.goto('/photos');
+    const source = page.locator('[data-photo-id="p0000001"]');
+    await expect.poll(() => source.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0 && getComputedStyle(image).opacity === '1')).toBe(true);
+    const thumbnailWidth = await source.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth);
+    const sourceBounds = await source.boundingBox();
+    const opening = await sampleViewer(page, () => source.getByRole('button', { name: /^照片 p/ }).click());
+    const dialog = page.getByRole('dialog');
+    const frame = dialog.locator('[data-viewer-image="p0000001"]');
+    await expect(frame).toHaveAttribute('data-resolution', 'md');
+    const full = await frame.locator('img').first().boundingBox();
+    expect(sourceBounds).not.toBeNull();
+    expect(full).not.toBeNull();
+    expect(opening.some(({ width }) => width > sourceBounds!.width + 5 && width < full!.width - 5)).toBe(true);
+    expect(opening.every(({ width, height }) => Math.abs(width / height - 2) < 0.01)).toBe(true);
+    expect(opening[0].width).toBeLessThan(full!.width * 0.7);
+
+    release();
+    await expect(frame).toHaveAttribute('data-resolution', 'lg');
+    const large = frame.locator('img[src*="type=lg"]');
+    await expect.poll(() => large.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(thumbnailWidth * 4);
+    const upgraded = await large.boundingBox();
+    expect(upgraded!.width).toBeCloseTo(full!.width, 0);
+    expect(upgraded!.height).toBeCloseTo(full!.height, 0);
+    await page.screenshot({ path: testInfo.outputPath('viewer-large.png') });
+
+    await page.keyboard.press('ArrowRight');
+    const current = dialog.locator('[data-viewer-image="p0000002"]');
+    await expect(current).toHaveAttribute('data-resolution', 'lg');
+    await expect(dialog.locator('[data-viewer-image]')).toHaveCount(1);
+    await page.screenshot({ path: testInfo.outputPath('viewer-portrait.png') });
+    const destination = page.locator('[data-photo-id="p0000002"]');
+    const destinationBounds = await destination.boundingBox();
+    const closing = await sampleViewer(page, () => dialog.getByRole('button', { name: '关闭', exact: true }).click());
+    await expect(dialog).toHaveCount(0);
+    expect(closing.some(({ height }) => height > destinationBounds!.height + 5 && height < 650)).toBe(true);
+    const last = closing.at(-1)!;
+    expect(Math.abs(last.x - destinationBounds!.x)).toBeLessThan(3);
+    expect(Math.abs(last.y - destinationBounds!.y)).toBeLessThan(3);
+    expect(Math.abs(last.height - destinationBounds!.height)).toBeLessThan(3);
+    await expect(destination.getByRole('button', { name: /^照片 p/ })).toBeFocused();
+    await expect(destination).not.toHaveClass(/opacity-0/);
+  } finally {
+    release();
+  }
+});
+
+test('retains the current image on slow or failed navigation and ignores stale decodes', async ({ page }) => {
+  await mockApi(page, 6);
+  let releaseNext!: () => void;
+  let releaseStale!: () => void;
+  const nextGate = new Promise<void>((resolve) => { releaseNext = resolve; });
+  const staleGate = new Promise<void>((resolve) => { releaseStale = resolve; });
+  let fail = true;
+  await page.route('**/photos/p0000002/thumbnails?type=lg', async (route) => {
+    await nextGate;
+    if (fail) {
+      await route.fulfill({ status: 503, body: 'temporarily unavailable' });
+    } else {
+      await route.fallback();
+    }
+  });
+  await page.route('**/photos/p0000003/thumbnails?type=lg', async (route) => {
+    await staleGate;
+    await route.fallback();
+  });
+
+  try {
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.locator('[data-viewer-image="p0000001"]')).toHaveAttribute('data-resolution', 'lg');
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(/photo=p0000002/);
+    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-viewer-image', 'p0000001');
+    await expect(dialog.getByText('加载中…')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: '删除', exact: true })).toBeDisabled();
+    releaseNext();
+    const error = dialog.getByRole('alert').filter({ hasText: '图片加载失败' });
+    await expect(error).toBeVisible();
+    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-viewer-image', 'p0000001');
+    fail = false;
+    await error.getByRole('button', { name: '重试' }).click();
+    await expect(dialog.locator('[data-viewer-image="p0000002"]')).toHaveAttribute('data-resolution', 'lg');
+    const samples = await sampleViewer(page, async () => {
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+    });
+    await expect(page).toHaveURL(/photo=p0000004/);
+    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-viewer-image', 'p0000004');
+    expect(Math.max(...samples.map(({ layers }) => layers))).toBeLessThanOrEqual(2);
+    releaseStale();
+    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-viewer-image', 'p0000004');
+    await page.goBack();
+    await expect(dialog).toHaveCount(0);
+    await page.goForward();
+    await expect(dialog.locator('[data-viewer-image="p0000004"]')).toHaveAttribute('data-resolution', 'lg');
+    await page.reload();
+    await expect(dialog.locator('[data-viewer-image="p0000004"]')).toHaveAttribute('data-resolution', 'lg');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    releaseNext();
+    releaseStale();
+  }
+});
+
+test('handles direct-link decode failures, missing close targets and narrow viewports', async ({ page }) => {
+  await mockApi(page);
+  const broken = '**/photos/p0000001/thumbnails?type=lg';
+  await page.route(broken, (route) => route.fulfill({ contentType: 'image/jpeg', body: 'not an image' }));
+  await page.goto('/photos?photo=p0000001');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('alert').filter({ hasText: '图片加载失败' })).toBeVisible();
+  await expect(dialog.locator('[data-viewer-image]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.unroute(broken);
+
+  await page.getByRole('button', { name: '照片 p0000002', exact: true }).click();
+  await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
+  await dialog.getByRole('button', { name: '删除', exact: true }).click();
+  await page.getByRole('dialog', { name: '删除', exact: true }).getByRole('button', { name: '删除', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('[data-photo-id="p0000002"]')).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/photos?photo=p0000001');
+  const image = dialog.locator('[data-viewer-image]');
+  await expect(image).toHaveAttribute('data-resolution', 'lg');
+  await expect.poll(async () => {
+    const bounds = await image.boundingBox();
+    return !!bounds && bounds.x >= -1 && bounds.y >= -1 && bounds.x + bounds.width <= 391 && bounds.y + bounds.height <= 845;
+  }).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('reverses an interrupted close and does not dismiss twice before history updates', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/albums');
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
+  await page.evaluate(() => {
+    const viewer = document.querySelector('[role="dialog"]')!;
+    viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  await expect(page).toHaveURL(/\/photos$/);
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/photos$/);
+  await expect(dialog).toHaveCount(1);
+  await page.goForward();
+  await expect(page).toHaveURL(/photo=p0000001/);
+  await expect.poll(async () => (await dialog.locator('[data-viewer-image]').boundingBox())?.width ?? 0).toBeGreaterThan(1000);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/photos$/);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('preserves image proportions across all layouts and handles offscreen and reduced-motion closes', async ({ page }) => {
+  test.setTimeout(60_000);
+  await mockApi(page, 60, [2, 0.6, 1]);
+  await page.goto('/photos');
+  for (const layout of ['适应', '方形', '等高', '分栏', '瀑布流']) {
+    await page.getByRole('button', { name: '照片布局' }).click();
+    const picker = page.getByRole('dialog', { name: '照片布局' });
+    await picker.getByRole('button', { name: layout, exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
+    const source = page.locator('[data-photo-id="p0000002"]');
+    await expect.poll(() => source.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0 && getComputedStyle(image).opacity === '1')).toBe(true);
+    if (layout === '方形') await expect(source.locator('img')).toHaveCSS('object-fit', 'cover');
+    const samples = await sampleViewer(page, () => source.getByRole('button', { name: /^照片 p/ }).click());
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
+    expect(samples.length).toBeGreaterThan(10);
+    expect(samples.every(({ width, height }) => Math.abs(width / height - 0.6) < 0.01)).toBe(true);
+    if (layout === '方形') {
+      expect(samples.some(({ clip }) => Number.parseFloat(clip.slice('inset('.length)) > 1), samples.map(({ clip }) => clip).join('; ')).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+
+  const last = page.locator('[data-photo-id="p0000060"]');
+  await last.scrollIntoViewIfNeeded();
+  await expect.poll(() => last.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+  await last.getByRole('button', { name: /^照片 p/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  const returned = await last.boundingBox();
+  expect(returned!.y).toBeGreaterThanOrEqual(0);
+  expect(returned!.y + returned!.height).toBeLessThanOrEqual(721);
+  await expect(last.getByRole('button', { name: /^照片 p/ })).toBeFocused();
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await last.getByRole('button', { name: /^照片 p/ }).click();
+  await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('saves directories, polls a scan, and persists bilingual theme settings', async ({ page }, testInfo) => {
+  await mockApi(page);
+  await page.goto('/settings');
+  const directories = page.getByLabel('每行一个服务器上的绝对路径；扫描前请先保存。', {
+    exact: true,
+  });
+  await directories.fill('/new/photos\n/more/photos');
+  const saved = page.waitForRequest(
+    (request) => request.method() === 'PUT' && request.url().endsWith('/settings'),
+  );
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  expect((await saved).postDataJSON()).toEqual({ photoDirs: ['/new/photos', '/more/photos'] });
+  await page.getByRole('button', { name: '扫描目录', exact: true }).click();
+  await expect(page.getByText(/扫描目录 · task0001 · 已完成/)).toBeVisible();
+  await page.getByRole('combobox', { name: '主题', exact: true }).click();
+  await page.getByRole('option', { name: '深色', exact: true }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.getByRole('combobox', { name: '语言', exact: true }).click();
+  await page.getByRole('option', { name: 'English', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(page.getByText(/Scan directories · task0001 · Completed/)).toBeVisible();
+  await page.getByRole('link', { name: 'Albums', exact: true }).click();
+  await page.getByRole('link', { name: 'Weekend 2 photos', exact: true }).click();
+  await page.getByRole('button', { name: 'Select p0000001', exact: true }).click();
+  await expect(page.getByText('Selected: 1', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove from album', exact: true }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Remove from album', exact: true })
+    .click();
+  await page.getByRole('link', { name: 'Albums', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Weekend 1 photo', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('albums-dark.png'), animations: 'disabled' });
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Language', exact: true }).click();
+  await page.getByRole('option', { name: '简体中文', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '设置', exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
+  await page.getByRole('link', { name: '照片', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(3);
+  await page.screenshot({ path: testInfo.outputPath('gallery-dark.png'), animations: 'disabled' });
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: testInfo.outputPath('viewer-dark.png'), animations: 'disabled' });
+});
+
+test('previews and persists unified bar materials while keeping the header immersive', async ({ page }, testInfo) => {
+  await mockApi(page, 60);
+  await page.goto('/settings');
+  const materials = page.getByRole('group', { name: '材质', exact: true });
+  const glass = materials.getByRole('radio', { name: '磨砂玻璃', exact: true });
+  const solid = materials.getByRole('radio', { name: '纯色', exact: true });
+  await expect(glass).toBeChecked();
+  await expect(materials.locator('[data-material="glass"] .glass')).toHaveCSS('backdrop-filter', 'blur(24px)');
+  await expect(materials.locator('[data-material="solid"] .glass')).toHaveCSS('backdrop-filter', 'none');
+  await solid.check();
+  await expect(page.locator('html')).toHaveAttribute('data-material', 'solid');
+  await expect(materials.locator('[data-material="glass"] .glass')).toHaveCSS('backdrop-filter', 'blur(24px)');
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await materials.screenshot({ path: testInfo.outputPath('material-previews.png') });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.reload();
+  await expect(solid).toBeChecked();
+  await page.getByRole('combobox', { name: '主题', exact: true }).click();
+  await page.getByRole('option', { name: '深色', exact: true }).click();
+  await page.getByRole('link', { name: '照片', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(60);
+  await page.evaluate(() => window.scrollTo(0, 400));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  const header = page.locator('header');
+  await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(header).toHaveCSS('backdrop-filter', 'none');
+  expect((await header.boundingBox())!.y).toBe(0);
+  const surfaces = page.locator('nav.glass, header fieldset.glass, [data-slot="toolbar-surface"]');
+  await expect(surfaces).toHaveCount(3);
+  const readSurfaces = () => surfaces.evaluateAll((elements) => elements.map((element) => {
+    const style = getComputedStyle(element);
+    return {
+      background: style.backgroundColor,
+      border: style.borderColor,
+      backdrop: style.backdropFilter,
+    };
+  }));
+  const solidSurfaces = await readSurfaces();
+  expect(new Set(solidSurfaces.map((surface) => JSON.stringify(surface))).size).toBe(1);
+  expect(solidSurfaces[0].backdrop).toBe('none');
+  expect(solidSurfaces[0].background).toBe(await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor));
+  await page.screenshot({ path: testInfo.outputPath('solid-bars.png') });
+  await page.getByRole('link', { name: '设置', exact: true }).click();
+  await solid.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(glass).toBeChecked();
+  await expect(page.locator('html')).toHaveAttribute('data-material', 'glass');
+  await page.getByRole('combobox', { name: '主题', exact: true }).click();
+  await page.getByRole('option', { name: '浅色', exact: true }).click();
+  await page.getByRole('link', { name: '照片', exact: true }).click();
+  await expect(page.getByRole('img', { name: '照片 p0000001', exact: true })).toHaveCSS('opacity', '1');
+  await page.evaluate(() => window.scrollTo(0, 400));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  const glassSurfaces = await readSurfaces();
+  expect(new Set(glassSurfaces.map((surface) => JSON.stringify(surface))).size).toBe(1);
+  expect(glassSurfaces[0].backdrop).toBe('blur(24px)');
+  await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(header).toHaveCSS('backdrop-filter', 'none');
+  await page.screenshot({ path: testInfo.outputPath('glass-bars.png') });
+});
+
+test('applies the selected material to layout and sort/group dialogs', async ({ page }) => {
+  await mockApi(page);
+  for (const [material, backdrop] of [['磨砂玻璃', 'blur(24px)'], ['纯色', 'none']]) {
+    await page.goto('/settings');
+    await page.getByRole('radio', { name: material, exact: true }).check();
+    await page.getByRole('link', { name: '照片', exact: true }).click();
+    const navigation = page.getByRole('navigation');
+    const expectedSurface = await navigation.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, border: style.borderColor };
+    });
+    for (const label of ['照片布局', '排序和分组']) {
+      await page.getByRole('button', { name: label, exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: label, exact: true });
+      const surface = dialog.locator('[data-toolbar-panel]');
+      await expect(surface).toHaveCSS('transform', 'none');
+      await expect(surface).toHaveCSS('backdrop-filter', backdrop);
+      await expect(surface).toHaveCSS('background-color', expectedSurface.background);
+      await expect(surface).toHaveCSS('border-color', expectedSurface.border);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole('button', { name: label, exact: true })).toBeFocused();
+    }
+  }
+});
+
+for (const [material, label] of [['glass', '磨砂玻璃'], ['solid', '纯色']] as const) {
+  test(`shares ${material} material across albums, menus and viewer overlays`, async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/settings');
+    await page.getByRole('radio', { name: label, exact: true }).check();
+    await expect(page.locator('html')).toHaveAttribute('data-material', material);
+    await page.getByRole('combobox', { name: '主题', exact: true }).click();
+    await page.getByRole('option', { name: '深色', exact: true }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    const navigation = page.getByRole('navigation');
+    const expected = await navigation.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, border: style.borderColor, backdrop: style.backdropFilter };
+    });
+    const expectMaterial = async (surface: Locator) => {
+      await expect(surface).toHaveCSS('background-color', expected.background);
+      await expect(surface).toHaveCSS('border-color', expected.border);
+      await expect(surface).toHaveCSS('backdrop-filter', expected.backdrop);
+    };
+    await page.getByRole('combobox', { name: '主题', exact: true }).click();
+    await expectMaterial(page.getByRole('listbox'));
+    await page.keyboard.press('Escape');
+    await navigation.getByRole('link', { name: '相册', exact: true }).click();
+    await page.getByRole('button', { name: '新建相册', exact: true }).click();
+    await expectMaterial(page.getByRole('dialog').locator('[data-toolbar-panel]'));
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const more = page.getByRole('button', { name: '更多操作', exact: true });
+    await more.click();
+    await expectMaterial(page.getByRole('menu'));
+    await page.getByRole('menuitem', { name: '重命名', exact: true }).click();
+    await expectMaterial(page.getByRole('dialog', { name: '重命名', exact: true }));
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await more.click();
+    await page.getByRole('menuitem', { name: '置顶', exact: true }).click();
+    await expectMaterial(page.locator('span[aria-label="已置顶"]'));
+    await navigation.getByRole('link', { name: '照片', exact: true }).click();
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+    await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute('data-resolution', 'lg');
+    await expect(viewer).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(viewer).toHaveCSS('backdrop-filter', 'none');
+    await expectMaterial(viewer.locator('[data-slot="toolbar-surface"]'));
+    await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
+    await expectMaterial(viewer.getByRole('complementary', { name: '照片信息', exact: true }));
+    await viewer.getByRole('button', { name: '加入相册', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: '加入相册', exact: true });
+    await expectMaterial(picker.locator('[data-toolbar-panel]'));
+    await picker.getByRole('button', { name: '新建相册', exact: true }).click();
+    const nested = page.getByRole('dialog', { name: '新建相册', exact: true });
+    await expectMaterial(nested);
+    await expect(nested).toHaveCSS('opacity', '1');
+    await expect(nested.getByRole('textbox')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(nested).toHaveCount(0);
+    await expect(picker.getByRole('button', { name: '新建相册', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
+    await expect(viewer.getByRole('button', { name: '加入相册', exact: true })).toBeFocused();
+    await viewer.getByRole('button', { name: '下一张', exact: true }).hover();
+    const tooltip = page.locator('[data-slot="tooltip-content"]').filter({ hasText: '下一张' });
+    await expectMaterial(tooltip);
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+  });
+
+  test(`keeps the light app unchanged while the ${material} viewer and nested dialogs stay dark`, async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/settings');
+    await page.getByRole('radio', { name: label, exact: true }).check();
+    await page.getByRole('combobox', { name: '主题', exact: true }).click();
+    await page.getByRole('option', { name: '深色', exact: true }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    const darkBackground = await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor);
+    const themeColor = page.locator('head meta[name="theme-color"]');
+    const colorScheme = page.locator('head meta[name="color-scheme"]');
+    const darkThemeColor = await page.locator('html').evaluate((element) => getComputedStyle(element).getPropertyValue('--background-dark').trim());
+    const darkSurface = await page.getByRole('navigation').evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, color: style.color, border: style.borderColor, backdrop: style.backdropFilter };
+    });
+    await page.getByRole('combobox', { name: '主题', exact: true }).click();
+    await page.getByRole('option', { name: '浅色', exact: true }).click();
+    await expect(page.locator('html')).toHaveClass(/light/);
+    const lightThemeColor = await page.locator('html').evaluate((element) => getComputedStyle(element).getPropertyValue('--background-light').trim());
+    await expect(themeColor).toHaveCount(1);
+    await expect(themeColor).toHaveAttribute('content', lightThemeColor);
+    await expect(colorScheme).toHaveCount(1);
+    await expect(colorScheme).toHaveAttribute('content', 'light');
+    await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+    const lightBackground = await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor);
+    await page.getByRole('link', { name: '照片', exact: true }).click();
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+    await expect(viewer).toHaveCSS('color-scheme', 'dark');
+    await expect(viewer).toHaveCSS('color', darkSurface.color);
+    await expect(viewer.locator('[data-viewer-backdrop]')).toHaveCSS('background-color', darkBackground);
+    const bars = viewer.locator('[data-slot="toolbar-surface"]');
+    await expect(bars).toHaveCSS('background-color', darkSurface.background);
+    await expect(bars).toHaveCSS('border-color', darkSurface.border);
+    await expect(bars).toHaveCSS('backdrop-filter', darkSurface.backdrop);
+    await expect(page.locator('html')).toHaveClass(/light/);
+    await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+    await expect(themeColor).toHaveAttribute('content', darkThemeColor);
+    await expect(colorScheme).toHaveAttribute('content', 'dark');
+    await viewer.getByRole('button', { name: '加入相册', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: '加入相册', exact: true });
+    await expect(picker).toHaveCSS('color-scheme', 'dark');
+    await expect(picker.locator('[data-toolbar-panel]')).toHaveCSS('background-color', darkSurface.background);
+    await picker.getByRole('button', { name: '新建相册', exact: true }).click();
+    const nested = page.getByRole('dialog', { name: '新建相册', exact: true });
+    await expect(nested).toHaveCSS('color-scheme', 'dark');
+    await expect(nested).toHaveCSS('background-color', darkSurface.background);
+    await expect(nested.getByRole('textbox')).toHaveCSS('color-scheme', 'dark');
+    await expect(nested).toHaveCSS('opacity', '1');
+    await expect(nested.getByRole('textbox')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(nested).toHaveCount(0);
+    await expect(picker.getByRole('button', { name: '新建相册', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
+    await expect(viewer.getByRole('button', { name: '加入相册', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(page.locator('html')).toHaveClass(/light/);
+    await expect(page.locator('body')).toHaveCSS('background-color', lightBackground);
+    await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+    await expect(themeColor).toHaveAttribute('content', lightThemeColor);
+    await expect(colorScheme).toHaveAttribute('content', 'light');
+    expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('light');
+  });
+}
+
+test('keeps browser hints dark through viewer exit and restores the latest system theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await mockApi(page);
+  await page.goto('/photos');
+  const root = page.locator('html');
+  const themeColor = page.locator('head meta[name="theme-color"]');
+  const colorScheme = page.locator('head meta[name="color-scheme"]');
+  const expectBrowserTheme = async (mode: 'light' | 'dark') => {
+    const color = await root.evaluate((element, mode) =>
+      getComputedStyle(element).getPropertyValue(`--background-${mode}`).trim(), mode);
+    await expect(root).toHaveCSS('color-scheme', mode);
+    await expect(themeColor).toHaveCount(1);
+    await expect(themeColor).toHaveAttribute('content', color);
+    await expect(colorScheme).toHaveCount(1);
+    await expect(colorScheme).toHaveAttribute('content', mode);
+    return color;
+  };
+  await expectBrowserTheme('light');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expectBrowserTheme('dark');
+  await expect(root).toHaveClass(/light/);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(root).toHaveClass(/dark/);
+  await expectBrowserTheme('dark');
+  await viewer.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(viewer).toHaveCount(0);
+  await expectBrowserTheme('dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expectBrowserTheme('light');
+  await page.goto('/photos?photo=p0000001');
+  const darkColor = await expectBrowserTheme('dark');
+  await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute('data-resolution', 'lg');
+  const closing = page.evaluate(async () => {
+    const frames: { mounted: boolean; scheme: string; color: string | null }[] = [];
+    const start = performance.now();
+    while (performance.now() - start < 700) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      frames.push({
+        mounted: !!document.querySelector('[data-viewer-backdrop]'),
+        scheme: getComputedStyle(document.documentElement).colorScheme,
+        color: document.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? null,
+      });
+    }
+    return frames;
+  });
+  await viewer.getByRole('button', { name: '关闭', exact: true }).click();
+  const frames = await closing;
+  expect(frames.some((frame) => frame.mounted)).toBe(true);
+  expect(frames.filter((frame) => frame.mounted).every((frame) => frame.scheme === 'dark' && frame.color === darkColor)).toBe(true);
+  await expect(viewer).toHaveCount(0);
+  await expectBrowserTheme('light');
+  expect(await page.evaluate(() => localStorage.getItem('theme'))).toBeNull();
+  await page.getByRole('link', { name: '相册', exact: true }).click();
+  await expectBrowserTheme('light');
+});
+
+test('submits multipart uploads and follows completion', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  const upload = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/photos/upload'),
+  );
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'test.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  });
+  expect((await upload).headers()['content-type']).toContain('multipart/form-data; boundary=');
+  await expect(page.getByText(/上传照片 · task0001 · 已完成/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(3);
+});
+
+test('rejects uploads exceeding the API file count before submission', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.locator('input[type="file"]').setInputFiles(
+    Array.from({ length: 11 }, (_, index) => ({
+      name: `${index}.png`,
+      mimeType: 'image/png',
+      buffer: Buffer.from('image'),
+    })),
+  );
+  await expect(page.getByRole('alert').filter({ hasText: '1–10' })).toBeVisible();
+  await expect(page.getByText(/上传照片 · task0001/)).toHaveCount(0);
+});
+
+test('retries failed thumbnails without adding unsupported API query parameters', async ({
+  page,
+}) => {
+  await mockApi(page);
+  let attempts = 0;
+  await page.route('**/api/v1/photos/p0000001/thumbnails?type=md', async (route) => {
+    attempts += 1;
+    if (attempts === 1) return route.fulfill({ status: 404 });
+    return route.fallback();
+  });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '重试', exact: true }).click();
+  const image = page.getByRole('img', { name: '照片 p0000001', exact: true });
+  await expect(image).toBeVisible();
+  await expect
+    .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBeGreaterThan(0);
+  expect(attempts).toBe(2);
+});
+
+test('shows API errors rather than an empty success state and supports retry', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/api/v1/photos?**', (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: { code: 'BAD_REQUEST', message: 'Invalid query' } },
+    }),
+  );
+  await page.goto('/photos');
+  await expect(page.getByRole('alert').filter({ hasText: 'Invalid query' })).toBeVisible();
+  await expect(page.getByText('还没有照片', { exact: true })).toHaveCount(0);
+  await page.unroute('**/api/v1/photos?**');
+  await page.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
+});
+
+test('keeps core controls usable on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page);
+  await page.goto('/photos');
+  await expect(page.getByRole('heading', { name: '照片', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await page.getByRole('link', { name: '设置', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '设置', exact: true })).toBeVisible();
+});
+
+test('preserves image ratios, customizes layout, and persists presentation preferences', async ({
+  page,
+}, testInfo) => {
+  const ratios = [2, 0.75, 1.5, 1];
+  await mockApi(page, 16, ratios);
+  await page.goto('/photos');
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(16);
+  const tiles = page.locator('[data-photo-id]');
+  for (let index = 0; index < ratios.length; index += 1) {
+    const box = await tiles.nth(index).boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width / box!.height).toBeCloseTo(ratios[index], 2);
+  }
+  await page.screenshot({
+    path: testInfo.outputPath('gallery-desktop.png'),
+    animations: 'disabled',
+    fullPage: true,
+  });
+  await page.getByRole('button', { name: '照片布局', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: '等高', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await dialog.getByRole('button', { name: '方形', exact: true }).click();
+  await dialog.getByRole('slider', { name: '照片大小', exact: true }).focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await dialog.getByRole('slider', { name: '间距', exact: true }).focus();
+  await page.keyboard.press('End');
+  await dialog.getByRole('slider', { name: '圆角', exact: true }).focus();
+  await page.keyboard.press('End');
+  await expect(dialog.getByRole('slider', { name: '照片大小', exact: true })).toHaveAttribute(
+    'aria-valuenow',
+    '120',
+  );
+  await expect(page.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+  await page.screenshot({ path: testInfo.outputPath('layout-panel.png'), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  const square = await tiles.first().boundingBox();
+  expect(square).not.toBeNull();
+  expect(square!.width / square!.height).toBeCloseTo(1, 2);
+  await expect(tiles.first()).toHaveCSS('border-radius', '48px');
+  await page.reload();
+  await page.getByRole('button', { name: '照片布局', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: '方形', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(dialog.getByRole('slider', { name: '照片大小', exact: true })).toHaveAttribute(
+    'aria-valuenow',
+    '120',
+  );
+  await expect(dialog.getByRole('slider', { name: '间距', exact: true })).toHaveAttribute(
+    'aria-valuenow',
+    '24',
+  );
+  await dialog.getByRole('button', { name: '重置布局', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: '等高', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByText('已选择：1', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+for (const [layout, label] of [['columns', '分栏'], ['masonry', '瀑布流']] as const) {
+  test(`renders ${layout} without cropping and preserves responsive layout preferences`, async ({
+    page,
+  }, testInfo) => {
+    const ratios = [2, 0.75, 1.5, 1, 0.6];
+    await mockApi(page, 12, ratios);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片布局', exact: true }).click();
+    const panel = page.getByRole('dialog');
+    await panel.getByRole('button', { name: label, exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    const album = page.locator(`.react-photo-album--${layout}`);
+    const tracks = album.locator(':scope > .react-photo-album--track');
+    await expect(album.locator('[data-photo-id]')).toHaveCount(12);
+    expect(await tracks.count()).toBeGreaterThan(2);
+    const geometry = await tracks.evaluateAll((elements) =>
+      elements.map((track) => {
+        const tiles = [...track.querySelectorAll<HTMLElement>('[data-photo-id]')];
+        return {
+          width: track.getBoundingClientRect().width,
+          bottom: tiles[tiles.length - 1].getBoundingClientRect().bottom,
+          photos: tiles.map((tile) => ({
+            id: tile.dataset.photoId ?? '',
+            width: tile.getBoundingClientRect().width,
+            height: tile.getBoundingClientRect().height,
+          })),
+        };
+      }),
+    );
+    for (const track of geometry) {
+      for (const tile of track.photos) {
+        const index = Number(tile.id.slice(1)) - 1;
+        expect(tile.width / tile.height).toBeCloseTo(ratios[index % ratios.length], 2);
+        expect(tile.width).toBeCloseTo(track.width, 0);
+      }
+    }
+    if (layout === 'columns') {
+      const bottoms = geometry.map((track) => track.bottom);
+      expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThan(1);
+    } else {
+      const widths = geometry.map((track) => track.width);
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
+      const bottoms = geometry.map((track) => track.bottom);
+      expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeGreaterThan(5);
+    }
+    await expect(album.getByRole('img').first()).toHaveCSS('opacity', '1');
+    await page.screenshot({
+      path: testInfo.outputPath(`gallery-${layout}.png`),
+      animations: 'disabled',
+      fullPage: true,
+    });
+    await page.getByRole('button', { name: '照片布局', exact: true }).click();
+    await panel.getByRole('slider', { name: '照片大小', exact: true }).focus();
+    await page.keyboard.press('End');
+    await panel.getByRole('slider', { name: '间距', exact: true }).focus();
+    await page.keyboard.press('End');
+    await expect(tracks).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    const gap = await tracks.first().evaluate((track) => {
+      const tiles = track.querySelectorAll('[data-photo-id]');
+      return tiles[1].getBoundingClientRect().top - tiles[0].getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeCloseTo(24, 0);
+    await page.reload();
+    await page.getByRole('button', { name: '照片布局', exact: true }).click();
+    await expect(panel.getByRole('button', { name: label, exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(panel.getByRole('slider', { name: '照片大小', exact: true })).toHaveAttribute(
+      'aria-valuenow',
+      '600',
+    );
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+    await expect(tracks).toHaveCount(2);
+    const photoButton = page.getByRole('button', { name: '照片 p0000001', exact: true });
+    await photoButton.focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('已选择：1', { exact: true })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
+    await photoButton.click();
+    await expect(page).toHaveURL(/photo=p0000001/);
+    await expect(page.getByRole('dialog', { name: '照片信息', exact: true })).toBeVisible();
+  });
+}
+
+test('sorts from the filter panel and selects an entire timeline group', async ({ page }) => {
+  await mockApi(page, 5);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '排序和分组', exact: true }).click();
+  const panel = page.getByRole('dialog');
+  await panel.getByRole('combobox', { name: '排序依据', exact: true }).click();
+  const sorted = page.waitForRequest((request) => request.url().includes('orderBy=createdAt'));
+  await page.getByRole('option', { name: '导入时间', exact: true }).click();
+  await sorted;
+  await panel.getByRole('combobox', { name: '时间分组', exact: true }).click();
+  await page.getByRole('option', { name: '月', exact: true }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  const heading = page.getByRole('heading', { name: '2026年1月', exact: true });
+  const checkbox = page.getByRole('checkbox', { name: '选择分组 2026年1月', exact: true });
+  await expect(checkbox).toHaveCSS('opacity', '0');
+  await checkbox.focus();
+  await expect(checkbox).toHaveCSS('opacity', '1');
+  await page.mouse.move(0, 0);
+  await page.getByRole('heading', { name: '照片', exact: true }).click();
+  await expect(checkbox).toHaveCSS('opacity', '0');
+  await heading.hover();
+  await expect(checkbox).toHaveCSS('opacity', '1');
+  await expect(checkbox).toHaveCSS('width', '16px');
+  expect(await checkbox.evaluate((element) => parseFloat(getComputedStyle(element).borderRadius))).toBeGreaterThanOrEqual(8);
+  await checkbox.click();
+  await expect(page.getByText('已选择：5', { exact: true })).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(checkbox).toBeVisible();
+  await expect(checkbox).toBeChecked();
+  await checkbox.click();
+  await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
+});
+
+test('keeps the dock and top-right layout panel inside a small viewport', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, 12, [1.5, 0.75, 2]);
+  await page.goto('/photos');
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(12);
+  const navigation = page.getByRole('navigation', { name: '我的图库', exact: true });
+  const navBox = await navigation.boundingBox();
+  expect(navBox).not.toBeNull();
+  expect(navBox!.x).toBeGreaterThanOrEqual(0);
+  expect(navBox!.y + navBox!.height).toBeLessThanOrEqual(844);
+  const activeLink = navigation.getByRole('link', { name: '照片', exact: true });
+  expect((await activeLink.boundingBox())!.width).toBeLessThan(80);
+  await page.screenshot({
+    path: testInfo.outputPath('gallery-mobile.png'),
+    animations: 'disabled',
+    fullPage: true,
+  });
+  await page.getByRole('button', { name: '照片布局', exact: true }).click();
+  const panel = page.getByRole('dialog');
+  await expect(page.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+  const panelBox = await panel.boundingBox();
+  expect(panelBox).not.toBeNull();
+  expect(panelBox!.width).toBeLessThanOrEqual(390);
+  expect(panelBox!.y).toBeGreaterThanOrEqual(0);
+  expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(844);
+  expect(panelBox!.y).toBeLessThan(32);
+  await page.screenshot({ path: testInfo.outputPath('layout-mobile.png'), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
+  await page.getByRole('button', { name: '照片布局', exact: true }).click();
+  await expect(page.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+  const narrowBox = await panel.boundingBox();
+  expect(narrowBox).not.toBeNull();
+  expect(narrowBox!.x).toBeGreaterThanOrEqual(0);
+  expect(narrowBox!.x + narrowBox!.width).toBeLessThanOrEqual(320);
+  expect(narrowBox!.y + narrowBox!.height).toBeLessThanOrEqual(640);
+});
+
+test('scrolls layout and sorting controls inside short toolbar panels', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 320 });
+  await mockApi(page);
+  await page.goto('/photos');
+  for (const label of ['照片布局', '排序和分组']) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const body = dialog.locator('[data-slot="toolbar-panel-body"]');
+    await expect(page.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+    expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+    await expect(body).toHaveCSS('overflow-y', 'auto');
+    const reset = dialog.getByRole('button', { name: '重置布局', exact: true });
+    await reset.scrollIntoViewIfNeeded();
+    expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    const bounds = await reset.boundingBox();
+    expect(bounds!.y).toBeGreaterThanOrEqual(0);
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(320);
+    await reset.click();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: label, exact: true })).toBeFocused();
+  }
+});
+
+async function sampleToolbarMorph(
+  page: Page,
+  action: () => Promise<unknown>,
+  toolbarSelector = '[data-slot="toolbar-surface"]',
+) {
+  const samples = page.evaluate(async (selector) => {
+    const frames: {
+      sourceHeight: number;
+      panelHeight: number;
+      panelY: number;
+      textScale: number;
+    }[] = [];
+    const start = performance.now();
+    while (performance.now() - start < 1000) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const source = document.querySelector(selector);
+      const panel = document.querySelector('[data-toolbar-panel]');
+      const heading = panel?.querySelector('h2');
+      if (source && panel && heading) {
+        const sourceBox = source.getBoundingClientRect();
+        const panelBox = panel.getBoundingClientRect();
+        frames.push({
+          sourceHeight: sourceBox.height,
+          panelHeight: panelBox.height,
+          panelY: panelBox.y,
+          textScale: heading.getBoundingClientRect().height / heading.offsetHeight,
+        });
+      }
+    }
+    return frames;
+  }, toolbarSelector);
+  await action();
+  return samples;
+}
+
+test('morphs the scrolled top-right toolbar into a panel and back without moving navigation', async ({
+  page,
+}) => {
+  await mockApi(page, 60);
+  await page.goto('/photos');
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(60);
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const toolbar = page.locator('[data-slot="action-toolbar"]');
+  const sourceBox = await toolbar.boundingBox();
+  const navigation = page.getByRole('navigation');
+  const navBox = await navigation.boundingBox();
+  expect(sourceBox).not.toBeNull();
+  expect(navBox).not.toBeNull();
+  const opening = await sampleToolbarMorph(page, () =>
+    page.getByRole('button', { name: '照片布局', exact: true }).click(),
+  );
+  const panel = page.getByRole('dialog');
+  const panelBox = await panel.boundingBox();
+  expect(panelBox).not.toBeNull();
+  expect(panelBox!.y).toBeCloseTo(sourceBox!.y, 0);
+  expect(panelBox!.x + panelBox!.width).toBeCloseTo(sourceBox!.x + sourceBox!.width, 0);
+  expect(
+    opening.some((frame) =>
+      frame.panelHeight > sourceBox!.height + 5 && frame.panelHeight < panelBox!.height - 5,
+    ),
+  ).toBe(true);
+  expect(opening.every((frame) => Math.abs(frame.panelY - sourceBox!.y) < 2)).toBe(true);
+  expect(opening.filter((frame) => Math.abs(frame.textScale - 1) > 0.05)).toEqual([]);
+  const closing = await sampleToolbarMorph(page, () => page.keyboard.press('Escape'));
+  expect(
+    closing.some((frame) =>
+      frame.sourceHeight > sourceBox!.height + 5 && frame.sourceHeight < panelBox!.height - 5,
+    ),
+  ).toBe(true);
+  await expect(panel).toHaveCount(0);
+  await expect(toolbar).toHaveAttribute('data-expanded', 'false');
+  await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeFocused();
+  expect(await navigation.boundingBox()).toEqual(navBox);
+  const restored = await toolbar.boundingBox();
+  expect(restored).toEqual(sourceBox);
+  for (const label of ['照片布局', '排序和分组']) {
+    const trigger = page.getByRole('button', { name: label, exact: true });
+    await trigger.click();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(toolbar).toHaveAttribute('data-expanded', 'false');
+    await expect(trigger).toBeFocused();
+  }
+});
+
+test('morphs viewer album and delete dialogs from its own action toolbar', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true, includeHidden: true });
+  await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute('data-resolution', 'lg');
+  const toolbar = viewer.locator('[data-slot="action-toolbar"]');
+  await expect(toolbar).toHaveCount(1);
+  const source = (await toolbar.boundingBox())!;
+  const navigation = page.locator('nav');
+  const dock = await navigation.boundingBox();
+  const sourceSelector = '[role="dialog"] [data-slot="toolbar-surface"]';
+  for (const label of ['加入相册', '删除']) {
+    const trigger = viewer.getByRole('button', { name: label, exact: true });
+    const opening = await sampleToolbarMorph(page, () => trigger.click(), sourceSelector);
+    const dialog = page.getByRole('dialog', { name: label, exact: true });
+    const panel = dialog.locator('[data-toolbar-panel]');
+    await expect(panel).toBeVisible();
+    await expect(toolbar).toHaveAttribute('data-expanded', 'true');
+    const box = (await panel.boundingBox())!;
+    expect(box.y).toBeLessThan(32);
+    expect(box.x + box.width).toBeCloseTo(source.x + source.width, 0);
+    expect(opening.some((frame) => frame.panelHeight > source.height + 5 && frame.panelHeight < box.height - 5)).toBe(true);
+    expect(opening.every((frame) => frame.panelY < source.y + 2)).toBe(true);
+    const closing = await sampleToolbarMorph(page, () => page.keyboard.press('Escape'), sourceSelector);
+    expect(closing.some((frame) => frame.sourceHeight > source.height + 5 && frame.sourceHeight < box.height - 5)).toBe(true);
+    await expect(dialog).toHaveCount(0);
+    await expect(toolbar).toHaveAttribute('data-expanded', 'false');
+    await expect(trigger).toBeFocused();
+    await expect(viewer).toBeVisible();
+    expect(await navigation.boundingBox()).toEqual(dock);
+    expect(await toolbar.boundingBox()).toEqual(source);
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await viewer.getByRole('button', { name: '加入相册', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '加入相册', exact: true });
+  await expect(picker.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+  const bounds = (await picker.boundingBox())!;
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(640);
+  const membership = page.waitForRequest((request) =>
+    request.method() === 'POST' && request.url().endsWith('/albums/album001/photos'),
+  );
+  await picker.getByRole('button', { name: /Weekend/ }).click();
+  expect((await membership).postDataJSON()).toEqual({ photoIds: ['p0000001'] });
+  await expect(picker).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+});
+
+test('respects reduced motion and can repeatedly dismiss toolbar panels outside or with Escape', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockApi(page);
+  await page.goto('/photos');
+  for (const label of ['照片布局', '排序和分组']) {
+    const trigger = page.getByRole('button', { name: label, exact: true });
+    await trigger.click();
+    const panel = page.getByRole('dialog');
+    const surface = page.locator('[data-toolbar-panel]');
+    await expect(surface).toHaveCSS('transform', 'none');
+    const box = await panel.boundingBox();
+    expect(await surface.boundingBox()).toEqual(box);
+    await page.mouse.click(16, 200);
+    await expect(panel).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
 });

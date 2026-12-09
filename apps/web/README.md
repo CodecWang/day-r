@@ -1,0 +1,161 @@
+# Web
+
+Next.js App Router application using the existing Nx inferred targets. Run from
+the workspace root:
+
+```sh
+pnpm install
+pnpm exec nx dev web
+```
+
+Start the API and worker as described in the [root README](../../README.md).
+The browser uses same-origin `/api/v1` requests. Next.js proxies them to the
+server-only `API_ORIGIN` (default `http://127.0.0.1:3001`); restart/rebuild Next.js
+after changing it. The API has no authentication yet: keep **both** the web
+server and API on a trusted network. Production also needs a running API/worker,
+and reverse-proxy body-size/time limits appropriate for uploads (up to 10 files,
+50 MiB each).
+
+## Features
+
+- Paginated photo timelines with date grouping, ordering, layout controls, selection,
+  batch deletion, album membership management, and large-thumbnail viewing.
+- Viewer URLs use `?photo=PHOTO_ID`, support reload/direct links, Escape and
+  left/right arrows. Navigation covers currently loaded photos. The API exposes
+  thumbnails, not original downloads.
+- Viewer transitions use the loaded `md` thumbnail as the opening frame, then
+  crossfade to a separately loaded and decoded `lg` image. Motion animates
+  uniform image scale and crop masks between measured thumbnail bounds and the
+  fitted viewport, including square crops and fit-mode letterboxing.
+  Navigation retains the current image until the requested large image decodes,
+  then slides/crossfades at most two frames. Rapid navigation commits the latest
+  ready target rather than accumulating transitions. The requested URL may
+  update while loading; metadata and destructive actions stay with the visible
+  image, and those actions are disabled while a different target is pending.
+  Adjacent images/metadata are prefetched; decoded-image queries are limited to
+  the target, its neighbors and the displayed image, and removed on viewer exit.
+  Closing returns to the current thumbnail (scrolling it into view if needed),
+  restores focus and keeps the viewer mounted until the transition completes.
+  Missing/unready targets fall back to a fade; direct links and reduced motion
+  do not invent a thumbnail origin. Image failures expose an explicit retry.
+- Paginated albums with year grouping, pinned albums, creation, renaming,
+  deletion, and cover selection/clearing. Choose photos in the library to add
+  them to an existing or newly created album; uploads inside an album also
+  attach to that album.
+- Upload submission and scan task polling, progress/counts, partial/failure
+  states, and cache invalidation when a task finishes. Task IDs survive reloads;
+  failed polling has an explicit retry. Dismiss finished/unavailable tasks.
+- Server scan-directory editing, Chinese/English UI, light/dark/system themes.
+  Directory changes must be saved before scanning.
+
+## State and UI
+
+TanStack Query owns remote data, cancellation, pagination, mutation state and
+task polling. Mutations are not retried automatically. Page boundary groups are
+merged because the API groups after pagination.
+
+Zustand owns selection (scoped to the current album/library), display preferences,
+language and tracked task IDs. Only preferences/task IDs persist in localStorage.
+`next-themes` owns theme persistence/system detection.
+
+The UI follows the reference app's active full-width layout: a compact sticky
+header, translucent pill toolbars, a bottom floating navigation dock, square
+album covers and a full-screen photo viewer with an optional metadata panel.
+Only implemented destinations are shown; obsolete/placeholder navigation and
+the old sidebar are not copied.
+
+`react-photo-album` provides responsive justified rows, balanced columns and
+masonry layouts without cropping. Columns balances the column heights; masonry
+uses equal-width columns and places each next photo in the shortest column.
+The existing fit/square modes use CSS Grid with square cells: fit contains the
+whole image, while square crops it to fill the cell. The layout panel also offers
+photo size, spacing and corner radius controls. Photo size sets the target row
+height in rows mode and the approximate column width in columns/masonry modes;
+column counts adapt to the container width. These settings persist in Zustand.
+New profiles start with
+ungrouped rows, 220px target height, 2px spacing and square corners; saved grouping
+and sorting preferences are preserved. The sort/group panel and all selects,
+sliders, menus and modal focus handling use shadcn/Radix primitives, not manual DOM
+mutations or timer-based animations. Space toggles a focused photo's selection;
+selecting any photo enters selection mode. The action toolbar offers selection
+of all loaded photos and clearing the selection. Upload shows its label on wide
+screens and only its icon on narrow screens. Group titles use localized calendar
+dates without time-zone shifts; their circular checkboxes appear on header hover
+or keyboard focus (always visible on touch-sized screens and when selected).
+
+Top-right toolbars morph into their layout, sort/group, album and batch-action
+panels, then return to the same toolbar on dismissal. The bottom navigation is
+not an animation origin. The viewer uses the same `ActionToolbar` and album/
+confirmation dialogs, so its actions morph from its own top-right toolbar too.
+Motion's shared-layout panels scale-correct their
+contents so text and controls do not stretch. `LazyMotion` loads the
+layout features asynchronously; use `motion/react-m` components under the existing
+provider for future animations. `MotionConfig` respects reduced-motion preferences.
+Radix still owns modal semantics, scroll locking, focus restoration and Escape;
+dialogs outside a toolbar retain their existing placement, including nested dialogs.
+Toolbar panels scroll internally when the viewport is too short for their controls.
+Bottom navigation items size to their labels rather than stretching to fill a
+fixed-width dock.
+
+Page headers stay transparent while scrolling; only the floating bars have a
+surface. Appearance settings offer live preview cards for Frosted glass (the
+default, translucent and blurred) and Solid (opaque, without blur). The material
+preference persists on this device and applies consistently to navigation,
+action, timeline and viewer bars through the shared `.glass` surface tokens.
+Dialogs (including album creation/renaming, confirmations and nested album
+pickers), dropdown/select menus, tooltips, album overlay controls, floating error
+panels and the viewer metadata panel share the same `.material-surface` tokens.
+Full-screen viewer image backdrops, modal scrims, ordinary content cards and form
+controls retain their purpose-specific appearance.
+Preview cards show both materials independently of the active choice.
+
+The photo viewer always uses a local dark theme without changing the app's theme
+preference. Its `PortalScope` keeps dialogs, menus, selects and tooltips inside
+that theme, including nested album dialogs. The scope also reapplies the current
+material tokens against the dark palette. Outside a scope, shared Radix portals
+continue to use their default body container.
+Browser UI hints are managed separately: a single pair of `theme-color` and
+`color-scheme` meta tags and the root `color-scheme` follow the resolved app
+theme, but stay dark for the viewer's entire mounted lifetime, including its
+exit animation. On unmount they follow the latest app/system theme again.
+This override is transient, never saved as a theme preference. Browsers decide
+whether and how to apply these hints to their address bars and other chrome.
+
+Tailwind CSS v4 uses its PostCSS plugin and CSS-first configuration.
+shadcn/ui components live in `src/components/ui` with Radix primitives.
+No new Nx libraries or legacy reference-project structure are required.
+
+## Internationalization
+
+`next-intl` handles translations, ICU interpolation/plurals and date formatting.
+Components use `useTranslations`, `useLocale` and `useFormatter` directly.
+`NextIntlClientProvider` uses the language preference from Zustand, preserving
+instant switching and localStorage persistence without changing existing URLs.
+Dates use the browser's time zone, as before. This client-rendered app does not
+need locale-prefixed routing or server request configuration.
+
+Language catalogs live in `src/messages/{locale}.json`. To add a language:
+
+1. Add its complete JSON catalog using `src/messages/en.json` as the template.
+2. Register it in `src/i18n/config.ts` (locales, native display name and messages).
+
+The settings selector is generated from that configuration. The `next-intl`
+`AppConfig` augmentation in `src/i18n/types.d.ts` type-checks locale values and
+message keys; catalogs must satisfy the English catalog's shape.
+
+The current worker produces **BlurHash**, not ThumbHash. The web app decodes
+those values with the npm `blurhash` package; there is no custom hash library.
+Switching to `thumbhash` would also require a worker/data-contract migration.
+Client responses are validated with shared `@day-r/dto` schemas.
+
+## Validation
+
+```sh
+pnpm exec tsc -p apps/web/tsconfig.json --noEmit
+pnpm exec nx run-many -t test,lint,build -p web
+pnpm exec nx e2e web-e2e -- --project=chromium
+```
+
+Browser tests intercept the API with deterministic fixtures (no database or
+Redis needed); they validate the frontend contract and workflows, not the live
+backend. E2E uses port 3100 by default; override with `WEB_E2E_PORT`.

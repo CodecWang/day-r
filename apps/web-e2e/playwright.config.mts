@@ -1,10 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import { nxE2EPreset } from '@nx/playwright/preset';
-import { getReadyUrl, workspaceRoot } from '@nx/devkit';
+import { workspaceRoot } from '@nx/devkit';
 
 const isCI = !!process.env['CI'];
-// getReadyUrl moves the address to the port the server task reported.
-const webServerAddress = getReadyUrl(isCI ? 'http://localhost:3000' : 'http://127.0.0.1:3000');
+const port = process.env['WEB_E2E_PORT'] || '3100';
+const webServerAddress = `http://127.0.0.1:${port}`;
 
 // For CI, you may want to set BASE_URL to the deployed application.
 const baseURL = process.env['BASE_URL'] || webServerAddress;
@@ -34,9 +34,11 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   webServer: {
-    command: isCI ? 'pnpm exec nx run @day-r/web:start' : 'pnpm exec nx run @day-r/web:dev',
+    env: { PORT: port },
+    command: `${isCI ? 'pnpm exec nx build web && ' : ''}pnpm exec next ${isCI ? 'start' : 'dev'} apps/web --hostname=127.0.0.1 --port=${port}`,
     url: webServerAddress,
-    reuseExistingServer: true,
+    reuseExistingServer: false,
+    timeout: 120_000,
     cwd: workspaceRoot,
   },
   projects: [

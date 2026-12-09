@@ -1,0 +1,227 @@
+'use client';
+
+import {
+  Columns3,
+  Grid2X2,
+  LayoutGrid,
+  LayoutDashboard,
+  RotateCcw,
+  SlidersHorizontal,
+  ListFilter,
+  X,
+} from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { galleryDefaults, useAppStore } from '@/lib/store';
+import { cn } from '@/lib/utils';
+import { SelectField } from './form-controls';
+import { IconButton } from './icon-button';
+import { Button } from './ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from './ui/dialog';
+import { Slider } from './ui/slider';
+
+export function TimelineToggle() {
+  const t = useTranslations();
+  const timeline = useAppStore((state) => state.timeline);
+  const setPreferences = useAppStore((state) => state.setPreferences);
+  return (
+    <fieldset className="glass flex items-center" aria-label={t('timeline')}>
+      {(['none', 'day', 'month', 'year'] as const).map((value) => (
+        <Button
+          key={value}
+          variant="ghost"
+          size="sm"
+          className={cn('rounded-full px-4 font-normal', timeline === value && 'bg-muted')}
+          aria-pressed={timeline === value}
+          onClick={() => setPreferences({ timeline: value })}
+        >
+          {t(value === 'none' ? 'allPhotos' : value)}
+        </Button>
+      ))}
+    </fieldset>
+  );
+}
+
+function RangeField({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between text-sm">
+        <span>{label}</span>
+        <output className="text-xs tabular-nums text-muted-foreground">{value}px</output>
+      </div>
+      <Slider
+        aria-label={label}
+        value={[value]}
+        min={min}
+        max={max}
+        step={step}
+        onValueChange={([next]) => onChange(next)}
+      />
+    </div>
+  );
+}
+
+export function PhotoLayoutDialog() {
+  const t = useTranslations();
+  const { arrangement, photoSize, photoSpacing, photoRadius, setPreferences } = useAppStore();
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <IconButton label={t('layout')}>
+          <SlidersHorizontal />
+        </IconButton>
+      </DialogTrigger>
+      <DialogContent morphFromToolbar showCloseButton={false} className="gap-0 p-0">
+        <div className="space-y-7 p-6">
+          <DialogHeader>
+            <DialogTitle>{t('layout')}</DialogTitle>
+            <DialogDescription>{t('layoutHint')}</DialogDescription>
+          </DialogHeader>
+          <fieldset className="grid grid-cols-3 gap-2" aria-label={t('layout')}>
+            {(
+              [
+                ['rows', Columns3],
+                ['columns', Columns3],
+                ['masonry', LayoutDashboard],
+                ['grid', Grid2X2],
+                ['square', LayoutGrid],
+              ] as const
+            ).map(([value, Icon]) => (
+              <Button
+                key={value}
+                variant="ghost"
+                className={cn(
+                  'h-16 min-w-0 flex-col gap-2 rounded-2xl px-2 font-normal',
+                  arrangement === value && 'bg-muted',
+                )}
+                aria-pressed={arrangement === value}
+                onClick={() => setPreferences({ arrangement: value })}
+              >
+                <Icon className={cn('size-5', value === 'rows' && 'rotate-90')} />
+                {t(value === 'rows' ? 'justified' : value)}
+              </Button>
+            ))}
+          </fieldset>
+          <RangeField
+            label={t('photoSize')}
+            value={photoSize}
+            min={100}
+            max={600}
+            step={20}
+            onChange={(value) => setPreferences({ photoSize: value })}
+          />
+          <RangeField
+            label={t('photoSpacing')}
+            value={photoSpacing}
+            min={0}
+            max={24}
+            onChange={(value) => setPreferences({ photoSpacing: value })}
+          />
+          <RangeField
+            label={t('photoRadius')}
+            value={photoRadius}
+            min={0}
+            max={48}
+            step={4}
+            onChange={(value) => setPreferences({ photoRadius: value })}
+          />
+          <Button
+            variant="ghost"
+            className="w-full rounded-full text-muted-foreground"
+            onClick={() => setPreferences(galleryDefaults)}
+          >
+            <RotateCcw />
+            {t('resetLayout')}
+          </Button>
+        </div>
+        <div className="flex justify-center border-t p-3">
+          <DialogClose asChild>
+            <IconButton label={t('close')} className="bg-muted">
+              <X />
+            </IconButton>
+          </DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function PhotoFilterDialog() {
+  const t = useTranslations();
+  const { timeline, orderBy, order, setPreferences } = useAppStore();
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <IconButton label={t('filter')}>
+          <ListFilter />
+        </IconButton>
+      </DialogTrigger>
+      <DialogContent morphFromToolbar className="content-start gap-8">
+        <DialogHeader>
+          <DialogTitle>{t('filter')}</DialogTitle>
+          <DialogDescription>{t('layoutHint')}</DialogDescription>
+        </DialogHeader>
+        <SelectField
+          label={t('orderBy')}
+          value={orderBy}
+          options={(['birthTime', 'createdAt'] as const).map((value) => ({
+            value,
+            label: t(value),
+          }))}
+          onValueChange={(value) => {
+            if (value === 'birthTime' || value === 'createdAt') setPreferences({ orderBy: value });
+          }}
+        />
+        <SelectField
+          label={t('order')}
+          value={order}
+          options={(['desc', 'asc'] as const).map((value) => ({ value, label: t(value) }))}
+          onValueChange={(value) => {
+            if (value === 'desc' || value === 'asc') setPreferences({ order: value });
+          }}
+        />
+        <SelectField
+          label={t('timeline')}
+          value={timeline}
+          options={(['none', 'day', 'month', 'year'] as const).map((value) => ({
+            value,
+            label: t(value === 'none' ? 'all' : value),
+          }))}
+          onValueChange={(value) => {
+            if (value === 'none' || value === 'day' || value === 'month' || value === 'year')
+              setPreferences({ timeline: value });
+          }}
+        />
+        <Button
+          variant="outline"
+          className="rounded-full"
+          onClick={() => setPreferences({ timeline: 'none', orderBy: 'birthTime', order: 'desc' })}
+        >
+          <RotateCcw />
+          {t('resetLayout')}
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}

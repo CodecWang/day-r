@@ -1,0 +1,144 @@
+import {
+  albumDtoSchema,
+  albumGroupsDtoSchema,
+  batchResultSchema,
+  photoDetailDtoSchema,
+  photoGroupsDtoSchema,
+  settingsDtoSchema,
+  taskAcceptedSchema,
+  taskDtoSchema,
+  type AlbumListQuery,
+  type AlbumUpdateBody,
+  type PhotoListQuery,
+  type SettingsDto,
+  type PhotoGroupDto,
+  type AlbumGroupDto,
+} from '@day-r/dto';
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export async function request<T>(
+  path: string,
+  schema: { parse: (value: unknown) => T },
+  init?: RequestInit,
+): Promise<T> {
+  const response = await fetch(`/api/v1${path}`, {
+    ...init,
+    headers: {
+      ...(init?.body && !(init.body instanceof FormData)
+        ? { 'Content-Type': 'application/json' }
+        : {}),
+      ...init?.headers,
+    },
+  });
+
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    const message =
+      body &&
+        typeof body === 'object' &&
+        'error' in body &&
+        body.error &&
+        typeof body.error === 'object' &&
+        'message' in body.error &&
+        typeof body.error.message === 'string'
+        ? body.error.message
+        : response.statusText;
+    throw new ApiError(response.status, message || `HTTP ${response.status}`);
+  }
+
+  return schema.parse(await response.json());
+}
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  body: JSON.stringify(body),
+});
+
+export const PAGE_SIZE = 60;
+
+export const thumbnailUrl = (id: string, type = 'md') =>
+  `/api/v1/photos/${encodeURIComponent(id)}/thumbnails?type=${type}`;
+
+export const api = {
+  photos: (query: PhotoListQuery, albumId?: string, signal?: AbortSignal) =>
+    request(
+      `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos?${new URLSearchParams(
+        Object.entries(query).map(([key, value]) => [key, String(value)]),
+      )}`,
+      photoGroupsDtoSchema,
+      { signal },
+    ),
+  photo: (id: string, signal?: AbortSignal) =>
+    request(`/photos/${encodeURIComponent(id)}`, photoDetailDtoSchema, { signal }),
+  deletePhotos: (photoIds: string[]) =>
+    request('/photos', batchResultSchema, json('DELETE', { photoIds })),
+  albums: (query: AlbumListQuery, signal?: AbortSignal) =>
+    request(
+      `/albums?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`,
+      albumGroupsDtoSchema,
+      { signal },
+    ),
+  album: (id: string) => request(`/albums/${encodeURIComponent(id)}`, albumDtoSchema),
+  createAlbum: (title: string) => request('/albums', albumDtoSchema, json('POST', { title })),
+  updateAlbum: (id: string, body: AlbumUpdateBody) =>
+    request(`/albums/${encodeURIComponent(id)}`, albumDtoSchema, json('PUT', body)),
+  deleteAlbum: (id: string) =>
+    request('/albums', batchResultSchema, json('DELETE', { albumIds: [id] })),
+  albumPhotos: (id: string, photoIds: string[], method: 'POST' | 'DELETE') =>
+    request(
+      `/albums/${encodeURIComponent(id)}/photos`,
+      batchResultSchema,
+      json(method, { photoIds }),
+    ),
+  cover: (id: string, photoId: string | null) =>
+    request(`/albums/${encodeURIComponent(id)}/cover`, albumDtoSchema, json('PUT', { photoId })),
+  settings: () => request('/settings', settingsDtoSchema),
+  saveSettings: (body: SettingsDto) => request('/settings', settingsDtoSchema, json('PUT', body)),
+  scan: () => request('/photos/scan', taskAcceptedSchema, { method: 'POST' }),
+  upload: (body: FormData) =>
+    request('/photos/upload', taskAcceptedSchema, { method: 'POST', body }),
+  task: (type: 'scan' | 'upload', id: string, signal?: AbortSignal) =>
+    request(`/photos/${type}/${encodeURIComponent(id)}`, taskDtoSchema, { signal }),
+};
+
+// The API groups each page independently, so boundary groups must be merged.
+export function mergePhotoPages(pages: PhotoGroupDto[][]): PhotoGroupDto[] {
+  const groups = new Map<string, PhotoGroupDto>();
+  const seen = new Set<string>();
+  for (const page of pages)
+    for (const group of page) {
+      const target = groups.get(group.title) ?? { title: group.title, photos: [] };
+      for (const photo of group.photos)
+        if (!seen.has(photo.photoId)) {
+          target.photos.push(photo);
+          seen.add(photo.photoId);
+        }
+      groups.set(group.title, target);
+    }
+  return [...groups.values()];
+}
+
+export function mergeAlbumPages(pages: AlbumGroupDto[][]): AlbumGroupDto[] {
+  const groups = new Map<string, AlbumGroupDto>();
+  const seen = new Set<string>();
+  for (const page of pages)
+    for (const group of page) {
+      const target = groups.get(group.title) ?? { title: group.title, albums: [] };
+      for (const album of group.albums)
+        if (!seen.has(album.albumId)) {
+          target.albums.push(album);
+          seen.add(album.albumId);
+        }
+      groups.set(group.title, target);
+    }
+  return [...groups.values()];
+}
