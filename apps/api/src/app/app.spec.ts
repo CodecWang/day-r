@@ -12,6 +12,10 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from './app.ts';
 import type { ApiDaos, Database } from './database.ts';
+import { mkdtemp, mkdir, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { IngestionOptions } from './services/ingestion.ts';
 
 const album = { albumId: 'album001', title: 'Travel', coverId: null, pinned: false };
 const photo = {
@@ -41,6 +45,7 @@ function createTestDatabase() {
       clearCoversByPhotoIds: vi
         .fn<ApiDaos['album']['clearCoversByPhotoIds']>()
         .mockResolvedValue({ count: 1 }),
+      setCoverIfEmpty: vi.fn<ApiDaos['album']['setCoverIfEmpty']>().mockResolvedValue({ count: 1 }),
       addPhotos: vi.fn<ApiDaos['album']['addPhotos']>().mockResolvedValue({ count: 1 }),
       removePhotos: vi.fn<ApiDaos['album']['removePhotos']>().mockResolvedValue({ count: 1 }),
     },
@@ -109,6 +114,169 @@ describe('API', () => {
     database = createTestDatabase();
     server = Fastify();
     await server.register(app, { database });
+  });
+
+  describe('ingestion API failures', () => {
+    let server: FastifyInstance;
+    let root: string;
+    let database: Database;
+    let options: IngestionOptions;
+    const task = {
+      id: 1,
+      taskId: 'task0001',
+      type: 'scan',
+      status: 'pending',
+      total: 0,
+      processed: 0,
+      success: 0,
+      failed: 0,
+      skipped: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    beforeEach(async () => {
+      root = await mkdtemp(join(tmpdir(), 'day-r-upload-unit-'));
+      database = createTestDatabase();
+      options = {
+        mediaRoot: root,
+        queue: {
+          add: vi
+            .fn<IngestionOptions['queue']['add']>()
+            .mockRejectedValue(new Error('Redis unavailable')),
+          ready: vi.fn<IngestionOptions['queue']['ready']>().mockResolvedValue(undefined),
+          close: vi.fn<IngestionOptions['queue']['close']>().mockResolvedValue(undefined),
+        },
+        daos: {
+          queueTask: {
+            findByTaskId: vi
+              .fn<IngestionOptions['daos']['queueTask']['findByTaskId']>()
+              .mockResolvedValue(task),
+            create: vi
+              .fn<IngestionOptions['daos']['queueTask']['create']>()
+              .mockResolvedValue(task),
+            update: vi
+              .fn<IngestionOptions['daos']['queueTask']['update']>()
+              .mockResolvedValue(task),
+          },
+          thumbnail: {
+            findByPhotoIdAndType: vi
+              .fn<IngestionOptions['daos']['thumbnail']['findByPhotoIdAndType']>()
+              .mockResolvedValue(null),
+            listByPhotoId: vi.fn<IngestionOptions['daos']['thumbnail']['listByPhotoId']>(),
+            create: vi.fn<IngestionOptions['daos']['thumbnail']['create']>(),
+          },
+        },
+      };
+      server = Fastify();
+      await server.register(app, { database, ingestion: options });
+    });
+
+    afterEach(async () => {
+      await server.close();
+      await rm(root, { recursive: true, force: true });
+    });
+
+    function multipart(files: number, albumIds?: string) {
+      const parts = Array.from(
+        { length: files },
+        () =>
+          '--test-boundary\r\nContent-Disposition: form-data; name="files"; filename="../../escape.png"\r\n' +
+          'Content-Type: image/png\r\n\r\nimage bytes\r\n',
+      );
+      if (albumIds !== undefined)
+        parts.push(
+          '--test-boundary\r\nContent-Disposition: form-data; name="albumIds"\r\n\r\n' +
+            albumIds +
+            '\r\n',
+        );
+      return parts.join('') + '--test-boundary--\r\n';
+    }
+
+    it('rejects missing scan configuration instead of returning empty success', async () => {
+      const response = await server.inject({ method: 'POST', url: '/api/v1/photos/scan' });
+      expect(response.statusCode).toBe(400);
+      expect(options.queue.add).not.toHaveBeenCalled();
+      expect(options.daos.queueTask.create).not.toHaveBeenCalled();
+    });
+
+    it('persists enqueue failure and returns 503 when Redis is unavailable', async () => {
+      vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
+        key: 'photoDirs',
+        value: JSON.stringify(['/photos']),
+      });
+      const response = await server.inject({ method: 'POST', url: '/api/v1/photos/scan' });
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toMatchObject({ error: { code: 'QUEUE_UNAVAILABLE' } });
+      expect(options.daos.queueTask.update).toHaveBeenCalledWith(
+        expect.stringMatching(/^[A-Za-z0-9_-]{8}$/),
+        { status: 'failed' },
+      );
+    });
+
+    it('removes staged files when multipart validation fails', async () => {
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/v1/photos/upload',
+        headers: { 'content-type': 'multipart/form-data; boundary=test-boundary' },
+        payload: multipart(1, 'not JSON'),
+      });
+      expect(response.statusCode).toBe(400);
+      expect(await readdir(join(root, 'uploads'))).toEqual([]);
+      expect(options.queue.add).not.toHaveBeenCalled();
+    });
+
+    it('enforces the ten-file limit and cleans rejected uploads', async () => {
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/v1/photos/upload',
+        headers: { 'content-type': 'multipart/form-data; boundary=test-boundary' },
+        payload: multipart(11),
+      });
+      expect(response.statusCode).toBe(413);
+      expect(await readdir(join(root, 'uploads'))).toEqual([]);
+      expect(options.queue.add).not.toHaveBeenCalled();
+    });
+
+    it('retains task-owned staging after an ambiguous enqueue failure without using client filenames', async () => {
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/v1/photos/upload',
+        headers: { 'content-type': 'multipart/form-data; boundary=test-boundary' },
+        payload: multipart(1, '[]'),
+      });
+      expect(response.statusCode).toBe(503);
+      const [directory] = await readdir(join(root, 'uploads'));
+      expect(directory).toMatch(/^[A-Za-z0-9_-]{8}$/);
+      const files = await readdir(join(root, 'uploads', directory));
+      expect(files).toHaveLength(1);
+      expect(files[0]).toMatch(/^[A-Za-z0-9_-]{8}$/);
+      expect(options.daos.queueTask.update).toHaveBeenCalledWith(directory, { status: 'failed' });
+    });
+
+    it('does not expose scan tasks through the upload status endpoint', async () => {
+      const response = await server.inject('/api/v1/photos/upload/task0001');
+      expect(response.statusCode).toBe(404);
+    });
+
+    it('rejects thumbnail paths outside shared storage', async () => {
+      await mkdir(join(root, 'thumbnails'));
+      vi.mocked(options.daos.thumbnail.findByPhotoIdAndType).mockResolvedValue({
+        id: 1,
+        photoId: 'photo001',
+        filePath: '../outside.webp',
+        type: 'md',
+        size: 1,
+        width: 1,
+        height: 1,
+        format: 'webp',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const response = await server.inject('/api/v1/photos/photo001/thumbnails');
+      expect(response.statusCode).toBe(500);
+      expect(response.body).not.toContain('outside.webp');
+    });
   });
 
   afterEach(async () => {

@@ -1,0 +1,166 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { createReadStream, constants } from 'node:fs';
+import { copyFile, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { encode } from 'blurhash';
+import exifr from 'exifr';
+import sharp, { type Metadata, type Sharp } from 'sharp';
+import { mediaPaths } from '@day-r/queue';
+import { z } from 'zod';
+import type { ImportedImage } from './repository.ts';
+
+export interface WorkerLogger {
+  error(error: unknown, message: string): void;
+  warn(error: unknown, message: string): void;
+}
+
+export class ImageInputError extends Error {}
+
+const exifSchema = z.object({
+  DateTimeOriginal: z.date().optional(),
+  Make: z.string().max(50).optional(),
+  Model: z.string().max(50).optional(),
+  ISO: z.number().int().nonnegative().optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+});
+
+export function createImageProcessor(mediaRoot: string, logger: WorkerLogger) {
+  const paths = mediaPaths(mediaRoot);
+  return async function prepareImage(filePath: string, upload: boolean): Promise<ImportedImage> {
+    const photoId = randomBytes(6).toString('base64url');
+    let metadata: Metadata;
+    let fileStat: Awaited<ReturnType<typeof stat>>;
+    let hash: string;
+    try {
+      fileStat = await stat(filePath);
+      const hasher = createHash('md5');
+      for await (const chunk of createReadStream(filePath)) hasher.update(chunk);
+      hash = hasher.digest('hex');
+      metadata = await sharp(filePath, { limitInputPixels: 100_000_000 }).metadata();
+      if (!metadata.width || !metadata.height) throw new Error('Image dimensions are missing');
+    } catch (error) {
+      throw new ImageInputError(`Cannot read image: ${filePath}`, { cause: error });
+    }
+    const base = sharp(filePath, { limitInputPixels: 100_000_000 }).rotate();
+    async function render(image: Sharp) {
+      try {
+        return await image.toBuffer({ resolveWithObject: true });
+      } catch (error) {
+        throw new ImageInputError(`Cannot decode image: ${filePath}`, { cause: error });
+      }
+    }
+    const thumbnailDir = join(paths.thumbnails, hash);
+    await mkdir(thumbnailDir, { recursive: true });
+    const thumbnails: ImportedImage['thumbnails'] = [];
+    for (const [type, size] of [
+      ['sm', 256],
+      ['md', 1024],
+      ['lg', 2048],
+    ] as const) {
+      const { data, info } = await render(
+        base
+          .clone()
+          .resize({
+            width: size,
+            height: size,
+            fit: 'inside',
+            withoutEnlargement: true,
+          })
+          .webp({ quality: 80 }),
+      );
+      const target = join(thumbnailDir, `${type}.webp`);
+      const temporary = `${target}.${photoId}.tmp`;
+      try {
+        await writeFile(temporary, data, { flag: 'wx' });
+        await rename(temporary, target);
+      } finally {
+        await rm(temporary, { force: true });
+      }
+      thumbnails.push({
+        type,
+        filePath: `${hash}/${type}.webp`,
+        size: info.size,
+        width: info.width,
+        height: info.height,
+        format: 'webp',
+      });
+    }
+    const preview = await render(
+      base
+        .clone()
+        .resize({
+          width: 32,
+          height: 32,
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .flatten({ background: '#ffffff' })
+        .ensureAlpha()
+        .raw(),
+    );
+    let exif: z.infer<typeof exifSchema> = {};
+    try {
+      const rawExif = metadata.exif;
+      // Sharp prefixes its TIFF payload with the six-byte EXIF marker.
+      const tiff = rawExif?.subarray(0, 6).equals(Buffer.from('Exif\0\0'))
+        ? rawExif.subarray(6)
+        : rawExif;
+      const parsed: unknown = tiff
+        ? await exifr.parse(tiff, {
+            pick: ['DateTimeOriginal', 'Make', 'Model', 'ISO', 'latitude', 'longitude'],
+          })
+        : undefined;
+      exif = exifSchema.parse(parsed ?? {});
+    } catch (error) {
+      logger.warn(error, `EXIF metadata could not be decoded: ${filePath}`);
+    }
+    let storedPath = filePath;
+    if (upload) {
+      await mkdir(paths.originals, { recursive: true });
+      storedPath = join(paths.originals, `${hash}.${metadata.format}`);
+      try {
+        await copyFile(filePath, storedPath, constants.COPYFILE_EXCL);
+      } catch (error) {
+        if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
+      }
+    }
+    if (storedPath.length > 255)
+      throw new Error('Photo path exceeds the database limit of 255 characters');
+    const currentStat = await stat(filePath);
+    if (currentStat.size !== fileStat.size || currentStat.mtimeMs !== fileStat.mtimeMs) {
+      throw new Error(`Image changed during import; retry is required: ${filePath}`);
+    }
+    if (exif.ISO !== undefined && exif.ISO > 32767) {
+      logger.warn(
+        new Error('ISO exceeds the database SmallInt range'),
+        `ISO was not stored: ${filePath}`,
+      );
+    }
+    const rotated = [5, 6, 7, 8].includes(metadata.orientation ?? 1);
+    return {
+      photoId,
+      hash,
+      filePath: storedPath,
+      ratio: rotated ? metadata.height / metadata.width : metadata.width / metadata.height,
+      blurHash: encode(
+        new Uint8ClampedArray(preview.data),
+        preview.info.width,
+        preview.info.height,
+        4,
+        3,
+      ),
+      birthTime: exif.DateTimeOriginal ?? fileStat.birthtime,
+      modifiedTime: fileStat.mtime,
+      exif: {
+        shotTime: exif.DateTimeOriginal,
+        cameraMake: exif.Make,
+        cameraModel: exif.Model,
+        iso: exif.ISO !== undefined && exif.ISO <= 32767 ? exif.ISO : undefined,
+        gpsLatitude: exif.latitude,
+        gpsLongitude: exif.longitude,
+      },
+      thumbnails,
+    };
+  };
+}

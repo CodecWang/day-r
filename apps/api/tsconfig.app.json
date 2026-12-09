@@ -29,6 +29,9 @@
   ],
   "references": [
     {
+      "path": "../../libs/queue/tsconfig.lib.json"
+    },
+    {
       "path": "../../libs/dto/tsconfig.lib.json"
     },
     {

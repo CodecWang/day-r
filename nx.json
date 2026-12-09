@@ -60,7 +60,7 @@
     "@nx/js/node",
     {
       "plugin": "@nx/js/typescript",
-      "include": ["apps/api/*"],
+      "include": ["apps/api/*", "apps/worker/*"],
       "options": {
         "typecheck": false,
         "build": {

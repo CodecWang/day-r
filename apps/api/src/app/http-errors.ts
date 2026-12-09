@@ -10,6 +10,7 @@ export const errorResponses = {
   413: errorResponseSchema,
   415: errorResponseSchema,
   500: errorResponseSchema,
+  503: errorResponseSchema,
 };
 
 export class NotFoundError extends Error {
@@ -17,6 +18,9 @@ export class NotFoundError extends Error {
     super(`${resource} not found`);
   }
 }
+
+export class BadRequestError extends Error {}
+export class ServiceUnavailableError extends Error {}
 
 export function installErrorHandler(fastify: FastifyInstance) {
   fastify.setNotFoundHandler((_request, reply) => {
@@ -26,6 +30,13 @@ export function installErrorHandler(fastify: FastifyInstance) {
   });
 
   fastify.setErrorHandler((error, request, reply) => {
+    if (error instanceof BadRequestError) {
+      return reply.code(400).send({ error: { code: 'INVALID_REQUEST', message: error.message } });
+    }
+    if (error instanceof ServiceUnavailableError) {
+      request.log.error({ err: error }, 'Queue submission failed');
+      return reply.code(503).send({ error: { code: 'QUEUE_UNAVAILABLE', message: error.message } });
+    }
     if (hasZodFastifySchemaValidationErrors(error)) {
       return reply.code(400).send({
         error: { code: 'VALIDATION_ERROR', message: 'Request validation failed' },

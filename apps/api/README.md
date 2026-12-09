@@ -23,15 +23,24 @@ access Prisma directly.
 From the workspace root:
 
 ```sh
+cp .env.example .env
+# Edit .env with your MySQL connection and absolute media directory.
 pnpm --filter @day-r/db exec prisma generate --schema prisma/schema.prisma
-export DATABASE_URL='mysql://USER:PASSWORD@127.0.0.1:3306/DATABASE'
 pnpm exec nx serve api
 ```
 
 `DATABASE_URL` is required. `HOST` defaults to `127.0.0.1`, and `PORT` defaults
-to `3001`. Supply environment variables in the shell or your process manager;
-the application does not automatically load the database library's `.env`.
-The MySQL schema must already exist.
+to `3001`. Nx automatically loads the workspace-root `.env` for `nx serve`;
+shell environment variables take precedence. Copy the template only on first
+setup, so you do not overwrite existing configuration. The `.env` file is
+ignored by Git. Direct Node execution still requires environment variables
+from the shell, a process manager, or Node's `--env-file` option.
+The application does not automatically load the database library's `.env`.
+The MySQL schema and Redis instance must already exist; set `REDIS_URL` to your
+existing Redis connection.
+`MEDIA_ROOT` is required and must be an absolute shared directory. Redis is
+checked before HTTP startup. Configure and run the [worker](../worker/README.md)
+with the same database, Redis URL, optional `QUEUE_PREFIX`, and media root.
 
 ```sh
 curl http://127.0.0.1:3001/health
@@ -50,22 +59,27 @@ authentication is implemented.
 
 All resource endpoints are under `/api/v1`.
 
-| Method | Path                      | Purpose                                             |
-| ------ | ------------------------- | --------------------------------------------------- |
-| GET    | `/photos`                 | List/group photo summaries                          |
-| GET    | `/photos/:photoId`        | Photo metadata, EXIF, thumbnail metadata            |
-| DELETE | `/photos`                 | Delete photo database records by `{ photoIds }`     |
-| GET    | `/albums`                 | List/group albums with photo counts                 |
-| POST   | `/albums`                 | Create an album with `{ title }`; returns 201       |
-| DELETE | `/albums`                 | Delete albums by `{ albumIds }`                     |
-| GET    | `/albums/:albumId`        | Read an album                                       |
-| PUT    | `/albums/:albumId`        | Update `{ title?, pinned? }`; at least one required |
-| PUT    | `/albums/:albumId/cover`  | Set/clear cover with `{ photoId: string \| null }`  |
-| GET    | `/albums/:albumId/photos` | List/group photos restricted to that album          |
-| POST   | `/albums/:albumId/photos` | Add `{ photoIds }` and use the first as cover       |
-| DELETE | `/albums/:albumId/photos` | Remove `{ photoIds }` memberships                   |
-| GET    | `/settings`               | Read settings as a JSON object                      |
-| PUT    | `/settings`               | Atomically upsert the supplied JSON key/value pairs |
+| Method | Path                                  | Purpose                                                   |
+| ------ | ------------------------------------- | --------------------------------------------------------- |
+| GET    | `/photos`                             | List/group photo summaries                                |
+| GET    | `/photos/:photoId`                    | Photo metadata, EXIF, thumbnail metadata                  |
+| DELETE | `/photos`                             | Delete photo database records by `{ photoIds }`           |
+| POST   | `/photos/scan`                        | Enqueue a scan using the `photoDirs` setting; returns 202 |
+| GET    | `/photos/scan/:taskId`                | Read scan progress                                        |
+| POST   | `/photos/upload`                      | Stream multipart files and enqueue ingestion; returns 202 |
+| GET    | `/photos/upload/:taskId`              | Read upload progress                                      |
+| GET    | `/photos/:photoId/thumbnails?type=md` | Stream an sm/md/lg thumbnail                              |
+| GET    | `/albums`                             | List/group albums with photo counts                       |
+| POST   | `/albums`                             | Create an album with `{ title }`; returns 201             |
+| DELETE | `/albums`                             | Delete albums by `{ albumIds }`                           |
+| GET    | `/albums/:albumId`                    | Read an album                                             |
+| PUT    | `/albums/:albumId`                    | Update `{ title?, pinned? }`; at least one required       |
+| PUT    | `/albums/:albumId/cover`              | Set/clear cover with `{ photoId: string \| null }`        |
+| GET    | `/albums/:albumId/photos`             | List/group photos restricted to that album                |
+| POST   | `/albums/:albumId/photos`             | Add `{ photoIds }` and use the first as cover             |
+| DELETE | `/albums/:albumId/photos`             | Remove `{ photoIds }` memberships                         |
+| GET    | `/settings`                           | Read settings as a JSON object                            |
+| PUT    | `/settings`                           | Atomically upsert the supplied JSON key/value pairs       |
 
 Photo queries support:
 
@@ -117,8 +131,38 @@ or foreign-key conflicts return 409. Bulk deletion returns the affected count
 even when some IDs do not exist. Unexpected errors and invalid response DTOs
 are logged and return a generic 500 without database details.
 
-File uploads, directory scanning, task queues, and thumbnail file serving are
-intentionally outside this application's current scope.
+## Scan and upload
+
+Set `photoDirs` to a nonempty array of absolute paths before scanning:
+
+```sh
+curl -X PUT http://127.0.0.1:3001/api/v1/settings \
+  -H 'Content-Type: application/json' \
+  -d '{"photoDirs":["/absolute/path/to/photos"]}'
+curl -X POST http://127.0.0.1:3001/api/v1/photos/scan
+curl -X POST http://127.0.0.1:3001/api/v1/photos/upload \
+  -F 'files=@/absolute/path/to/image.jpg' \
+  -F 'albumIds=["album001"]'
+```
+
+Repeat `files` for multiple images. A request accepts 1–10 files, each at most
+50 MiB, and at most one optional `albumIds` field containing a JSON array
+(up to 1000 IDs). The API validates album IDs and streams to disk rather than
+buffering entire uploads. Image validity is determined asynchronously by the
+worker, not by trusting the client-provided MIME type or filename.
+
+Accepted jobs return `{ taskId, jobId }`. Poll the matching scan/upload endpoint
+for status, total/processed/success/failed/skipped counts and timestamps.
+Redis submission failure marks the task failed and returns 503; staged files
+are retained because Redis may have accepted an ambiguously failed request.
+Invalid multipart submissions are rejected with 400/413 and cleaned up.
+
+Thumbnail queries accept `sm`, `md` (default), or `lg`. Missing records/files
+return 404. Paths are confined to the thumbnail directory, including real-path
+checks; originals and internal paths are not exposed.
+
+The worker never deletes scanned originals. It reconciles missing file paths
+only, and preserves photo records. See [worker behavior](../worker/README.md).
 
 ## Validation
 
@@ -128,5 +172,5 @@ pnpm exec nx test db
 ```
 
 API tests use injected DAO doubles, not a live MySQL database. They also cover
-an actual HTTP health request. Runtime query compatibility still requires a
-configured database.
+an actual HTTP health request. The separate
+[ingestion E2E target](../api-e2e/README.md#ingestion-e2e) verifies the real stack.

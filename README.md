@@ -4,8 +4,16 @@
 
 - [Fastify API](apps/api/README.md): photo, album, and settings endpoints.
 - [Zod DTO library](libs/dto/README.md): shared request and response contracts.
+- [Photo worker](apps/worker/README.md): BullMQ/Redis scanning and upload ingestion.
+- [Shared queue library](libs/queue/README.md): validated jobs and connection factories.
 
-With `DATABASE_URL` configured, run `pnpm exec nx serve api` (port 3001).
+Copy [`.env.example`](.env.example) to `.env` in the workspace root and replace
+the placeholder database credentials and media path. Nx automatically loads
+this file for both API and worker; `.env` is ignored by Git.
+Configure `DATABASE_URL`, an absolute shared `MEDIA_ROOT`, and `REDIS_URL` for
+your existing Redis instance (default `redis://127.0.0.1:6379`). Then run
+`pnpm exec nx serve api` (port 3001) and `pnpm exec nx serve worker` in separate
+terminals, using the same optional `QUEUE_PREFIX`.
 
 <a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
 

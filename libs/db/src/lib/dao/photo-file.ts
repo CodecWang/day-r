@@ -13,5 +13,21 @@ export function createPhotoFileDao(client: Pick<DaoClient, 'photoFile'>) {
     addToPhoto(photoId: string, filePath: string) {
       return client.photoFile.create({ data: { photoId, filePath } });
     },
+
+    upsertByPath(photoId: string, filePath: string) {
+      return client.photoFile.upsert({
+        where: { filePath },
+        create: { photoId, filePath },
+        update: { photoId, updatedAt: new Date() },
+      });
+    },
+
+    listByDirectory(directoryPrefix: string) {
+      return client.photoFile.findMany({ where: { filePath: { startsWith: directoryPrefix } } });
+    },
+
+    deleteByPath(filePath: string) {
+      return client.photoFile.deleteMany({ where: { filePath } });
+    },
   };
 }

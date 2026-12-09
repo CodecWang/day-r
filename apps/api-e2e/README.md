@@ -29,16 +29,37 @@ does not cache results and is separate from the workspace's unit-test runs.
 Its implicit dependency on `api` lets Nx affected-project analysis include it
 when the API changes.
 
-## Current scope
+## Health smoke test
 
 Only a read-only HTTP health smoke test is included. This verifies server
 reachability, not database connectivity or transaction behavior. No database
 data is read, written, or removed.
 
-Before adding stateful business E2E tests, provision an isolated test MySQL
-database and fixtures. Do not point mutation tests at a development or
-production database. Database provisioning and full photo/album/settings E2E
-scenarios are intentionally not part of this initial scaffold.
+## Ingestion E2E
+
+This separate target starts its own built API and worker processes on an
+ephemeral HTTP port, uses a unique Redis prefix and temporary media/source
+directories, and stops only the processes it created. It verifies scanning,
+uploading, hash deduplication, album associations, thumbnails, invalid images
+and stale-path reconciliation against real MySQL and Redis.
+
+Provision dedicated test MySQL/Redis instances first, then apply the schema
+**only to the test database**:
+
+```sh
+export TEST_DATABASE_URL='mysql://USER:PASSWORD@127.0.0.1:3307/day_r_test_ingestion'
+export TEST_REDIS_URL='redis://127.0.0.1:6380'
+DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter @day-r/db exec prisma db push
+pnpm exec nx run api-e2e:ingestion-e2e
+```
+
+The target fails unless both variables are supplied and the MySQL database
+name starts with `day_r_test_`. Never point it at development/production data.
+It is not included in the health smoke target or workspace unit-test runs.
+Fixtures clean up their own task/photo/album records and temporary files.
+The `photoDirs` setting is used in this dedicated test database, so do not
+share the database with concurrent unrelated test runs. Test infrastructure
+containers are managed externally, not by the test target.
 
 ```sh
 pnpm exec nx run-many -t typecheck,lint -p api-e2e

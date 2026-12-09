@@ -4,6 +4,12 @@
   "include": [],
   "references": [
     {
+      "path": "../../libs/dto"
+    },
+    {
+      "path": "../../libs/db"
+    },
+    {
       "path": "./tsconfig.spec.json"
     }
   ]

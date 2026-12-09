@@ -1,0 +1,32 @@
+{
+  "name": "@day-r/queue",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "@day-r/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@day-r/dto": "workspace:*",
+    "bullmq": "^6.7.10",
+    "redis": "^6.4.0",
+    "tslib": "^2.3.0",
+    "zod": "^4.6.7"
+  },
+  "nx": {
+    "name": "queue",
+    "tags": [
+      "platform:server",
+      "type:lib"
+    ]
+  }
+}

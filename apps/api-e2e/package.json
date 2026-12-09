@@ -2,5 +2,11 @@
   "name": "@day-r/api-e2e",
   "version": "0.0.1",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "@day-r/db": "workspace:*",
+    "@day-r/dto": "workspace:*",
+    "@prisma/adapter-mariadb": "^7.10.1",
+    "sharp": "^0.35.6"
+  }
 }

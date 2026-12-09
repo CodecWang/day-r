@@ -20,6 +20,12 @@
     },
     {
       "path": "./apps/api-e2e"
+    },
+    {
+      "path": "./apps/worker"
+    },
+    {
+      "path": "./libs/queue"
     }
   ]
 }

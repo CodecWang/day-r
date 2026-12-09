@@ -1,0 +1,44 @@
+import { idSchema } from '@day-r/dto';
+import { isAbsolute } from 'node:path';
+import { z } from 'zod';
+
+const absolutePath = z.string().min(1).refine(isAbsolute, 'An absolute path is required');
+export const ingestionJobSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('scan'),
+    taskId: idSchema,
+    photoDirs: z.array(absolutePath).min(1),
+  }),
+  z.strictObject({
+    type: z.literal('upload'),
+    taskId: idSchema,
+    files: z
+      .array(z.strictObject({ name: z.string().min(1), path: idSchema }))
+      .min(1)
+      .max(10),
+    albumIds: z.array(idSchema).max(1000),
+  }),
+]);
+
+export type IngestionJob = z.infer<typeof ingestionJobSchema>;
+export interface IngestionResult {
+  total: number;
+  processed: number;
+  success: number;
+  failed: number;
+  skipped: number;
+}
+export interface JobContext {
+  attempt: number;
+  maxAttempts: number;
+  progress(value: IngestionResult): Promise<void>;
+}
+export interface QueueConfig {
+  redisUrl: string;
+  prefix?: string;
+}
+export interface IngestionQueue {
+  add(data: IngestionJob): Promise<{ jobId: string }>;
+  ready(): Promise<void>;
+  close(): Promise<void>;
+}

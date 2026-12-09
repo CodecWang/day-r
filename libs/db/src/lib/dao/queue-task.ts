@@ -12,7 +12,10 @@ export function createQueueTaskDao(client: Pick<DaoClient, 'queueTask'>) {
     },
 
     update(taskId: string, data: Prisma.QueueTaskUpdateInput) {
-      return client.queueTask.update({ where: { taskId }, data });
+      return client.queueTask.update({
+        where: { taskId },
+        data: { ...data, updatedAt: new Date() },
+      });
     },
   };
 }

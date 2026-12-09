@@ -8,6 +8,7 @@ export default defineConfig(() => ({
     watch: false,
     environment: 'node',
     include: ['src/**/*.spec.ts'],
+    exclude: ['src/ingestion/**/*.spec.ts'],
     passWithNoTests: false,
     testTimeout: 10_000,
     reporters: ['default'],

@@ -22,18 +22,21 @@ entry point is `dist/src/index.js`.
 QueueTask, Setting, and Thumbnail, in separate model files. They expose business
 operations rather than forwarding the full Prisma CRUD API:
 
-| DAO        | Operations                                                                                                                        |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Album      | `findByAlbumId`, `list`, `create`, `update`, `setCover`, `deleteByAlbumIds`, `clearCoversByPhotoIds`, `addPhotos`, `removePhotos` |
-| AlbumPhoto | `findByAlbumAndPhotoId`, `addPhotos`, `removePhotos`                                                                              |
-| Photo      | `findByHash`, `findByPhotoId`, `list`, `listByAlbumId`, `create`, `update`, `deleteByPhotoIds`                                    |
-| Exif       | `findByPhotoId`, `upsertByPhotoId`                                                                                                |
-| PhotoFile  | `findByPath`, `listByPhotoId`, `addToPhoto`                                                                                       |
-| QueueTask  | `findByTaskId`, `create`, `update`                                                                                                |
-| Setting    | `list`, `findByKey`, `setValue`                                                                                                   |
-| Thumbnail  | `findByPhotoIdAndType`, `listByPhotoId`, `create`                                                                                 |
+| DAO        | Operations                                                                                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Album      | `findByAlbumId`, `list`, `create`, `update`, `setCover`, `setCoverIfEmpty`, `deleteByAlbumIds`, `clearCoversByPhotoIds`, `addPhotos`, `removePhotos` |
+| AlbumPhoto | `findByAlbumAndPhotoId`, `addPhotos`, `removePhotos`                                                                                                 |
+| Photo      | `findByHash`, `findByPhotoId`, `list`, `listByAlbumId`, `create`, `update`, `deleteByPhotoIds`                                                       |
+| Exif       | `findByPhotoId`, `upsertByPhotoId`                                                                                                                   |
+| PhotoFile  | `findByPath`, `listByPhotoId`, `addToPhoto`, `upsertByPath`, `listByDirectory`, `deleteByPath`                                                       |
+| QueueTask  | `findByTaskId`, `create`, `update`                                                                                                                   |
+| Setting    | `list`, `findByKey`, `setValue`                                                                                                                      |
+| Thumbnail  | `findByPhotoIdAndType`, `listByPhotoId`, `create`                                                                                                    |
 
 `findBy*` methods return `null` when no record exists; lists return arrays.
+`listByDirectory` accepts an absolute prefix ending in the platform's path
+separator; callers must preserve directory boundaries. Queue task updates set
+`updatedAt` explicitly because the introspected schema has no `@updatedAt`.
 Database errors, including writes targeting missing records, propagate to the
 caller unchanged. `findByKey` returns `{ key, value } | null`, distinguishing a
 missing setting from a stored null value.

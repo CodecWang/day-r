@@ -1,0 +1,100 @@
+import { randomBytes } from 'node:crypto';
+import { open, realpath, rm } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
+import type { createDaos } from '@day-r/db';
+import { photoDirectoriesSchema, taskDtoSchema, type TaskAccepted, type TaskDto } from '@day-r/dto';
+import { mediaPaths, resolveWithin, type IngestionJob, type IngestionQueue } from '@day-r/queue';
+import type { Database } from '../database.ts';
+import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../http-errors.ts';
+
+export interface IngestionOptions {
+  mediaRoot: string;
+  queue: IngestionQueue;
+  daos: Pick<ReturnType<typeof createDaos>, 'queueTask' | 'thumbnail'>;
+}
+
+export function createIngestionService(database: Database, options: IngestionOptions) {
+  const paths = mediaPaths(options.mediaRoot);
+  const tasks = options.daos.queueTask;
+  async function enqueue(data: IngestionJob): Promise<TaskAccepted> {
+    try {
+      const { jobId } = await options.queue.add(data);
+      return { taskId: data.taskId, jobId };
+    } catch (error) {
+      await tasks.update(data.taskId, { status: 'failed' });
+      throw new ServiceUnavailableError('Task could not be queued', { cause: error });
+    }
+  }
+  return {
+    async scan(): Promise<TaskAccepted> {
+      const setting = await database.daos.setting.findByKey('photoDirs');
+      if (!setting?.value) throw new BadRequestError('Configure photoDirs before scanning');
+      let raw: unknown;
+      try {
+        raw = JSON.parse(setting.value);
+      } catch (error) {
+        throw new BadRequestError('photoDirs must contain a JSON array', { cause: error });
+      }
+      const result = photoDirectoriesSchema.safeParse(raw);
+      if (!result.success || !result.data.every(isAbsolute)) {
+        throw new BadRequestError('photoDirs must contain absolute directory paths');
+      }
+      const taskId = randomBytes(6).toString('base64url');
+      await tasks.create({ taskId, type: 'scan' });
+      return enqueue({ type: 'scan', taskId, photoDirs: result.data });
+    },
+
+    async upload(
+      taskId: string,
+      files: Extract<IngestionJob, { type: 'upload' }>['files'],
+      albumIds: string[],
+    ): Promise<TaskAccepted> {
+      try {
+        for (const albumId of albumIds) {
+          if (!(await database.daos.album.findByAlbumId(albumId))) throw new NotFoundError('Album');
+        }
+        await tasks.create({ taskId, type: 'upload', total: files.length });
+      } catch (error) {
+        await rm(resolveWithin(paths.uploads, taskId), { recursive: true, force: true });
+        throw error;
+      }
+      return enqueue({ type: 'upload', taskId, files, albumIds });
+    },
+
+    async status(taskId: string, type: 'scan' | 'upload'): Promise<TaskDto> {
+      const task = await tasks.findByTaskId(taskId);
+      if (!task || task.type !== type) throw new NotFoundError('Task');
+      return taskDtoSchema.parse({
+        taskId: task.taskId,
+        type: task.type,
+        status: task.status,
+        total: task.total,
+        processed: task.processed,
+        success: task.success,
+        failed: task.failed,
+        skipped: task.skipped,
+        createdAt: task.createdAt.toISOString(),
+        updatedAt: task.updatedAt.toISOString(),
+      });
+    },
+
+    async thumbnail(photoId: string, type: string) {
+      const thumbnail = await options.daos.thumbnail.findByPhotoIdAndType(photoId, type);
+      if (!thumbnail) throw new NotFoundError('Thumbnail');
+      try {
+        const root = await realpath(paths.thumbnails);
+        const file = await realpath(resolveWithin(root, thumbnail.filePath));
+        resolveWithin(root, file);
+        const handle = await open(file, 'r');
+        return { stream: handle.createReadStream(), contentType: `image/${thumbnail.format}` };
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+          throw new NotFoundError('Thumbnail file');
+        }
+        throw error;
+      }
+    },
+  };
+}
+
+export type IngestionService = ReturnType<typeof createIngestionService>;
