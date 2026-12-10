@@ -78,7 +78,7 @@ export function DirectoryPicker({
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (!add.isPending) {
+        if (!add.isPending && replacement === null) {
           setOpen(value);
           navigate(null);
         }
@@ -90,7 +90,7 @@ export function DirectoryPicker({
           {t('addSource')}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent morphFrom="shell">
         <DialogHeader>
           <DialogTitle>{t('addSource')}</DialogTitle>
           <DialogDescription>{t('chooseSourceHint')}</DialogDescription>

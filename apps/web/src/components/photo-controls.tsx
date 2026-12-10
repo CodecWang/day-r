@@ -90,7 +90,7 @@ export function PhotoLayoutDialog() {
           <SlidersHorizontal />
         </IconButton>
       </DialogTrigger>
-      <DialogContent morphFromToolbar className="gap-0 p-0">
+      <DialogContent morphFrom="toolbar" className="gap-0 p-0">
         <div className="space-y-7 p-6">
           <DialogHeader>
             <DialogTitle>{t('layout')}</DialogTitle>
@@ -168,7 +168,7 @@ export function PhotoFilterDialog() {
           <ListFilter />
         </IconButton>
       </DialogTrigger>
-      <DialogContent morphFromToolbar className="content-start gap-8">
+      <DialogContent morphFrom="toolbar" className="content-start gap-8">
         <DialogHeader>
           <DialogTitle>{t('filter')}</DialogTitle>
           <DialogDescription>{t('layoutHint')}</DialogDescription>

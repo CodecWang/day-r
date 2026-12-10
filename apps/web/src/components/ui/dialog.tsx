@@ -9,7 +9,12 @@ import * as m from 'motion/react-m';
 
 import { Button } from '@/components/ui/button';
 import { useTranslations } from 'next-intl';
-import { ToolbarAnchorContext, toolbarTransition } from './action-toolbar';
+import {
+  morphTransition,
+  ShellAnchorContext,
+  ToolbarAnchorContext,
+  type MorphOrigin,
+} from './morph-origin';
 import { PortalContainerContext } from './portal-scope';
 
 const DialogOpenContext = React.createContext(false);
@@ -74,46 +79,75 @@ function DialogContent({
   children,
   showCloseButton = true,
   placement = 'center',
-  morphFromToolbar = false,
+  morphFrom,
   animated = true,
   overlayClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   placement?: 'center' | 'bottom' | 'right' | 'fullscreen';
-  morphFromToolbar?: boolean;
+  morphFrom?: MorphOrigin;
   animated?: boolean;
   overlayClassName?: string;
 }) {
   const t = useTranslations();
-  const anchor = React.useContext(ToolbarAnchorContext);
+  const toolbarAnchor = React.useContext(ToolbarAnchorContext);
+  const shellAnchor = React.useContext(ShellAnchorContext);
+  const anchor =
+    morphFrom === 'toolbar' ? toolbarAnchor : morphFrom === 'shell' ? shellAnchor : null;
   const open = React.useContext(DialogOpenContext);
   const reducedMotion = useReducedMotion();
-  const isToolbarPanel = morphFromToolbar && !!anchor;
+  const isMorphPanel = !!anchor;
   React.useLayoutEffect(() => {
-    if (!isToolbarPanel || !anchor || !open) return;
+    if (!anchor || !open) return;
     anchor.setExpanded(true);
     return () => anchor.setExpanded(false);
-  }, [isToolbarPanel, anchor, open]);
+  }, [anchor, open]);
   const closeButton = showCloseButton && (
     <DialogPrimitive.Close
       data-slot="dialog-close"
       className={cn(
         'rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
-        !isToolbarPanel && 'absolute top-4 right-4',
+        !isMorphPanel && 'absolute top-4 right-4',
       )}
     >
       <XIcon />
       <span className="sr-only">{t('close')}</span>
     </DialogPrimitive.Close>
   );
+  const morphCloseButton = closeButton && (
+    <m.div
+      layout={morphFrom === 'shell' ? 'position' : undefined}
+      className="absolute top-4 right-4 flex"
+      initial="closed"
+      animate="open"
+      exit="closed"
+      variants={{
+        open: {
+          opacity: 1,
+          transition: {
+            duration: reducedMotion ? 0 : 0.16,
+            delay: reducedMotion ? 0 : 0.1,
+          },
+        },
+        closed: {
+          opacity: 0,
+          transition: { duration: reducedMotion ? 0 : 0.1 },
+        },
+      }}
+    >
+      {closeButton}
+    </m.div>
+  );
   const content = (
     <ToolbarAnchorContext value={null}>
-      {children}
-      {closeButton}
+      <ShellAnchorContext value={null}>
+        {children}
+        {closeButton}
+      </ShellAnchorContext>
     </ToolbarAnchorContext>
   );
-  if (morphFromToolbar && anchor) {
+  if (anchor) {
     return (
       <AnimatePresence>
         {open && (
@@ -131,49 +165,41 @@ function DialogContent({
             <DialogPrimitive.Content forceMount asChild {...props}>
               <m.div
                 data-slot="dialog-content"
+                data-morph-origin={morphFrom}
+                layout
                 layoutRoot
-                className="fixed top-2 right-3 z-50 w-80 max-w-[calc(100%-1.5rem)] outline-none sm:right-4"
+                className={cn(
+                  'fixed z-50 outline-none',
+                  morphFrom === 'shell'
+                    ? 'bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 w-[32rem] max-w-[calc(100%-2rem)] -translate-x-1/2'
+                    : 'top-2 right-3 w-80 max-w-[calc(100%-1.5rem)] sm:right-4',
+                )}
               >
                 <m.div
-                  data-toolbar-panel=""
+                  data-toolbar-panel={morphFrom === 'toolbar' ? '' : undefined}
+                  data-shell-panel={morphFrom === 'shell' ? '' : undefined}
                   layoutId={anchor.layoutId}
                   className={cn(
-                    'material-surface relative isolate grid max-h-[calc(100dvh-1rem)] grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden border p-6 shadow-lg',
+                    'material-surface relative isolate grid grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden border p-6 shadow-lg',
+                    morphFrom === 'shell'
+                      ? 'max-h-[calc(100dvh-2rem)]'
+                      : 'max-h-[calc(100dvh-1rem)]',
                     className,
                   )}
                   style={{ borderRadius: 32 }}
-                  transition={toolbarTransition}
+                  transition={morphTransition}
                   initial="closed"
                   animate="open"
                   exit="closed"
                 >
                   <ToolbarAnchorContext value={null}>
-                    <ToolbarPanelBody>{children}</ToolbarPanelBody>
+                    <ShellAnchorContext value={null}>
+                      <MorphPanelBody>{children}</MorphPanelBody>
+                    </ShellAnchorContext>
                   </ToolbarAnchorContext>
+                  {morphFrom === 'shell' && morphCloseButton}
                 </m.div>
-                {closeButton && (
-                  <m.div
-                    className="absolute top-4 right-4 flex"
-                    initial="closed"
-                    animate="open"
-                    exit="closed"
-                    variants={{
-                      open: {
-                        opacity: 1,
-                        transition: {
-                          duration: reducedMotion ? 0 : 0.16,
-                          delay: reducedMotion ? 0 : 0.1,
-                        },
-                      },
-                      closed: {
-                        opacity: 0,
-                        transition: { duration: reducedMotion ? 0 : 0.1 },
-                      },
-                    }}
-                  >
-                    {closeButton}
-                  </m.div>
-                )}
+                {morphFrom === 'toolbar' && morphCloseButton}
               </m.div>
             </DialogPrimitive.Content>
           </DialogPortal>
@@ -207,7 +233,7 @@ function DialogContent({
   );
 }
 
-function ToolbarPanelBody({ children }: { children: React.ReactNode }) {
+function MorphPanelBody({ children }: { children: React.ReactNode }) {
   const reducedMotion = useReducedMotion();
   return (
     <m.div

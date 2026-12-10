@@ -1,27 +1,12 @@
 'use client';
 
-import { createContext, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { cn } from '@/lib/utils';
+import { morphTransition, ToolbarAnchorContext } from './morph-origin';
 
-export const toolbarTransition = {
-  type: 'spring',
-  stiffness: 420,
-  damping: 38,
-  mass: 0.8,
-} as const;
-
-export const ToolbarAnchorContext = createContext<{
-  layoutId: string;
-  setExpanded: (expanded: boolean) => void;
-} | null>(null);
-
-export function ActionToolbar({
-  className,
-  children,
-  ...props
-}: React.ComponentProps<'div'>) {
+export function ActionToolbar({ className, children, ...props }: React.ComponentProps<'div'>) {
   const layoutId = useId();
   const reducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
@@ -42,7 +27,7 @@ export function ActionToolbar({
           layoutId={layoutId}
           className="glass pointer-events-none absolute inset-0 -z-10"
           style={{ borderRadius: 24 }}
-          transition={toolbarTransition}
+          transition={morphTransition}
         />
         <m.div
           data-slot="toolbar-content"

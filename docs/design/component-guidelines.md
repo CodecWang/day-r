@@ -40,12 +40,13 @@ overflow menu without reducing their hit areas.
 
 Numeric radii on the existing animated surfaces are accepted exceptions:
 
-- [ActionToolbar](../../apps/web/src/components/ui/action-toolbar.tsx) uses an
-  inline `borderRadius: 24` on its visible shared-layout surface. Retain it for
+- [ActionToolbar](../../apps/web/src/components/ui/action-toolbar.tsx) and the
+  [Shell bar](../../apps/web/src/components/shell.tsx) use an
+  inline `borderRadius: 24` on their visible shared-layout surfaces. Retain it for
   the current Motion implementation; it is not a defect to remove merely
   because the wrapper and `.glass` class use `rounded-full`.
 - **Provisional:** [DialogContent](../../apps/web/src/components/ui/dialog.tsx)
-  uses an inline `borderRadius: 32` for toolbar-morph panels. Retain this value
+  uses an inline `borderRadius: 32` for morph panels. Retain this value
   for now and revisit it with the dialog design.
 
 These values apply to the existing Motion surfaces, not to all animated
@@ -53,8 +54,9 @@ elements. They are implementation exceptions, not new global radius tokens.
 Changes must preserve shared-layout scale correction, the resting shape, and
 open/close transitions without stretching content.
 Keep toolbar-panel dismiss controls anchored to the fixed dialog frame, outside
-the morphing surface and scrolling body, so transforms and scrolling cannot
-change their positioning reference.
+the morphing surface and scrolling body. Shell panels grow upward, so their
+dismiss control follows the surface with position-only layout correction,
+outside the scrolling body, without scaling or floating above the expanding panel.
 On dismissal, overlap the toolbar content fade-in with the surface shrinking
 back. Drive content visibility from the dialog's open state, not its eventual
 unmount, and skip the fade delay when reduced motion is requested.
@@ -63,6 +65,27 @@ pre-update layout snapshots so child projections cancel document-scroll changes,
 including scroll clamping when gallery loading temporarily shortens the page.
 Keep toolbar-to-dialog shared-layout transitions enabled; do not compensate
 for document scrolling with manually calculated toolbar transforms.
+
+### Explicit Dialog Origins
+
+- `DialogContent` accepts `morphFrom="toolbar"` or `morphFrom="shell"`. Without
+  an explicit origin it remains a normal dialog; there is no implicit Shell
+  fallback when a toolbar anchor is absent.
+- Toolbar operations keep their nearest `ActionToolbar` origin and top-right
+  placement. Source-directory selection and source removal explicitly use the
+  Shell bar, expanding upward from the bottom center and returning on dismissal.
+- The Shell bar is only a visual origin. Radix owns the independent dialog,
+  modal semantics and focus handling; dialog controls are never navigation items.
+- Fade and inert the Shell navigation content while its panel is expanded.
+  Fade navigation content back during the closing morph. Preserve navigation
+  bounds and restore focus to the initiating page button, not to the bar.
+  If a removed row no longer exists, focus the source-list heading.
+- Clear inherited morph origins inside dialog content. Nested confirmations use
+  normal modal presentation, not a second Shell takeover. An intentionally nested
+  `ActionToolbar` can still establish its own local origin.
+- Shared morph bodies scroll internally on short screens and preserve content
+  proportions. Keep both `layout` and `layoutRoot` on fixed morph frames and
+  the Shell bar; respect reduced motion without replacing modal semantics.
 
 ## Confirmed Functional Exceptions
 

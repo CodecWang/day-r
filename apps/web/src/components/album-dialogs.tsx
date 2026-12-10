@@ -19,6 +19,7 @@ import { ErrorNotice, Loading } from './feedback';
 import { InfiniteScroll } from './infinite-scroll';
 import { FolderPlus, Plus } from 'lucide-react';
 import { IconButton } from './icon-button';
+import type { MorphOrigin } from './ui/morph-origin';
 
 export function AlbumTitleDialog({
   albumId,
@@ -71,7 +72,7 @@ export function AlbumTitleDialog({
         </DialogTrigger>
       )}
       <DialogContent
-        morphFromToolbar
+        morphFrom="toolbar"
         showCloseButton={false}
         onCloseAutoFocus={(event) => {
           if (hideTrigger) event.preventDefault();
@@ -126,6 +127,7 @@ export function ConfirmDialog({
   defaultOpen = false,
   hideTrigger = false,
   onClose,
+  morphFrom = 'toolbar',
 }: {
   label: string;
   description: React.ReactNode;
@@ -137,6 +139,7 @@ export function ConfirmDialog({
   defaultOpen?: boolean;
   hideTrigger?: boolean;
   onClose?: () => void;
+  morphFrom?: MorphOrigin;
 }) {
   const t = useTranslations();
   const completed = useRef(false);
@@ -173,7 +176,7 @@ export function ConfirmDialog({
         </DialogTrigger>
       )}
       <DialogContent
-        morphFromToolbar
+        morphFrom={morphFrom}
         placement="bottom"
         showCloseButton={false}
         onCloseAutoFocus={(event) => {
@@ -191,10 +194,16 @@ export function ConfirmDialog({
         </DialogHeader>
         <ErrorNotice error={mutation.error} />
         <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={mutation.isPending} onClick={() => setOpen(false)}>
+          <Button
+            className="rounded-full"
+            variant="outline"
+            disabled={mutation.isPending}
+            onClick={() => setOpen(false)}
+          >
             {t('cancel')}
           </Button>
           <Button
+            className="rounded-full"
             variant="destructive"
             disabled={mutation.isPending}
             onClick={() => mutation.mutate(undefined)}
@@ -234,7 +243,7 @@ export function AddToAlbumDialog({
         )}
       </DialogTrigger>
       <DialogContent
-        morphFromToolbar
+        morphFrom="toolbar"
         placement="bottom"
         onCloseAutoFocus={() => {
           if (completed.current) {
@@ -268,11 +277,16 @@ function AlbumPicker({ photoIds, onDone }: { photoIds: string[]; onDone: () => v
     (id: string) => api.albumPhotos(id, photoIds, 'POST'),
     onDone,
   );
-  const albums = mergeAlbumPages(query.data?.pages.map((page) => page.groups) ?? []).flatMap((group) => group.albums);
+  const albums = mergeAlbumPages(query.data?.pages.map((page) => page.groups) ?? []).flatMap(
+    (group) => group.albums,
+  );
   return (
     <div className="max-h-[60vh] space-y-2 overflow-y-auto">
       {query.isPending && <Loading />}
-      <ErrorNotice error={query.isFetchNextPageError ? null : query.error} retry={() => void query.refetch()} />
+      <ErrorNotice
+        error={query.isFetchNextPageError ? null : query.error}
+        retry={() => void query.refetch()}
+      />
       <ErrorNotice error={mutation.error} />
       {albums.map((album) => (
         <Button

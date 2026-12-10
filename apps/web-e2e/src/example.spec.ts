@@ -1358,14 +1358,14 @@ test('previews and persists unified bar materials while keeping the header immer
   await page.getByRole('combobox', { name: '主题', exact: true }).click();
   await page.getByRole('option', { name: '深色', exact: true }).click();
   await page.getByRole('link', { name: '照片', exact: true }).click();
-  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(60);
+  await loadAllPhotoPages(page, 60);
   await page.evaluate(() => window.scrollTo(0, 400));
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
   const header = page.locator('header');
   await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(header).toHaveCSS('backdrop-filter', 'none');
   expect((await header.boundingBox())!.y).toBe(0);
-  const surfaces = page.locator('nav.glass, header fieldset.glass, [data-slot="toolbar-surface"]');
+  const surfaces = page.locator('[data-slot="shell-surface"], header fieldset.glass, [data-slot="toolbar-surface"]');
   await expect(surfaces).toHaveCount(3);
   const readSurfaces = () => surfaces.evaluateAll((elements) => elements.map((element) => {
     const style = getComputedStyle(element);
@@ -1406,7 +1406,7 @@ test('applies the selected material to layout and sort/group dialogs', async ({ 
     await page.getByRole('radio', { name: material, exact: true }).check();
     await page.getByRole('link', { name: '照片', exact: true }).click();
     const navigation = page.getByRole('navigation', { name: '我的图库', exact: true });
-    const expectedSurface = await navigation.evaluate((element) => {
+    const expectedSurface = await navigation.locator('[data-slot="shell-surface"]').evaluate((element) => {
       const style = getComputedStyle(element);
       return { background: style.backgroundColor, border: style.borderColor };
     });
@@ -1434,8 +1434,8 @@ for (const [material, label] of [['glass', '磨砂玻璃'], ['solid', '纯色']]
     await page.getByRole('combobox', { name: '主题', exact: true }).click();
     await page.getByRole('option', { name: '深色', exact: true }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
-    const navigation = page.getByRole('navigation');
-    const expected = await navigation.evaluate((element) => {
+    const navigation = page.getByRole('navigation', { name: '我的图库', exact: true });
+    const expected = await navigation.locator('[data-slot="shell-surface"]').evaluate((element) => {
       const style = getComputedStyle(element);
       return { background: style.backgroundColor, border: style.borderColor, backdrop: style.backdropFilter };
     });
@@ -1503,7 +1503,7 @@ for (const [material, label] of [['glass', '磨砂玻璃'], ['solid', '纯色']]
     const themeColor = page.locator('head meta[name="theme-color"]');
     const colorScheme = page.locator('head meta[name="color-scheme"]');
     const darkThemeColor = await page.locator('html').evaluate((element) => getComputedStyle(element).getPropertyValue('--background-dark').trim());
-    const darkSurface = await page.getByRole('navigation').evaluate((element) => {
+    const darkSurface = await page.locator('[data-slot="shell-surface"]').evaluate((element) => {
       const style = getComputedStyle(element);
       return { background: style.backgroundColor, color: style.color, border: style.borderColor, backdrop: style.backdropFilter };
     });
@@ -2071,46 +2071,191 @@ test('scrolls layout and sorting controls inside short toolbar panels', async ({
   }
 });
 
-async function sampleToolbarMorph(
+async function sampleSurfaceMorph(
   page: Page,
   action: () => Promise<unknown>,
-  toolbarSelector = '[data-slot="toolbar-surface"]',
+  {
+    surfaceSelector = '[data-slot="toolbar-surface"]',
+    panelSelector = '[data-toolbar-panel]',
+    contentSelector = '[data-slot="toolbar-content"]',
+  } = {},
 ) {
-  const samples = page.evaluate(async (selector) => {
+  const samples = page.evaluate(async ({ surfaceSelector, panelSelector, contentSelector }) => {
     const frames: {
       sourceHeight: number;
       panelHeight: number;
       panelY: number;
+      panelBottom: number;
+      panelCenterX: number;
       textScale: number;
-      toolbarOpacity: number;
-      toolbarScale: number;
+      sourceOpacity: number;
+      sourceScale: number;
+      closeOutside: boolean;
+      closeScale: number;
     }[] = [];
     const start = performance.now();
     while (performance.now() - start < 1000) {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      const source = document.querySelector(selector);
-      const panel = document.querySelector('[data-toolbar-panel]');
+      const source = document.querySelector(surfaceSelector);
+      const panel = document.querySelector(panelSelector);
       const heading = panel?.querySelector('h2');
-      const toolbarContent = source?.parentElement
-        ?.querySelector<HTMLElement>('[data-slot="toolbar-content"]');
-      if (source && panel && heading && toolbarContent) {
+      const sourceContent = source?.parentElement
+        ?.querySelector<HTMLElement>(contentSelector);
+      const close = panel?.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-slot="dialog-close"]');
+      if (source && panel && heading && sourceContent) {
         const sourceBox = source.getBoundingClientRect();
         const panelBox = panel.getBoundingClientRect();
         frames.push({
           sourceHeight: sourceBox.height,
           panelHeight: panelBox.height,
           panelY: panelBox.y,
+          panelBottom: panelBox.bottom,
+          panelCenterX: panelBox.x + panelBox.width / 2,
           textScale: heading.getBoundingClientRect().height / heading.offsetHeight,
-          toolbarOpacity: Number(getComputedStyle(toolbarContent).opacity),
-          toolbarScale: toolbarContent.getBoundingClientRect().height / toolbarContent.offsetHeight,
+          sourceOpacity: Number(getComputedStyle(sourceContent).opacity),
+          sourceScale: sourceContent.getBoundingClientRect().height / sourceContent.offsetHeight,
+          closeOutside: !!close && Number(getComputedStyle(close.parentElement!).opacity) > 0.1 &&
+            close.getBoundingClientRect().top < panelBox.top - 1,
+          closeScale: close ? close.getBoundingClientRect().width / close.offsetWidth : 1,
         });
       }
     }
     return frames;
-  }, toolbarSelector);
+  }, { surfaceSelector, panelSelector, contentSelector });
   await action();
   return samples;
 }
+
+for (const [width, theme, material, reducedMotion] of [
+  [1280, 'light', 'glass', 'no-preference'],
+  [320, 'dark', 'solid', 'no-preference'],
+  [390, 'light', 'glass', 'reduce'],
+] as const) {
+  test(`morphs source dialogs from the shell at ${width}px with ${theme} ${material} ${reducedMotion}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.emulateMedia({ reducedMotion });
+    await page.addInitScript(({ theme, material }) => {
+      localStorage.setItem('theme', theme);
+      localStorage.setItem('day-r-preferences', JSON.stringify({ state: { material }, version: 0 }));
+    }, { theme, material });
+    await mockApi(page, 2, undefined, ['/photos/2025']);
+    await page.goto('/settings/sources');
+    await expect(page.getByRole('list', { name: '已配置的内容源' })).toBeVisible();
+    const shell = page.locator('[data-slot="shell-bar"]');
+    const content = page.locator('[data-slot="shell-content"]');
+    const source = page.locator('[data-slot="shell-surface"]');
+    const selectors = {
+      surfaceSelector: '[data-slot="shell-surface"]',
+      panelSelector: '[data-shell-panel]',
+      contentSelector: '[data-slot="shell-content"]',
+    };
+    for (const [label, triggerLabel] of [
+      ['新增内容源', '新增内容源'], ['移除内容源', '移除内容源 /photos/2025'],
+    ]) {
+      const trigger = page.getByRole('button', { name: triggerLabel, exact: true });
+      await expect(source).toHaveCSS('transform', 'none');
+      const sourceBox = (await source.boundingBox())!;
+      const shellBox = await shell.boundingBox();
+      const opening = await sampleSurfaceMorph(page, () => trigger.click(), selectors);
+      const dialog = page.getByRole('dialog', { name: label, exact: true });
+      const panel = dialog.locator('[data-shell-panel]');
+      await expect(dialog).toHaveAttribute('data-morph-origin', 'shell');
+      await expect(panel).toBeVisible();
+      const panelBox = (await panel.boundingBox())!;
+      const panelBottom = panelBox.y + panelBox.height;
+      expect(panelBox.x).toBeGreaterThanOrEqual(0);
+      expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(width);
+      expect(Math.abs(panelBottom - sourceBox.y - sourceBox.height)).toBeLessThanOrEqual(2);
+      if (reducedMotion === 'no-preference') {
+        expect(opening.some((frame) =>
+          frame.panelHeight > sourceBox.height + 5 && frame.panelHeight < panelBox.height - 5,
+        )).toBe(true);
+      }
+      expect(opening.filter((frame) =>
+        Math.abs(frame.panelBottom - panelBottom) > 2 ||
+        Math.abs(frame.panelCenterX - width / 2) > 2 ||
+        Math.abs(frame.textScale - 1) > 0.05 || frame.closeOutside ||
+        Math.abs(frame.closeScale - 1) > 0.05,
+      )).toEqual([]);
+      await expect(shell).toHaveAttribute('data-expanded', 'true');
+      await expect(content).toHaveJSProperty('inert', true);
+      await expect(content).toHaveAttribute('aria-hidden', 'true');
+      expect(await shell.boundingBox()).toEqual(shellBox);
+      await expect(panel).toHaveCSS('backdrop-filter', material === 'glass' ? 'blur(24px)' : 'none');
+      if (label === '新增内容源') {
+        await dialog.getByRole('button', { name: '/photos', exact: true }).click();
+        await dialog.getByRole('button', { name: '添加此目录', exact: true }).click();
+        const nested = page.getByRole('dialog', { name: '替换子内容源', exact: true });
+        await expect(nested).toBeVisible();
+        await expect(nested).toHaveCSS('opacity', '1');
+        await expect(nested).not.toHaveAttribute('data-morph-origin');
+        await expect(page.locator('[data-shell-panel]')).toHaveCount(1);
+        await expect(content).toHaveJSProperty('inert', true);
+        await page.keyboard.press('Escape');
+        await expect(nested).toHaveCount(0);
+        await expect(dialog.getByRole('button', { name: '添加此目录', exact: true })).toBeFocused();
+      }
+      await page.screenshot({ path: testInfo.outputPath(`${label}-shell.png`), animations: 'disabled' });
+      const closing = await sampleSurfaceMorph(page, () => page.keyboard.press('Escape'), selectors);
+      if (reducedMotion === 'no-preference') {
+        expect(closing.some((frame) =>
+          frame.sourceOpacity > 0.1 && frame.sourceHeight > sourceBox.height + 5,
+        )).toBe(true);
+      }
+      expect(closing.filter((frame) => Math.abs(frame.sourceScale - 1) > 0.05)).toEqual([]);
+      await expect(dialog).toHaveCount(0);
+      await expect(shell).toHaveAttribute('data-expanded', 'false');
+      await expect(content).toHaveJSProperty('inert', false);
+      await expect(trigger).toBeFocused();
+      expect(await shell.boundingBox()).toEqual(shellBox);
+    }
+    await page.getByRole('link', { name: '照片', exact: true }).click();
+    await expect(page).toHaveURL(/\/photos$/);
+  });
+}
+
+test('keeps shell dialog controls usable in a short viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 320 });
+  await mockApi(page);
+  await page.goto('/settings/sources');
+  const trigger = page.getByRole('button', { name: '新增内容源', exact: true });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  const panel = dialog.locator('[data-shell-panel]');
+  await expect(panel).toHaveCSS('transform', 'none');
+  const bounds = (await panel.boundingBox())!;
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(320);
+  const body = panel.locator('[data-slot="toolbar-panel-body"]');
+  expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  const close = dialog.getByRole('button', { name: '关闭', exact: true });
+  const beforeScroll = await close.boundingBox();
+  await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  expect(await close.boundingBox()).toEqual(beforeScroll);
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test('anchors source removal to the shell after scrolling and restores the row trigger', async ({ page }) => {
+  await mockApi(page, 2, undefined, Array.from({ length: 30 }, (_, index) => `/photos/source-${index}`));
+  await page.goto('/settings/sources');
+  const trigger = page.getByRole('button', { name: '移除内容源 /photos/source-29', exact: true });
+  await trigger.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+  const dock = (await page.locator('[data-slot="shell-bar"]').boundingBox())!;
+  const frames = await sampleSurfaceMorph(page, () => trigger.click(), {
+    surfaceSelector: '[data-slot="shell-surface"]',
+    panelSelector: '[data-shell-panel]',
+    contentSelector: '[data-slot="shell-content"]',
+  });
+  expect(frames.length).toBeGreaterThan(5);
+  expect(frames.filter((frame) => Math.abs(frame.panelBottom - dock.y - dock.height) > 2)).toEqual([]);
+  await page.getByRole('dialog', { name: '移除内容源', exact: true })
+    .getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
 
 test('morphs the scrolled top-right toolbar into a panel and back without moving navigation', async ({
   page,
@@ -2125,7 +2270,7 @@ test('morphs the scrolled top-right toolbar into a panel and back without moving
   const navBox = await navigation.boundingBox();
   expect(sourceBox).not.toBeNull();
   expect(navBox).not.toBeNull();
-  const opening = await sampleToolbarMorph(page, () =>
+  const opening = await sampleSurfaceMorph(page, () =>
     page.getByRole('button', { name: '照片布局', exact: true }).click(),
   );
   const panel = page.getByRole('dialog');
@@ -2140,13 +2285,13 @@ test('morphs the scrolled top-right toolbar into a panel and back without moving
   ).toBe(true);
   expect(opening.every((frame) => Math.abs(frame.panelY - sourceBox!.y) < 2)).toBe(true);
   expect(opening.filter((frame) => Math.abs(frame.textScale - 1) > 0.05)).toEqual([]);
-  const closing = await sampleToolbarMorph(page, () => page.keyboard.press('Escape'));
+  const closing = await sampleSurfaceMorph(page, () => page.keyboard.press('Escape'));
   expect(
     closing.some((frame) =>
-      frame.toolbarOpacity > 0.1 && frame.sourceHeight > sourceBox!.height + 5,
+      frame.sourceOpacity > 0.1 && frame.sourceHeight > sourceBox!.height + 5,
     ),
   ).toBe(true);
-  expect(closing.filter((frame) => Math.abs(frame.toolbarScale - 1) > 0.05)).toEqual([]);
+  expect(closing.filter((frame) => Math.abs(frame.sourceScale - 1) > 0.05)).toEqual([]);
   expect(
     closing.some((frame) =>
       frame.sourceHeight > sourceBox!.height + 5 && frame.sourceHeight < panelBox!.height - 5,
@@ -2183,7 +2328,7 @@ test('morphs viewer album and delete dialogs from its own action toolbar', async
   const sourceSelector = '[role="dialog"] [data-slot="toolbar-surface"]';
   for (const label of ['加入相册', '删除']) {
     const trigger = viewer.getByRole('button', { name: label, exact: true });
-    const opening = await sampleToolbarMorph(page, () => trigger.click(), sourceSelector);
+    const opening = await sampleSurfaceMorph(page, () => trigger.click(), { surfaceSelector: sourceSelector });
     const dialog = page.getByRole('dialog', { name: label, exact: true });
     const panel = dialog.locator('[data-toolbar-panel]');
     await expect(panel).toBeVisible();
@@ -2193,9 +2338,9 @@ test('morphs viewer album and delete dialogs from its own action toolbar', async
     expect(box.x + box.width).toBeCloseTo(source.x + source.width, 0);
     expect(opening.some((frame) => frame.panelHeight > source.height + 5 && frame.panelHeight < box.height - 5)).toBe(true);
     expect(opening.every((frame) => frame.panelY < source.y + 2)).toBe(true);
-    const closing = await sampleToolbarMorph(page, () => page.keyboard.press('Escape'), sourceSelector);
-    expect(closing.some((frame) => frame.toolbarOpacity > 0.1 && frame.sourceHeight > source.height + 5)).toBe(true);
-    expect(closing.filter((frame) => Math.abs(frame.toolbarScale - 1) > 0.05)).toEqual([]);
+    const closing = await sampleSurfaceMorph(page, () => page.keyboard.press('Escape'), { surfaceSelector: sourceSelector });
+    expect(closing.some((frame) => frame.sourceOpacity > 0.1 && frame.sourceHeight > source.height + 5)).toBe(true);
+    expect(closing.filter((frame) => Math.abs(frame.sourceScale - 1) > 0.05)).toEqual([]);
     expect(closing.some((frame) => frame.sourceHeight > source.height + 5 && frame.sourceHeight < box.height - 5)).toBe(true);
     await expect(dialog).toHaveCount(0);
     await expect(toolbar).toHaveAttribute('data-expanded', 'false');

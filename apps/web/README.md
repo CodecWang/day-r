@@ -93,8 +93,15 @@ dates without time-zone shifts; their circular checkboxes appear on header hover
 or keyboard focus (always visible on touch-sized screens and when selected).
 
 Top-right toolbars morph into their layout, sort/group, album and batch-action
-panels, then return to the same toolbar on dismissal. The bottom navigation is
-not an animation origin. The viewer uses the same `ActionToolbar` and album/
+panels, then return to the same toolbar on dismissal. Content-source addition
+and removal explicitly morph from the Shell navigation surface, expanding
+upward from the bottom center and returning on dismissal. Navigation content
+is hidden and inert while expanded; focus returns to the initiating page
+button (or the list heading if its row was removed).
+`DialogContent` selects its origin with `morphFrom="toolbar" | "shell"`; other
+dialogs retain normal presentation. Origins are cleared inside modal content
+so nested confirmations do not take over the Shell again.
+The viewer uses the same `ActionToolbar` and album/
 confirmation dialogs, so its actions morph from its own top-right toolbar too.
 Motion's shared-layout panels scale-correct their
 contents so text and controls do not stretch. `LazyMotion` loads the

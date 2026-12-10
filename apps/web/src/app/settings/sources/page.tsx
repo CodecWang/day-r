@@ -25,6 +25,7 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
   const paths = directories ?? [];
   const [removing, setRemoving] = useState<string | null>(null);
   const sourcesHeading = useRef<HTMLHeadingElement>(null);
+  const removeTrigger = useRef<HTMLButtonElement | null>(null);
   const save = useMutation({
     mutationFn: (photoDirs: string[]) => api.saveSettings({ photoDirs }),
     onMutate: () => client.cancelQueries({ queryKey: ['settings'] }),
@@ -83,7 +84,10 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
                 <IconButton
                   label={t('removeSourceLabel', { path })}
                   disabled={busy}
-                  onClick={() => setRemoving(path)}
+                  onClick={(event) => {
+                    removeTrigger.current = event.currentTarget;
+                    setRemoving(path);
+                  }}
                 >
                   <Trash2 />
                 </IconButton>
@@ -116,10 +120,13 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
           }
           defaultOpen
           hideTrigger
+          morphFrom="shell"
           action={() => save.mutateAsync(paths.filter((path) => path !== removing))}
           onClose={() => {
             setRemoving(null);
-            sourcesHeading.current?.focus();
+            if (removeTrigger.current?.isConnected) removeTrigger.current.focus();
+            else sourcesHeading.current?.focus();
+            removeTrigger.current = null;
           }}
         />
       )}
