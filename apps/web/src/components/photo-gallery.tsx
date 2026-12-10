@@ -4,7 +4,16 @@ import { useCallback, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Check, ImageMinus, SquareDashed, SquareDashedMousePointer, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  Ellipsis,
+  ImageIcon,
+  ImageMinus,
+  SquareDashed,
+  SquareDashedMousePointer,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { Checkbox } from 'radix-ui';
 import PhotoAlbum from 'react-photo-album';
 import type { PhotoDto } from '@day-r/dto';
@@ -18,6 +27,13 @@ import { PhotoViewer } from './photo-viewer';
 import { readImageOrigin, type ImageOrigin } from './photo-viewer-image';
 import { ActionToolbar } from './ui/action-toolbar';
 import { Button } from './ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 import { EmptyState, ErrorNotice, Loading } from './feedback';
 import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
 import { UploadButton } from './tasks';
@@ -49,7 +65,11 @@ function PhotoTile({
   return (
     <div
       data-photo-id={photo.photoId}
-      className={cn('group relative shrink-0 overflow-hidden bg-muted', !style && 'aspect-square', hidden && 'opacity-0')}
+      className={cn(
+        'group relative shrink-0 overflow-hidden bg-muted',
+        !style && 'aspect-square',
+        hidden && 'opacity-0',
+      )}
       style={{ ...style, borderRadius: radius }}
     >
       <PhotoImage
@@ -112,6 +132,8 @@ export function PhotoGallery({
   const scope = albumId ?? 'library';
   const selected = state.selectionScope === scope ? state.selected : [];
   const gallery = useRef<HTMLDivElement>(null);
+  const selectionMenuTrigger = useRef<HTMLButtonElement>(null);
+  const [selectionDialog, setSelectionDialog] = useState<'remove' | 'delete' | null>(null);
   const [openingSource, setOpeningSource] = useState<ImageOrigin | null>(null);
   const [hiddenPhoto, setHiddenPhoto] = useState<string | null>(null);
   const getSource = useCallback((id: string, scroll = false) => {
@@ -137,6 +159,7 @@ export function PhotoGallery({
   const clear = () => {
     state.clearSelection();
   };
+  const selectAll = () => state.selectPhotos(photos.map((photo) => photo.photoId), scope);
   const selecting = selected.length > 0;
   const tileProps = (photo: PhotoDto) => ({
     photo,
@@ -161,13 +184,9 @@ export function PhotoGallery({
           <ActionToolbar className="gap-1">
             <IconButton
               label={t('selectAll')}
+              className={albumId ? 'hidden sm:inline-flex' : undefined}
               disabled={photos.length > 1000}
-              onClick={() =>
-                state.selectPhotos(
-                  photos.map((photo) => photo.photoId),
-                  scope,
-                )
-              }
+              onClick={selectAll}
             >
               <SquareDashedMousePointer />
             </IconButton>
@@ -180,30 +199,116 @@ export function PhotoGallery({
             <span className="whitespace-nowrap px-1 text-xs tabular-nums text-muted-foreground sm:px-2 sm:text-sm">
               {t('selectedCount', { count: selected.length })}
             </span>
-            <hr aria-hidden="true" className="mx-1 h-5 w-px shrink-0 border-0 bg-muted-foreground" />
+            <hr
+              aria-hidden="true"
+              className="mx-1 h-5 w-px shrink-0 border-0 bg-muted-foreground"
+            />
             {selected.length > 0 && (
               <>
                 <AddToAlbumDialog photoIds={selected} onDone={clear} iconOnly />
-                {albumId && (
+                <div className={albumId ? 'hidden items-center gap-1 sm:flex' : 'contents'}>
+                  {albumId && selected.length === 1 && (
+                    <IconButton
+                      label={t('cover')}
+                      disabled={cover.isPending}
+                      onClick={() => cover.mutate({ albumId, photoId: selected[0] })}
+                    >
+                      <ImageIcon />
+                    </IconButton>
+                  )}
+                  {albumId && (
+                    <ConfirmDialog
+                      label={t('removeFromAlbum')}
+                      description={t('removeHint')}
+                      icon={<ImageMinus />}
+                      iconOnly
+                      disabled={selected.length > 1000}
+                      action={() => api.albumPhotos(albumId, selected, 'DELETE')}
+                      onDone={clear}
+                    />
+                  )}
                   <ConfirmDialog
-                    label={t('removeFromAlbum')}
-                    description={t('removeHint')}
-                    icon={<ImageMinus />}
+                    label={t('delete')}
+                    description={t('deletePhotosHint')}
+                    icon={<Trash2 />}
                     iconOnly
                     disabled={selected.length > 1000}
-                    action={() => api.albumPhotos(albumId, selected, 'DELETE')}
+                    action={() => api.deletePhotos(selected)}
                     onDone={clear}
                   />
+                </div>
+                {albumId && (
+                  <>
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger asChild>
+                        <IconButton
+                          ref={selectionMenuTrigger}
+                          label={t('more')}
+                          className="sm:hidden"
+                        >
+                          <Ellipsis />
+                        </IconButton>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="end"
+                        onCloseAutoFocus={(event) => {
+                          if (selectionDialog) event.preventDefault();
+                        }}
+                      >
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem disabled={photos.length > 1000} onSelect={selectAll}>
+                            <SquareDashedMousePointer />
+                            {t('selectAll')}
+                          </DropdownMenuItem>
+                          {selected.length === 1 && (
+                            <DropdownMenuItem
+                              disabled={cover.isPending}
+                              onSelect={() => cover.mutate({ albumId, photoId: selected[0] })}
+                            >
+                              <ImageIcon />
+                              {t('cover')}
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            disabled={selected.length > 1000}
+                            onSelect={() => setSelectionDialog('remove')}
+                          >
+                            <ImageMinus />
+                            {t('removeFromAlbum')}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            variant="destructive"
+                            disabled={selected.length > 1000}
+                            onSelect={() => setSelectionDialog('delete')}
+                          >
+                            <Trash2 />
+                            {t('delete')}
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    {selectionDialog && (
+                      <ConfirmDialog
+                        label={t(selectionDialog === 'remove' ? 'removeFromAlbum' : 'delete')}
+                        description={t(
+                          selectionDialog === 'remove' ? 'removeHint' : 'deletePhotosHint',
+                        )}
+                        defaultOpen
+                        hideTrigger
+                        action={() =>
+                          selectionDialog === 'remove'
+                            ? api.albumPhotos(albumId, selected, 'DELETE')
+                            : api.deletePhotos(selected)
+                        }
+                        onClose={() => {
+                          setSelectionDialog(null);
+                          selectionMenuTrigger.current?.focus();
+                        }}
+                        onDone={clear}
+                      />
+                    )}
+                  </>
                 )}
-                <ConfirmDialog
-                  label={t('delete')}
-                  description={t('deletePhotosHint')}
-                  icon={<Trash2 />}
-                  iconOnly
-                  disabled={selected.length > 1000}
-                  action={() => api.deletePhotos(selected)}
-                  onDone={clear}
-                />
               </>
             )}
           </ActionToolbar>
@@ -217,19 +322,6 @@ export function PhotoGallery({
         )}
       </PageHeader>
       <div ref={gallery} className="px-1 sm:px-0">
-        {albumId && selected.length === 1 && (
-          <div className="flex flex-wrap items-center gap-2 px-4 py-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="rounded-full"
-                disabled={cover.isPending}
-                onClick={() => cover.mutate({ albumId, photoId: selected[0] })}
-              >
-                {t('cover')}
-              </Button>
-          </div>
-        )}
         <div className="px-4">
           <ErrorNotice error={cover.error} />
           <ErrorNotice error={query.error} retry={() => void query.refetch()} />
@@ -246,15 +338,12 @@ export function PhotoGallery({
         {groups.map((group) => {
           const [year, month = '01', day = '01'] = group.title.split('-');
           const title = /^\d{4}(?:-\d{2}){0,2}$/.test(group.title)
-            ? format.dateTime(
-                new Date(`${year}-${month}-${day}T00:00:00Z`),
-                {
-                  year: 'numeric',
-                  ...(group.title.length >= 7 && { month: 'short' }),
-                  ...(group.title.length === 10 && { day: 'numeric' }),
-                  timeZone: 'UTC',
-                },
-              )
+            ? format.dateTime(new Date(`${year}-${month}-${day}T00:00:00Z`), {
+                year: 'numeric',
+                ...(group.title.length >= 7 && { month: 'short' }),
+                ...(group.title.length === 10 && { day: 'numeric' }),
+                timeZone: 'UTC',
+              })
             : group.title;
           const allSelected =
             group.photos.length > 0 &&
@@ -268,7 +357,8 @@ export function PhotoGallery({
                     checked={allSelected}
                     className={cn(
                       'flex size-4 shrink-0 items-center justify-center rounded-full border border-primary shadow-xs data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground',
-                      !allSelected && 'sm:absolute sm:opacity-0 sm:group-hover/header:static sm:group-hover/header:opacity-100 sm:focus-visible:static sm:focus-visible:opacity-100',
+                      !allSelected &&
+                        'sm:absolute sm:opacity-0 sm:group-hover/header:static sm:group-hover/header:opacity-100 sm:focus-visible:static sm:focus-visible:opacity-100',
                     )}
                     onCheckedChange={() => {
                       const ids = new Set(selected);
@@ -302,23 +392,23 @@ export function PhotoGallery({
                   spacing={state.photoSpacing}
                   {...(state.arrangement === 'rows'
                     ? {
-                      targetRowHeight: state.photoSize,
-                      rowConstraints: { singleRowMaxHeight: state.photoSize },
-                      componentsProps: {
-                        track: {
-                          style: { gap: state.photoSpacing, justifyContent: 'flex-start' },
+                        targetRowHeight: state.photoSize,
+                        rowConstraints: { singleRowMaxHeight: state.photoSize },
+                        componentsProps: {
+                          track: {
+                            style: { gap: state.photoSpacing, justifyContent: 'flex-start' },
+                          },
                         },
-                      },
-                    }
+                      }
                     : {
-                      columns: (width: number) =>
-                        Math.max(
-                          2,
-                          Math.round(
-                            (width + state.photoSpacing) / (state.photoSize + state.photoSpacing),
+                        columns: (width: number) =>
+                          Math.max(
+                            2,
+                            Math.round(
+                              (width + state.photoSpacing) / (state.photoSize + state.photoSpacing),
+                            ),
                           ),
-                        ),
-                    })}
+                      })}
                   render={{
                     photo: (_, { photo, width, height }) => (
                       <PhotoTile

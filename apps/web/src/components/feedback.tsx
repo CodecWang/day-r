@@ -26,7 +26,7 @@ export function ErrorNotice({ error, retry }: { error: Error | null; retry?: () 
         {t('error')}: {error.message}
       </span>
       {retry && (
-        <Button variant="outline" size="sm" onClick={retry}>
+        <Button className="rounded-full" variant="outline" size="sm" onClick={retry}>
           {t('retry')}
         </Button>
       )}

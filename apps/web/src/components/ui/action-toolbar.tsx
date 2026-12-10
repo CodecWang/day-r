@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useId, useMemo, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { cn } from '@/lib/utils';
 
@@ -22,6 +23,7 @@ export function ActionToolbar({
   ...props
 }: React.ComponentProps<'div'>) {
   const layoutId = useId();
+  const reducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const anchor = useMemo(() => ({ layoutId, setExpanded }), [layoutId]);
   return (
@@ -43,10 +45,14 @@ export function ActionToolbar({
           transition={toolbarTransition}
         />
         <m.div
+          data-slot="toolbar-content"
           className="flex items-center gap-[inherit]"
           initial={false}
           animate={{ opacity: expanded ? 0 : 1 }}
-          transition={{ duration: 0.12 }}
+          transition={{
+            duration: reducedMotion ? 0 : 0.12,
+            delay: reducedMotion || expanded ? 0 : 0.08,
+          }}
         >
           {children}
         </m.div>

@@ -123,6 +123,10 @@ whether and how to apply these hints to their address bars and other chrome.
 
 Tailwind CSS v4 uses its PostCSS plugin and CSS-first configuration.
 shadcn/ui components live in `src/components/ui` with Radix primitives.
+The core light/dark theme tokens and radius scale in `src/app/global.css`
+follow the official [shadcn/ui Neutral defaults](https://ui.shadcn.com/docs/theming#default-theme-css).
+Unused chart and sidebar tokens are omitted. Material surfaces, browser chrome
+theme hints and keyboard focus outlines remain app-specific extensions.
 No new Nx libraries or legacy reference-project structure are required.
 
 ## Internationalization

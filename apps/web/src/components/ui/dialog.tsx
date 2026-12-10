@@ -60,7 +60,8 @@ function DialogOverlay({
       data-slot="dialog-overlay"
       className={cn(
         'fixed inset-0 z-50 bg-black/30 backdrop-blur-sm',
-        animated && 'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none',
+        animated &&
+          'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none',
         className,
       )}
       {...props}
@@ -88,18 +89,28 @@ function DialogContent({
   const anchor = React.useContext(ToolbarAnchorContext);
   const open = React.useContext(DialogOpenContext);
   const reducedMotion = useReducedMotion();
+  const isToolbarPanel = morphFromToolbar && !!anchor;
+  React.useLayoutEffect(() => {
+    if (!isToolbarPanel || !anchor || !open) return;
+    anchor.setExpanded(true);
+    return () => anchor.setExpanded(false);
+  }, [isToolbarPanel, anchor, open]);
+  const closeButton = showCloseButton && (
+    <DialogPrimitive.Close
+      data-slot="dialog-close"
+      className={cn(
+        'rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
+        !isToolbarPanel && 'absolute top-4 right-4',
+      )}
+    >
+      <XIcon />
+      <span className="sr-only">{t('close')}</span>
+    </DialogPrimitive.Close>
+  );
   const content = (
     <ToolbarAnchorContext value={null}>
       {children}
-      {showCloseButton && (
-        <DialogPrimitive.Close
-          data-slot="dialog-close"
-          className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-        >
-          <XIcon />
-          <span className="sr-only">{t('close')}</span>
-        </DialogPrimitive.Close>
-      )}
+      {closeButton}
     </ToolbarAnchorContext>
   );
   if (morphFromToolbar && anchor) {
@@ -136,8 +147,33 @@ function DialogContent({
                   animate="open"
                   exit="closed"
                 >
-                  <ToolbarPanelBody anchor={anchor}>{content}</ToolbarPanelBody>
+                  <ToolbarAnchorContext value={null}>
+                    <ToolbarPanelBody>{children}</ToolbarPanelBody>
+                  </ToolbarAnchorContext>
                 </m.div>
+                {closeButton && (
+                  <m.div
+                    className="absolute top-4 right-4 flex"
+                    initial="closed"
+                    animate="open"
+                    exit="closed"
+                    variants={{
+                      open: {
+                        opacity: 1,
+                        transition: {
+                          duration: reducedMotion ? 0 : 0.16,
+                          delay: reducedMotion ? 0 : 0.1,
+                        },
+                      },
+                      closed: {
+                        opacity: 0,
+                        transition: { duration: reducedMotion ? 0 : 0.1 },
+                      },
+                    }}
+                  >
+                    {closeButton}
+                  </m.div>
+                )}
               </m.div>
             </DialogPrimitive.Content>
           </DialogPortal>
@@ -153,7 +189,8 @@ function DialogContent({
         className={cn(
           'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-3xl border p-6 shadow-lg duration-200 outline-none sm:max-w-lg',
           placement === 'fullscreen' ? 'bg-background' : 'material-surface',
-          animated && 'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none',
+          animated &&
+            'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none',
           placement === 'bottom' &&
             'top-auto bottom-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-2rem)] max-w-[min(320px,calc(100%-2rem))] translate-y-0 overflow-y-auto rounded-[2rem] sm:max-w-80',
           placement === 'right' &&
@@ -170,18 +207,8 @@ function DialogContent({
   );
 }
 
-function ToolbarPanelBody({
-  anchor,
-  children,
-}: {
-  anchor: NonNullable<React.ContextType<typeof ToolbarAnchorContext>>;
-  children: React.ReactNode;
-}) {
+function ToolbarPanelBody({ children }: { children: React.ReactNode }) {
   const reducedMotion = useReducedMotion();
-  React.useLayoutEffect(() => {
-    anchor.setExpanded(true);
-    return () => anchor.setExpanded(false);
-  }, [anchor]);
   return (
     <m.div
       data-slot="toolbar-panel-body"

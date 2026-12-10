@@ -46,7 +46,7 @@ export function AlbumActions({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="min-w-40 rounded-2xl"
+          className="min-w-40"
           onCloseAutoFocus={(event) => {
             if (dialog) event.preventDefault();
           }}

@@ -7,3 +7,21 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Design System
+
+Before creating or modifying UI components, styles, layouts, or interactions:
+
+- Read and follow [design principles](../../docs/design/design-principles.md).
+- Read and follow [design token rules](../../docs/design/design-tokens.md).
+- Read and follow [component guidelines](../../docs/design/component-guidelines.md).
+- Follow official shadcn/ui documentation and the shadcn skill by default.
+  The design documents record DayR-specific additions and exceptions, not a
+  replacement for upstream guidance.
+- Reuse existing UI components and theme tokens whenever possible.
+- Do not introduce new visual patterns without a clear reason.
+- Update the relevant design documentation when introducing or changing a
+  DayR-specific visual rule. Do not duplicate upstream usage guidance.
+  Respect documented exceptions and known implementation gaps.
+- Validate affected themes, responsive layouts, accessibility states, and
+  animations, including the project-specific checks in the component guidelines.

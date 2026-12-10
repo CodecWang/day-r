@@ -18,7 +18,6 @@ import { IconButton } from './icon-button';
 import { Button } from './ui/button';
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -92,7 +91,7 @@ export function PhotoLayoutDialog() {
           <SlidersHorizontal />
         </IconButton>
       </DialogTrigger>
-      <DialogContent morphFromToolbar showCloseButton={false} className="gap-0 p-0">
+      <DialogContent morphFromToolbar className="gap-0 p-0">
         <div className="space-y-7 p-6">
           <DialogHeader>
             <DialogTitle>{t('layout')}</DialogTitle>
@@ -154,13 +153,6 @@ export function PhotoLayoutDialog() {
             <RotateCcw />
             {t('resetLayout')}
           </Button>
-        </div>
-        <div className="flex justify-center border-t p-3">
-          <DialogClose asChild>
-            <IconButton label={t('close')} className="bg-muted">
-              <X />
-            </IconButton>
-          </DialogClose>
         </div>
       </DialogContent>
     </Dialog>

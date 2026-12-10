@@ -199,6 +199,7 @@ test('keeps loaded-photo selection in the toolbar and adapts upload to viewport 
   await expect(toolbar.getByRole('button', { name: '上传照片', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
   await expect(toolbar.getByText('已选择：1', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '设为封面', exact: true })).toHaveCount(0);
   await toolbar.getByRole('button', { name: '选择已加载照片', exact: true }).click();
   await expect(toolbar.getByText('已选择：60', { exact: true })).toBeVisible();
   await expect(toolbar.locator('hr')).toBeVisible();
@@ -209,6 +210,125 @@ test('keeps loaded-photo selection in the toolbar and adapts upload to viewport 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await toolbar.getByRole('button', { name: '取消选择', exact: true }).click();
   await expect(toolbar.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
+  await expect(toolbar.getByText(/^已选择/)).toHaveCount(0);
+});
+
+test('keeps album selection actions in the toolbar without shifting its background when scrolled', async ({ page }) => {
+  await mockApi(page, 60);
+  await page.goto('/albums/album001');
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(60);
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const visibleIds = await page.locator('[data-photo-id]').evaluateAll((tiles) =>
+    tiles.filter((tile) => {
+      const box = tile.getBoundingClientRect();
+      return box.top > 80 && box.bottom < window.innerHeight;
+    }).map((tile) => tile.getAttribute('data-photo-id')!),
+  );
+  expect(visibleIds.length).toBeGreaterThanOrEqual(2);
+  const toolbar = page.locator('[data-slot="action-toolbar"]');
+  const cover = toolbar.getByRole('button', { name: '设为封面', exact: true });
+  const initialScroll = await page.evaluate(() => window.scrollY);
+  for (const selecting of [true, false]) {
+    const samples = page.evaluate(async () => {
+      const frames: { offsetY: number; scrollY: number }[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 800) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const toolbar = document.querySelector('[data-slot="action-toolbar"]')!;
+        const surface = toolbar.querySelector('[data-slot="toolbar-surface"]')!;
+        frames.push({
+          offsetY: surface.getBoundingClientRect().y - toolbar.getBoundingClientRect().y,
+          scrollY: window.scrollY,
+        });
+      }
+      return frames;
+    });
+    if (selecting) {
+      await page.getByRole('button', { name: `选择 ${visibleIds[0]}`, exact: true }).click();
+    } else {
+      await toolbar.getByRole('button', { name: '取消选择', exact: true }).click();
+    }
+    const frames = await samples;
+    expect(frames.length).toBeGreaterThan(5);
+    expect(frames.filter((frame) => Math.abs(frame.offsetY - 1) > 1)).toEqual([]);
+    expect(frames.filter((frame) => Math.abs(frame.scrollY - initialScroll) > 1)).toEqual([]);
+    if (selecting) {
+      await expect(cover).toBeVisible();
+      await expect(page.getByRole('button', { name: '设为封面', exact: true })).toHaveCount(1);
+      await cover.hover();
+      await expect(page.getByRole('tooltip', { name: '设为封面', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: `选择 ${visibleIds[1]}`, exact: true }).click();
+      await expect(cover).toHaveCount(0);
+      await page.getByRole('button', { name: `选择 ${visibleIds[1]}`, exact: true }).click();
+      await expect(cover).toBeVisible();
+    }
+  }
+});
+
+test('keeps album selection actions reachable at 320px and disables cover while saving', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await mockApi(page);
+  let releaseCover: (() => void) | undefined;
+  const coverResponse = new Promise<void>((resolve) => { releaseCover = resolve; });
+  await page.route('**/albums/album001/cover', async (route) => {
+    await coverResponse;
+    await route.fallback();
+  });
+  await page.goto('/albums/album001');
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  const toolbar = page.locator('[data-slot="action-toolbar"]');
+  const more = toolbar.getByRole('button', { name: '更多操作', exact: true });
+  const bounds = (await toolbar.boundingBox())!;
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect((await page.getByRole('link', { name: '返回', exact: true }).boundingBox())!.x).toBeGreaterThanOrEqual(0);
+  for (const label of ['移出相册', '删除']) {
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: label, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: label, exact: true });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(more).toBeFocused();
+  }
+  await more.click();
+  await page.getByRole('menuitem', { name: '选择已加载照片', exact: true }).click();
+  await expect(toolbar.getByText('已选择：2', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="dropdown-menu-content"]')).toHaveCount(0);
+  await more.click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '设为封面', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await toolbar.getByRole('button', { name: '取消选择', exact: true }).click();
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  try {
+    await more.click();
+    const saving = page.waitForRequest((request) =>
+      request.method() === 'PUT' && request.url().endsWith('/albums/album001/cover'),
+    );
+    await page.getByRole('menuitem', { name: '设为封面', exact: true }).click();
+    expect((await saving).postDataJSON()).toEqual({ photoId: 'p0000001' });
+    await expect(page.locator('[data-slot="dropdown-menu-content"]')).toHaveCount(0);
+    await more.click();
+    await expect(page.getByRole('menuitem', { name: '设为封面', exact: true })).toBeDisabled();
+  } finally {
+    releaseCover?.();
+  }
+  await expect(toolbar.getByText(/^已选择/)).toHaveCount(0);
+  await expect(toolbar.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await more.click();
+  await page.getByRole('menuitem', { name: '移出相册', exact: true }).click();
+  const removed = page.waitForRequest((request) =>
+    request.method() === 'DELETE' && request.url().endsWith('/albums/album001/photos'),
+  );
+  const confirmation = page.getByRole('dialog', { name: '移出相册', exact: true });
+  await confirmation.getByRole('button', { name: '移出相册', exact: true }).click();
+  expect((await removed).postDataJSON()).toEqual({ photoIds: ['p0000001'] });
+  await expect(confirmation).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
   await expect(toolbar.getByText(/^已选择/)).toHaveCount(0);
 });
 
@@ -916,6 +1036,16 @@ test('submits multipart uploads and follows completion', async ({ page }) => {
   expect((await upload).headers()['content-type']).toContain('multipart/form-data; boundary=');
   await expect(page.getByText(/上传照片 · task0001 · 已完成/)).toBeVisible();
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(3);
+  const dismiss = page.getByRole('button', { name: '移除任务记录', exact: true });
+  const shape = await dismiss.evaluate((element) => ({
+    radius: Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
+    height: element.getBoundingClientRect().height,
+  }));
+  expect(shape.radius).toBeGreaterThanOrEqual(shape.height / 2);
+  await dismiss.focus();
+  await expect(page.getByRole('tooltip', { name: '移除任务记录', exact: true })).toBeVisible();
+  await dismiss.press('Enter');
+  await expect(page.getByText(/上传照片 · task0001 · 已完成/)).toHaveCount(0);
 });
 
 test('rejects uploads exceeding the API file count before submission', async ({ page }) => {
@@ -1222,6 +1352,104 @@ test('keeps the dock and top-right layout panel inside a small viewport', async 
   expect(narrowBox!.y + narrowBox!.height).toBeLessThanOrEqual(640);
 });
 
+test('uses matching top-right icon close buttons in photo control panels', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' });
+    await page.goto('/settings');
+    await page.getByRole('radio', { name: width === 320 ? '纯色' : '磨砂玻璃', exact: true }).check();
+    await page.getByRole('combobox', { name: '主题', exact: true }).click();
+    await page.getByRole('option', { name: width === 320 ? '深色' : '浅色', exact: true }).click();
+    await page.getByRole('link', { name: '照片', exact: true }).click();
+    for (const label of ['照片布局', '排序和分组']) {
+      const trigger = page.getByRole('button', { name: label, exact: true });
+      await trigger.click();
+      const dialog = page.getByRole('dialog', { name: label, exact: true });
+      await expect(dialog.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+      const close = dialog.getByRole('button', { name: '关闭', exact: true });
+      await expect(close).toHaveCount(1);
+      await expect(close.locator('svg')).toHaveCount(1);
+      const closeBox = (await close.boundingBox())!;
+      const panelBox = (await dialog.boundingBox())!;
+      const titleBox = (await dialog.getByRole('heading', { name: label, exact: true }).boundingBox())!;
+      expect(await close.evaluate((element) => parseFloat(getComputedStyle(element).borderRadius)))
+        .toBeGreaterThanOrEqual(closeBox.width / 2);
+      expect(closeBox.width).toBe(closeBox.height);
+      expect(panelBox.x + panelBox.width - closeBox.x - closeBox.width).toBeCloseTo(25, 0);
+      expect(closeBox.y - panelBox.y).toBeCloseTo(25, 0);
+      expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(closeBox.x);
+      await close.focus();
+      await expect(close).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(dialog).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    }
+  }
+});
+
+test('keeps toolbar panel close buttons anchored throughout opening and scrolling', async ({ page }) => {
+  await mockApi(page);
+  for (const [width, height, reducedMotion] of [
+    [1280, 800, 'no-preference'],
+    [390, 320, 'no-preference'],
+    [320, 640, 'reduce'],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/photos');
+    for (const label of ['照片布局', '排序和分组']) {
+      const trigger = page.getByRole('button', { name: label, exact: true });
+      await expect(page.locator('[data-slot="toolbar-surface"]')).toHaveCSS('transform', 'none');
+      const samples = page.evaluate(async () => {
+        const frames: { right: number; top: number; scale: number; height: number }[] = [];
+        const start = performance.now();
+        while (performance.now() - start < 1000) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          const panel = document.querySelector<HTMLElement>('[data-toolbar-panel]');
+          const close = panel
+            ?.closest('[role="dialog"]')
+            ?.querySelector<HTMLElement>('[data-slot="dialog-close"]');
+          if (!panel || !close) continue;
+          const panelBox = panel.getBoundingClientRect();
+          const closeBox = close.getBoundingClientRect();
+          frames.push({
+            right: panelBox.right - closeBox.right,
+            top: closeBox.top - panelBox.top,
+            scale: closeBox.width / close.offsetWidth,
+            height: panelBox.height,
+          });
+        }
+        return frames;
+      });
+      await trigger.click();
+      const frames = await samples;
+      expect(frames.length).toBeGreaterThan(5);
+      const resting = frames.at(-1)!;
+      if (reducedMotion === 'no-preference') {
+        expect(
+          frames.some((frame) => frame.height < resting.height - 5),
+          `${label} at ${width}px must sample the opening morph`,
+        ).toBe(true);
+      }
+      expect(frames.filter((frame) => Math.abs(frame.right - resting.right) > 2)).toEqual([]);
+      expect(frames.filter((frame) => Math.abs(frame.top - resting.top) > 2)).toEqual([]);
+      expect(frames.filter((frame) => Math.abs(frame.scale - 1) > 0.05)).toEqual([]);
+      const dialog = page.getByRole('dialog', { name: label, exact: true });
+      const close = dialog.getByRole('button', { name: '关闭', exact: true });
+      const beforeScroll = await close.boundingBox();
+      await dialog.locator('[data-slot="toolbar-panel-body"]').evaluate((body) => {
+        body.scrollTop = body.scrollHeight;
+      });
+      expect(await close.boundingBox()).toEqual(beforeScroll);
+      await close.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    }
+  }
+});
+
 test('scrolls layout and sorting controls inside short toolbar panels', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 320 });
   await mockApi(page);
@@ -1257,6 +1485,8 @@ async function sampleToolbarMorph(
       panelHeight: number;
       panelY: number;
       textScale: number;
+      toolbarOpacity: number;
+      toolbarScale: number;
     }[] = [];
     const start = performance.now();
     while (performance.now() - start < 1000) {
@@ -1264,7 +1494,9 @@ async function sampleToolbarMorph(
       const source = document.querySelector(selector);
       const panel = document.querySelector('[data-toolbar-panel]');
       const heading = panel?.querySelector('h2');
-      if (source && panel && heading) {
+      const toolbarContent = source?.parentElement
+        ?.querySelector<HTMLElement>('[data-slot="toolbar-content"]');
+      if (source && panel && heading && toolbarContent) {
         const sourceBox = source.getBoundingClientRect();
         const panelBox = panel.getBoundingClientRect();
         frames.push({
@@ -1272,6 +1504,8 @@ async function sampleToolbarMorph(
           panelHeight: panelBox.height,
           panelY: panelBox.y,
           textScale: heading.getBoundingClientRect().height / heading.offsetHeight,
+          toolbarOpacity: Number(getComputedStyle(toolbarContent).opacity),
+          toolbarScale: toolbarContent.getBoundingClientRect().height / toolbarContent.offsetHeight,
         });
       }
     }
@@ -1312,6 +1546,12 @@ test('morphs the scrolled top-right toolbar into a panel and back without moving
   const closing = await sampleToolbarMorph(page, () => page.keyboard.press('Escape'));
   expect(
     closing.some((frame) =>
+      frame.toolbarOpacity > 0.1 && frame.sourceHeight > sourceBox!.height + 5,
+    ),
+  ).toBe(true);
+  expect(closing.filter((frame) => Math.abs(frame.toolbarScale - 1) > 0.05)).toEqual([]);
+  expect(
+    closing.some((frame) =>
       frame.sourceHeight > sourceBox!.height + 5 && frame.sourceHeight < panelBox!.height - 5,
     ),
   ).toBe(true);
@@ -1324,6 +1564,7 @@ test('morphs the scrolled top-right toolbar into a panel and back without moving
   for (const label of ['照片布局', '排序和分组']) {
     const trigger = page.getByRole('button', { name: label, exact: true });
     await trigger.click();
+    await expect(toolbar).toHaveAttribute('data-expanded', 'true');
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
     await expect(toolbar).toHaveAttribute('data-expanded', 'false');
@@ -1356,6 +1597,8 @@ test('morphs viewer album and delete dialogs from its own action toolbar', async
     expect(opening.some((frame) => frame.panelHeight > source.height + 5 && frame.panelHeight < box.height - 5)).toBe(true);
     expect(opening.every((frame) => frame.panelY < source.y + 2)).toBe(true);
     const closing = await sampleToolbarMorph(page, () => page.keyboard.press('Escape'), sourceSelector);
+    expect(closing.some((frame) => frame.toolbarOpacity > 0.1 && frame.sourceHeight > source.height + 5)).toBe(true);
+    expect(closing.filter((frame) => Math.abs(frame.toolbarScale - 1) > 0.05)).toEqual([]);
     expect(closing.some((frame) => frame.sourceHeight > source.height + 5 && frame.sourceHeight < box.height - 5)).toBe(true);
     await expect(dialog).toHaveCount(0);
     await expect(toolbar).toHaveAttribute('data-expanded', 'false');
@@ -1399,6 +1642,7 @@ test('respects reduced motion and can repeatedly dismiss toolbar panels outside 
     await page.mouse.click(16, 200);
     await expect(panel).toHaveCount(0);
     await expect(trigger).toBeFocused();
+    await expect(page.locator('[data-slot="toolbar-content"]')).toHaveCSS('opacity', '1');
     await trigger.click();
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
