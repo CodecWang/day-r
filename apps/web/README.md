@@ -45,8 +45,14 @@ and reverse-proxy body-size/time limits appropriate for uploads (up to 10 files,
 - Upload submission and scan task polling, progress/counts, partial/failure
   states, and cache invalidation when a task finishes. Task IDs survive reloads;
   failed polling has an explicit retry. Dismiss finished/unavailable tasks.
-- Server scan-directory editing, Chinese/English UI, light/dark/system themes.
-  Directory changes must be saved before scanning.
+- Content-source management with API-backed browsing within deployment storage
+  roots. Add/remove sources with immediate persistence, including removing the
+  last source. Removing a source keeps indexed photos and files; queued scans
+  are not cancelled. Scan one source or all sources with global task progress.
+  Already-covered child directories remain browsable but cannot be added.
+  Choosing a parent of existing sources requires confirmation, then atomically
+  replaces only the listed child sources, preserving unrelated sources and files.
+- Chinese/English UI and light/dark/system themes.
 
 ## State and UI
 
@@ -97,6 +103,9 @@ provider for future animations. `MotionConfig` respects reduced-motion preferenc
 Radix still owns modal semantics, scroll locking, focus restoration and Escape;
 dialogs outside a toolbar retain their existing placement, including nested dialogs.
 Toolbar panels scroll internally when the viewport is too short for their controls.
+Sticky page headers participate in layout measurement as Motion roots, keeping
+toolbar backgrounds attached when gallery loading changes the document scroll
+position, without changing query loading behavior or disabling panel morphs.
 Bottom navigation items size to their labels rather than stretching to fill a
 fixed-width dock.
 

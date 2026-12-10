@@ -38,9 +38,11 @@ from the shell, a process manager, or Node's `--env-file` option.
 The application does not automatically load the database library's `.env`.
 The MySQL schema and Redis instance must already exist; set `REDIS_URL` to your
 existing Redis connection.
-`MEDIA_ROOT` is required and must be an absolute shared directory. Redis is
+`DAY_R_DATA_DIR` and `DAY_R_STORAGE_ROOTS` are required. Redis is
 checked before HTTP startup. Configure and run the [worker](../worker/README.md)
-with the same database, Redis URL, optional `QUEUE_PREFIX`, and media root.
+with the same database, Redis URL, optional `QUEUE_PREFIX`, and storage mappings.
+See [deployment storage](../../docs/storage.md) for physical host paths,
+optional container mount paths, directory access boundaries and migration.
 
 ```sh
 curl http://127.0.0.1:3001/health
@@ -64,7 +66,7 @@ All resource endpoints are under `/api/v1`.
 | GET    | `/photos`                             | List/group photo summaries                                |
 | GET    | `/photos/:photoId`                    | Photo metadata, EXIF, thumbnail metadata                  |
 | DELETE | `/photos`                             | Delete photo database records by `{ photoIds }`           |
-| POST   | `/photos/scan`                        | Enqueue a scan using the `photoDirs` setting; returns 202 |
+| POST   | `/photos/scan`                        | Scan all sources or an explicit configured subset; returns 202 |
 | GET    | `/photos/scan/:taskId`                | Read scan progress                                        |
 | POST   | `/photos/upload`                      | Stream multipart files and enqueue ingestion; returns 202 |
 | GET    | `/photos/upload/:taskId`              | Read upload progress                                      |
@@ -80,6 +82,8 @@ All resource endpoints are under `/api/v1`.
 | DELETE | `/albums/:albumId/photos`             | Remove `{ photoIds }` memberships                         |
 | GET    | `/settings`                           | Read settings as a JSON object                            |
 | PUT    | `/settings`                           | Atomically upsert the supplied JSON key/value pairs       |
+| GET    | `/storage/roots`                      | List deployment-allowed host storage roots                |
+| GET    | `/storage/directories?path=...`       | Browse immediate child directories within one root        |
 
 Photo queries support:
 
@@ -115,9 +119,16 @@ Batch mutations return `{ count }`.
 
 Settings are a JSON object such as `{ "photoDirs": ["/photos"], "theme": "dark" }`.
 Each key contains 1–32 characters; a write accepts 1–100 keys. Unspecified keys
-are preserved, and `null` is a stored value, not deletion. Values are JSON-encoded
+are preserved, and `null` is a stored value, not deletion (except `photoDirs`,
+which must be an array). `photoDirs: []` clears content sources; nonempty entries
+must be readable directories within configured storage roots. All sources are
+validated before any setting is written. Values are JSON-encoded
 in the database. Invalid stored JSON is logged and produces 500 rather than
 silently returning an inconsistent type.
+Saving a list containing both parent and child content-source directories
+returns 400 without writing any settings. Clients replacing child sources with
+a parent must send the complete final nonoverlapping list in one settings write.
+Existing overlapping configurations can still be read and scanned.
 
 ## Transactions and errors
 
@@ -143,7 +154,8 @@ are logged and return a generic 500 without database details.
 
 ## Scan and upload
 
-Set `photoDirs` to a nonempty array of absolute paths before scanning:
+Set `photoDirs` to a nonempty array of absolute **host paths** inside
+`DAY_R_STORAGE_ROOTS` before scanning:
 
 ```sh
 curl -X PUT http://127.0.0.1:3001/api/v1/settings \
@@ -152,14 +164,29 @@ curl -X PUT http://127.0.0.1:3001/api/v1/settings \
 curl -X POST http://127.0.0.1:3001/api/v1/photos/scan
 curl -X POST http://127.0.0.1:3001/api/v1/photos/upload \
   -F 'files=@/absolute/path/to/image.jpg' \
+  -F 'targetDir=/absolute/path/to/photos' \
   -F 'albumIds=["album001"]'
 ```
 
+With no request body (or `{}`), scanning includes every configured source.
+To scan a subset, send `{ "photoDirs": ["/absolute/path/to/photos"] }`.
+Each entry must exactly match a configured content source; arbitrary subpaths
+cannot bypass source selection. Empty subsets and unknown fields return 400.
+Only selected directories are checked for availability, so another offline
+source does not prevent an individual-source scan.
+
 Repeat `files` for multiple images. A request accepts 1–10 files, each at most
-50 MiB, and at most one optional `albumIds` field containing a JSON array
+50 MiB, exactly one required `targetDir` field (a host-physical directory path),
+and at most one optional `albumIds` field containing a JSON array
 (up to 1000 IDs). The API validates album IDs and streams to disk rather than
 buffering entire uploads. Image validity is determined asynchronously by the
 worker, not by trusting the client-provided MIME type or filename.
+The upload destination must already exist, be writable, and be equal to or
+inside a currently configured `photoDirs` entry. API and worker both enforce
+this. There is no default destination; clients omitting `targetDir` receive 400.
+Only staging and thumbnails live in `DAY_R_DATA_DIR`; uploaded originals are
+persisted directly in the selected content source, without overwriting existing
+files.
 
 Accepted jobs return `{ taskId, jobId }`. Poll the matching scan/upload endpoint
 for status, total/processed/success/failed/skipped counts and timestamps.

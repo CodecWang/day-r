@@ -12,7 +12,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from './app.ts';
 import type { ApiDaos, Database } from './database.ts';
-import { mkdtemp, mkdir, readdir, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { IngestionOptions } from './services/ingestion.ts';
@@ -111,11 +111,19 @@ function createTestDatabase() {
 describe('API', () => {
   let server: FastifyInstance;
   let database: Database;
+  let storageDirectory: string;
 
   beforeEach(async () => {
     database = createTestDatabase();
+    storageDirectory = await realpath(await mkdtemp(join(tmpdir(), 'day-r-storage-api-')));
     server = Fastify();
-    await server.register(app, { database });
+    await server.register(app, {
+      database,
+      storage: {
+        data: { path: '/nas/.day-r', mountPath: join(storageDirectory, '.day-r') },
+        roots: [{ path: '/photos', mountPath: storageDirectory }],
+      },
+    });
   });
 
   describe('ingestion API failures', () => {
@@ -141,7 +149,6 @@ describe('API', () => {
       root = await mkdtemp(join(tmpdir(), 'day-r-upload-unit-'));
       database = createTestDatabase();
       options = {
-        mediaRoot: root,
         queue: {
           add: vi
             .fn<IngestionOptions['queue']['add']>()
@@ -171,7 +178,14 @@ describe('API', () => {
         },
       };
       server = Fastify();
-      await server.register(app, { database, ingestion: options });
+      await server.register(app, {
+        database,
+        ingestion: options,
+        storage: {
+          data: { path: '/nas/.day-r', mountPath: root },
+          roots: [{ path: '/photos', mountPath: storageDirectory }],
+        },
+      });
     });
 
     afterEach(async () => {
@@ -179,7 +193,7 @@ describe('API', () => {
       await rm(root, { recursive: true, force: true });
     });
 
-    function multipart(files: number, albumIds?: string) {
+    function multipart(files: number, albumIds?: string, targetDir: string | null = '/photos') {
       const parts = Array.from(
         { length: files },
         () =>
@@ -190,6 +204,12 @@ describe('API', () => {
         parts.push(
           '--test-boundary\r\nContent-Disposition: form-data; name="albumIds"\r\n\r\n' +
             albumIds +
+            '\r\n',
+        );
+      if (targetDir !== null)
+        parts.push(
+          '--test-boundary\r\nContent-Disposition: form-data; name="targetDir"\r\n\r\n' +
+            targetDir +
             '\r\n',
         );
       return parts.join('') + '--test-boundary--\r\n';
@@ -214,6 +234,78 @@ describe('API', () => {
         expect.stringMatching(/^[A-Za-z0-9_-]{8}$/),
         { status: 'failed' },
       );
+      expect(options.queue.add).toHaveBeenCalledWith(
+        expect.objectContaining({ photoDirs: ['/photos'] }),
+      );
+    });
+
+    it('revalidates stored scan directories before creating or enqueuing a task', async () => {
+      vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
+        key: 'photoDirs',
+        value: JSON.stringify(['/photos-other']),
+      });
+      const response = await server.inject({ method: 'POST', url: '/api/v1/photos/scan' });
+      expect(response.statusCode).toBe(400);
+      expect(options.queue.add).not.toHaveBeenCalled();
+      expect(options.daos.queueTask.create).not.toHaveBeenCalled();
+    });
+
+    it('scans only a selected configured source even when another source is unavailable', async () => {
+      vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
+        key: 'photoDirs',
+        value: JSON.stringify(['/photos', '/photos/missing']),
+      });
+      vi.mocked(options.queue.add).mockResolvedValue({ jobId: 'task0001' });
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/v1/photos/scan',
+        payload: { photoDirs: ['/photos'] },
+      });
+      expect(response.statusCode).toBe(202);
+      expect(options.queue.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'scan',
+          photoDirs: ['/photos'],
+        }),
+      );
+    });
+
+    it('continues scanning legacy overlapping sources while settings are being cleaned up', async () => {
+      await mkdir(join(storageDirectory, 'school'));
+      vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
+        key: 'photoDirs',
+        value: JSON.stringify(['/photos', '/photos/school']),
+      });
+      vi.mocked(options.queue.add).mockResolvedValue({ jobId: 'task0001' });
+      const response = await server.inject({ method: 'POST', url: '/api/v1/photos/scan' });
+      expect(response.statusCode).toBe(202);
+      expect(options.queue.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          photoDirs: ['/photos', '/photos/school'],
+        }),
+      );
+    });
+
+    it.each([
+      { photoDirs: [] },
+      { photoDirs: ['/photos/school'] },
+      { photoDirs: ['/outside'] },
+      { photoDirs: 'invalid' },
+      { extra: true },
+    ])('rejects invalid or unconfigured scan selections: %j', async (payload) => {
+      await mkdir(join(storageDirectory, 'school'));
+      vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
+        key: 'photoDirs',
+        value: JSON.stringify(['/photos']),
+      });
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/v1/photos/scan',
+        payload,
+      });
+      expect(response.statusCode).toBe(400);
+      expect(options.queue.add).not.toHaveBeenCalled();
+      expect(options.daos.queueTask.create).not.toHaveBeenCalled();
     });
 
     it('removes staged files when multipart validation fails', async () => {
@@ -241,6 +333,10 @@ describe('API', () => {
     });
 
     it('retains task-owned staging after an ambiguous enqueue failure without using client filenames', async () => {
+      vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
+        key: 'photoDirs',
+        value: JSON.stringify(['/photos']),
+      });
       const response = await server.inject({
         method: 'POST',
         url: '/api/v1/photos/upload',
@@ -255,6 +351,88 @@ describe('API', () => {
       expect(files[0]).toMatch(/^[A-Za-z0-9_-]{8}$/);
       expect(options.daos.queueTask.update).toHaveBeenCalledWith(directory, { status: 'failed' });
     });
+
+    it.each([1, 10])(
+      'queues %i files with an explicit host upload target inside a content source',
+      async (files) => {
+        await mkdir(join(storageDirectory, 'school'));
+        vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
+          key: 'photoDirs',
+          value: JSON.stringify(['/photos/school']),
+        });
+        vi.mocked(options.queue.add).mockResolvedValue({ jobId: 'task0001' });
+        const response = await server.inject({
+          method: 'POST',
+          url: '/api/v1/photos/upload',
+          headers: { 'content-type': 'multipart/form-data; boundary=test-boundary' },
+          payload: multipart(files, '[]', '/photos/school'),
+        });
+        expect(response.statusCode).toBe(202);
+        expect(options.queue.add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'upload',
+            targetDir: '/photos/school',
+            albumIds: [],
+          }),
+        );
+        expect(vi.mocked(options.queue.add).mock.calls[0][0]).toHaveProperty('files.length', files);
+      },
+    );
+
+    it.each([
+      null,
+      'relative',
+      '/outside',
+      '/photos',
+      '/photos/school-other',
+      '/photos/school/missing',
+    ])(
+      'rejects missing or unselected upload targets and removes staging: %s',
+      async (targetDir) => {
+        await mkdir(join(storageDirectory, 'school'));
+        vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
+          key: 'photoDirs',
+          value: JSON.stringify(['/photos/school']),
+        });
+        const response = await server.inject({
+          method: 'POST',
+          url: '/api/v1/photos/upload',
+          headers: { 'content-type': 'multipart/form-data; boundary=test-boundary' },
+          payload: multipart(1, '[]', targetDir),
+        });
+        expect([400, 404]).toContain(response.statusCode);
+        expect(options.queue.add).not.toHaveBeenCalled();
+        expect(options.daos.queueTask.create).not.toHaveBeenCalled();
+        expect(await readdir(join(root, 'uploads'))).toEqual([]);
+      },
+    );
+
+    it.skipIf(process.getuid?.() === 0)(
+      'rejects a read-only upload directory before queueing',
+      async () => {
+        const target = join(storageDirectory, 'school');
+        await mkdir(target);
+        await chmod(target, 0o555);
+        vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
+          key: 'photoDirs',
+          value: JSON.stringify(['/photos/school']),
+        });
+        try {
+          const response = await server.inject({
+            method: 'POST',
+            url: '/api/v1/photos/upload',
+            headers: { 'content-type': 'multipart/form-data; boundary=test-boundary' },
+            payload: multipart(1, '[]', '/photos/school'),
+          });
+          expect(response.statusCode).toBe(503);
+          expect(response.json()).toMatchObject({ error: { code: 'STORAGE_UNAVAILABLE' } });
+          expect(options.queue.add).not.toHaveBeenCalled();
+          expect(await readdir(join(root, 'uploads'))).toEqual([]);
+        } finally {
+          await chmod(target, 0o755);
+        }
+      },
+    );
 
     it('does not expose scan tasks through the upload status endpoint', async () => {
       const response = await server.inject('/api/v1/photos/upload/task0001');
@@ -283,6 +461,97 @@ describe('API', () => {
 
   afterEach(async () => {
     await server.close();
+    await rm(storageDirectory, { recursive: true, force: true });
+  });
+
+  it('browses only host-visible directories and hides symlinks, files and application data', async () => {
+    await mkdir(join(storageDirectory, 'school'));
+    await mkdir(join(storageDirectory, '.day-r'));
+    await writeFile(join(storageDirectory, 'image.jpg'), 'image');
+    await symlink('/etc', join(storageDirectory, 'escape'));
+    const roots = await server.inject('/api/v1/storage/roots');
+    expect(roots.statusCode).toBe(200);
+    expect(roots.json()).toEqual({ roots: [{ path: '/photos' }] });
+    const response = await server.inject('/api/v1/storage/directories?path=%2Fphotos');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      path: '/photos',
+      parent: null,
+      directories: [{ name: 'school', path: '/photos/school' }],
+    });
+    const child = await server.inject('/api/v1/storage/directories?path=%2Fphotos%2Fschool');
+    expect(child.json()).toEqual({ path: '/photos/school', parent: '/photos', directories: [] });
+    for (const [path, status] of [
+      ['/photos-other', 400],
+      ['/photos/../etc', 400],
+      ['/photos/escape', 400],
+      ['/photos/.day-r', 400],
+      ['/photos/image.jpg', 400],
+      ['/photos/missing', 404],
+    ] as const) {
+      const response = await server.inject(
+        `/api/v1/storage/directories?path=${encodeURIComponent(path)}`,
+      );
+      expect(response.statusCode).toBe(status);
+    }
+  });
+
+  it.each([null, 'invalid', [123], ['/etc'], ['/photos-other'], ['relative'], ['/photos/missing']])(
+    'rejects invalid photoDirs without partially saving settings: %j',
+    async (photoDirs) => {
+      const response = await server.inject({
+        method: 'PUT',
+        url: '/api/v1/settings',
+        payload: { theme: 'dark', photoDirs },
+      });
+      expect([400, 404]).toContain(response.statusCode);
+      expect(database.daos.setting.setValue).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['/photos', '/photos/school'],
+    ['/photos/school', '/photos'],
+    ['/photos/', '/photos/school/../school'],
+  ])('rejects overlapping content sources before saving any settings: %j', async (...photoDirs) => {
+    await mkdir(join(storageDirectory, 'school'));
+    const response = await server.inject({
+      method: 'PUT',
+      url: '/api/v1/settings',
+      payload: { theme: 'dark', photoDirs },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: { code: 'INVALID_REQUEST' } });
+    expect(database.daos.setting.setValue).not.toHaveBeenCalled();
+  });
+
+  it('accepts sibling source directories without confusing shared name prefixes', async () => {
+    await mkdir(join(storageDirectory, 'school'));
+    await mkdir(join(storageDirectory, 'school-archive'));
+    const photoDirs = ['/photos/school', '/photos/school-archive'];
+    const response = await server.inject({
+      method: 'PUT',
+      url: '/api/v1/settings',
+      payload: { photoDirs },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(database.daos.setting.setValue).toHaveBeenCalledWith(
+      'photoDirs',
+      JSON.stringify(photoDirs),
+    );
+  });
+
+  it('allows clearing content sources without changing deployment roots', async () => {
+    const response = await server.inject({
+      method: 'PUT',
+      url: '/api/v1/settings',
+      payload: { photoDirs: [] },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(database.daos.setting.setValue).toHaveBeenCalledWith('photoDirs', '[]');
+    expect((await server.inject('/api/v1/storage/roots')).json()).toEqual({
+      roots: [{ path: '/photos' }],
+    });
   });
 
   it('groups photos by Shanghai date across the UTC year boundary and coerces pagination', async () => {
@@ -547,22 +816,31 @@ describe('API', () => {
     expect(photos.statusCode).toBe(200);
     expect(albums.statusCode).toBe(200);
     expect(photoListDtoSchema.parse(photos.json())).toEqual({
-      groups: [], total: totals.photosCount, skip: 2000, take: 1,
+      groups: [],
+      total: totals.photosCount,
+      skip: 2000,
+      take: 1,
     });
     expect(albumListDtoSchema.parse(albums.json())).toEqual({
-      groups: [], total: totals.albumsCount, skip: 2000, take: 1,
+      groups: [],
+      total: totals.albumsCount,
+      skip: 2000,
+      take: 1,
     });
   });
 
-  it.each(['/photos', '/albums'])('returns an explicit error when counts cannot be read: %s', async (path) => {
-    vi.mocked(database.daos.photo.count).mockRejectedValue(new Error('Database unavailable'));
-    vi.mocked(database.daos.album.count).mockRejectedValue(new Error('Database unavailable'));
+  it.each(['/photos', '/albums'])(
+    'returns an explicit error when counts cannot be read: %s',
+    async (path) => {
+      vi.mocked(database.daos.photo.count).mockRejectedValue(new Error('Database unavailable'));
+      vi.mocked(database.daos.album.count).mockRejectedValue(new Error('Database unavailable'));
 
-    const response = await server.inject(`/api/v1${path}`);
+      const response = await server.inject(`/api/v1${path}`);
 
-    expect(response.statusCode).toBe(500);
-    expect(errorResponseSchema.parse(response.json()).error.code).toBe('INTERNAL_SERVER_ERROR');
-  });
+      expect(response.statusCode).toBe(500);
+      expect(errorResponseSchema.parse(response.json()).error.code).toBe('INTERNAL_SERVER_ERROR');
+    },
+  );
 
   it('reads JSON settings and saves a batch atomically', async () => {
     vi.mocked(database.daos.setting.list).mockResolvedValue([

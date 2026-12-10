@@ -25,6 +25,7 @@ export interface TaskRecord extends IngestionResult {
 }
 
 export interface WorkerRepository {
+  findPhotoDirs(): Promise<string | null>;
   findTask(taskId: string): Promise<TaskRecord | null>;
   updateTask(taskId: string, data: Partial<IngestionResult> & { status?: string }): Promise<void>;
   saveImage(
@@ -38,6 +39,10 @@ export interface WorkerRepository {
 export function createWorkerRepository(client: PrismaClient): WorkerRepository {
   const dao = createDaos(client);
   return {
+    async findPhotoDirs() {
+      const setting = await dao.setting.findByKey('photoDirs');
+      return setting?.value ?? null;
+    },
     findTask: (taskId) => dao.queueTask.findByTaskId(taskId),
     async updateTask(taskId, data) {
       await dao.queueTask.update(taskId, data);

@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import { z } from 'zod';
 import {
   photoParamsSchema,
+  scanBodySchema,
   taskAcceptedSchema,
   taskDtoSchema,
   taskParamsSchema,
@@ -26,9 +27,9 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
   api.post(
     '/scan',
     {
-      schema: { response: { 202: taskAcceptedSchema, ...errorResponses } },
+      schema: { body: scanBodySchema, response: { 202: taskAcceptedSchema, ...errorResponses } },
     },
-    async (_request, reply) => reply.code(202).send(await service.scan()),
+    async (request, reply) => reply.code(202).send(await service.scan(request.body?.photoDirs)),
   );
 
   for (const type of ['scan', 'upload'] as const) {
@@ -52,6 +53,8 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
       await mkdir(directory);
       const files: Extract<IngestionJob, { type: 'upload' }>['files'] = [];
       let albumIds: unknown = [];
+      let targetDir: string | undefined;
+      const fieldsSeen = new Set<string>();
       let handedOff = false;
       try {
         for await (const part of request.parts()) {
@@ -70,8 +73,19 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
             }
             files.push({ name: part.filename || path, path });
           } else {
-            if (part.fieldname !== 'albumIds' || typeof part.value !== 'string') {
-              throw new BadRequestError('Only the albumIds JSON field is supported');
+            if (
+              !['albumIds', 'targetDir'].includes(part.fieldname) ||
+              typeof part.value !== 'string' ||
+              fieldsSeen.has(part.fieldname)
+            ) {
+              throw new BadRequestError(
+                'Use each of the albumIds and targetDir fields at most once',
+              );
+            }
+            fieldsSeen.add(part.fieldname);
+            if (part.fieldname === 'targetDir') {
+              targetDir = part.value;
+              continue;
             }
             try {
               albumIds = JSON.parse(part.value);
@@ -80,11 +94,13 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
             }
           }
         }
-        const fields = uploadFieldsSchema.safeParse({ albumIds });
+        const fields = uploadFieldsSchema.safeParse({ albumIds, targetDir });
         if (!fields.success || files.length === 0)
           throw new BadRequestError('Invalid upload fields or no files');
         handedOff = true;
-        return reply.code(202).send(await service.upload(taskId, files, fields.data.albumIds));
+        return reply
+          .code(202)
+          .send(await service.upload(taskId, files, fields.data.albumIds, fields.data.targetDir));
       } catch (error) {
         if (!handedOff) await rm(directory, { recursive: true, force: true });
         throw error;

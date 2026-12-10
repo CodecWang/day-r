@@ -58,6 +58,11 @@ change their positioning reference.
 On dismissal, overlap the toolbar content fade-in with the surface shrinking
 back. Drive content visibility from the dialog's open state, not its eventual
 unmount, and skip the fade delay when reduced motion is requested.
+Keep both `layout` and `layoutRoot` on the sticky `PageHeader`: the root needs
+pre-update layout snapshots so child projections cancel document-scroll changes,
+including scroll clamping when gallery loading temporarily shortens the page.
+Keep toolbar-to-dialog shared-layout transitions enabled; do not compensate
+for document scrolling with manually calculated toolbar transforms.
 
 ## Confirmed Functional Exceptions
 

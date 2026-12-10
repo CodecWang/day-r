@@ -8,14 +8,23 @@
 - [Shared queue library](libs/queue/README.md): validated jobs and connection factories.
 - [Web app](apps/web/README.md): photo library, albums, upload/scan progress,
   bilingual settings, and themes.
+- [Deployment storage](docs/storage.md): host paths, container mount mappings,
+  bounded directory browsing, and application content sources.
 
 Copy [`.env.example`](.env.example) to `.env` in the workspace root and replace
 the placeholder database credentials and media path. Nx automatically loads
 this file for both API and worker; `.env` is ignored by Git.
-Configure `DATABASE_URL`, an absolute shared `MEDIA_ROOT`, and `REDIS_URL` for
+Configure `DATABASE_URL`, `DAY_R_DATA_DIR`, `DAY_R_STORAGE_ROOTS`, and `REDIS_URL` for
 your existing Redis instance (default `redis://127.0.0.1:6379`). Then run
 `pnpm exec nx serve api` (port 3001) and `pnpm exec nx serve worker` in separate
 terminals, using the same optional `QUEUE_PREFIX`.
+Both backend processes use the same storage mappings. Select content sources
+after startup using the `photoDirs` setting; they must remain inside deployment
+storage roots. Container deployments can map host paths to different runtime
+paths; see the deployment storage guide above.
+`DAY_R_DATA_DIR` holds thumbnails and temporary upload staging, not photo
+originals. Uploads require an explicit `targetDir` inside a configured
+`photoDirs` content source; the destination must be writable.
 
 <a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
 

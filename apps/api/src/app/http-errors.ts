@@ -1,5 +1,6 @@
 import { Prisma } from '@day-r/db';
 import { errorResponseSchema } from '@day-r/dto';
+import { StorageAccessError } from '@day-r/queue';
 import type { FastifyInstance } from 'fastify';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 
@@ -30,6 +31,21 @@ export function installErrorHandler(fastify: FastifyInstance) {
   });
 
   fastify.setErrorHandler((error, request, reply) => {
+    if (error instanceof StorageAccessError) {
+      const status = error.kind === 'invalid' ? 400 : error.kind === 'missing' ? 404 : 503;
+      if (status === 503) request.log.error({ err: error }, 'Storage access failed');
+      return reply.code(status).send({
+        error: {
+          code:
+            status === 400
+              ? 'INVALID_REQUEST'
+              : status === 404
+                ? 'NOT_FOUND'
+                : 'STORAGE_UNAVAILABLE',
+          message: error.message,
+        },
+      });
+    }
     if (error instanceof BadRequestError) {
       return reply.code(400).send({ error: { code: 'INVALID_REQUEST', message: error.message } });
     }

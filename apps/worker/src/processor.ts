@@ -1,7 +1,11 @@
 import { rm } from 'node:fs/promises';
 import {
   mediaPaths,
+  createStorageConfig,
+  resolveStorageDirectory,
+  resolveUploadDirectory,
   resolveWithin,
+  type StorageConfig,
   type IngestionJob,
   type IngestionResult,
   type JobContext,
@@ -12,11 +16,12 @@ import type { WorkerRepository } from './repository.ts';
 
 export function createProcessor(
   repository: WorkerRepository,
-  mediaRoot: string,
+  config: StorageConfig,
   logger: WorkerLogger,
 ) {
-  const paths = mediaPaths(mediaRoot);
-  const prepareImage = createImageProcessor(mediaRoot, logger);
+  const storage = createStorageConfig(config);
+  const paths = mediaPaths(storage.data.mountPath ?? storage.data.path);
+  const prepareImage = createImageProcessor(paths.root, logger);
 
   return async (data: IngestionJob, context: JobContext): Promise<IngestionResult> => {
     const task = await repository.findTask(data.taskId);
@@ -37,9 +42,24 @@ export function createProcessor(
     const counts: IngestionResult = { total: 0, processed: 0, success: 0, failed: 0, skipped: 0 };
     try {
       await repository.updateTask(data.taskId, { ...counts, status: 'running' });
+      let targetDirectory: string | undefined;
+      if (data.type === 'upload') {
+        const setting = await repository.findPhotoDirs();
+        if (setting === null) throw new Error('Configure photoDirs before uploading');
+        targetDirectory = await resolveUploadDirectory(
+          storage,
+          data.targetDir,
+          JSON.parse(setting),
+        );
+      }
       const scan =
         data.type === 'scan'
-          ? await collectImages(data.photoDirs, [paths.uploads, paths.thumbnails])
+          ? await collectImages(
+              await Promise.all(
+                data.photoDirs.map((path) => resolveStorageDirectory(storage, path)),
+              ),
+              [paths.root],
+            )
           : null;
       const uploadDir = resolveWithin(paths.uploads, data.taskId);
       const files = scan
@@ -51,7 +71,7 @@ export function createProcessor(
       await repository.updateTask(data.taskId, counts);
       for (const file of files) {
         try {
-          const image = await prepareImage(file, data.type === 'upload');
+          const image = await prepareImage(file, targetDirectory);
           const result = await repository.saveImage(
             image,
             data.type === 'upload' ? data.albumIds : [],

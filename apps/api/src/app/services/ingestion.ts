@@ -1,21 +1,35 @@
 import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
 import { open, realpath, rm } from 'node:fs/promises';
-import { isAbsolute } from 'node:path';
 import type { createDaos } from '@day-r/db';
 import { photoDirectoriesSchema, taskDtoSchema, type TaskAccepted, type TaskDto } from '@day-r/dto';
 import { mediaPaths, resolveWithin, type IngestionJob, type IngestionQueue } from '@day-r/queue';
 import type { Database } from '../database.ts';
 import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../http-errors.ts';
+import type { StorageService } from './storage.ts';
 
 export interface IngestionOptions {
-  mediaRoot: string;
   queue: IngestionQueue;
   daos: Pick<ReturnType<typeof createDaos>, 'queueTask' | 'thumbnail'>;
 }
 
-export function createIngestionService(database: Database, options: IngestionOptions) {
-  const paths = mediaPaths(options.mediaRoot);
+export function createIngestionService(
+  database: Database,
+  options: IngestionOptions,
+  storage: StorageService,
+  dataRoot: string,
+) {
+  const paths = mediaPaths(dataRoot);
   const tasks = options.daos.queueTask;
+  async function readPhotoDirs(): Promise<unknown> {
+    const setting = await database.daos.setting.findByKey('photoDirs');
+    if (!setting?.value) throw new BadRequestError('Configure photoDirs before ingestion');
+    try {
+      return JSON.parse(setting.value);
+    } catch (error) {
+      throw new BadRequestError('photoDirs must contain a JSON array', { cause: error });
+    }
+  }
   async function enqueue(data: IngestionJob): Promise<TaskAccepted> {
     try {
       const { jobId } = await options.queue.add(data);
@@ -26,30 +40,26 @@ export function createIngestionService(database: Database, options: IngestionOpt
     }
   }
   return {
-    async scan(): Promise<TaskAccepted> {
-      const setting = await database.daos.setting.findByKey('photoDirs');
-      if (!setting?.value) throw new BadRequestError('Configure photoDirs before scanning');
-      let raw: unknown;
-      try {
-        raw = JSON.parse(setting.value);
-      } catch (error) {
-        throw new BadRequestError('photoDirs must contain a JSON array', { cause: error });
+    async scan(selectedDirs?: string[]): Promise<TaskAccepted> {
+      const configured = photoDirectoriesSchema.safeParse(await readPhotoDirs());
+      if (!configured.success) throw new BadRequestError('Configure photoDirs before scanning');
+      if (selectedDirs?.some((path) => !configured.data.includes(path))) {
+        throw new BadRequestError('Scan directories must be configured content sources');
       }
-      const result = photoDirectoriesSchema.safeParse(raw);
-      if (!result.success || !result.data.every(isAbsolute)) {
-        throw new BadRequestError('photoDirs must contain absolute directory paths');
-      }
+      const photoDirs = await storage.validatePhotoDirs(selectedDirs ?? configured.data, false);
       const taskId = randomBytes(6).toString('base64url');
       await tasks.create({ taskId, type: 'scan' });
-      return enqueue({ type: 'scan', taskId, photoDirs: result.data });
+      return enqueue({ type: 'scan', taskId, photoDirs });
     },
 
     async upload(
       taskId: string,
       files: Extract<IngestionJob, { type: 'upload' }>['files'],
       albumIds: string[],
+      targetDir: string,
     ): Promise<TaskAccepted> {
       try {
+        await storage.uploadTarget(targetDir, await readPhotoDirs());
         for (const albumId of albumIds) {
           if (!(await database.daos.album.findByAlbumId(albumId))) throw new NotFoundError('Album');
         }
@@ -58,7 +68,7 @@ export function createIngestionService(database: Database, options: IngestionOpt
         await rm(resolveWithin(paths.uploads, taskId), { recursive: true, force: true });
         throw error;
       }
-      return enqueue({ type: 'upload', taskId, files, albumIds });
+      return enqueue({ type: 'upload', taskId, files, albumIds, targetDir: resolve(targetDir) });
     },
 
     async status(taskId: string, type: 'scan' | 'upload'): Promise<TaskDto> {

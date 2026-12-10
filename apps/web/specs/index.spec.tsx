@@ -61,10 +61,13 @@ describe('API contracts', () => {
     });
   });
 
-  it.each([[], { groups: [] }])('rejects list responses without pagination metadata: %j', async (body) => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(body))));
-    await expect(request('/photos', photoListDtoSchema)).rejects.toThrow(/Invalid input/);
-  });
+  it.each([[], { groups: [] }])(
+    'rejects list responses without pagination metadata: %j',
+    async (body) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(body))));
+      await expect(request('/photos', photoListDtoSchema)).rejects.toThrow(/Invalid input/);
+    },
+  );
 
   it('keeps multipart boundaries browser-managed and does not retry mutations', async () => {
     const fetch = vi
@@ -88,6 +91,42 @@ describe('API contracts', () => {
     );
     await expect(api.settings()).rejects.toBeInstanceOf(ApiError);
   });
+
+  it('encodes host paths while browsing storage directories and validates their response', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          path: '/volume1/family & friends',
+          parent: '/volume1',
+          directories: [{ name: '2025', path: '/volume1/family & friends/2025' }],
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+    await api.storageDirectories('/volume1/family & friends');
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/v1/storage/directories?path=%2Fvolume1%2Ffamily+%26+friends',
+      expect.any(Object),
+    );
+    fetch.mockResolvedValue(new Response(JSON.stringify({ directories: [] })));
+    await expect(api.storageDirectories('/volume1/photos')).rejects.toThrow(/Invalid input/);
+  });
+
+  it.each([undefined, ['/photos/school']])(
+    'submits the correct scan scope: %j',
+    async (photoDirs) => {
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(new Response(JSON.stringify({ taskId: 'task0001', jobId: 'job00001' })));
+      vi.stubGlobal('fetch', fetch);
+      await api.scan(photoDirs);
+      expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/v1/photos/scan', {
+        method: 'POST',
+        ...(photoDirs ? { body: JSON.stringify({ photoDirs }) } : {}),
+        headers: photoDirs ? { 'Content-Type': 'application/json' } : {},
+      });
+    },
+  );
 });
 
 describe('selection scope', () => {

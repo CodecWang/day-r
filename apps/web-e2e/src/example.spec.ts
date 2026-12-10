@@ -8,7 +8,7 @@ const photo = (index: number) => ({
   birthTime: date,
 });
 
-async function mockApi(page: Page, count: number | ((take: number) => number) = 2, ratios?: readonly number[]) {
+async function mockApi(page: Page, count: number | ((take: number) => number) = 2, ratios?: readonly number[], sourcePaths = ['/photos']) {
   const createPhotos = (count: number) => Array.from({ length: count }, (_, index) => ({
     ...photo(index + 1),
     ratio: ratios?.length ? ratios[index % ratios.length] : 1.5,
@@ -25,7 +25,7 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
     },
   ];
   const membership = new Set(photos.map((item) => item.photoId));
-  let settings = { photoDirs: ['/photos'] };
+  let settings = { photoDirs: sourcePaths };
   let polls = 0;
   let imported = false;
   await page.route('**/api/v1/**', async (route) => {
@@ -70,6 +70,26 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
     if (path === '/settings') {
       if (method === 'PUT') settings = { ...settings, ...request.postDataJSON() };
       return respond(settings);
+    }
+    if (path === '/storage/roots') {
+      return respond({ roots: [{ path: '/photos' }, { path: '/family & friends' }] });
+    }
+    if (path === '/storage/directories') {
+      const directory = url.searchParams.get('path') ?? '';
+      const tree: Record<string, string[]> = {
+        '/photos': ['2025', 'school'],
+        '/photos/2025': [],
+        '/photos/school': ['trip'],
+        '/photos/school/trip': [],
+        '/family & friends': [],
+      };
+      const children = tree[directory];
+      if (!children) return respond({ error: { code: 'NOT_FOUND', message: 'Directory not found' } }, 404);
+      return respond({
+        path: directory,
+        parent: ['/photos', '/family & friends'].includes(directory) ? null : directory.slice(0, directory.lastIndexOf('/')),
+        directories: children.map((name) => ({ name, path: `${directory}/${name}` })),
+      });
     }
     if (path === '/albums') {
       if (method === 'POST') {
@@ -189,6 +209,16 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
     );
   });
   return pagination;
+}
+
+async function loadAllPhotoPages(page: Page, count: number) {
+  const photos = page.getByRole('button', { name: /^照片 p/ });
+  await expect(photos.first()).toBeVisible();
+  await expect.poll(async () => {
+    const loaded = await photos.count();
+    if (loaded < count) await photos.last().scrollIntoViewIfNeeded();
+    return loaded;
+  }).toBe(count);
 }
 
 test('stops automatic pagination when the total exactly fills the first page', async ({ page }) => {
@@ -353,10 +383,77 @@ test('keeps loaded-photo selection in the toolbar and adapts upload to viewport 
   await expect(toolbar.getByText(/^已选择/)).toHaveCount(0);
 });
 
+for (const material of ['glass', 'solid']) {
+  test(`keeps the ${material} toolbar surface attached when timeline loading collapses a scrolled page`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.addInitScript((material) => {
+      localStorage.setItem('day-r-preferences', JSON.stringify({
+        state: { material }, version: 0,
+      }));
+    }, material);
+    await mockApi(page, 60);
+    let pending: { timeline: string; response: Promise<void> } | undefined;
+    await page.route('**/api/v1/photos?**', async (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get('timeline') === pending?.timeline && Number(params.get('skip')) === 0) {
+        await pending?.response;
+      }
+      await route.fallback();
+    });
+    await page.goto('/photos');
+    const photos = page.getByRole('button', { name: /^照片 p/ });
+    const surface = page.locator('[data-slot="toolbar-surface"]');
+    for (const [timeline, label] of [['day', '日'], ['month', '月'], ['year', '年'], ['none', '全部']]) {
+      await expect(photos.first()).toBeVisible();
+      await expect.poll(() => page.evaluate(() =>
+        document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThan(250);
+      await page.evaluate(() => window.scrollTo(0, 200));
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
+      await expect(surface).toHaveCSS('transform', 'none');
+      let release = () => {};
+      if (timeline !== 'none') {
+        pending = {
+          timeline, response: new Promise<void>((resolve) => { release = resolve; }),
+        };
+      }
+      const samples = page.evaluate(async () => {
+        const frames: { x: number; y: number; width: number; height: number }[] = [];
+        const start = performance.now();
+        while (performance.now() - start < 800) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          const toolbar = document.querySelector('[data-slot="action-toolbar"]')!.getBoundingClientRect();
+          const surface = document.querySelector('[data-slot="toolbar-surface"]')!.getBoundingClientRect();
+          frames.push({
+            x: surface.x - toolbar.x, y: surface.y - toolbar.y,
+            width: surface.width - toolbar.width, height: surface.height - toolbar.height,
+          });
+        }
+        return frames;
+      });
+      try {
+        await page.getByRole('button', { name: label, exact: true }).click();
+        if (timeline !== 'none') {
+          await expect(photos).toHaveCount(0);
+          await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+        }
+      } finally {
+        release();
+        pending = undefined;
+      }
+      const frames = await samples;
+      expect(frames.length).toBeGreaterThan(5);
+      expect(frames.filter((frame) =>
+        Math.abs(frame.x - 1) > 1 || Math.abs(frame.y - 1) > 1 ||
+        Math.abs(frame.width + 2) > 1 || Math.abs(frame.height + 2) > 1,
+      )).toEqual([]);
+    }
+  });
+}
+
 test('keeps album selection actions in the toolbar without shifting its background when scrolled', async ({ page }) => {
   await mockApi(page, 60);
   await page.goto('/albums/album001');
-  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(60);
+  await loadAllPhotoPages(page, 60);
   await page.evaluate(() => window.scrollTo(0, 600));
   const visibleIds = await page.locator('[data-photo-id]').evaluateAll((tiles) =>
     tiles.filter((tile) => {
@@ -854,7 +951,7 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
   await expect(page).toHaveURL(/\/settings\/sources$/);
   await expect(sources).toHaveAttribute('aria-current', 'page');
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('textbox')).toHaveValue('/photos');
+  await expect(page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('settings-collapsed.png'), animations: 'disabled' });
   await preferences.click();
   await expect(page).toHaveURL(/\/settings\/appearance$/);
@@ -887,9 +984,9 @@ for (const width of [375, 320]) {
     await navigation.getByRole('link', { name: '内容源', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/sources$/);
     await expect(navigation).toHaveCount(0);
-    await expect(page.getByRole('textbox')).toHaveValue('/photos');
+    await expect(page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole('textbox')).toHaveValue('/photos');
+    await expect(page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true })).toBeVisible();
     await expect(navigation).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: testInfo.outputPath('settings-sources.png'), animations: 'disabled' });
@@ -984,20 +1081,224 @@ for (const width of [1280, 375]) {
   });
 }
 
-test('saves directories, polls a scan, and persists bilingual theme settings', async ({ page }, testInfo) => {
+test('manages content sources with bounded browsing, individual scans and removal to an empty list', async ({ page }) => {
+  await mockApi(page, 2, undefined, ['/photos/2025']);
+  const deletions: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'DELETE') deletions.push(request.url());
+  });
+  await page.goto('/settings/sources');
+  const add = page.getByRole('button', { name: '新增内容源', exact: true });
+  const sources = page.getByRole('list', { name: '已配置的内容源', exact: true });
+  await add.focus();
+  await page.keyboard.press('Enter');
+  const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  await expect(picker.getByRole('button', { name: '添加此目录', exact: true })).toBeDisabled();
+  await picker.getByRole('button', { name: '/photos', exact: true }).click();
+  await picker.getByRole('button', { name: '2025', exact: true }).click();
+  await expect(picker.getByRole('button', { name: '已添加', exact: true })).toBeDisabled();
+  await picker.getByRole('button', { name: '上一级目录', exact: true }).click();
+  await picker.getByRole('button', { name: 'school', exact: true }).click();
+  await expect(picker.getByText('/photos/school', { exact: true })).toBeVisible();
+  await picker.getByRole('button', { name: '上一级目录', exact: true }).click();
+  await expect(picker.getByText('/photos', { exact: true })).toBeVisible();
+  await picker.getByRole('button', { name: 'school', exact: true }).click();
+  const saved = page.waitForRequest((request) =>
+    request.method() === 'PUT' && request.url().endsWith('/settings'));
+  await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
+  expect((await saved).postDataJSON()).toEqual({ photoDirs: ['/photos/2025', '/photos/school'] });
+  await expect(picker).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await page.reload();
+  await expect(sources.getByText('/photos/school', { exact: true })).toBeVisible();
+  const scan = page.waitForRequest((request) =>
+    request.method() === 'POST' && request.url().endsWith('/photos/scan'));
+  await page.getByRole('button', { name: '扫描内容源 /photos/school', exact: true }).click();
+  expect((await scan).postDataJSON()).toEqual({ photoDirs: ['/photos/school'] });
+  await expect(page.getByText(/扫描目录 · task0001 · 已完成/)).toBeVisible();
+  const scanAll = page.waitForRequest((request) =>
+    request.method() === 'POST' && request.url().endsWith('/photos/scan'));
+  await page.getByRole('button', { name: '扫描全部内容源', exact: true }).click();
+  expect((await scanAll).postData()).toBeNull();
+  await page.getByRole('button', { name: '移除内容源 /photos/2025', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: '移除内容源', exact: true });
+  await expect(confirm).toContainText('已索引的照片和磁盘文件都会保留');
+  await confirm.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(sources.getByText('/photos/2025', { exact: true })).toBeVisible();
+  for (const [path, remaining] of [
+    ['/photos/2025', ['/photos/school']], ['/photos/school', []],
+  ] as const) {
+    await page.getByRole('button', { name: `移除内容源 ${path}`, exact: true }).click();
+    const saved = page.waitForRequest((request) =>
+      request.method() === 'PUT' && request.url().endsWith('/settings'));
+    await confirm.getByRole('button', { name: '移除内容源', exact: true }).click();
+    expect((await saved).postDataJSON()).toEqual({ photoDirs: remaining });
+    await expect(confirm).toHaveCount(0);
+  }
+  await expect(page.getByRole('heading', { name: '暂无内容源', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '扫描全部内容源', exact: true })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '暂无内容源', exact: true })).toBeVisible();
+  expect(deletions).toEqual([]);
+});
+
+test('content source children remain browsable but cannot be added beneath an existing parent', async ({ page }) => {
   await mockApi(page);
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'PUT') writes.push(request.url());
+  });
+  await page.goto('/settings/sources');
+  await page.getByRole('button', { name: '新增内容源', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  await picker.getByRole('button', { name: '/photos', exact: true }).click();
+  await expect(picker.getByRole('button', { name: '已添加', exact: true })).toBeDisabled();
+  await picker.getByRole('button', { name: 'school', exact: true }).click();
+  await expect(picker.getByRole('button', { name: '已被覆盖', exact: true })).toBeDisabled();
+  await expect(picker.getByRole('status').filter({ hasText: '此目录已被内容源' })).toContainText('此目录已被内容源 /photos 覆盖');
+  await picker.getByRole('button', { name: 'trip', exact: true }).click();
+  await expect(picker.getByText('/photos/school/trip', { exact: true })).toBeVisible();
+  await expect(picker.getByRole('button', { name: '已被覆盖', exact: true })).toBeDisabled();
+  await expect(picker.getByRole('status').filter({ hasText: '此目录已被内容源' })).toContainText('/photos');
+  expect(writes).toEqual([]);
+});
+
+test('content source parent replacement is confirmed, atomic and retryable even at the source limit', async ({ page }) => {
+  const children = Array.from({ length: 99 }, (_, index) => `/photos/album-${index}`);
+  await mockApi(page, 2, undefined, [...children, '/family & friends']);
+  let saveFails = true;
+  const writes: unknown[] = [];
+  await page.route('**/api/v1/settings', (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    writes.push(route.request().postDataJSON());
+    if (!saveFails) return route.fallback();
+    return route.fulfill({
+      status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Save unavailable' } },
+    });
+  });
+  await page.goto('/settings/sources');
+  const sources = page.getByRole('list', { name: '已配置的内容源', exact: true });
+  await expect(sources.getByRole('listitem')).toHaveCount(100);
+  await page.getByRole('button', { name: '新增内容源', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  await picker.getByRole('button', { name: '/photos', exact: true }).click();
+  await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: '替换子内容源', exact: true });
+  await expect(confirm.getByRole('listitem')).toHaveCount(99);
+  await expect(confirm.getByText('/family & friends', { exact: true })).toHaveCount(0);
+  await confirm.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(picker.getByRole('button', { name: '添加此目录', exact: true })).toBeFocused();
+  expect(writes).toEqual([]);
+  await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
+  await confirm.getByRole('button', { name: '替换子内容源', exact: true }).click();
+  await expect(confirm.getByRole('alert')).toContainText('Save unavailable');
+  expect(writes).toEqual([{ photoDirs: ['/family & friends', '/photos'] }]);
+  await expect(page.getByRole('list', { name: '已配置的内容源', includeHidden: true })
+    .getByRole('listitem', { includeHidden: true })).toHaveCount(100);
+  saveFails = false;
+  await confirm.getByRole('button', { name: '替换子内容源', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(picker).toHaveCount(0);
+  expect(writes).toEqual([
+    { photoDirs: ['/family & friends', '/photos'] },
+    { photoDirs: ['/family & friends', '/photos'] },
+  ]);
+  await expect(sources.getByRole('listitem')).toHaveCount(2);
+  await expect(sources.getByText('/photos', { exact: true })).toBeVisible();
+  await expect(sources.getByText('/family & friends', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(sources.getByRole('listitem')).toHaveCount(2);
+});
+
+test('content source browsing and saving errors remain visible and retryable', async ({ page }) => {
+  await mockApi(page);
+  let directoryFails = true;
+  let saveFails = true;
+  let saves = 0;
+  await page.route('**/api/v1/storage/directories?**', (route) => {
+    if (!directoryFails) return route.fallback();
+    return route.fulfill({
+      status: 404, json: { error: { code: 'NOT_FOUND', message: 'NAS directory unavailable' } },
+    });
+  });
+  await page.route('**/api/v1/settings', (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    saves += 1;
+    if (!saveFails) return route.fallback();
+    return route.fulfill({
+      status: 503, json: { error: { code: 'STORAGE_UNAVAILABLE', message: 'NAS permission denied' } },
+    });
+  });
+  await page.goto('/settings/sources');
+  await page.getByRole('button', { name: '新增内容源', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  await picker.getByRole('button', { name: '/family & friends', exact: true }).click();
+  await expect(picker.getByRole('alert')).toContainText('NAS directory unavailable');
+  await expect(picker.getByRole('button', { name: '添加此目录', exact: true })).toBeDisabled();
+  directoryFails = false;
+  await picker.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(picker.getByText('没有子目录', { exact: true })).toBeVisible();
+  await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
+  await expect(picker.getByRole('alert')).toContainText('NAS permission denied');
+  expect(saves).toBe(1);
+  await expect(page.getByRole('list', { name: '已配置的内容源', includeHidden: true }).getByRole('listitem', { includeHidden: true })).toHaveCount(1);
+  saveFails = false;
+  await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(page.getByRole('list', { name: '已配置的内容源' }).getByText('/family & friends', { exact: true })).toBeVisible();
+  expect(saves).toBe(2);
+});
+
+for (const [theme, material, width] of [
+  ['浅色', '磨砂玻璃', 1280], ['深色', '纯色', 320],
+] as const) {
+  test(`content source picker is accessible at ${width}px with ${theme} ${material}`, async ({ page }, testInfo) => {
+    await mockApi(page, 2, undefined, ['/photos/2025', '/photos/school']);
+    await page.setViewportSize({ width, height: 812 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/settings/appearance');
+    await page.getByRole('combobox', { name: '主题', exact: true }).click();
+    await page.getByRole('option', { name: theme, exact: true }).click();
+    await page.getByRole('radio', { name: material, exact: true }).check();
+    await page.goto('/settings/sources');
+    const add = page.getByRole('button', { name: '新增内容源', exact: true });
+    await add.click();
+    const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+    await picker.getByRole('button', { name: '/photos', exact: true }).click();
+    await expect(picker.getByRole('button', { name: '添加此目录', exact: true })).toBeEnabled();
+    await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
+    const replacement = page.getByRole('dialog', { name: '替换子内容源', exact: true });
+    await expect(replacement.getByRole('listitem')).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const box = await replacement.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: testInfo.outputPath('content-source-picker.png'), animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await expect(replacement).toHaveCount(0);
+    await expect(picker.getByRole('button', { name: '添加此目录', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
+    await expect(add).toBeFocused();
+  });
+}
+
+test('adds a content source, polls a scan, and persists bilingual theme settings', async ({ page }, testInfo) => {
+  await mockApi(page, 2, undefined, []);
   await page.goto('/settings');
   await page.getByRole('link', { name: '内容源', exact: true }).click();
-  const directories = page.getByLabel('每行一个服务器上的绝对路径；扫描前请先保存。', {
-    exact: true,
-  });
-  await directories.fill('/new/photos\n/more/photos');
+  await page.getByRole('button', { name: '新增内容源', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  await picker.getByRole('button', { name: '/photos', exact: true }).click();
+  await picker.getByRole('button', { name: 'school', exact: true }).click();
   const saved = page.waitForRequest(
     (request) => request.method() === 'PUT' && request.url().endsWith('/settings'),
   );
-  await page.getByRole('button', { name: '保存', exact: true }).click();
-  expect((await saved).postDataJSON()).toEqual({ photoDirs: ['/new/photos', '/more/photos'] });
-  await page.getByRole('button', { name: '扫描目录', exact: true }).click();
+  await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
+  expect((await saved).postDataJSON()).toEqual({ photoDirs: ['/photos/school'] });
+  await expect(picker).toHaveCount(0);
+  await page.getByRole('button', { name: '扫描全部内容源', exact: true }).click();
   await expect(page.getByText(/扫描目录 · task0001 · 已完成/)).toBeVisible();
   await page.getByRole('link', { name: '界面与偏好', exact: true }).click();
   await page.getByRole('combobox', { name: '主题', exact: true }).click();
@@ -1104,7 +1405,7 @@ test('applies the selected material to layout and sort/group dialogs', async ({ 
     await page.goto('/settings/appearance');
     await page.getByRole('radio', { name: material, exact: true }).check();
     await page.getByRole('link', { name: '照片', exact: true }).click();
-    const navigation = page.getByRole('navigation');
+    const navigation = page.getByRole('navigation', { name: '我的图库', exact: true });
     const expectedSurface = await navigation.evaluate((element) => {
       const style = getComputedStyle(element);
       return { background: style.backgroundColor, border: style.borderColor };
@@ -1816,7 +2117,7 @@ test('morphs the scrolled top-right toolbar into a panel and back without moving
 }) => {
   await mockApi(page, 60);
   await page.goto('/photos');
-  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(60);
+  await loadAllPhotoPages(page, 60);
   await page.evaluate(() => window.scrollTo(0, 600));
   const toolbar = page.locator('[data-slot="action-toolbar"]');
   const sourceBox = await toolbar.boundingBox();

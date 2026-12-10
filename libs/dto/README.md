@@ -15,6 +15,10 @@ const body = albumCreateBodySchema.parse({ title: 'Travel' });
 - `photo`: list/group queries, delete bodies, summaries and safe detail DTOs.
 - `album`: create/update/cover/membership bodies, summaries and grouped results.
 - `setting`: JSON-valued settings and bounded batch writes.
+- `storage`: allowed host-root listings, bounded directory-browsing contracts,
+  and browser-safe comparison of normalized host paths for source coverage.
+  This comparison is not filesystem authorization; the backend still enforces
+  real-path and storage-root checks.
 
 Query schemas coerce HTTP pagination strings and supply documented defaults.
 Request objects reject unknown fields. Response timestamps are UTC ISO strings,

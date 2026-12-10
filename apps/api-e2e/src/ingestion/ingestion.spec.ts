@@ -99,7 +99,9 @@ beforeAll(async () => {
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
     QUEUE_PREFIX: `test-${randomUUID()}`,
-    MEDIA_ROOT: mediaRoot,
+    DAY_R_DATA_DIR: mediaRoot,
+    DAY_R_DATA_MOUNT_PATH: mediaRoot,
+    DAY_R_STORAGE_ROOTS: JSON.stringify([{ path: scanRoot }]),
     HOST: '127.0.0.1',
     PORT: String(port),
   };
@@ -203,6 +205,7 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
   );
   body.append('files', new Blob([new Uint8Array(blue)], { type: 'image/png' }), 'blue.png');
   body.append('albumIds', JSON.stringify([album.albumId]));
+  body.append('targetDir', scanRoot);
   const uploaded = await finish(
     'upload',
     await request('/photos/upload', { method: 'POST', body }),
@@ -226,7 +229,8 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
   expect(
     (await prisma.album.findUniqueOrThrow({ where: { albumId: album.albumId } })).coverId,
   ).not.toBeNull();
-  expect(await readdir(join(mediaRoot, 'originals'))).toHaveLength(2);
+  expect(await readdir(scanRoot)).toHaveLength(3);
+  expect(await readdir(mediaRoot)).not.toContain('originals');
   expect(await readdir(join(mediaRoot, 'uploads'))).toEqual([]);
 
   const thumbnail = await request(`/photos/${first.photoId}/thumbnails?type=md`);
@@ -235,12 +239,19 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
   expect((await sharp(Buffer.from(await thumbnail.arrayBuffer())).metadata()).format).toBe('webp');
   await rm(original);
   const reconciled = await finish('scan', await request('/photos/scan', { method: 'POST' }));
-  expect(reconciled).toMatchObject({ status: 'completed', total: 0, processed: 0 });
+  expect(reconciled).toMatchObject({ status: 'completed', total: 2, processed: 2, skipped: 2 });
   expect(await prisma.photoFile.findUnique({ where: { filePath: original } })).toBeNull();
   expect(await prisma.photo.findUnique({ where: { photoId: first.photoId } })).not.toBeNull();
   expect(await prisma.photoFile.count({ where: { photoId: first.photoId } })).toBe(1);
 
   await writeFile(join(scanRoot, 'broken.jpg'), 'invalid image bytes');
   const failed = await finish('scan', await request('/photos/scan', { method: 'POST' }));
-  expect(failed).toMatchObject({ status: 'failed', total: 1, processed: 1, success: 0, failed: 1 });
+  expect(failed).toMatchObject({
+    status: 'partial',
+    total: 3,
+    processed: 3,
+    success: 0,
+    failed: 1,
+    skipped: 2,
+  });
 });

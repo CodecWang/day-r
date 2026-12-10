@@ -12,6 +12,7 @@ export const ingestionJobSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('upload'),
     taskId: idSchema,
+    targetDir: absolutePath,
     files: z
       .array(z.strictObject({ name: z.string().min(1), path: idSchema }))
       .min(1)

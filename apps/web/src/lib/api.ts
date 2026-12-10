@@ -7,6 +7,8 @@ import {
   settingsDtoSchema,
   taskAcceptedSchema,
   taskDtoSchema,
+  storageRootsDtoSchema,
+  storageBrowseDtoSchema,
   type AlbumListQuery,
   type AlbumUpdateBody,
   type PhotoListQuery,
@@ -104,7 +106,18 @@ export const api = {
     request(`/albums/${encodeURIComponent(id)}/cover`, albumDtoSchema, json('PUT', { photoId })),
   settings: () => request('/settings', settingsDtoSchema),
   saveSettings: (body: SettingsDto) => request('/settings', settingsDtoSchema, json('PUT', body)),
-  scan: () => request('/photos/scan', taskAcceptedSchema, { method: 'POST' }),
+  storageRoots: (signal?: AbortSignal) =>
+    request('/storage/roots', storageRootsDtoSchema, { signal }),
+  storageDirectories: (path: string, signal?: AbortSignal) =>
+    request(`/storage/directories?${new URLSearchParams({ path })}`, storageBrowseDtoSchema, {
+      signal,
+    }),
+  scan: (photoDirs?: string[]) =>
+    request(
+      '/photos/scan',
+      taskAcceptedSchema,
+      photoDirs ? json('POST', { photoDirs }) : { method: 'POST' },
+    ),
   upload: (body: FormData) =>
     request('/photos/upload', taskAcceptedSchema, { method: 'POST', body }),
   task: (type: 'scan' | 'upload', id: string, signal?: AbortSignal) =>

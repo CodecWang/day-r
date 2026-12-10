@@ -16,12 +16,18 @@ export const taskDtoSchema = z.strictObject({
   updatedAt: z.iso.datetime(),
 });
 export const uploadFieldsSchema = z.strictObject({
+  targetDir: z.string().min(1),
   albumIds: z.array(idSchema).max(1000).default([]),
 });
 export const thumbnailQuerySchema = z.strictObject({
   type: z.enum(['sm', 'md', 'lg']).default('md'),
 });
 export const photoDirectoriesSchema = z.array(z.string().min(1)).min(1).max(100);
+export const scanBodySchema = z
+  .strictObject({
+    photoDirs: photoDirectoriesSchema.optional(),
+  })
+  .nullish();
 
 export type TaskDto = z.infer<typeof taskDtoSchema>;
 export type TaskAccepted = z.infer<typeof taskAcceptedSchema>;

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, constants } from 'node:fs';
-import { copyFile, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { encode } from 'blurhash';
 import exifr from 'exifr';
@@ -27,16 +27,22 @@ const exifSchema = z.object({
 
 export function createImageProcessor(mediaRoot: string, logger: WorkerLogger) {
   const paths = mediaPaths(mediaRoot);
-  return async function prepareImage(filePath: string, upload: boolean): Promise<ImportedImage> {
+  async function hashFile(path: string) {
+    const hasher = createHash('md5');
+    for await (const chunk of createReadStream(path)) hasher.update(chunk);
+    return hasher.digest('hex');
+  }
+  return async function prepareImage(
+    filePath: string,
+    uploadDirectory?: string,
+  ): Promise<ImportedImage> {
     const photoId = randomBytes(6).toString('base64url');
     let metadata: Metadata;
     let fileStat: Awaited<ReturnType<typeof stat>>;
     let hash: string;
     try {
       fileStat = await stat(filePath);
-      const hasher = createHash('md5');
-      for await (const chunk of createReadStream(filePath)) hasher.update(chunk);
-      hash = hasher.digest('hex');
+      hash = await hashFile(filePath);
       metadata = await sharp(filePath, { limitInputPixels: 100_000_000 }).metadata();
       if (!metadata.width || !metadata.height) throw new Error('Image dimensions are missing');
     } catch (error) {
@@ -116,13 +122,17 @@ export function createImageProcessor(mediaRoot: string, logger: WorkerLogger) {
       logger.warn(error, `EXIF metadata could not be decoded: ${filePath}`);
     }
     let storedPath = filePath;
-    if (upload) {
-      await mkdir(paths.originals, { recursive: true });
-      storedPath = join(paths.originals, `${hash}.${metadata.format}`);
+    if (uploadDirectory !== undefined) {
+      storedPath = join(uploadDirectory, `${hash}.${metadata.format}`);
       try {
         await copyFile(filePath, storedPath, constants.COPYFILE_EXCL);
       } catch (error) {
         if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
+        if (!(await lstat(storedPath)).isFile() || (await hashFile(storedPath)) !== hash) {
+          throw new Error('Upload destination already exists with different content', {
+            cause: error,
+          });
+        }
       }
     }
     if (storedPath.length > 255)

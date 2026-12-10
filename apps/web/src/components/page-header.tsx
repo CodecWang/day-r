@@ -18,8 +18,10 @@ export function PageHeader({
   children?: React.ReactNode;
 }) {
   const t = useTranslations();
+  // Snapshot the sticky root so child projection cancels document-scroll changes.
   return (
     <m.header
+      layout
       layoutRoot
       className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 px-3 py-2 sm:px-4"
     >

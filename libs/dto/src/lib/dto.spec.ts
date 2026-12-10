@@ -5,6 +5,7 @@ import {
   albumUpdateBodySchema,
   photoListQuerySchema,
   settingsUpdateBodySchema,
+  storagePathContains,
 } from '../index.js';
 
 describe('request DTOs', () => {
@@ -15,6 +16,24 @@ describe('request DTOs', () => {
       timeline: 'none',
       orderBy: 'birthTime',
       order: 'desc',
+    });
+  });
+
+  describe('normalized host-path relationships', () => {
+    it.each([
+      ['/photos', '/photos', true],
+      ['/photos/', '/photos/school/', true],
+      ['/photos', '/photos-other', false],
+      ['/photos/school', '/photos', false],
+      ['/', '/photos/school', true],
+      ['/Photos', '/photos/school', false],
+      ['/photos/a\\b', '/photos/a\\b/child', true],
+      ['/photos/a', '/photos/a\\b', false],
+      ['C:\\Photos\\', 'c:/photos/school', true],
+      ['C:\\Photos', 'c:\\photos-other', false],
+      ['\\\\NAS\\Share\\Photos', '\\\\nas\\share\\photos\\school', true],
+    ] as const)('compares %s and %s using directory boundaries', (parent, path, expected) => {
+      expect(storagePathContains(parent, path)).toBe(expected);
     });
   });
 

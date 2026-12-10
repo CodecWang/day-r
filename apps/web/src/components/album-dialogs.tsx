@@ -128,7 +128,7 @@ export function ConfirmDialog({
   onClose,
 }: {
   label: string;
-  description: string;
+  description: React.ReactNode;
   action: () => Promise<unknown>;
   onDone?: () => void;
   disabled?: boolean;
