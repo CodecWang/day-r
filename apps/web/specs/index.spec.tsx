@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { photoGroupsDtoSchema, type PhotoDto } from '@day-r/dto';
-import { ApiError, api, mergePhotoPages, request } from '../src/lib/api';
+import { photoListDtoSchema, type PhotoDto } from '@day-r/dto';
+import { ApiError, api, mergePhotoPages, nextPageOffset, request } from '../src/lib/api';
 import { useAppStore } from '../src/lib/store';
 
 const photo = (photoId: string): PhotoDto => ({
@@ -16,6 +16,15 @@ afterEach(() => {
 });
 
 describe('photo pagination', () => {
+  it.each([
+    { total: 61, skip: 0, take: 60, next: 60 },
+    { total: 60, skip: 0, take: 60, next: undefined },
+    { total: 61, skip: 60, take: 60, next: undefined },
+    { total: 0, skip: 0, take: 60, next: undefined },
+  ])('uses the total to determine the next offset: %j', ({ next, ...page }) => {
+    expect(nextPageOffset(page)).toBe(next);
+  });
+
   it('merges page boundary groups and deduplicates photos without mutating pages', () => {
     const pages = [
       [{ title: '2026-01', photos: [photo('photo001')] }],
@@ -52,9 +61,9 @@ describe('API contracts', () => {
     });
   });
 
-  it('rejects invalid response contracts instead of showing an empty library', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ photos: [] }))));
-    await expect(request('/photos', photoGroupsDtoSchema)).rejects.toThrow(/expected array/i);
+  it.each([[], { groups: [] }])('rejects list responses without pagination metadata: %j', async (body) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(body))));
+    await expect(request('/photos', photoListDtoSchema)).rejects.toThrow(/Invalid input/);
   });
 
   it('keeps multipart boundaries browser-managed and does not retry mutations', async () => {

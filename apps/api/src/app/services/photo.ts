@@ -1,11 +1,11 @@
-import type { BatchResult, PhotoDetailDto, PhotoGroupDto, PhotoListQuery } from '@day-r/dto';
+import type { BatchResult, PhotoDetailDto, PhotoListDto, PhotoListQuery } from '@day-r/dto';
 import type { Database } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
 
 export function createPhotoService(database: Database) {
   return {
-    async list(query: PhotoListQuery, albumId?: string): Promise<PhotoGroupDto[]> {
+    async list(query: PhotoListQuery, albumId?: string): Promise<PhotoListDto> {
       const options = {
         orderBy: { [query.orderBy]: query.order },
         skip: query.skip,
@@ -14,20 +14,28 @@ export function createPhotoService(database: Database) {
       if (albumId !== undefined && !(await database.daos.album.findByAlbumId(albumId))) {
         throw new NotFoundError('Album');
       }
-      const photos =
+      const [photos, total] = await Promise.all([
         albumId === undefined
-          ? await database.daos.photo.list(options)
-          : await database.daos.photo.listByAlbumId(albumId, options);
+          ? database.daos.photo.list(options)
+          : database.daos.photo.listByAlbumId(albumId, options),
+        database.daos.photo.count(
+          albumId === undefined ? undefined : { AlbumPhoto: { some: { albumId } } },
+        ),
+      ]);
 
-      return groupByDate(photos, (photo) => photo.birthTime, query.timeline, query.order).map(
-        ({ title, items }) => ({
-          title,
-          photos: items.map((photo) => ({
-            ...photo,
-            birthTime: photo.birthTime.toISOString(),
-          })),
-        }),
-      );
+      const groups = groupByDate(
+        photos,
+        (photo) => photo.birthTime,
+        query.timeline,
+        query.order,
+      ).map(({ title, items }) => ({
+        title,
+        photos: items.map((photo) => ({
+          ...photo,
+          birthTime: photo.birthTime.toISOString(),
+        })),
+      }));
+      return { groups, total, skip: query.skip, take: query.take };
     },
 
     async findByPhotoId(photoId: string): Promise<PhotoDetailDto> {

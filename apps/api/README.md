@@ -99,7 +99,17 @@ IDs contain 8 URL-safe characters. ID batches accept 1–1000 entries. Album
 titles are trimmed and must contain 1–64 characters. Request objects reject
 unknown fields.
 
-Photo and album lists return arrays of `{ title, photos }` or `{ title, albums }`.
+Photo and album lists return `{ groups, total, skip, take }`. The `groups` array
+contains `{ title, photos }` or `{ title, albums }`; `total` counts all matching
+records before pagination. Album photo lists use the same response shape, with
+`total` restricted to that album. Empty or out-of-range pages retain the total
+and return `groups: []`.
+
+The next offset is `skip + take` only when it is less than `total`. For
+page-aligned requests, the current page is `floor(skip / take) + 1`; offsets
+remain authoritative because arbitrary nonnegative `skip` values are supported.
+An overview can request `take=1` from each list and use `total` without loading
+the entire library.
 Photo details never expose internal numeric IDs, hashes, or filesystem paths.
 Batch mutations return `{ count }`.
 

@@ -16,6 +16,7 @@ import {
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { ErrorNotice, Loading } from './feedback';
+import { InfiniteScroll } from './infinite-scroll';
 import { FolderPlus, Plus } from 'lucide-react';
 import { IconButton } from './icon-button';
 
@@ -267,11 +268,11 @@ function AlbumPicker({ photoIds, onDone }: { photoIds: string[]; onDone: () => v
     (id: string) => api.albumPhotos(id, photoIds, 'POST'),
     onDone,
   );
-  const albums = mergeAlbumPages(query.data?.pages ?? []).flatMap((group) => group.albums);
+  const albums = mergeAlbumPages(query.data?.pages.map((page) => page.groups) ?? []).flatMap((group) => group.albums);
   return (
     <div className="max-h-[60vh] space-y-2 overflow-y-auto">
       {query.isPending && <Loading />}
-      <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+      <ErrorNotice error={query.isFetchNextPageError ? null : query.error} retry={() => void query.refetch()} />
       <ErrorNotice error={mutation.error} />
       {albums.map((album) => (
         <Button
@@ -288,11 +289,7 @@ function AlbumPicker({ photoIds, onDone }: { photoIds: string[]; onDone: () => v
       {!query.isPending && !query.isError && !albums.length && (
         <p className="py-4">{t('emptyAlbums')}</p>
       )}
-      {query.hasNextPage && (
-        <Button disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-          {t('loadMore')}
-        </Button>
-      )}
+      <InfiniteScroll query={query} />
       <AlbumTitleDialog />
     </div>
   );

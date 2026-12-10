@@ -35,6 +35,7 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 import { EmptyState, ErrorNotice, Loading } from './feedback';
+import { InfiniteScroll } from './infinite-scroll';
 import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
 import { UploadButton } from './tasks';
 import { IconButton } from './icon-button';
@@ -126,7 +127,7 @@ export function PhotoGallery({
   const t = useTranslations();
   const format = useFormatter();
   const query = usePhotos(albumId);
-  const groups = mergePhotoPages(query.data?.pages ?? []);
+  const groups = mergePhotoPages(query.data?.pages.map((page) => page.groups) ?? []);
   const photos = groups.flatMap((group) => group.photos);
   const state = useAppStore();
   const scope = albumId ?? 'library';
@@ -324,7 +325,7 @@ export function PhotoGallery({
       <div ref={gallery} className="px-1 sm:px-0">
         <div className="px-4">
           <ErrorNotice error={cover.error} />
-          <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+          <ErrorNotice error={query.isFetchNextPageError ? null : query.error} retry={() => void query.refetch()} />
           {query.isPending && <Loading />}
           {!query.isPending && !query.isError && !photos.length && (
             <EmptyState title={t('emptyPhotos')} description={t('emptyPhotosHint')}>
@@ -435,18 +436,7 @@ export function PhotoGallery({
             </section>
           );
         })}
-        {query.hasNextPage && (
-          <div className="flex justify-center p-6">
-            <Button
-              variant="outline"
-              className="rounded-full"
-              disabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              {t(query.isFetchingNextPage ? 'loading' : 'loadMore')}
-            </Button>
-          </div>
-        )}
+        <InfiniteScroll query={query} />
       </div>
       <AnimatePresence onExitComplete={() => setOpeningSource(null)}>
         {viewerId && (

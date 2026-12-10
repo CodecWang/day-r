@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idListSchema, idSchema, paginationSchema } from './common.js';
+import { idListSchema, idSchema, paginationDtoSchema, paginationSchema } from './common.js';
 
 const titleSchema = z.string().trim().min(1).max(64);
 
@@ -39,10 +39,12 @@ export const albumGroupDtoSchema = z.strictObject({
   albums: z.array(albumSummaryDtoSchema),
 });
 export const albumGroupsDtoSchema = z.array(albumGroupDtoSchema);
+export const albumListDtoSchema = paginationDtoSchema.extend({ groups: albumGroupsDtoSchema });
 
 export type AlbumDto = z.infer<typeof albumDtoSchema>;
 export type AlbumSummaryDto = z.infer<typeof albumSummaryDtoSchema>;
 export type AlbumGroupDto = z.infer<typeof albumGroupDtoSchema>;
+export type AlbumListDto = z.infer<typeof albumListDtoSchema>;
 export type AlbumListQuery = z.infer<typeof albumListQuerySchema>;
 export type AlbumCreateBody = z.infer<typeof albumCreateBodySchema>;
 export type AlbumUpdateBody = z.infer<typeof albumUpdateBodySchema>;

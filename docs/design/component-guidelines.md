@@ -69,6 +69,42 @@ unmount, and skip the fade delay when reduced motion is requested.
   app theme. Keep its nested portals in that scope and do not overwrite the
   user's saved application theme.
 
+## Incremental Lists
+
+- Photo galleries, album lists, and the album picker automatically request the
+  next page when their bottom sentinel becomes visible or approaches the
+  viewport. Use the shared InfiniteScroll component rather than a load-more
+  button.
+- Do not request another page while a query is fetching or after an error.
+  Keep loaded items visible, show next-page loading and errors at the bottom,
+  and require an explicit retry after a next-page failure.
+- Continue loading while the sentinel remains visible, including when a page
+  does not fill the viewport. Stop when pagination reports no next page.
+
+## Settings Layout
+
+- Keep settings in a shared nested layout with grouped category links:
+  library-wide management and personal preferences. Only show implemented
+  categories.
+- Use the existing shadcn Button with `asChild` for category links, the
+  `secondary` variant for the current page, and `ghost` for other pages.
+  Expose the current link with `aria-current="page"`.
+- At the `sm` breakpoint (640px) and above, place category navigation to the left
+  of the content, with an explicit expand/collapse IconButton. Collapse to an icon rail, retaining
+  accessible link names and tooltips. Preserve the collapse state while
+  navigating between settings pages.
+- Below 640px, `/settings` is the category index, not a row above the
+  settings form. Category links open second-level pages with a back link to
+  `/settings`; hide category navigation on these detail pages.
+- Keep interface preferences at `/settings/appearance` and server directory
+  settings at `/settings/sources`. Desktop `/settings` also shows interface
+  preferences by default. Background task feedback remains available through
+  the existing global task panel.
+- Place `/settings/overview` in the library group. Display total photo and album
+  counts in text-only shadcn Cards, using `total` from the photo and album
+  paginated list responses (`take=1`), not list lengths or a dedicated overview
+  endpoint. Keep loading and errors distinct from a genuine zero count.
+
 ## DayR Materials
 
 - Reuse `.glass` for existing floating pill bars and `.material-surface` for

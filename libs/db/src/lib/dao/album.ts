@@ -12,6 +12,10 @@ export function createAlbumDao(client: Pick<DaoClient, 'album' | 'albumPhoto'>) 
   const albumPhoto = createAlbumPhotoDao(client);
 
   return {
+    count() {
+      return client.album.count();
+    },
+
     findByAlbumId(albumId: string) {
       return client.album.findUnique({
         where: { albumId },

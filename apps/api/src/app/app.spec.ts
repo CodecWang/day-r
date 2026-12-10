@@ -1,11 +1,11 @@
 import { Prisma } from '@day-r/db';
 import {
   albumDtoSchema,
-  albumGroupsDtoSchema,
+  albumListDtoSchema,
   batchResultSchema,
   errorResponseSchema,
   photoDetailDtoSchema,
-  photoGroupsDtoSchema,
+  photoListDtoSchema,
   settingsDtoSchema,
 } from '@day-r/dto';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -28,6 +28,7 @@ const photo = {
 function createTestDatabase() {
   const daos: ApiDaos = {
     album: {
+      count: vi.fn<ApiDaos['album']['count']>().mockResolvedValue(1),
       findByAlbumId: vi.fn<ApiDaos['album']['findByAlbumId']>().mockResolvedValue(album),
       list: vi.fn<ApiDaos['album']['list']>().mockResolvedValue([
         {
@@ -50,6 +51,7 @@ function createTestDatabase() {
       removePhotos: vi.fn<ApiDaos['album']['removePhotos']>().mockResolvedValue({ count: 1 }),
     },
     photo: {
+      count: vi.fn<ApiDaos['photo']['count']>().mockResolvedValue(2),
       findByHash: vi.fn<ApiDaos['photo']['findByHash']>(),
       findByPhotoId: vi.fn<ApiDaos['photo']['findByPhotoId']>().mockResolvedValue({
         ...photo,
@@ -284,6 +286,7 @@ describe('API', () => {
   });
 
   it('groups photos by Shanghai date across the UTC year boundary and coerces pagination', async () => {
+    vi.mocked(database.daos.photo.count).mockResolvedValue(35);
     vi.mocked(database.daos.photo.list).mockResolvedValue([
       photo,
       { ...photo, photoId: 'photo002', birthTime: new Date('2025-12-31T15:30:00Z') },
@@ -292,7 +295,8 @@ describe('API', () => {
     const response = await server.inject('/api/v1/photos?timeline=day&take=10&skip=2');
 
     expect(response.statusCode).toBe(200);
-    const groups = photoGroupsDtoSchema.parse(response.json());
+    const { groups, ...pagination } = photoListDtoSchema.parse(response.json());
+    expect(pagination).toEqual({ total: 35, skip: 2, take: 10 });
     expect(groups.map(({ title }) => title)).toEqual(['2026-01-01', '2025-12-31']);
     expect(groups[0].photos[0].birthTime).toBe('2025-12-31T16:30:00.000Z');
     expect(database.daos.photo.list).toHaveBeenCalledExactlyOnceWith({
@@ -310,16 +314,17 @@ describe('API', () => {
     const response = await server.inject(`/api/v1/photos?timeline=${timeline}&order=asc`);
 
     expect(response.statusCode).toBe(200);
-    expect(photoGroupsDtoSchema.parse(response.json())[0].title).toBe(title);
+    expect(photoListDtoSchema.parse(response.json()).groups[0].title).toBe(title);
   });
 
   it('returns an empty group list for an empty library', async () => {
     vi.mocked(database.daos.photo.list).mockResolvedValue([]);
+    vi.mocked(database.daos.photo.count).mockResolvedValue(0);
 
     const response = await server.inject('/api/v1/photos');
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual([]);
+    expect(response.json()).toEqual({ groups: [], total: 0, skip: 0, take: 50 });
   });
 
   it('returns photo details without exposing database IDs or filesystem paths', async () => {
@@ -382,7 +387,7 @@ describe('API', () => {
     const response = await server.inject('/api/v1/albums?groupBy=year');
 
     expect(response.statusCode).toBe(200);
-    expect(albumGroupsDtoSchema.parse(response.json())).toEqual([
+    expect(albumListDtoSchema.parse(response.json()).groups).toEqual([
       {
         title: '2026',
         albums: [
@@ -434,9 +439,14 @@ describe('API', () => {
   });
 
   it('lists only the requested album photos', async () => {
+    vi.mocked(database.daos.photo.count).mockResolvedValue(7);
     const response = await server.inject('/api/v1/albums/album001/photos?order=asc');
 
     expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ total: 7, skip: 0, take: 50 });
+    expect(database.daos.photo.count).toHaveBeenCalledExactlyOnceWith({
+      AlbumPhoto: { some: { albumId: 'album001' } },
+    });
     expect(database.daos.photo.listByAlbumId).toHaveBeenCalledExactlyOnceWith('album001', {
       orderBy: { birthTime: 'asc' },
       skip: 0,
@@ -520,6 +530,38 @@ describe('API', () => {
     expect(
       vi.mocked(database.daos.album.clearCoversByPhotoIds).mock.invocationCallOrder[0],
     ).toBeLessThan(vi.mocked(database.daos.photo.deleteByPhotoIds).mock.invocationCallOrder[0]);
+  });
+
+  it.each([
+    { photosCount: 1234, albumsCount: 125 },
+    { photosCount: 0, albumsCount: 0 },
+  ])('returns full totals in paginated list responses: %j', async (totals) => {
+    vi.mocked(database.daos.photo.count).mockResolvedValue(totals.photosCount);
+    vi.mocked(database.daos.album.count).mockResolvedValue(totals.albumsCount);
+    vi.mocked(database.daos.photo.list).mockResolvedValue([]);
+    vi.mocked(database.daos.album.list).mockResolvedValue([]);
+
+    const photos = await server.inject('/api/v1/photos?skip=2000&take=1');
+    const albums = await server.inject('/api/v1/albums?skip=2000&take=1');
+
+    expect(photos.statusCode).toBe(200);
+    expect(albums.statusCode).toBe(200);
+    expect(photoListDtoSchema.parse(photos.json())).toEqual({
+      groups: [], total: totals.photosCount, skip: 2000, take: 1,
+    });
+    expect(albumListDtoSchema.parse(albums.json())).toEqual({
+      groups: [], total: totals.albumsCount, skip: 2000, take: 1,
+    });
+  });
+
+  it.each(['/photos', '/albums'])('returns an explicit error when counts cannot be read: %s', async (path) => {
+    vi.mocked(database.daos.photo.count).mockRejectedValue(new Error('Database unavailable'));
+    vi.mocked(database.daos.album.count).mockRejectedValue(new Error('Database unavailable'));
+
+    const response = await server.inject(`/api/v1${path}`);
+
+    expect(response.statusCode).toBe(500);
+    expect(errorResponseSchema.parse(response.json()).error.code).toBe('INTERNAL_SERVER_ERROR');
   });
 
   it('reads JSON settings and saves a batch atomically', async () => {

@@ -52,7 +52,10 @@ and reverse-proxy body-size/time limits appropriate for uploads (up to 10 files,
 
 TanStack Query owns remote data, cancellation, pagination, mutation state and
 task polling. Mutations are not retried automatically. Page boundary groups are
-merged because the API groups after pagination.
+merged because the API groups after pagination. Photo galleries, album lists,
+and the album picker automatically fetch the next page as their bottom sentinel
+comes into view (with viewport prefetching). Loaded items remain visible if the
+next page fails; automatic loading pauses until the user explicitly retries.
 
 Zustand owns selection (scoped to the current album/library), display preferences,
 language and tracked task IDs. Only preferences/task IDs persist in localStorage.

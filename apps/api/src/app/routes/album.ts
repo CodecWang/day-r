@@ -3,13 +3,13 @@ import {
   albumCreateBodySchema,
   albumDeleteBodySchema,
   albumDtoSchema,
-  albumGroupsDtoSchema,
+  albumListDtoSchema,
   albumListQuerySchema,
   albumParamsSchema,
   albumPhotosBodySchema,
   albumUpdateBodySchema,
   batchResultSchema,
-  photoGroupsDtoSchema,
+  photoListDtoSchema,
   photoListQuerySchema,
 } from '@day-r/dto';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -26,7 +26,7 @@ export const albumRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         querystring: albumListQuerySchema,
-        response: { 200: albumGroupsDtoSchema, ...errorResponses },
+        response: { 200: albumListDtoSchema, ...errorResponses },
       },
     },
     (request) => service.list(request.query),
@@ -95,7 +95,7 @@ export const albumRoutes: FastifyPluginAsyncZod<{
       schema: {
         params: albumParamsSchema,
         querystring: photoListQuerySchema,
-        response: { 200: photoGroupsDtoSchema, ...errorResponses },
+        response: { 200: photoListDtoSchema, ...errorResponses },
       },
     },
     (request) => photoService.list(request.query, request.params.albumId),

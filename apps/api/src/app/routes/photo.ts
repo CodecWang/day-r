@@ -2,7 +2,7 @@ import {
   batchResultSchema,
   photoDeleteBodySchema,
   photoDetailDtoSchema,
-  photoGroupsDtoSchema,
+  photoListDtoSchema,
   photoListQuerySchema,
   photoParamsSchema,
 } from '@day-r/dto';
@@ -19,7 +19,7 @@ export const photoRoutes: FastifyPluginAsyncZod<{ service: PhotoService }> = asy
     {
       schema: {
         querystring: photoListQuerySchema,
-        response: { 200: photoGroupsDtoSchema, ...errorResponses },
+        response: { 200: photoListDtoSchema, ...errorResponses },
       },
     },
     (request) => service.list(request.query),

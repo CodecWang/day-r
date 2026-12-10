@@ -9,6 +9,10 @@ export type PhotoListOptions = Pick<
 
 export function createPhotoDao(client: Pick<DaoClient, 'photo'>) {
   return {
+    count(where?: Prisma.PhotoWhereInput) {
+      return client.photo.count({ where });
+    },
+
     findByHash(hash: string) {
       return client.photo.findUnique({
         where: { hash },

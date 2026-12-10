@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type {
   AlbumCreateBody,
   AlbumDto,
-  AlbumGroupDto,
+  AlbumListDto,
   AlbumListQuery,
   AlbumUpdateBody,
   BatchResult,
@@ -21,13 +21,16 @@ async function requireAlbum(dao: ApiDaos, albumId: string) {
 
 export function createAlbumService(database: Database) {
   return {
-    async list(query: AlbumListQuery): Promise<AlbumGroupDto[]> {
-      const albums = await database.daos.album.list({
-        orderBy: { createdAt: 'desc' },
-        skip: query.skip,
-        take: query.take,
-      });
-      return groupByDate(albums, (album) => album.createdAt, query.groupBy, 'desc').map(
+    async list(query: AlbumListQuery): Promise<AlbumListDto> {
+      const [albums, total] = await Promise.all([
+        database.daos.album.list({
+          orderBy: { createdAt: 'desc' },
+          skip: query.skip,
+          take: query.take,
+        }),
+        database.daos.album.count(),
+      ]);
+      const groups = groupByDate(albums, (album) => album.createdAt, query.groupBy, 'desc').map(
         ({ title, items }) => ({
           title,
           albums: items.map(({ _count, createdAt, ...album }) => ({
@@ -37,6 +40,7 @@ export function createAlbumService(database: Database) {
           })),
         }),
       );
+      return { groups, total, skip: query.skip, take: query.take };
     },
 
     findByAlbumId(albumId: string): Promise<AlbumDto> {

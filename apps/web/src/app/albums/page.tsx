@@ -13,7 +13,7 @@ import { AlbumActions } from '@/components/album-actions';
 import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
 import { SelectField } from '@/components/form-controls';
 import { PageHeader } from '@/components/page-header';
-import { Button } from '@/components/ui/button';
+import { InfiniteScroll } from '@/components/infinite-scroll';
 import { ActionToolbar } from '@/components/ui/action-toolbar';
 
 function AlbumCard({ album, compact = false }: { album: AlbumSummaryDto; compact?: boolean }) {
@@ -64,7 +64,7 @@ export default function AlbumsPage() {
   const t = useTranslations();
   const [groupBy, setGroupBy] = useState<'none' | 'year'>('year');
   const query = useAlbums(groupBy);
-  const groups = mergeAlbumPages(query.data?.pages ?? []);
+  const groups = mergeAlbumPages(query.data?.pages.map((page) => page.groups) ?? []);
   const pinned = groups.flatMap((group) => group.albums).filter((album) => album.pinned);
   return (
     <>
@@ -88,7 +88,7 @@ export default function AlbumsPage() {
       </PageHeader>
       <div className="space-y-6 p-4">
         {query.isPending && <Loading />}
-        <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+        <ErrorNotice error={query.isFetchNextPageError ? null : query.error} retry={() => void query.refetch()} />
         {!query.isPending && !query.isError && !groups.length && (
           <EmptyState title={t('emptyAlbums')} description={t('emptyAlbumsHint')}>
             <AlbumTitleDialog />
@@ -115,18 +115,7 @@ export default function AlbumsPage() {
             </div>
           </section>
         ))}
-        {query.hasNextPage && (
-          <div className="flex justify-center">
-            <Button
-              variant="outline"
-              className="rounded-full"
-              disabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              {t('loadMore')}
-            </Button>
-          </div>
-        )}
+        <InfiniteScroll query={query} />
       </div>
     </>
   );

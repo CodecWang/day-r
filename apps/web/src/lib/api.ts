@@ -1,9 +1,9 @@
 import {
   albumDtoSchema,
-  albumGroupsDtoSchema,
+  albumListDtoSchema,
   batchResultSchema,
   photoDetailDtoSchema,
-  photoGroupsDtoSchema,
+  photoListDtoSchema,
   settingsDtoSchema,
   taskAcceptedSchema,
   taskDtoSchema,
@@ -13,6 +13,7 @@ import {
   type SettingsDto,
   type PhotoGroupDto,
   type AlbumGroupDto,
+  type PaginationDto,
 } from '@day-r/dto';
 
 export class ApiError extends Error {
@@ -44,12 +45,12 @@ export async function request<T>(
     const body: unknown = await response.json().catch(() => null);
     const message =
       body &&
-        typeof body === 'object' &&
-        'error' in body &&
-        body.error &&
-        typeof body.error === 'object' &&
-        'message' in body.error &&
-        typeof body.error.message === 'string'
+      typeof body === 'object' &&
+      'error' in body &&
+      body.error &&
+      typeof body.error === 'object' &&
+      'message' in body.error &&
+      typeof body.error.message === 'string'
         ? body.error.message
         : response.statusText;
     throw new ApiError(response.status, message || `HTTP ${response.status}`);
@@ -63,7 +64,7 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-export const PAGE_SIZE = 60;
+export const PAGE_SIZE = 10;
 
 export const thumbnailUrl = (id: string, type = 'md') =>
   `/api/v1/photos/${encodeURIComponent(id)}/thumbnails?type=${type}`;
@@ -74,7 +75,7 @@ export const api = {
       `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos?${new URLSearchParams(
         Object.entries(query).map(([key, value]) => [key, String(value)]),
       )}`,
-      photoGroupsDtoSchema,
+      photoListDtoSchema,
       { signal },
     ),
   photo: (id: string, signal?: AbortSignal) =>
@@ -84,7 +85,7 @@ export const api = {
   albums: (query: AlbumListQuery, signal?: AbortSignal) =>
     request(
       `/albums?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`,
-      albumGroupsDtoSchema,
+      albumListDtoSchema,
       { signal },
     ),
   album: (id: string) => request(`/albums/${encodeURIComponent(id)}`, albumDtoSchema),
@@ -109,6 +110,11 @@ export const api = {
   task: (type: 'scan' | 'upload', id: string, signal?: AbortSignal) =>
     request(`/photos/${type}/${encodeURIComponent(id)}`, taskDtoSchema, { signal }),
 };
+
+export function nextPageOffset({ skip, take, total }: PaginationDto): number | undefined {
+  const next = skip + take;
+  return next < total ? next : undefined;
+}
 
 // The API groups each page independently, so boundary groups must be merged.
 export function mergePhotoPages(pages: PhotoGroupDto[][]): PhotoGroupDto[] {

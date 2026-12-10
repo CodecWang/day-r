@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idListSchema, idSchema, paginationSchema } from './common.js';
+import { idListSchema, idSchema, paginationDtoSchema, paginationSchema } from './common.js';
 
 export const photoParamsSchema = z.strictObject({ photoId: idSchema });
 export const photoListQuerySchema = paginationSchema
@@ -22,6 +22,7 @@ export const photoGroupDtoSchema = z.strictObject({
   photos: z.array(photoDtoSchema),
 });
 export const photoGroupsDtoSchema = z.array(photoGroupDtoSchema);
+export const photoListDtoSchema = paginationDtoSchema.extend({ groups: photoGroupsDtoSchema });
 export const photoDetailDtoSchema = photoDtoSchema.extend({
   modifiedTime: z.iso.datetime(),
   exif: z
@@ -48,4 +49,5 @@ export const photoDetailDtoSchema = photoDtoSchema.extend({
 export type PhotoListQuery = z.infer<typeof photoListQuerySchema>;
 export type PhotoDto = z.infer<typeof photoDtoSchema>;
 export type PhotoGroupDto = z.infer<typeof photoGroupDtoSchema>;
+export type PhotoListDto = z.infer<typeof photoListDtoSchema>;
 export type PhotoDetailDto = z.infer<typeof photoDetailDtoSchema>;
