@@ -38,7 +38,7 @@ export function createStorageConfig(input: StorageConfig): StorageConfig {
       containsPath(config.data.path, root.path) ||
       containsPath(config.data.mountPath, root.mountPath)
     ) {
-      throw new Error('Storage roots must not be inside DAY_R_DATA_DIR');
+      throw new Error('Storage roots must not be inside APP_DATA_ROOT');
     }
     for (const other of config.roots.slice(0, index)) {
       if (
@@ -57,14 +57,14 @@ export function createStorageConfig(input: StorageConfig): StorageConfig {
 export function storageConfigFromEnv(env: NodeJS.ProcessEnv): StorageConfig {
   const values = z
     .object({
-      DAY_R_DATA_DIR: absolutePath,
+      APP_DATA_ROOT: absolutePath,
       DAY_R_DATA_MOUNT_PATH: absolutePath.optional(),
-      DAY_R_STORAGE_ROOTS: z.string().min(1),
+      STORAGE_DIRS: z.string().min(1),
     })
     .parse(env);
   return createStorageConfig({
-    data: { path: values.DAY_R_DATA_DIR, mountPath: values.DAY_R_DATA_MOUNT_PATH },
-    roots: JSON.parse(values.DAY_R_STORAGE_ROOTS),
+    data: { path: values.APP_DATA_ROOT, mountPath: values.DAY_R_DATA_MOUNT_PATH },
+    roots: JSON.parse(values.STORAGE_DIRS),
   });
 }
 

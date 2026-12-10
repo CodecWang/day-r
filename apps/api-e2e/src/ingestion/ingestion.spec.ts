@@ -99,11 +99,11 @@ beforeAll(async () => {
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
     QUEUE_PREFIX: `test-${randomUUID()}`,
-    DAY_R_DATA_DIR: mediaRoot,
+    APP_DATA_ROOT: mediaRoot,
     DAY_R_DATA_MOUNT_PATH: mediaRoot,
-    DAY_R_STORAGE_ROOTS: JSON.stringify([{ path: scanRoot }]),
+    STORAGE_DIRS: JSON.stringify([{ path: scanRoot }]),
     HOST: '127.0.0.1',
-    PORT: String(port),
+    API_PORT: String(port),
   };
   start('apps/worker/dist/main.js', env);
   start('apps/api/dist/main.js', env);

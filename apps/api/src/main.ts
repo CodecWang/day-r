@@ -13,7 +13,7 @@ async function main() {
     .object({
       DATABASE_URL: z.url().startsWith('mysql://'),
       HOST: z.string().min(1).default('127.0.0.1'),
-      PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+      API_PORT: z.coerce.number().int().min(1).max(65535).default(1225),
       REDIS_URL: z.url().default('redis://127.0.0.1:6379'),
       QUEUE_PREFIX: z.string().min(1).default('day-r'),
     })
@@ -52,7 +52,7 @@ async function main() {
       storage,
       ingestion: { queue, daos: createDaos(prisma) },
     });
-    await server.listen({ host: config.HOST, port: config.PORT });
+    await server.listen({ host: config.HOST, port: config.API_PORT });
     if (process.env.NX_READY_SIGNAL_SOCKET) {
       const { emitReadySignal } = await import('@nx/js/ready-signal');
       emitReadySignal(server.server);

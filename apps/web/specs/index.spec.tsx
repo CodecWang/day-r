@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { photoListDtoSchema, type PhotoDto } from '@day-r/dto';
 import { ApiError, api, mergePhotoPages, nextPageOffset, request } from '../src/lib/api';
 import { useAppStore } from '../src/lib/store';
+import { getApiOrigin, getWebPort } from '../src/lib/server-config.mjs';
+import { GET as proxyGet, POST as proxyPost } from '../src/app/api/v1/[...path]/route';
 
 const photo = (photoId: string): PhotoDto => ({
   photoId,
@@ -12,7 +14,120 @@ const photo = (photoId: string): PhotoDto => ({
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   useAppStore.getState().clearSelection();
+});
+
+describe('deployment ports and runtime API proxy', () => {
+  it('keeps web and API ports independent of the generic PORT variable', () => {
+    const env = { WEB_PORT: '22124', API_PORT: '22125', PORT: '9000' };
+    expect(getWebPort(env)).toBe(22124);
+    expect(getApiOrigin(env)).toBe('http://127.0.0.1:22125');
+    expect(getWebPort({})).toBe(1224);
+    expect(getApiOrigin({})).toBe('http://127.0.0.1:1225');
+  });
+
+  it.each(['', '0', '65536', '1.5', 'invalid'])('rejects invalid deployment ports: %s', (value) => {
+    expect(() => getWebPort({ WEB_PORT: value })).toThrow('WEB_PORT');
+    expect(() => getApiOrigin({ API_PORT: value })).toThrow('API_PORT');
+  });
+
+  it('resolves API_PORT at request time while preserving paths, queries and upstream errors', async () => {
+    vi.stubEnv('API_ORIGIN', undefined);
+    vi.stubEnv('API_PORT', '22125');
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(
+      async () =>
+        new Response('{"error":{"code":"CONFLICT","message":"Already exists"}}', {
+          status: 409,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const request = new Request(
+      'http://web.local/api/v1/storage/directories?path=%2Fphotos%2Fschool',
+    );
+    const first = await proxyGet(request);
+    expect(first.status).toBe(409);
+    expect(await first.json()).toMatchObject({ error: { code: 'CONFLICT' } });
+    expect(fetch).toHaveBeenLastCalledWith(
+      'http://127.0.0.1:22125/api/v1/storage/directories?path=%2Fphotos%2Fschool',
+      expect.any(Object),
+    );
+    vi.stubEnv('API_PORT', '22126');
+    await proxyGet(request);
+    expect(fetch).toHaveBeenLastCalledWith(
+      'http://127.0.0.1:22126/api/v1/storage/directories?path=%2Fphotos%2Fschool',
+      expect.any(Object),
+    );
+  });
+
+  it('honors an explicit API origin and forwards multipart uploads without buffering', async () => {
+    vi.stubEnv('API_ORIGIN', 'http://api.internal:8080/backend');
+    vi.stubEnv('API_PORT', 'invalid-but-overridden');
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response('{"taskId":"task0001","jobId":"job00001"}', { status: 202 }));
+    vi.stubGlobal('fetch', fetch);
+    const body =
+      '--test-upload\r\nContent-Disposition: form-data; name="files"; filename="photo.jpg"\r\n' +
+      'Content-Type: image/jpeg\r\n\r\nimage bytes\r\n--test-upload--\r\n';
+    const request = new Request('http://web.local/api/v1/photos/upload', {
+      method: 'POST',
+      body,
+      headers: {
+        connection: 'keep-alive, x-hop',
+        'x-hop': 'private',
+        host: 'web.local',
+        'content-type': 'multipart/form-data; boundary=test-upload',
+      },
+    });
+    expect((await proxyPost(request)).status).toBe(202);
+    const [url, options] = fetch.mock.calls[0];
+    expect(url).toBe('http://api.internal:8080/backend/api/v1/photos/upload');
+    expect(options?.body).toBe(request.body);
+    const headers = new Headers(options?.headers);
+    expect(headers.get('content-type')).toBe(request.headers.get('content-type'));
+    expect(headers.has('host')).toBe(false);
+    expect(headers.has('x-hop')).toBe(false);
+    expect(await new Response(request.body).text()).toContain('image bytes');
+  });
+
+  it('streams thumbnail bytes without stale wire encoding or length headers', async () => {
+    vi.stubEnv('API_ORIGIN', 'http://api.internal:8080');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+        new Response(new Uint8Array([0, 1, 2, 255]), {
+          headers: {
+            'content-type': 'image/webp',
+            'content-length': '100',
+            'content-encoding': 'gzip',
+            'cache-control': 'public, max-age=60',
+          },
+        }),
+      ),
+    );
+    const response = await proxyGet(
+      new Request('http://web.local/api/v1/photos/photo001/thumbnails?type=md'),
+    );
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([0, 1, 2, 255]));
+    expect(response.headers.get('content-type')).toBe('image/webp');
+    expect(response.headers.get('cache-control')).toBe('public, max-age=60');
+    expect(response.headers.has('content-length')).toBe(false);
+    expect(response.headers.has('content-encoding')).toBe(false);
+  });
+
+  it('reports unreachable API servers explicitly instead of returning success', async () => {
+    vi.stubEnv('API_ORIGIN', 'http://api.internal:8080');
+    const error = new Error('Connection refused');
+    vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockRejectedValue(error));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await proxyGet(new Request('http://web.local/api/v1/settings'));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: { code: 'API_UNAVAILABLE' } });
+    expect(log).toHaveBeenCalledWith('API proxy request failed', error);
+  });
 });
 
 describe('photo pagination', () => {

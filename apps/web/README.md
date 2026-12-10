@@ -9,12 +9,53 @@ pnpm exec nx dev web
 ```
 
 Start the API and worker as described in the [root README](../../README.md).
-The browser uses same-origin `/api/v1` requests. Next.js proxies them to the
-server-only `API_ORIGIN` (default `http://127.0.0.1:3001`); restart/rebuild Next.js
-after changing it. The API has no authentication yet: keep **both** the web
+The browser uses same-origin `/api/v1` requests. A server-side Route Handler
+streams them to `API_ORIGIN`, or `http://127.0.0.1:${API_PORT}` when it is unset
+(`API_PORT` defaults to `1225`). The target is read at runtime rather than baked
+into rewrites, so changing deployment ports requires restarting, not rebuilding.
+Requests, multipart uploads and thumbnail responses remain streamed; upstream
+statuses are preserved and connection failures return a logged 502.
+The API has no authentication yet: keep **both** the web
 server and API on a trusted network. Production also needs a running API/worker,
 and reverse-proxy body-size/time limits appropriate for uploads (up to 10 files,
 50 MiB each).
+
+## Service ports
+
+The Nx `dev` and `start` targets use a small Node launcher that runs the normal
+Next.js CLI with `WEB_PORT`, default `1224`. API separately reads `API_PORT`,
+default `1225`; a shared generic `PORT` does not override either project port.
+Set these in the workspace-root `.env` for Nx, or in your process manager or
+container environment:
+
+```dotenv
+WEB_PORT=1224
+API_PORT=1225
+```
+
+For example, `WEB_PORT=18124` and `API_PORT=18125` move both services without
+changing source code. Start API and Web in separate terminals, and restart both
+after changing ports:
+
+```sh
+pnpm exec nx serve api
+pnpm exec nx dev @day-r/web
+```
+
+For production, build once with `pnpm exec nx build @day-r/web`, then run
+`pnpm exec nx start @day-r/web`. Outside Nx, use
+`node --env-file=.env apps/web/scripts/next.mjs start` from the workspace root,
+or supply the variables directly in the deployment environment.
+Direct `next dev` / `next start` bypass the project's launcher and retain Next's
+own CLI defaults. Invalid or occupied project ports fail startup instead of
+silently choosing a different port.
+
+When API is in a separate container, set `API_ORIGIN=http://api:1225` using its
+actual internal service name and port, and bind API with `HOST=0.0.0.0`.
+An explicit `API_ORIGIN` overrides automatic `API_PORT` discovery. Docker host
+port publishing is separate from the process's listening port: publish Web as
+needed, but API need not be published to the host when Web can reach it over the
+container network. Existing MySQL/Redis connection ports are unchanged.
 
 ## Features
 

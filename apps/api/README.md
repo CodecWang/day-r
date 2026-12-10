@@ -29,8 +29,10 @@ pnpm --filter @day-r/db exec prisma generate --schema prisma/schema.prisma
 pnpm exec nx serve api
 ```
 
-`DATABASE_URL` is required. `HOST` defaults to `127.0.0.1`, and `PORT` defaults
-to `3001`. Nx automatically loads the workspace-root `.env` for `nx serve`;
+`DATABASE_URL` is required. `HOST` defaults to `127.0.0.1`, and `API_PORT` defaults
+to `1225`. Set `API_PORT` to any integer from 1 to 65535 at deployment time.
+The generic `PORT` variable is not used by API, keeping it independent of Web's
+`WEB_PORT` (default `1224`). Nx automatically loads the workspace-root `.env` for `nx serve`;
 shell environment variables take precedence. Copy the template only on first
 setup, so you do not overwrite existing configuration. The `.env` file is
 ignored by Git. Direct Node execution still requires environment variables
@@ -38,16 +40,16 @@ from the shell, a process manager, or Node's `--env-file` option.
 The application does not automatically load the database library's `.env`.
 The MySQL schema and Redis instance must already exist; set `REDIS_URL` to your
 existing Redis connection.
-`DAY_R_DATA_DIR` and `DAY_R_STORAGE_ROOTS` are required. Redis is
+`APP_DATA_ROOT` and `STORAGE_DIRS` are required. Redis is
 checked before HTTP startup. Configure and run the [worker](../worker/README.md)
 with the same database, Redis URL, optional `QUEUE_PREFIX`, and storage mappings.
 See [deployment storage](../../docs/storage.md) for physical host paths,
 optional container mount paths, directory access boundaries and migration.
 
 ```sh
-curl http://127.0.0.1:3001/health
-curl 'http://127.0.0.1:3001/api/v1/photos?timeline=month&take=50'
-curl -X POST http://127.0.0.1:3001/api/v1/albums \
+curl http://127.0.0.1:1225/health
+curl 'http://127.0.0.1:1225/api/v1/photos?timeline=month&take=50'
+curl -X POST http://127.0.0.1:1225/api/v1/albums \
   -H 'Content-Type: application/json' \
   -d '{"title":"Travel"}'
 ```
@@ -155,14 +157,14 @@ are logged and return a generic 500 without database details.
 ## Scan and upload
 
 Set `photoDirs` to a nonempty array of absolute **host paths** inside
-`DAY_R_STORAGE_ROOTS` before scanning:
+`STORAGE_DIRS` before scanning:
 
 ```sh
-curl -X PUT http://127.0.0.1:3001/api/v1/settings \
+curl -X PUT http://127.0.0.1:1225/api/v1/settings \
   -H 'Content-Type: application/json' \
   -d '{"photoDirs":["/absolute/path/to/photos"]}'
-curl -X POST http://127.0.0.1:3001/api/v1/photos/scan
-curl -X POST http://127.0.0.1:3001/api/v1/photos/upload \
+curl -X POST http://127.0.0.1:1225/api/v1/photos/scan
+curl -X POST http://127.0.0.1:1225/api/v1/photos/upload \
   -F 'files=@/absolute/path/to/image.jpg' \
   -F 'targetDir=/absolute/path/to/photos' \
   -F 'albumIds=["album001"]'
@@ -184,7 +186,7 @@ worker, not by trusting the client-provided MIME type or filename.
 The upload destination must already exist, be writable, and be equal to or
 inside a currently configured `photoDirs` entry. API and worker both enforce
 this. There is no default destination; clients omitting `targetDir` receive 400.
-Only staging and thumbnails live in `DAY_R_DATA_DIR`; uploaded originals are
+Only staging and thumbnails live in `APP_DATA_ROOT`; uploaded originals are
 persisted directly in the selected content source, without overwriting existing
 files.
 

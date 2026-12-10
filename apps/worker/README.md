@@ -32,11 +32,11 @@ precedence. The local `.env` file is ignored by Git.
 DATABASE_URL=mysql://USER:PASSWORD@127.0.0.1:3306/DATABASE
 REDIS_URL=redis://127.0.0.1:6379
 QUEUE_PREFIX=day-r
-DAY_R_DATA_DIR=/absolute/path/to/.day-r
-DAY_R_STORAGE_ROOTS='[{"path":"/absolute/path/to/photos"}]'
+APP_DATA_ROOT=/absolute/path/to/.day-r
+STORAGE_DIRS='[{"path":"/absolute/path/to/photos"}]'
 ```
 
-`DATABASE_URL`, `DAY_R_DATA_DIR` and `DAY_R_STORAGE_ROOTS` are required.
+`DATABASE_URL`, `APP_DATA_ROOT` and `STORAGE_DIRS` are required.
 Redis URL and queue prefix default to the values shown. Both processes must
 use identical host-to-runtime storage mappings, including shared mounts when
 deployed in containers. See [deployment storage](../../docs/storage.md).

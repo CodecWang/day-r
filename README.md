@@ -14,17 +14,27 @@
 Copy [`.env.example`](.env.example) to `.env` in the workspace root and replace
 the placeholder database credentials and media path. Nx automatically loads
 this file for both API and worker; `.env` is ignored by Git.
-Configure `DATABASE_URL`, `DAY_R_DATA_DIR`, `DAY_R_STORAGE_ROOTS`, and `REDIS_URL` for
+Configure `DATABASE_URL`, `APP_DATA_ROOT`, `STORAGE_DIRS`, and `REDIS_URL` for
 your existing Redis instance (default `redis://127.0.0.1:6379`). Then run
-`pnpm exec nx serve api` (port 3001) and `pnpm exec nx serve worker` in separate
+`pnpm exec nx serve api` (port 1225) and `pnpm exec nx serve worker` in separate
 terminals, using the same optional `QUEUE_PREFIX`.
 Both backend processes use the same storage mappings. Select content sources
 after startup using the `photoDirs` setting; they must remain inside deployment
 storage roots. Container deployments can map host paths to different runtime
 paths; see the deployment storage guide above.
-`DAY_R_DATA_DIR` holds thumbnails and temporary upload staging, not photo
+`APP_DATA_ROOT` holds thumbnails and temporary upload staging, not photo
 originals. Uploads require an explicit `targetDir` inside a configured
 `photoDirs` content source; the destination must be writable.
+
+Web defaults to port `1224`, and API defaults to `1225`. Set independent
+`WEB_PORT` and `API_PORT` values in the root `.env` or deployment environment
+to override them, then restart the services. Run Web with
+`pnpm exec nx dev @day-r/web`, or build and use `pnpm exec nx start @day-r/web`
+for production. Worker does not expose a listening port.
+The Web API proxy follows `API_PORT` at runtime without rebuilding Web.
+For an API on another host/container, set server-only `API_ORIGIN` explicitly.
+Only Web needs to be exposed to browsers; keep API, MySQL and Redis on a
+trusted/private network.
 
 <a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
 

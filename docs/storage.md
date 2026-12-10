@@ -4,8 +4,8 @@
 
 | Layer       | Configuration         | Meaning                                                                                                                |
 | ----------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Deployment  | `DAY_R_DATA_DIR`      | One absolute **host-physical** directory, normally named `.day-r`; application cache and temporary upload staging      |
-| Deployment  | `DAY_R_STORAGE_ROOTS` | JSON array of `{ "path": "/host/root", "mountPath"?: "/runtime/root" }`; the directory browsing and scanning allowlist |
+| Deployment  | `APP_DATA_ROOT`       | One absolute **host-physical** directory, normally named `.day-r`; application cache and temporary upload staging      |
+| Deployment  | `STORAGE_DIRS`        | JSON array of `{ "path": "/host/root", "mountPath"?: "/runtime/root" }`; the directory browsing and scanning allowlist |
 | Application | Settings `photoDirs`  | Zero or more absolute **host-physical** content-source directories, selected after startup                             |
 
 `DAY_R_DATA_MOUNT_PATH` optionally maps the host data directory to a different
@@ -20,7 +20,7 @@ use identical configuration and see the same runtime mounts. The browser never
 reads the NAS filesystem directly.
 
 ```text
-/volume1/.day-r/         # DAY_R_DATA_DIR; writable by API and worker
+/volume1/.day-r/         # APP_DATA_ROOT; writable by API and worker
   uploads/<taskId>/      # temporary upload staging, not always safe to discard
   thumbnails/           # generated previews
 /volume1/photos/         # storage root; may be read-only
@@ -42,8 +42,8 @@ Scanning never writes into or deletes source photos.
 Set the following for **both API and worker**:
 
 ```dotenv
-DAY_R_DATA_DIR=/volume1/.day-r
-DAY_R_STORAGE_ROOTS='[{"path":"/volume1/photos"},{"path":"/volume1/family"}]'
+APP_DATA_ROOT=/volume1/.day-r
+STORAGE_DIRS='[{"path":"/volume1/photos"},{"path":"/volume1/family"}]'
 ```
 
 The process account needs read/search permission on sources and write/search
@@ -56,9 +56,9 @@ Uploading additionally requires write permission on the selected destination.
 For different host/container paths:
 
 ```dotenv
-DAY_R_DATA_DIR=/volume1/.day-r
+APP_DATA_ROOT=/volume1/.day-r
 DAY_R_DATA_MOUNT_PATH=/var/lib/day-r
-DAY_R_STORAGE_ROOTS='[{"path":"/volume1/photos","mountPath":"/storage/photos"},{"path":"/volume1/family","mountPath":"/storage/family"}]'
+STORAGE_DIRS='[{"path":"/volume1/photos","mountPath":"/storage/photos"},{"path":"/volume1/family","mountPath":"/storage/family"}]'
 ```
 
 Apply this fragment to **both** API and worker services in a deployment Compose
@@ -66,9 +66,9 @@ file. It specifies storage only, not a complete one-click stack or image build:
 
 ```yaml
 environment:
-  DAY_R_DATA_DIR: /volume1/.day-r
+  APP_DATA_ROOT: /volume1/.day-r
   DAY_R_DATA_MOUNT_PATH: /var/lib/day-r
-  DAY_R_STORAGE_ROOTS: '[{"path":"/volume1/photos","mountPath":"/storage/photos"},{"path":"/volume1/family","mountPath":"/storage/family"}]'
+  STORAGE_DIRS: '[{"path":"/volume1/photos","mountPath":"/storage/photos"},{"path":"/volume1/family","mountPath":"/storage/family"}]'
 volumes:
   - type: bind
     source: /volume1/.day-r
@@ -137,7 +137,7 @@ All paths below are relative to `/api/v1`:
   when processing. There is no implicit default directory. Source removal or
   permission changes can cause queued uploads to fail; staging is then retained.
   Originals are saved directly as `<content-hash>.<format>` in the destination,
-  never under `DAY_R_DATA_DIR`. Client filenames are metadata only.
+  never under `APP_DATA_ROOT`. Client filenames are metadata only.
 
 A source may equal a root or be any existing readable descendant.
 `/volume1/photos-other` is not inside `/volume1/photos`. Traversal outside a root,
@@ -164,7 +164,7 @@ authentication and authorization are added.
 ## Migration from MEDIA_ROOT
 
 `MEDIA_ROOT` is replaced, not silently used as a fallback. For manual deployment,
-set `DAY_R_DATA_DIR` to the previous `MEDIA_ROOT` value; no data needs moving.
+set `APP_DATA_ROOT` to the previous `MEDIA_ROOT` value; no data needs moving.
 For containers, set it to the actual host data directory and set
 `DAY_R_DATA_MOUNT_PATH` to the previous in-container `MEDIA_ROOT`.
 

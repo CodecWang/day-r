@@ -18,10 +18,11 @@ Then run the E2E project:
 pnpm exec nx e2e api-e2e
 ```
 
-By default, tests call `http://127.0.0.1:3001`. To test another instance:
+By default, tests use `API_PORT` (default `1225`) on `127.0.0.1`.
+To test another instance:
 
 ```sh
-API_E2E_BASE_URL=http://127.0.0.1:3002 pnpm exec nx e2e api-e2e
+API_E2E_BASE_URL=http://127.0.0.1:1226 pnpm exec nx e2e api-e2e
 ```
 
 The test runner does not start, stop, or kill existing servers. The Nx E2E target

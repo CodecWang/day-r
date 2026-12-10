@@ -57,16 +57,16 @@ describe('job and storage contracts', () => {
       await mkdir(family);
       const data = join(temporary, '.day-r');
       const manual = storageConfigFromEnv({
-        DAY_R_DATA_DIR: data,
-        DAY_R_STORAGE_ROOTS: JSON.stringify([{ path: photos }]),
+        APP_DATA_ROOT: data,
+        STORAGE_DIRS: JSON.stringify([{ path: photos }]),
       });
       expect(await resolveStorageDirectory(manual, join(photos, 'school'))).toBe(
         join(photos, 'school'),
       );
       const docker = storageConfigFromEnv({
-        DAY_R_DATA_DIR: '/volume1/.day-r',
+        APP_DATA_ROOT: '/volume1/.day-r',
         DAY_R_DATA_MOUNT_PATH: data,
-        DAY_R_STORAGE_ROOTS: JSON.stringify([
+        STORAGE_DIRS: JSON.stringify([
           { path: '/volume1/photos', mountPath: photos },
           { path: '/volume1/family', mountPath: family },
         ]),
@@ -93,7 +93,7 @@ describe('job and storage contracts', () => {
     it('rejects invalid and ambiguous deployment mappings', () => {
       const data = { path: '/data' };
       expect(() =>
-        storageConfigFromEnv({ DAY_R_DATA_DIR: '/data', DAY_R_STORAGE_ROOTS: 'bad json' }),
+        storageConfigFromEnv({ APP_DATA_ROOT: '/data', STORAGE_DIRS: 'bad json' }),
       ).toThrow(SyntaxError);
       expect(() => createStorageConfig({ data, roots: [] })).toThrow('roots');
       expect(() => createStorageConfig({ data, roots: [{ path: 'relative' }] })).toThrow(
