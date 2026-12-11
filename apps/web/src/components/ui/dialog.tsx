@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import {
   morphTransition,
   ShellAnchorContext,
+  TaskAnchorContext,
   ToolbarAnchorContext,
   type MorphOrigin,
 } from './morph-origin';
@@ -82,6 +83,7 @@ function DialogContent({
   morphFrom,
   animated = true,
   overlayClassName,
+  onMorphExitComplete,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -89,12 +91,16 @@ function DialogContent({
   morphFrom?: MorphOrigin;
   animated?: boolean;
   overlayClassName?: string;
+  onMorphExitComplete?: () => void;
 }) {
   const t = useTranslations();
   const toolbarAnchor = React.useContext(ToolbarAnchorContext);
   const shellAnchor = React.useContext(ShellAnchorContext);
+  const taskAnchor = React.useContext(TaskAnchorContext);
   const anchor =
-    morphFrom === 'toolbar' ? toolbarAnchor : morphFrom === 'shell' ? shellAnchor : null;
+    morphFrom === 'toolbar' ? toolbarAnchor : morphFrom === 'shell' ? shellAnchor :
+      morphFrom === 'tasks' ? taskAnchor : null;
+  const bottomOrigin = morphFrom === 'shell' || morphFrom === 'tasks';
   const open = React.useContext(DialogOpenContext);
   const reducedMotion = useReducedMotion();
   const isMorphPanel = !!anchor;
@@ -117,7 +123,7 @@ function DialogContent({
   );
   const morphCloseButton = closeButton && (
     <m.div
-      layout={morphFrom === 'shell' ? 'position' : undefined}
+      layout={bottomOrigin ? 'position' : undefined}
       className="absolute top-4 right-4 flex"
       initial="closed"
       animate="open"
@@ -142,14 +148,16 @@ function DialogContent({
   const content = (
     <ToolbarAnchorContext value={null}>
       <ShellAnchorContext value={null}>
-        {children}
-        {closeButton}
+        <TaskAnchorContext value={null}>
+          {children}
+          {closeButton}
+        </TaskAnchorContext>
       </ShellAnchorContext>
     </ToolbarAnchorContext>
   );
   if (anchor) {
     return (
-      <AnimatePresence>
+      <AnimatePresence onExitComplete={onMorphExitComplete}>
         {open && (
           <DialogPortal forceMount>
             <DialogPrimitive.Overlay forceMount asChild>
@@ -170,7 +178,7 @@ function DialogContent({
                 layoutRoot
                 className={cn(
                   'fixed z-50 outline-none',
-                  morphFrom === 'shell'
+                  bottomOrigin
                     ? 'bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 w-[32rem] max-w-[calc(100%-2rem)] -translate-x-1/2'
                     : 'top-2 right-3 w-80 max-w-[calc(100%-1.5rem)] sm:right-4',
                 )}
@@ -178,10 +186,11 @@ function DialogContent({
                 <m.div
                   data-toolbar-panel={morphFrom === 'toolbar' ? '' : undefined}
                   data-shell-panel={morphFrom === 'shell' ? '' : undefined}
+                  data-task-panel={morphFrom === 'tasks' ? '' : undefined}
                   layoutId={anchor.layoutId}
                   className={cn(
                     'material-surface relative isolate grid grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden border p-6 shadow-lg',
-                    morphFrom === 'shell'
+                    bottomOrigin
                       ? 'max-h-[calc(100dvh-2rem)]'
                       : 'max-h-[calc(100dvh-1rem)]',
                     className,
@@ -194,10 +203,12 @@ function DialogContent({
                 >
                   <ToolbarAnchorContext value={null}>
                     <ShellAnchorContext value={null}>
-                      <MorphPanelBody>{children}</MorphPanelBody>
+                      <TaskAnchorContext value={null}>
+                        <MorphPanelBody>{children}</MorphPanelBody>
+                      </TaskAnchorContext>
                     </ShellAnchorContext>
                   </ToolbarAnchorContext>
-                  {morphFrom === 'shell' && morphCloseButton}
+                  {bottomOrigin && morphCloseButton}
                 </m.div>
                 {morphFrom === 'toolbar' && morphCloseButton}
               </m.div>

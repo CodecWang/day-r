@@ -1,9 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { PhotoListQuery } from '@day-r/dto';
+import type { PhotoListQuery, TaskDto } from '@day-r/dto';
 import { defaultLocale, type AppLocale } from '@/i18n/config';
-
-export type TrackedTask = { taskId: string; type: 'scan' | 'upload' };
 
 type GalleryPreferences = {
   arrangement: 'rows' | 'columns' | 'masonry' | 'grid' | 'square';
@@ -25,7 +23,7 @@ type Preferences = GalleryPreferences & {
   timeline: PhotoListQuery['timeline'];
   orderBy: PhotoListQuery['orderBy'];
   order: PhotoListQuery['order'];
-  tasks: TrackedTask[];
+  taskNotifications: TaskDto[];
 };
 
 type State = Preferences & {
@@ -37,8 +35,8 @@ type State = Preferences & {
   togglePhoto: (id: string, scope: string) => void;
   selectPhotos: (ids: string[], scope: string) => void;
   clearSelection: () => void;
-  trackTask: (task: TrackedTask) => void;
-  dismissTask: (id: string) => void;
+  notifyTasks: (tasks: TaskDto[]) => void;
+  acknowledgeTasks: (ids: string[]) => void;
 };
 
 export const useAppStore = create<State>()(
@@ -52,7 +50,7 @@ export const useAppStore = create<State>()(
       orderBy: 'birthTime',
       order: 'desc',
       ...galleryDefaults,
-      tasks: [],
+      taskNotifications: [],
       selected: [],
       selectionScope: '',
       setPreferences: (value) => set(value),
@@ -68,12 +66,17 @@ export const useAppStore = create<State>()(
         }),
       selectPhotos: (ids, scope) => set({ selected: ids, selectionScope: scope }),
       clearSelection: () => set({ selected: [], selectionScope: '' }),
-      trackTask: (task) =>
-        set((state) => ({
-          tasks: [...state.tasks.filter((item) => item.taskId !== task.taskId), task],
-        })),
-      dismissTask: (id) =>
-        set((state) => ({ tasks: state.tasks.filter((task) => task.taskId !== id) })),
+      notifyTasks: (tasks) => set((state) => ({
+        taskNotifications: [...new Map(
+          [...state.taskNotifications, ...tasks].map((task) => [task.taskId, task]),
+        ).values()],
+      })),
+      acknowledgeTasks: (ids) => set((state) => {
+        const remaining = state.taskNotifications.filter((task) => !ids.includes(task.taskId));
+        return remaining.length === state.taskNotifications.length
+          ? state
+          : { taskNotifications: remaining };
+      }),
     }),
     {
       name: 'day-r-preferences',
@@ -91,7 +94,7 @@ export const useAppStore = create<State>()(
         photoSize,
         photoSpacing,
         photoRadius,
-        tasks,
+        taskNotifications,
       }) => ({
         language,
         material,
@@ -102,7 +105,7 @@ export const useAppStore = create<State>()(
         photoSize,
         photoSpacing,
         photoRadius,
-        tasks,
+        taskNotifications,
       }),
     },
   ),

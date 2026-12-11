@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { open, realpath, rm } from 'node:fs/promises';
 import type { createDaos } from '@day-r/db';
-import { photoDirectoriesSchema, taskDtoSchema, type TaskAccepted, type TaskDto } from '@day-r/dto';
+import { photoDirectoriesSchema, taskDtoSchema, type TaskAccepted, type TaskDto, type TaskListQuery } from '@day-r/dto';
 import { getAppDataPaths, resolveWithin, type IngestionJob, type IngestionQueue } from '@day-r/queue';
 import type { Database } from '../database.ts';
 import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../http-errors.ts';
@@ -21,6 +21,20 @@ export function createIngestionService(
 ) {
   const paths = getAppDataPaths(dataRoot);
   const tasks = options.daos.queueTask;
+  function serializeTask(task: NonNullable<Awaited<ReturnType<typeof tasks.findByTaskId>>>): TaskDto {
+    return taskDtoSchema.parse({
+      taskId: task.taskId,
+      type: task.type,
+      status: task.status,
+      total: task.total,
+      processed: task.processed,
+      success: task.success,
+      failed: task.failed,
+      skipped: task.skipped,
+      createdAt: task.createdAt.toISOString(),
+      updatedAt: task.updatedAt.toISOString(),
+    });
+  }
   async function readPhotoDirs(): Promise<unknown> {
     const setting = await database.daos.setting.findByKey('photoDirs');
     if (!setting?.value) throw new BadRequestError('Configure photoDirs before ingestion');
@@ -40,6 +54,43 @@ export function createIngestionService(
     }
   }
   return {
+    async list({ skip, take, type }: TaskListQuery) {
+      const where = type ? { type } : {};
+      const [total, records] = await Promise.all([
+        tasks.count(where),
+        tasks.list({ where, skip, take, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+      ]);
+      return { total, skip, take, tasks: records.map(serializeTask) };
+    },
+
+    async activity(since?: string) {
+      const observedAt = new Date();
+      const status = { in: ['completed', 'partial', 'failed'] };
+      let boundary = since ? new Date(since) : undefined;
+      if (!boundary) {
+        const [lastFinished] = await tasks.list({
+          where: { status },
+          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+        });
+        boundary = lastFinished?.updatedAt ?? observedAt;
+      }
+      // Include the boundary timestamp so simultaneous completions cannot be skipped.
+      const finished = await tasks.list({
+        where: { status, updatedAt: { gte: boundary } },
+        orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+      });
+      const active = await tasks.list({
+        where: { status: { in: ['pending', 'running'] } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+      return {
+        tasks: active.map(serializeTask),
+        finished: finished.map(serializeTask),
+        completionCursor: (finished.at(-1)?.updatedAt ?? boundary).toISOString(),
+      };
+    },
+
     async scan(selectedDirs?: string[], confirmEmpty = false): Promise<TaskAccepted> {
       const configured = photoDirectoriesSchema.safeParse(await readPhotoDirs());
       if (!configured.success) throw new BadRequestError('Configure photoDirs before scanning');
@@ -71,21 +122,10 @@ export function createIngestionService(
       return enqueue({ type: 'upload', taskId, files, albumIds, targetDir: resolve(targetDir) });
     },
 
-    async status(taskId: string, type: 'scan' | 'upload'): Promise<TaskDto> {
+    async status(taskId: string, type?: 'scan' | 'upload'): Promise<TaskDto> {
       const task = await tasks.findByTaskId(taskId);
-      if (!task || task.type !== type) throw new NotFoundError('Task');
-      return taskDtoSchema.parse({
-        taskId: task.taskId,
-        type: task.type,
-        status: task.status,
-        total: task.total,
-        processed: task.processed,
-        success: task.success,
-        failed: task.failed,
-        skipped: task.skipped,
-        createdAt: task.createdAt.toISOString(),
-        updatedAt: task.updatedAt.toISOString(),
-      });
+      if (!task || (type && task.type !== type)) throw new NotFoundError('Task');
+      return serializeTask(task);
     },
 
     async thumbnail(photoId: string, type: string) {

@@ -33,6 +33,7 @@ These are application behavior, not shadcn/ui default tokens:
 | `.material-surface` | Shared material appearance without prescribing shape |
 | `--background-light` / `--background-dark` | Browser chrome color hints when viewer and app themes differ |
 | `data-browser-theme` | Browser color-scheme override during viewer lifetime |
+| `--success` / `--warning` | Theme-aware success and partial-failure icons, text, and task-pill rings; errors use `--destructive` |
 
 Use the existing material classes and `data-material` mechanism rather than
 reimplementing transparency or blur. Keep browser hint colors aligned with

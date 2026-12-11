@@ -11,6 +11,7 @@ import {
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
+  ListTodo,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/icon-button';
@@ -22,12 +23,14 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const isIndex = pathname === '/settings';
+  const isTaskDetail = pathname.startsWith('/settings/tasks/');
   const groups = [
     {
       label: 'settingsLibrary',
       items: [
         { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
         { title: 'contentSources', href: '/settings/sources', icon: FolderOpen },
+        { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
       ],
     },
     {
@@ -54,7 +57,8 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
             </h2>
             {items.map(({ title, href, icon: Icon }) => {
               const active =
-                pathname === href || (desktop && isIndex && title === 'interfacePreferences');
+                pathname === href || pathname.startsWith(`${href}/`) ||
+                (desktop && isIndex && title === 'interfacePreferences');
               const link = (
                 <Link href={href} aria-current={active ? 'page' : undefined}>
                   <Icon data-icon="inline-start" aria-hidden="true" />
@@ -96,7 +100,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
         <PageHeader title={t('settings')} />
       </div>
       <div className="contents sm:hidden">
-        <PageHeader title={t('settings')} backHref={isIndex ? undefined : '/settings'} />
+        <PageHeader title={t('settings')} backHref={isIndex ? undefined : isTaskDetail ? '/settings/tasks' : '/settings'} />
       </div>
       <div className="mx-auto flex max-w-6xl gap-12 px-4 py-6">
         <aside

@@ -10,6 +10,10 @@ import {
   taskAcceptedSchema,
   taskDtoSchema,
   taskParamsSchema,
+  taskListQuerySchema,
+  taskListDtoSchema,
+  taskActivityDtoSchema,
+  taskActivityQuerySchema,
   thumbnailQuerySchema,
   uploadFieldsSchema,
 } from '@day-r/dto';
@@ -24,6 +28,32 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
 }> = async (api, { service, mediaRoot }) => {
   const paths = getAppDataPaths(mediaRoot);
   await mkdir(paths.uploads, { recursive: true });
+  api.get(
+    '/tasks',
+    {
+      schema: {
+        querystring: taskListQuerySchema,
+        response: { 200: taskListDtoSchema, ...errorResponses },
+      },
+    },
+    (request) => service.list(request.query),
+  );
+  api.get(
+    '/tasks/activity',
+    { schema: {
+      querystring: taskActivityQuerySchema,
+      response: { 200: taskActivityDtoSchema, ...errorResponses },
+    } },
+    (request) => service.activity(request.query.since),
+  );
+  api.get(
+    '/tasks/:taskId',
+    { schema: {
+      params: taskParamsSchema,
+      response: { 200: taskDtoSchema, ...errorResponses },
+    } },
+    (request) => service.status(request.params.taskId),
+  );
   api.post(
     '/scan',
     {

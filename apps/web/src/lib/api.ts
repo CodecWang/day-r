@@ -8,6 +8,9 @@ import {
   settingsSaveResultSchema,
   taskAcceptedSchema,
   taskDtoSchema,
+  taskListDtoSchema,
+  taskActivityDtoSchema,
+  type TaskListQuery,
   storageRootsDtoSchema,
   storageBrowseDtoSchema,
   type AlbumListQuery,
@@ -127,6 +130,20 @@ export const api = {
     request('/photos/upload', taskAcceptedSchema, { method: 'POST', body }),
   task: (type: 'scan' | 'upload', id: string, signal?: AbortSignal) =>
     request(`/photos/${type}/${encodeURIComponent(id)}`, taskDtoSchema, { signal }),
+  tasks: (query: TaskListQuery, signal?: AbortSignal) =>
+    request(
+      `/photos/tasks?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))}`,
+      taskListDtoSchema,
+      { signal },
+    ),
+  taskActivity: (since?: string, signal?: AbortSignal) =>
+    request(
+      `/photos/tasks/activity${since ? `?${new URLSearchParams({ since })}` : ''}`,
+      taskActivityDtoSchema,
+      { signal },
+    ),
+  taskById: (id: string, signal?: AbortSignal) =>
+    request(`/photos/tasks/${encodeURIComponent(id)}`, taskDtoSchema, { signal }),
 };
 
 export function nextPageOffset({ skip, take, total }: PaginationDto): number | undefined {

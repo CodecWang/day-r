@@ -178,6 +178,8 @@ describe('API', () => {
         },
         daos: {
           queueTask: {
+            list: vi.fn<IngestionOptions['daos']['queueTask']['list']>().mockResolvedValue([]),
+            count: vi.fn<IngestionOptions['daos']['queueTask']['count']>().mockResolvedValue(0),
             findByTaskId: vi
               .fn<IngestionOptions['daos']['queueTask']['findByTaskId']>()
               .mockResolvedValue(task),
@@ -234,6 +236,78 @@ describe('API', () => {
         );
       return parts.join('') + '--test-boundary--\r\n';
     }
+
+    it('lists persisted tasks by type with bounded pagination and stable ordering', async () => {
+      vi.mocked(options.daos.queueTask.list).mockResolvedValue([task]);
+      vi.mocked(options.daos.queueTask.count).mockResolvedValue(21);
+      const response = await server.inject('/api/v1/photos/tasks?type=scan&skip=20&take=10');
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        total: 21, skip: 20, take: 10,
+        tasks: [{ taskId: task.taskId, type: 'scan', createdAt: task.createdAt.toISOString() }],
+      });
+      expect(response.json().tasks[0]).not.toHaveProperty('id');
+      expect(options.daos.queueTask.count).toHaveBeenCalledWith({ type: 'scan' });
+      expect(options.daos.queueTask.list).toHaveBeenCalledWith({
+        where: { type: 'scan' }, skip: 20, take: 10,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+      for (const query of ['take=101', 'skip=-1', 'type=unknown']) {
+        expect((await server.inject(`/api/v1/photos/tasks?${query}`)).statusCode).toBe(400);
+      }
+    });
+
+    it('discovers active tasks and establishes a completion cursor without replaying history', async () => {
+      const completed = { ...task, taskId: 'done0001', status: 'partial' };
+      vi.mocked(options.daos.queueTask.list)
+        .mockResolvedValueOnce([completed])
+        .mockResolvedValueOnce([completed])
+        .mockResolvedValueOnce([task]);
+      const response = await server.inject('/api/v1/photos/tasks/activity');
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        tasks: [{ taskId: task.taskId, status: 'pending' }],
+        finished: [{ taskId: 'done0001', status: 'partial' }],
+        completionCursor: task.updatedAt.toISOString(),
+      });
+      expect(options.daos.queueTask.list).toHaveBeenNthCalledWith(3, {
+        where: { status: { in: ['pending', 'running'] } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+      expect((await server.inject('/api/v1/photos/tasks/activity')).json()).toEqual({
+        tasks: [], finished: [], completionCursor: expect.any(String),
+      });
+      vi.mocked(options.daos.queueTask.list).mockRejectedValueOnce(new Error('Database unavailable'));
+      expect((await server.inject('/api/v1/photos/tasks/activity')).statusCode).toBe(500);
+    });
+
+    it('includes simultaneous terminal results at the cursor boundary, including failed fast tasks', async () => {
+      const since = task.updatedAt.toISOString();
+      vi.mocked(options.daos.queueTask.list).mockResolvedValueOnce([
+        { ...task, taskId: 'done0001', status: 'completed' },
+        { ...task, taskId: 'done0002', status: 'failed' },
+      ]);
+      const response = await server.inject(`/api/v1/photos/tasks/activity?since=${encodeURIComponent(since)}`);
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        finished: [{ taskId: 'done0001' }, { taskId: 'done0002', status: 'failed' }],
+        completionCursor: since,
+      });
+      expect(options.daos.queueTask.list).toHaveBeenNthCalledWith(1, {
+        where: { status: { in: ['completed', 'partial', 'failed'] }, updatedAt: { gte: task.updatedAt } },
+        orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+      });
+      expect((await server.inject('/api/v1/photos/tasks/activity?since=invalid')).statusCode).toBe(400);
+    });
+
+    it('loads task details by ID without requiring a type and reports missing records', async () => {
+      const response = await server.inject('/api/v1/photos/tasks/task0001');
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ taskId: 'task0001', type: 'scan' });
+      vi.mocked(options.daos.queueTask.findByTaskId).mockResolvedValueOnce(null);
+      expect((await server.inject('/api/v1/photos/tasks/miss0001')).statusCode).toBe(404);
+      expect((await server.inject('/api/v1/photos/tasks/invalid')).statusCode).toBe(400);
+    });
 
     it('rejects missing scan configuration instead of returning empty success', async () => {
       const response = await server.inject({ method: 'POST', url: '/api/v1/photos/scan' });

@@ -1,4 +1,9 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { api, nextPageOffset, PAGE_SIZE } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 
@@ -25,19 +30,24 @@ export function useAlbums(groupBy: 'none' | 'year' = 'none') {
   });
 }
 
+export function invalidateLibraryQueries(client: QueryClient) {
+  return Promise.all(
+    ['photos', 'photo', 'albums', 'album'].map((key) =>
+      client.invalidateQueries({ queryKey: [key] }),
+    ),
+  );
+}
+
 export function useLibraryMutation<T, V>(
   mutationFn: (value: V) => Promise<T>,
   onSuccess?: (value: T) => void,
+  { invalidateOnSuccess = true }: { invalidateOnSuccess?: boolean } = {},
 ) {
   const client = useQueryClient();
   return useMutation({
     mutationFn,
     onSuccess: async (value) => {
-      await Promise.all(
-        ['photos', 'photo', 'albums', 'album'].map((key) =>
-          client.invalidateQueries({ queryKey: [key] }),
-        ),
-      );
+      if (invalidateOnSuccess) await invalidateLibraryQueries(client);
       onSuccess?.(value);
     },
   });

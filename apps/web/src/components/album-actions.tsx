@@ -9,6 +9,7 @@ import { useLibraryMutation } from '@/hooks/use-library';
 import { AlbumTitleDialog, ConfirmDialog } from './album-dialogs';
 import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
+import type { MorphOrigin } from './ui/morph-origin';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,10 +22,12 @@ export function AlbumActions({
   album,
   onDeleted,
   className,
+  morphFrom = 'toolbar',
 }: {
   album: AlbumDto;
   onDeleted?: () => void;
   className?: string;
+  morphFrom?: MorphOrigin;
 }) {
   const t = useTranslations();
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
@@ -83,6 +86,7 @@ export function AlbumActions({
           initialTitle={album.title}
           defaultOpen
           hideTrigger
+          morphFrom={morphFrom}
           onClose={closeDialog}
         />
       )}
@@ -92,6 +96,8 @@ export function AlbumActions({
           description={t('deleteAlbumHint')}
           defaultOpen
           hideTrigger
+          morphFrom={morphFrom}
+          refreshAfterClose={morphFrom === 'shell'}
           action={() => api.deleteAlbum(album.albumId)}
           onClose={closeDialog}
           onDone={onDeleted}

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { photoListDtoSchema, type PhotoDto, type ThumbnailDto } from '@day-r/dto';
+import { photoListDtoSchema, type PhotoDto, type ThumbnailDto, type TaskDto } from '@day-r/dto';
 import { selectPreview } from '../src/lib/photo-previews';
 import { ApiError, api, mergePhotoPages, nextPageOffset, request } from '../src/lib/api';
 import { useAppStore } from '../src/lib/store';
+import { taskPercentage } from '../src/lib/task-state';
 import { getApiOrigin, getWebPort } from '../src/lib/server-config.mjs';
 import { GET as proxyGet, POST as proxyPost } from '../src/app/api/v1/[...path]/route';
 
@@ -38,6 +39,32 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   useAppStore.getState().clearSelection();
+  useAppStore.getState().setPreferences({ taskNotifications: [] });
+});
+
+describe('task progress and unread results', () => {
+  it('distinguishes unknown progress, successful empty scans and failures from completion', () => {
+    expect(taskPercentage({ status: 'completed', total: 0, processed: 0 })).toBe(100);
+    expect(taskPercentage({ status: 'pending', total: 10, processed: 0 })).toBeNull();
+    expect(taskPercentage({ status: 'running', total: 0, processed: 0 })).toBeNull();
+    expect(taskPercentage({ status: 'running', total: 1000, processed: 999 })).toBe(99);
+    expect(taskPercentage({ status: 'failed', total: 10, processed: 4 })).toBe(40);
+    expect(taskPercentage({ status: 'partial', total: 10, processed: 10 })).toBe(100);
+  });
+
+  it('keeps unread results without duplicating polls and acknowledges only viewed tasks', () => {
+    const task: TaskDto = {
+      taskId: 'task0001', type: 'scan', status: 'completed',
+      total: 0, processed: 0, success: 0, failed: 0, skipped: 0,
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const { notifyTasks, acknowledgeTasks } = useAppStore.getState();
+    notifyTasks([task, { ...task, taskId: 'task0002', status: 'failed' }]);
+    notifyTasks([task]);
+    expect(useAppStore.getState().taskNotifications).toHaveLength(2);
+    acknowledgeTasks(['task0001']);
+    expect(useAppStore.getState().taskNotifications.map((task) => task.taskId)).toEqual(['task0002']);
+  });
 });
 
 describe('deployment ports and runtime API proxy', () => {

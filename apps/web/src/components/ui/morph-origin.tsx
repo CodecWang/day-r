@@ -2,7 +2,7 @@
 
 import { createContext } from 'react';
 
-export type MorphOrigin = 'toolbar' | 'shell';
+export type MorphOrigin = 'toolbar' | 'shell' | 'tasks';
 
 interface MorphAnchor {
   layoutId: string;
@@ -11,6 +11,7 @@ interface MorphAnchor {
 
 export const ToolbarAnchorContext = createContext<MorphAnchor | null>(null);
 export const ShellAnchorContext = createContext<MorphAnchor | null>(null);
+export const TaskAnchorContext = createContext<MorphAnchor | null>(null);
 
 export const morphTransition = {
   type: 'spring',

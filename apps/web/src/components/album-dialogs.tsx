@@ -2,7 +2,12 @@
 
 import { useRef, useState } from 'react';
 import { api, mergeAlbumPages } from '@/lib/api';
-import { useAlbums, useLibraryMutation } from '@/hooks/use-library';
+import {
+  invalidateLibraryQueries,
+  useAlbums,
+  useLibraryMutation,
+} from '@/hooks/use-library';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { Button } from './ui/button';
 import {
@@ -27,12 +32,14 @@ export function AlbumTitleDialog({
   defaultOpen = false,
   hideTrigger = false,
   onClose,
+  morphFrom = 'toolbar',
 }: {
   albumId?: string;
   initialTitle?: string;
   defaultOpen?: boolean;
   hideTrigger?: boolean;
   onClose?: () => void;
+  morphFrom?: MorphOrigin;
 }) {
   const t = useTranslations();
   const [open, setInternalOpen] = useState(defaultOpen);
@@ -72,7 +79,7 @@ export function AlbumTitleDialog({
         </DialogTrigger>
       )}
       <DialogContent
-        morphFrom="toolbar"
+        morphFrom={morphFrom}
         showCloseButton={false}
         onCloseAutoFocus={(event) => {
           if (hideTrigger) event.preventDefault();
@@ -128,6 +135,7 @@ export function ConfirmDialog({
   hideTrigger = false,
   onClose,
   morphFrom = 'toolbar',
+  refreshAfterClose = false,
 }: {
   label: string;
   description: React.ReactNode;
@@ -140,17 +148,25 @@ export function ConfirmDialog({
   hideTrigger?: boolean;
   onClose?: () => void;
   morphFrom?: MorphOrigin;
+  refreshAfterClose?: boolean;
 }) {
   const t = useTranslations();
+  const client = useQueryClient();
   const completed = useRef(false);
+  const refreshAfterExit = useRef(false);
   const [open, setInternalOpen] = useState(defaultOpen);
   const setOpen = (value: boolean) => {
     setInternalOpen(value);
   };
-  const mutation = useLibraryMutation(action, () => {
-    completed.current = true;
-    setOpen(false);
-  });
+  const mutation = useLibraryMutation(
+    action,
+    () => {
+      completed.current = true;
+      refreshAfterExit.current = refreshAfterClose;
+      setOpen(false);
+    },
+    { invalidateOnSuccess: !refreshAfterClose },
+  );
   return (
     <Dialog
       open={open}
@@ -179,6 +195,12 @@ export function ConfirmDialog({
         morphFrom={morphFrom}
         placement="bottom"
         showCloseButton={false}
+        onMorphExitComplete={() => {
+          if (refreshAfterExit.current) {
+            refreshAfterExit.current = false;
+            void invalidateLibraryQueries(client);
+          }
+        }}
         onCloseAutoFocus={(event) => {
           if (hideTrigger) event.preventDefault();
           onClose?.();

@@ -6,7 +6,6 @@ import { useTranslations } from 'next-intl';
 import type { SettingsDto } from '@day-r/dto';
 import { Folder, ScanLine, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { useAppStore } from '@/lib/store';
 import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
 import { Button } from '@/components/ui/button';
 import { DirectoryPicker } from '@/components/directory-picker';
@@ -16,7 +15,6 @@ import { IconButton } from '@/components/icon-button';
 function DirectorySettings({ settings }: { settings: SettingsDto }) {
   const t = useTranslations();
   const client = useQueryClient();
-  const track = useAppStore((state) => state.trackTask);
   const initial = settings.photoDirs;
   const directories =
     Array.isArray(initial) && initial.every((item) => typeof item === 'string')
@@ -38,7 +36,7 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
   });
   const scan = useMutation({
     mutationFn: (photoDirs: string[] | undefined) => api.scan(photoDirs),
-    onSuccess: (task) => track({ taskId: task.taskId, type: 'scan' }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['tasks'] }),
   });
   if (initial !== undefined && !directories)
     return <ErrorNotice error={new Error(t('invalidDirectories'))} />;

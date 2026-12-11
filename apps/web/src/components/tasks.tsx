@@ -1,95 +1,180 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Upload, X } from 'lucide-react';
+import type { TaskDto } from '@day-r/dto';
+import { CircleCheck, CircleX, Clock3, LoaderCircle, TriangleAlert, Upload } from 'lucide-react';
 import { api } from '@/lib/api';
-import { useAppStore, type TrackedTask } from '@/lib/store';
-import { useTranslations } from 'next-intl';
-import { Button } from './ui/button';
+import { useAppStore } from '@/lib/store';
+import { isTaskActive, taskPercentage } from '@/lib/task-state';
+import { cn } from '@/lib/utils';
+import { useFormatter, useTranslations } from 'next-intl';
 import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
 
-function TaskItem({ task }: { task: TrackedTask }) {
-  const t = useTranslations();
-  const client = useQueryClient();
-  const invalidated = useRef(false);
-  const dismiss = useAppStore((state) => state.dismissTask);
-  const query = useQuery({
-    queryKey: ['task', task.type, task.taskId],
-    queryFn: ({ signal }) => api.task(task.type, task.taskId, signal),
-    refetchInterval: (query) => {
-      if (query.state.error) return false;
-      const status = query.state.data?.status;
-      return !status || status === 'pending' || status === 'running' ? 1500 : false;
-    },
+function useActivityQuery(cursor: { current: string | undefined }) {
+  return useQuery({
+    queryKey: ['tasks', 'activity'],
+    queryFn: ({ signal }) => api.taskActivity(cursor.current, signal),
+    refetchInterval: (query) =>
+      query.state.error ? false : query.state.data?.tasks.length ? 1500 : 5000,
+    staleTime: 0,
   });
-  const status = query.data?.status;
-  const finished = status === 'completed' || status === 'partial' || status === 'failed';
+}
+
+type TaskActivity = ReturnType<typeof useActivityQuery> & {
+  notifications: TaskDto[];
+  acknowledgeTasks: (ids: string[]) => void;
+};
+const TaskActivityContext = createContext<TaskActivity | null>(null);
+
+export function TaskProvider({ children }: { children: React.ReactNode }) {
+  const cursor = useRef<string | undefined>(undefined);
+  const seen = useRef(new Set<string>());
+  const query = useActivityQuery(cursor);
+  const client = useQueryClient();
+  const notifications = useAppStore((state) => state.taskNotifications);
+  const notifyTasks = useAppStore((state) => state.notifyTasks);
+  const acknowledgeTasks = useAppStore((state) => state.acknowledgeTasks);
   useEffect(() => {
-    if (finished && !invalidated.current) {
-      invalidated.current = true;
-      void Promise.all(
-        ['photos', 'photo', 'albums', 'album'].map((key) => client.invalidateQueries({ queryKey: [key] })),
-      );
+    if (!query.data) return;
+    const key = (task: TaskDto) => `${task.taskId}:${task.updatedAt}`;
+    const newResults = query.data.finished.filter((task) => !seen.current.has(key(task)));
+    if (cursor.current !== undefined && newResults.length) {
+      notifyTasks(newResults);
+      void Promise.all([
+        ...['photos', 'photo', 'albums', 'album'].map((name) =>
+          client.invalidateQueries({ queryKey: [name] }),
+        ),
+        client.invalidateQueries({ queryKey: ['tasks', 'history'] }),
+        client.invalidateQueries({ queryKey: ['tasks', 'detail'] }),
+      ]);
     }
-  }, [finished, client]);
-  const data = query.data;
+    cursor.current = query.data.completionCursor;
+    for (const task of query.data.finished) seen.current.add(key(task));
+  }, [query.data, client, notifyTasks]);
   return (
-    <div className="rounded-lg border p-3 text-xs">
-      <div className="flex items-center justify-between gap-2">
-        <span>
-          {t(task.type === 'scan' ? 'scan' : 'upload')} · {task.taskId} ·{' '}
-          {status ? t(status) : t('loading')}
-        </span>
-        {(finished || query.isError) && (
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label={t('dismiss')}
-            onClick={() => dismiss(task.taskId)}
-          >
-            <X className="size-3" />
-          </Button>
-        )}
-      </div>
-      {data && (
-        <div className="mt-2 space-y-2" aria-live="polite">
-          <progress
-            aria-label={t('processed')}
-            className="h-1 w-full appearance-none overflow-hidden rounded-full bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
-            value={data.processed}
-            max={Math.max(1, data.total)}
-          />
-          <p>
-            {data.processed}/{data.total} · {t('success')} {data.success} · {t('failed')}{' '}
-            {data.failed} · {t('skipped')} {data.skipped}
-          </p>
-        </div>
+    <TaskActivityContext value={{ ...query, notifications, acknowledgeTasks }}>
+      {children}
+    </TaskActivityContext>
+  );
+}
+
+export function useTaskActivity() {
+  const query = useContext(TaskActivityContext);
+  if (!query) throw new Error('TaskProvider is required');
+  return query;
+}
+
+export function TaskStatus({ status }: { status: TaskDto['status'] }) {
+  const t = useTranslations();
+  const Icon = {
+    pending: Clock3,
+    running: LoaderCircle,
+    completed: CircleCheck,
+    partial: TriangleAlert,
+    failed: CircleX,
+  }[status];
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-2 text-sm',
+        status === 'completed' && 'text-success',
+        status === 'partial' && 'text-warning',
+        status === 'failed' && 'text-destructive',
       )}
-      <ErrorNotice error={query.error} retry={() => void query.refetch()} />
-      {data && status === 'partial' && data.failed === 0 && (
-        <ErrorNotice error={new Error(t('cleanupIncomplete'))} />
+    >
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      {t(status)}
+    </span>
+  );
+}
+
+export function TaskUpdatedAt({ task }: { task: TaskDto }) {
+  const t = useTranslations();
+  const format = useFormatter();
+  return (
+    <p className="text-xs text-muted-foreground">
+      {t('taskUpdatedAt')}{' '}
+      <time dateTime={task.updatedAt}>
+        {format.dateTime(new Date(task.updatedAt), { dateStyle: 'medium', timeStyle: 'medium' })}
+      </time>
+    </p>
+  );
+}
+
+export function TaskProgress({ task }: { task: TaskDto }) {
+  const t = useTranslations();
+  const percentage = taskPercentage(task);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+        <span className="font-medium">
+          {percentage === null
+            ? t(isTaskActive(task) ? 'taskPreparing' : 'taskProgressUnavailable')
+            : `${percentage}%`}
+        </span>
+        <span className="text-muted-foreground">
+          {t('taskProgress', { processed: task.processed, total: task.total })}
+        </span>
+      </div>
+      {(percentage !== null || isTaskActive(task)) && (
+        <progress
+          aria-label={t('processed')}
+          className="h-1.5 w-full appearance-none overflow-hidden rounded-full bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
+          value={percentage ?? undefined}
+          max={100}
+        />
       )}
     </div>
   );
 }
 
-export function TaskPanel() {
-  const tasks = useAppStore((state) => state.tasks);
-  const t = useTranslations();
-  if (!tasks.length) return null;
+export function TaskSummary({ task }: { task: TaskDto }) {
   return (
-    <details className="mx-4 mt-6 rounded-2xl border bg-background p-4" open>
-      <summary className="text-sm font-medium">
-        {t('tasks')} ({tasks.length})
-      </summary>
-      <div className="mt-3 grid gap-2 lg:grid-cols-2">
-        {tasks.map((task) => (
-          <TaskItem key={task.taskId} task={task} />
+    <div className="flex flex-col gap-3">
+      <TaskStatus status={task.status} />
+      <TaskProgress task={task} />
+      <TaskUpdatedAt task={task} />
+    </div>
+  );
+}
+
+export function TaskDetails({ task }: { task: TaskDto }) {
+  const t = useTranslations();
+  const format = useFormatter();
+  return (
+    <div className="flex flex-col gap-4">
+      <dl className="grid grid-cols-2 gap-3 text-xs">
+        {(['success', 'failed', 'skipped'] as const).map((key) => (
+          <div key={key} className="flex flex-col gap-1">
+            <dt className="text-muted-foreground">{t(key)}</dt>
+            <dd>{format.number(task[key])}</dd>
+          </div>
         ))}
-      </div>
-    </details>
+        {(['createdAt', 'updatedAt'] as const).map((key) => (
+          <div key={key} className="col-span-2 flex flex-wrap justify-between gap-2">
+            <dt className="text-muted-foreground">
+              {t(key === 'createdAt' ? 'taskCreatedAt' : 'taskUpdatedAt')}
+            </dt>
+            <dd>
+              <time dateTime={task[key]}>
+                {format.dateTime(new Date(task[key]), {
+                  dateStyle: 'medium',
+                  timeStyle: 'medium',
+                })}
+              </time>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {task.status === 'partial' && task.failed === 0 && (
+        <ErrorNotice error={new Error(t('cleanupIncomplete'))} />
+      )}
+      {(task.status === 'failed' || (task.status === 'partial' && task.failed > 0)) && (
+        <output className="text-destructive">{t('taskFailureHint')}</output>
+      )}
+    </div>
   );
 }
 
@@ -102,7 +187,7 @@ export function UploadButton({
 }) {
   const t = useTranslations();
   const input = useRef<HTMLInputElement>(null);
-  const track = useAppStore((state) => state.trackTask);
+  const client = useQueryClient();
   const mutation = useMutation({
     mutationFn: async (files: File[]) => {
       if (
@@ -117,7 +202,7 @@ export function UploadButton({
       if (albumId) body.append('albumIds', JSON.stringify([albumId]));
       return api.upload(body);
     },
-    onSuccess: (task) => track({ type: 'upload', taskId: task.taskId }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['tasks'] }),
   });
   return (
     <div className="relative">

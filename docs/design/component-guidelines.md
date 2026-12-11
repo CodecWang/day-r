@@ -44,7 +44,8 @@ overflow menu without reducing their hit areas.
 Numeric radii on the existing animated surfaces are accepted exceptions:
 
 - [ActionToolbar](../../apps/web/src/components/ui/action-toolbar.tsx) and the
-  [Shell bar](../../apps/web/src/components/shell.tsx) use an
+  [Shell bar](../../apps/web/src/components/shell.tsx), and its adjacent
+  [task bar](../../apps/web/src/components/task-bar.tsx) use an
   inline `borderRadius: 24` on their visible shared-layout surfaces. Retain it for
   the current Motion implementation; it is not a defect to remove merely
   because the wrapper and `.glass` class use `rounded-full`.
@@ -71,11 +72,15 @@ for document scrolling with manually calculated toolbar transforms.
 
 ### Explicit Dialog Origins
 
-- `DialogContent` accepts `morphFrom="toolbar"` or `morphFrom="shell"`. Without
+- `DialogContent` accepts `morphFrom="toolbar"`, `morphFrom="shell"`, or
+  `morphFrom="tasks"`. Without
   an explicit origin it remains a normal dialog; there is no implicit Shell
   fallback when a toolbar anchor is absent.
 - Toolbar operations keep their nearest `ActionToolbar` origin and top-right
-  placement. Source-directory selection and source removal explicitly use the
+  placement. Album rename and delete dialogs reuse the same components: album
+  list actions explicitly use the Shell bar, while album-detail actions retain
+  their toolbar origin. Defer album-list refresh until the delete panel has
+  morphed closed. Source-directory selection and source removal also use the
   Shell bar, expanding upward from the bottom center and returning on dismissal.
 - The Shell bar is only a visual origin. Radix owns the independent dialog,
   modal semantics and focus handling; dialog controls are never navigation items.
@@ -129,8 +134,37 @@ for document scrolling with manually calculated toolbar transforms.
   `/settings`; hide category navigation on these detail pages.
 - Keep interface preferences at `/settings/appearance` and server directory
   settings at `/settings/sources`. Desktop `/settings` also shows interface
-  preferences by default. Background task feedback remains available through
-  the existing global task panel.
+  preferences by default.
+- Keep server-backed task history at `/settings/tasks`, with one persistent
+  expandable card per implemented type (scan and upload). Do not show placeholder
+  categories for future processors. Scanning includes indexing, preview generation,
+  and missing-file reconciliation, not deletion of originals.
+  Cards show the newest active task when present, otherwise the latest historical
+  result, including percentage and last update time even while collapsed.
+  Successful completion is 100%, including empty scans. Queued work and unknown
+  totals remain indeterminate; percentages measure processing, not success.
+  Never replace partial/failed status with success just because progress is 100%.
+- Expanded task categories contain a simple linked list of records, not nested
+  disclosures. Each record opens `/settings/tasks/{taskId}` for counts, timestamps,
+  and error information. Keep the task-center category selected on detail routes;
+  the detail page's back link returns to the task center, including on mobile.
+- Show active task count in a separate material pill to the right of Shell
+  navigation. Both share a responsive dock, not a navigation surface. The task
+  pill itself morphs upward into a modal; navigation is not its visual origin.
+  Hide the pill only when idle with no unread results, retaining an open dialog through completion and its
+  closing animation. Restore focus to navigation if the task trigger disappears.
+  Status-fetch failures keep a retryable task entry visible; never imply idle.
+  On small screens the pill shows only its icon; its accessible name retains
+  the task count so translated navigation labels do not overflow the viewport.
+  The dialog contains compact linked task summaries, using the same status,
+  percentage, and timestamp presentation as category cards, not full details.
+  Successful unread results use a green check, partial failures a warning, and
+  failures an error icon; failure indications take priority over concurrent work.
+  New results remain on this device across reloads until the user views them.
+  Closing the task dialog acknowledges the results it displayed; viewing a
+  terminal task's detail page acknowledges that task only. The first activity
+  snapshot establishes a baseline and does not replay historical results.
+  Closing never deletes server history or cancels background work.
 - Place `/settings/overview` in the library group. Display total photo and album
   counts in text-only shadcn Cards, using `total` from the photo and album
   paginated list responses (`take=1`), not list lengths or a dedicated overview

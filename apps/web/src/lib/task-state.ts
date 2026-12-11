@@ -1,0 +1,11 @@
+import type { TaskDto } from '@day-r/dto';
+
+export function isTaskActive(task: Pick<TaskDto, 'status'>) {
+  return task.status === 'pending' || task.status === 'running';
+}
+
+export function taskPercentage(task: Pick<TaskDto, 'status' | 'processed' | 'total'>) {
+  if (task.status === 'completed') return 100;
+  if (task.status === 'pending' || task.total === 0) return null;
+  return Math.min(100, Math.floor((task.processed / task.total) * 100));
+}

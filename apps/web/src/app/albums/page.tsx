@@ -53,7 +53,7 @@ function AlbumCard({ album, compact = false }: { album: AlbumSummaryDto; compact
       </Link>
       {!compact && (
         <div className="absolute top-2 right-2 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
-          <AlbumActions album={album} className="glass" />
+          <AlbumActions album={album} className="glass" morphFrom="shell" />
         </div>
       )}
     </div>

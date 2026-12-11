@@ -139,6 +139,28 @@ All paths below are relative to `/api/v1`:
   Originals are saved directly as `<content-hash>.<format>` in the destination,
   never under `APP_DATA_ROOT`. Client filenames are metadata only.
 
+## Task history and activity
+
+- `GET /photos/tasks?type=scan&skip=0&take=20` returns
+  `{ total, skip, take, tasks }`, newest first with a stable ID tie-breaker.
+  `type` is optional (`scan` or `upload`); `take` is limited to 100.
+  Records come from the server database, not the current browser's preferences.
+- `GET /photos/tasks/activity?since=<ISO timestamp>` returns active `tasks`,
+  terminal `finished` records, and a `completionCursor`. Without `since`, it
+  establishes a baseline at the latest completion time (or the current server
+  time for an empty history). Subsequent polls pass the cursor and include
+  completions at that timestamp, not just later ones, so simultaneous and
+  between-poll completions are not missed. Clients deduplicate by task ID and
+  update time and do not notify for the initial baseline.
+  The web client refreshes library data and history on new completions and
+  keeps unread results locally until viewed. Percentages describe processing,
+  while status distinguishes success, partial failure, and failure.
+- `GET /photos/tasks/:taskId` returns a task regardless of type, or 404 when
+  absent. It backs the refreshable `/settings/tasks/{taskId}` detail page.
+  Closing the task dialog never cancels work or deletes server history.
+  Cancellation/retry execution and detailed per-file logs are not yet available
+  through these endpoints.
+
 ## Synchronous index and resource cleanup
 
 The first version uses the existing database schema. It adds no source registry,
