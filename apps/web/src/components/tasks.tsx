@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TaskDto } from '@day-r/dto';
 import { CircleCheck, CircleX, Clock3, LoaderCircle, TriangleAlert, Upload } from 'lucide-react';
@@ -9,8 +10,26 @@ import { useAppStore } from '@/lib/store';
 import { isTaskActive, taskPercentage } from '@/lib/task-state';
 import { cn } from '@/lib/utils';
 import { useFormatter, useTranslations } from 'next-intl';
-import { ErrorNotice } from './feedback';
+import { ErrorNotice, Loading } from './feedback';
 import { IconButton } from './icon-button';
+import { Button } from './ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 
 function useActivityQuery(cursor: { current: string | undefined }) {
   return useQuery({
@@ -178,18 +197,81 @@ export function TaskDetails({ task }: { task: TaskDto }) {
   );
 }
 
-export function UploadButton({
+interface UploadController {
+  openFilePicker: (trigger: HTMLElement | null, onReturn?: () => void) => void;
+  dropFiles: (files: File[], hasDirectory: boolean, origin: HTMLElement | null) => Error | null;
+  isPending: boolean;
+  isSuccess: boolean;
+}
+
+const UploadContext = createContext<UploadController | null>(null);
+
+export function useUploadController() {
+  const controller = useContext(UploadContext);
+  if (!controller) throw new Error('UploadProvider is required');
+  return controller;
+}
+
+export function UploadProvider({
   albumId,
-  compact = false,
+  children,
 }: {
   albumId?: string;
-  compact?: boolean;
+  children: React.ReactNode;
 }) {
   const t = useTranslations();
   const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLElement>(null);
+  const filePickerReturn = useRef<(() => void) | null>(null);
+  const dialogReturn = useRef<(() => void) | null>(null);
+  const returningToCaller = useRef(false);
+  const morphExitComplete = useRef(false);
+  const dialogCloseAutoFocusComplete = useRef(false);
+  const [open, setOpen] = useState(false);
+  const [selectedDir, setSelectedDir] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const client = useQueryClient();
+  const settings = useQuery({
+    queryKey: ['settings'],
+    queryFn: api.settings,
+    enabled: open,
+    select: (data) => {
+      const paths = data.photoDirs;
+      if (paths === undefined) return [];
+      if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string')) {
+        throw new Error(t('invalidDirectories'));
+      }
+      if (paths.some((path) => !path.trim())) throw new Error(t('invalidDirectories'));
+      return paths;
+    },
+  });
+  const directories = settings.data;
+  const finishDialogReturn = () => {
+    if (!morphExitComplete.current || !dialogCloseAutoFocusComplete.current) return;
+    const onReturn = dialogReturn.current;
+    dialogReturn.current = null;
+    onReturn?.();
+  };
+  const returnFromFilePicker = () => {
+    const onReturn = filePickerReturn.current;
+    filePickerReturn.current = null;
+    onReturn?.();
+    if (onReturn) requestAnimationFrame(() => trigger.current?.focus());
+  };
+  useEffect(() => {
+    const element = input.current;
+    if (!element) return;
+    element.addEventListener('cancel', returnFromFilePicker);
+    return () => element.removeEventListener('cancel', returnFromFilePicker);
+  }, []);
+  const targetDir =
+    (directories?.length === 1
+      ? directories[0]
+      : directories?.find((dir) => dir === selectedDir)) ?? '';
+  const canUpload = !settings.isFetching && !settings.isError && targetDir !== '';
   const mutation = useMutation({
-    mutationFn: async (files: File[]) => {
+    mutationFn: async ({ files, targetDir }: { files: File[]; targetDir: string }) => {
+      if (!canUpload) throw new Error(t('chooseUploadDirectory'));
       if (
         !files.length ||
         files.length > 10 ||
@@ -198,68 +280,231 @@ export function UploadButton({
         throw new Error(t('uploadLimit'));
       }
       const body = new FormData();
+      body.append('targetDir', targetDir);
       for (const file of files) body.append('files', file);
       if (albumId) body.append('albumIds', JSON.stringify([albumId]));
       return api.upload(body);
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: ['tasks'] }),
+    onSuccess: async () => {
+      setOpen(false);
+      setSelectedFiles([]);
+      setSelectedDir('');
+      await client.invalidateQueries({ queryKey: ['tasks'] });
+    },
   });
+  const controller: UploadController = {
+    openFilePicker: (button, onReturn) => {
+      trigger.current = button ?? null;
+      returningToCaller.current = !!onReturn;
+      filePickerReturn.current = onReturn ?? null;
+      morphExitComplete.current = false;
+      dialogCloseAutoFocusComplete.current = false;
+      input.current?.click();
+    },
+    dropFiles: (files, hasDirectory, origin) => {
+      if (open || mutation.isPending) return new Error(t('uploadAlreadyInProgress'));
+      if (hasDirectory || files.some((file) => !file.type.startsWith('image/'))) {
+        return new Error(t('dropImagesOnly'));
+      }
+      if (!files.length) return new Error(t('dropImagesOnly'));
+      trigger.current = origin;
+      returningToCaller.current = false;
+      filePickerReturn.current = null;
+      dialogReturn.current = null;
+      setSelectedFiles(files);
+      setOpen(true);
+      mutation.reset();
+      return null;
+    },
+    isPending: mutation.isPending,
+    isSuccess: mutation.isSuccess,
+  };
   return (
-    <div className="relative">
-      {compact ? (
-        <IconButton
-          label={t('upload')}
-          className="sm:w-auto sm:gap-2 sm:px-3"
-          onClick={() => input.current?.click()}
-          disabled={mutation.isPending}
-        >
-          <Upload />
-          <span className="hidden sm:inline">
-            {mutation.isPending ? t('loading') : t('uploadAction')}
-          </span>
-        </IconButton>
-      ) : (
-        <IconButton
-          label={t('upload')}
-          size="default"
-          variant="default"
-          className="rounded-full"
-          onClick={() => input.current?.click()}
-          disabled={mutation.isPending}
-        >
-          <Upload className="size-4" />
-          {mutation.isPending ? t('loading') : t('uploadAction')}
-        </IconButton>
-      )}
+    <UploadContext.Provider value={controller}>
       <input
         ref={input}
         type="file"
         accept="image/*"
         multiple
+        disabled={mutation.isPending}
         aria-label={t('upload')}
         className="hidden"
         onChange={(event) => {
           const files = Array.from(event.target.files ?? []);
-          if (files.length) mutation.mutate(files);
+          if (files.length) {
+            if (filePickerReturn.current) {
+              dialogReturn.current = filePickerReturn.current;
+              filePickerReturn.current = null;
+              morphExitComplete.current = false;
+              dialogCloseAutoFocusComplete.current = false;
+            }
+            setSelectedFiles(files);
+            setOpen(true);
+            mutation.reset();
+          } else {
+            returnFromFilePicker();
+          }
           event.target.value = '';
         }}
       />
-      {mutation.error && (
-        <div
-          className={
-            compact
-              ? 'material-surface absolute top-12 right-0 z-30 w-72 rounded-2xl border shadow-lg'
-              : undefined
+      <Dialog
+        open={open}
+        onOpenChange={(value) => {
+          if (mutation.isPending) return;
+          setOpen(value);
+          if (!value) {
+            setSelectedFiles([]);
+            setSelectedDir('');
+            mutation.reset();
           }
+        }}
+      >
+        <DialogContent
+          morphFrom="shell"
+          onMorphExitComplete={() => {
+            morphExitComplete.current = true;
+            finishDialogReturn();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (returningToCaller.current) {
+              dialogCloseAutoFocusComplete.current = true;
+              finishDialogReturn();
+            } else {
+              trigger.current?.focus();
+            }
+          }}
         >
+          <DialogHeader>
+            <DialogTitle>{t('upload')}</DialogTitle>
+            <DialogDescription>{t('uploadDirectoryHint')}</DialogDescription>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {t('uploadSelected', { count: selectedFiles.length })}
+          </p>
+          {settings.isPending && <Loading />}
+          <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
+          {!settings.isError && settings.data?.length === 0 && (
+            <p className="text-sm text-muted-foreground">{t('uploadNeedsSource')}</p>
+          )}
+          {!settings.isError && !!settings.data?.length && (
+            <Select
+              value={targetDir}
+              onValueChange={setSelectedDir}
+              disabled={mutation.isPending || settings.isFetching}
+            >
+              <SelectTrigger aria-label={t('uploadDirectory')} className="w-full min-w-0">
+                <SelectValue placeholder={t('chooseUploadDirectory')} />
+              </SelectTrigger>
+              <SelectContent position="popper" className="max-w-[calc(100vw-2rem)]">
+                <SelectGroup>
+                  {settings.data.map((path) => (
+                    <SelectItem key={path} value={path} className="break-all">
+                      {path}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          )}
           <ErrorNotice error={mutation.error} />
-        </div>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline" className="rounded-full" disabled={mutation.isPending}>
+                {t('cancel')}
+              </Button>
+            </DialogClose>
+            {!settings.isError && settings.data?.length === 0 ? (
+              <Button asChild className="rounded-full">
+                <Link href="/settings/sources">{t('contentSources')}</Link>
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={mutation.isPending}
+                  onClick={() => input.current?.click()}
+                >
+                  {t('chooseMorePhotos')}
+                </Button>
+                <Button
+                  className="rounded-full"
+                  disabled={!canUpload || mutation.isPending || !selectedFiles.length}
+                  onClick={() => mutation.mutate({ files: selectedFiles, targetDir })}
+                >
+                  <Upload data-icon="inline-start" />
+                  {t(mutation.isPending ? 'loading' : 'uploadSelected', {
+                    count: selectedFiles.length,
+                  })}
+                </Button>
+              </>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {children}
+    </UploadContext.Provider>
+  );
+}
+
+export function UploadButton({
+  compact = false,
+  disabled = false,
+  variant,
+  showSuccessHint = true,
+  onBeforeOpenFilePicker,
+  onFilePickerReturn,
+}: {
+  compact?: boolean;
+  disabled?: boolean;
+  variant?: React.ComponentProps<typeof Button>['variant'];
+  showSuccessHint?: boolean;
+  onBeforeOpenFilePicker?: () => void;
+  onFilePickerReturn?: () => void;
+}) {
+  const t = useTranslations();
+  const { openFilePicker, isPending, isSuccess } = useUploadController();
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      {compact ? (
+        <IconButton
+          ref={trigger}
+          label={t('upload')}
+          variant={variant ?? 'ghost'}
+          className="sm:w-auto sm:gap-2 sm:px-3"
+          disabled={disabled || isPending}
+          onClick={() => {
+            onBeforeOpenFilePicker?.();
+            openFilePicker(trigger.current, onFilePickerReturn);
+          }}
+        >
+          <Upload />
+          <span className="hidden sm:inline">{t('uploadAction')}</span>
+        </IconButton>
+      ) : (
+        <IconButton
+          ref={trigger}
+          label={t('upload')}
+          size="default"
+          variant={variant ?? 'default'}
+          className="rounded-full"
+          disabled={disabled || isPending}
+          onClick={() => {
+            onBeforeOpenFilePicker?.();
+            openFilePicker(trigger.current, onFilePickerReturn);
+          }}
+        >
+          <Upload className="size-4" />
+          {t('uploadAction')}
+        </IconButton>
       )}
-      {!compact && mutation.isSuccess && (
+      {!compact && showSuccessHint && isSuccess && (
         <output className="mt-2 block max-w-xs text-xs text-muted-foreground">
           {t('uploadHint')}
         </output>
       )}
-    </div>
+    </>
   );
 }

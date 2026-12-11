@@ -69,5 +69,6 @@ export function createAlbumDao(client: Pick<DaoClient, 'album' | 'albumPhoto'>) 
 
     addPhotos: albumPhoto.addPhotos,
     removePhotos: albumPhoto.removePhotos,
+    findPhotoIds: albumPhoto.findPhotoIds,
   };
 }

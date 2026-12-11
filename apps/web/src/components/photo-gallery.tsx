@@ -1,28 +1,25 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
-  Check,
   Ellipsis,
   ImageIcon,
   ImageMinus,
   SquareDashed,
   SquareDashedMousePointer,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
-import { Checkbox } from 'radix-ui';
-import PhotoAlbum from 'react-photo-album';
-import type { PhotoDto } from '@day-r/dto';
-import { useFormatter, useTranslations } from 'next-intl';
-import { api, mergePhotoPages, thumbnailUrl } from '@/lib/api';
+import { useTranslations } from 'next-intl';
+import { api, mergePhotoPages } from '@/lib/api';
 import { usePhotos, useLibraryMutation } from '@/hooks/use-library';
 import { useAppStore } from '@/lib/store';
-import { cn } from '@/lib/utils';
-import { PhotoImage } from './photo-image';
+import { PhotoList } from './photo-list';
+import { AddPhotosDialog } from './add-photos-dialog';
 import { PhotoViewer } from './photo-viewer';
 import { readImageOrigin, type ImageOrigin } from './photo-viewer-image';
 import { ActionToolbar } from './ui/action-toolbar';
@@ -37,84 +34,10 @@ import {
 import { EmptyState, ErrorNotice, Loading } from './feedback';
 import { InfiniteScroll } from './infinite-scroll';
 import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
-import { UploadButton } from './tasks';
+import { UploadButton, UploadProvider, useUploadController } from './tasks';
 import { IconButton } from './icon-button';
 import { PageHeader } from './page-header';
 import { PhotoFilterDialog, PhotoLayoutDialog, TimelineToggle } from './photo-controls';
-
-function PhotoTile({
-  photo,
-  selected,
-  selecting,
-  onSelect,
-  onOpen,
-  style,
-  hidden,
-}: {
-  photo: PhotoDto;
-  selected: boolean;
-  selecting: boolean;
-  onSelect: () => void;
-  onOpen: () => void;
-  style?: React.CSSProperties;
-  hidden: boolean;
-}) {
-  const t = useTranslations();
-  const arrangement = useAppStore((state) => state.arrangement);
-  const radius = useAppStore((state) => state.photoRadius);
-
-  return (
-    <div
-      data-photo-id={photo.photoId}
-      className={cn(
-        'group relative shrink-0 overflow-hidden bg-muted',
-        !style && 'aspect-square',
-        hidden && 'opacity-0',
-      )}
-      style={{ ...style, borderRadius: radius }}
-    >
-      <PhotoImage
-        id={photo.photoId}
-        hash={photo.blurHash}
-        thumbnails={photo.thumbnails}
-        fit={arrangement === 'square' ? 'cover' : 'contain'}
-        className={cn(
-          'transition-transform duration-200 motion-reduce:transition-none',
-          selected && 'scale-[0.86]',
-        )}
-      />
-      <button
-        aria-label={t('photoLabel', { id: photo.photoId })}
-        className="absolute inset-0 h-full w-full"
-        onClick={selecting ? onSelect : onOpen}
-        onKeyDown={(event) => {
-          if (event.key === ' ') {
-            event.preventDefault();
-            onSelect();
-          }
-        }}
-      />
-      <div
-        className={cn(
-          'pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/25 to-transparent opacity-0 transition-opacity group-hover:opacity-100',
-          selected && 'opacity-100',
-        )}
-      />
-      <button
-        aria-label={t('selectPhotoLabel', { id: photo.photoId })}
-        aria-pressed={selected}
-        className={cn(
-          'absolute right-2 top-2 z-10 flex size-4 items-center justify-center rounded-full border border-white/80 bg-black/20 text-white transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100',
-          (selecting || selected) && 'sm:opacity-100',
-          selected && 'border-primary bg-primary text-primary-foreground',
-        )}
-        onClick={onSelect}
-      >
-        <Check className={cn('size-4', !selected && 'opacity-0')} />
-      </button>
-    </div>
-  );
-}
 
 export function PhotoGallery({
   albumId,
@@ -125,8 +48,24 @@ export function PhotoGallery({
   title?: string;
   actions?: React.ReactNode;
 }) {
+  return (
+    <UploadProvider albumId={albumId}>
+      <PhotoGalleryContent albumId={albumId} title={title} actions={actions} />
+    </UploadProvider>
+  );
+}
+
+function PhotoGalleryContent({
+  albumId,
+  title,
+  actions,
+}: {
+  albumId?: string;
+  title?: string;
+  actions?: React.ReactNode;
+}) {
   const t = useTranslations();
-  const format = useFormatter();
+  const upload = useUploadController();
   const query = usePhotos(albumId);
   const groups = mergePhotoPages(query.data?.pages.map((page) => page.groups) ?? []);
   const photos = groups.flatMap((group) => group.photos);
@@ -134,6 +73,8 @@ export function PhotoGallery({
   const scope = albumId ?? 'library';
   const selected = state.selectionScope === scope ? state.selected : [];
   const gallery = useRef<HTMLDivElement>(null);
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const [dropError, setDropError] = useState<Error | null>(null);
   const selectionMenuTrigger = useRef<HTMLButtonElement>(null);
   const [selectionDialog, setSelectionDialog] = useState<'remove' | 'delete' | null>(null);
   const [openingSource, setOpeningSource] = useState<ImageOrigin | null>(null);
@@ -146,6 +87,38 @@ export function PhotoGallery({
   const pathname = usePathname();
   const params = useSearchParams();
   const viewerId = params.get('photo');
+  const handleFileDrag = useEffectEvent((event: DragEvent) => {
+    const { dataTransfer } = event;
+    if (!dataTransfer?.types.includes('Files')) return;
+    if (event.type === 'dragleave') {
+      if (event.relatedTarget === null) setDraggingFiles(false);
+      return;
+    }
+
+    event.preventDefault();
+    const canDrop =
+      !viewerId && !upload.isPending && !document.querySelector('[data-slot="dialog-content"]');
+    if (event.type === 'drop') {
+      setDraggingFiles(false);
+      if (!canDrop) return;
+      const hasDirectory = Array.from(dataTransfer.items).some(
+        (item) => item.kind === 'file' && item.getAsFile() === null,
+      );
+      setDropError(upload.dropFiles(Array.from(dataTransfer.files), hasDirectory, gallery.current));
+    } else {
+      setDraggingFiles(canDrop);
+      if (event.type === 'dragenter' && canDrop) setDropError(null);
+      if (event.type === 'dragover') dataTransfer.dropEffect = canDrop ? 'copy' : 'none';
+    }
+  });
+  useEffect(() => {
+    const events = ['dragenter', 'dragover', 'dragleave', 'drop'] as const;
+    const onDrag = (event: DragEvent) => handleFileDrag(event);
+    for (const type of events) window.addEventListener(type, onDrag);
+    return () => {
+      for (const type of events) window.removeEventListener(type, onDrag);
+    };
+  }, []);
   const setViewer = (id: string | null, replace = false) => {
     const next = new URLSearchParams(params);
     if (id) next.set('photo', id);
@@ -161,19 +134,12 @@ export function PhotoGallery({
   const clear = () => {
     state.clearSelection();
   };
-  const selectAll = () => state.selectPhotos(photos.map((photo) => photo.photoId), scope);
+  const selectAll = () =>
+    state.selectPhotos(
+      photos.map((photo) => photo.photoId),
+      scope,
+    );
   const selecting = selected.length > 0;
-  const tileProps = (photo: PhotoDto) => ({
-    photo,
-    selected: selected.includes(photo.photoId),
-    selecting,
-    hidden: hiddenPhoto === photo.photoId,
-    onSelect: () => state.togglePhoto(photo.photoId, scope),
-    onOpen: () => {
-      setOpeningSource(getSource(photo.photoId));
-      setViewer(photo.photoId);
-    },
-  });
 
   return (
     <>
@@ -316,129 +282,71 @@ export function PhotoGallery({
           </ActionToolbar>
         ) : (
           <ActionToolbar>
-            <UploadButton albumId={albumId} compact />
+            {albumId ? (
+              <AddPhotosDialog albumId={albumId} albumTitle={title ?? t('albums')} compact />
+            ) : (
+              <UploadButton compact />
+            )}
             <PhotoLayoutDialog />
             <PhotoFilterDialog />
             {actions}
           </ActionToolbar>
         )}
       </PageHeader>
-      <div ref={gallery} className="px-1 sm:px-0">
+      <div ref={gallery} data-slot="photo-gallery" tabIndex={-1} className="px-1 sm:px-0">
         <div className="px-4">
+          <ErrorNotice error={dropError} />
           <ErrorNotice error={cover.error} />
-          <ErrorNotice error={query.isFetchNextPageError ? null : query.error} retry={() => void query.refetch()} />
+          <ErrorNotice
+            error={query.isFetchNextPageError ? null : query.error}
+            retry={() => void query.refetch()}
+          />
           {query.isPending && <Loading />}
           {!query.isPending && !query.isError && !photos.length && (
             <EmptyState title={t('emptyPhotos')} description={t('emptyPhotosHint')}>
-              <UploadButton albumId={albumId} />
+              {albumId && (
+                <AddPhotosDialog
+                  albumId={albumId}
+                  albumTitle={title ?? t('albums')}
+                  morphFrom="shell"
+                />
+              )}
+              {!albumId && <UploadButton />}
               <Button variant="outline" className="rounded-full" asChild>
                 <Link href="/settings">{t('settings')}</Link>
               </Button>
             </EmptyState>
           )}
         </div>
-        {groups.map((group) => {
-          const [year, month = '01', day = '01'] = group.title.split('-');
-          const title = /^\d{4}(?:-\d{2}){0,2}$/.test(group.title)
-            ? format.dateTime(new Date(`${year}-${month}-${day}T00:00:00Z`), {
-                year: 'numeric',
-                ...(group.title.length >= 7 && { month: 'short' }),
-                ...(group.title.length === 10 && { day: 'numeric' }),
-                timeZone: 'UTC',
-              })
-            : group.title;
-          const allSelected =
-            group.photos.length > 0 &&
-            group.photos.every((photo) => selected.includes(photo.photoId));
-          return (
-            <section key={group.title}>
-              {group.title && (
-                <div className="group/header relative flex h-12 items-center gap-3 px-4">
-                  <Checkbox.Root
-                    aria-label={t('selectGroup', { title })}
-                    checked={allSelected}
-                    className={cn(
-                      'flex size-4 shrink-0 items-center justify-center rounded-full border border-primary shadow-xs data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground',
-                      !allSelected &&
-                        'sm:absolute sm:opacity-0 sm:group-hover/header:static sm:group-hover/header:opacity-100 sm:focus-visible:static sm:focus-visible:opacity-100',
-                    )}
-                    onCheckedChange={() => {
-                      const ids = new Set(selected);
-                      for (const photo of group.photos) {
-                        if (allSelected) ids.delete(photo.photoId);
-                        else ids.add(photo.photoId);
-                      }
-                      state.selectPhotos([...ids], scope);
-                    }}
-                  >
-                    <Checkbox.Indicator>
-                      <Check className="size-4" />
-                    </Checkbox.Indicator>
-                  </Checkbox.Root>
-                  <h2 className="text-sm font-medium">{title}</h2>
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {group.photos.length}
-                  </span>
-                </div>
-              )}
-              {state.arrangement !== 'grid' && state.arrangement !== 'square' ? (
-                <PhotoAlbum
-                  layout={state.arrangement}
-                  photos={group.photos.map((photo) => ({
-                    ...photo,
-                    src: photo.thumbnails[0] ? thumbnailUrl(photo.photoId, photo.thumbnails[0]) : '',
-                    width: photo.ratio * 1000,
-                    height: 1000,
-                    key: photo.photoId,
-                  }))}
-                  spacing={state.photoSpacing}
-                  {...(state.arrangement === 'rows'
-                    ? {
-                        targetRowHeight: state.photoSize,
-                        rowConstraints: { singleRowMaxHeight: state.photoSize },
-                        componentsProps: {
-                          track: {
-                            style: { gap: state.photoSpacing, justifyContent: 'flex-start' },
-                          },
-                        },
-                      }
-                    : {
-                        columns: (width: number) =>
-                          Math.max(
-                            2,
-                            Math.round(
-                              (width + state.photoSpacing) / (state.photoSize + state.photoSpacing),
-                            ),
-                          ),
-                      })}
-                  render={{
-                    photo: (_, { photo, width, height }) => (
-                      <PhotoTile
-                        key={photo.photoId}
-                        {...tileProps(photo)}
-                        style={{ width, height }}
-                      />
-                    ),
-                  }}
-                />
-              ) : (
-                <div
-                  className="grid"
-                  style={{
-                    gap: state.photoSpacing,
-                    gridTemplateColumns: `repeat(auto-fill, minmax(min(${state.photoSize}px, calc((100% - ${state.photoSpacing}px) / 2)), 1fr))`,
-                  }}
-                >
-                  {group.photos.map((photo) => (
-                    <PhotoTile key={photo.photoId} {...tileProps(photo)} />
-                  ))}
-                </div>
-              )}
-            </section>
-          );
-        })}
+        <PhotoList
+          groups={groups}
+          selected={selected}
+          selecting={selecting}
+          hiddenPhoto={hiddenPhoto}
+          onSelect={(photo) => state.togglePhoto(photo.photoId, scope)}
+          onOpen={(photo) => {
+            setOpeningSource(getSource(photo.photoId));
+            setViewer(photo.photoId);
+          }}
+          onSelectGroup={(photos, allSelected) => {
+            const ids = new Set(selected);
+            for (const photo of photos) {
+              if (allSelected) ids.delete(photo.photoId);
+              else ids.add(photo.photoId);
+            }
+            state.selectPhotos([...ids], scope);
+          }}
+        />
         <InfiniteScroll query={query} />
       </div>
+      {draggingFiles && (
+        <output className="pointer-events-none fixed inset-0 z-50 grid bg-background/90 p-2 text-center text-lg font-medium text-primary">
+          <span className="flex items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-primary p-4">
+            <Upload aria-hidden="true" className="shrink-0" />
+            <span>{t('dropToUpload')}</span>
+          </span>
+        </output>
+      )}
       <AnimatePresence onExitComplete={() => setOpeningSource(null)}>
         {viewerId && (
           <PhotoViewer

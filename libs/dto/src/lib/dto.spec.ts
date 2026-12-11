@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   albumCreateBodySchema,
   albumPhotosBodySchema,
+  albumPhotosPatchBodySchema,
   albumUpdateBodySchema,
   photoListQuerySchema,
   settingsUpdateBodySchema,
@@ -69,6 +70,22 @@ describe('request DTOs', () => {
     expect(
       albumPhotosBodySchema.safeParse({ photoIds: Array(1001).fill('photo001') }).success,
     ).toBe(false);
+  });
+
+  it('bounds membership changes by their combined distinct additions and removals', () => {
+    const ids = Array.from({ length: 1001 }, (_, index) => `p${String(index).padStart(7, '0')}`);
+    expect(albumPhotosPatchBodySchema.safeParse({
+      addPhotoIds: ids.slice(0, 500), removePhotoIds: ids.slice(500, 1000),
+    }).success).toBe(true);
+    expect(albumPhotosPatchBodySchema.safeParse({
+      addPhotoIds: ids.slice(0, 500), removePhotoIds: ids.slice(500),
+    }).success).toBe(false);
+    for (const body of [
+      { addPhotoIds: [], removePhotoIds: [] },
+      { addPhotoIds: ['photo001'], removePhotoIds: ['photo001'] },
+      { addPhotoIds: ['photo001', 'photo001'], removePhotoIds: [] },
+      { addPhotoIds: [], removePhotoIds: ['invalid'] },
+    ]) expect(albumPhotosPatchBodySchema.safeParse(body).success).toBe(false);
   });
 
   it('accepts JSON settings and rejects empty batches or oversized keys', () => {

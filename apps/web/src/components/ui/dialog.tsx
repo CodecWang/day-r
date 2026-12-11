@@ -84,6 +84,7 @@ function DialogContent({
   animated = true,
   overlayClassName,
   onMorphExitComplete,
+  morphFrameClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -92,6 +93,7 @@ function DialogContent({
   animated?: boolean;
   overlayClassName?: string;
   onMorphExitComplete?: () => void;
+  morphFrameClassName?: string;
 }) {
   const t = useTranslations();
   const toolbarAnchor = React.useContext(ToolbarAnchorContext);
@@ -181,6 +183,7 @@ function DialogContent({
                   bottomOrigin
                     ? 'bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 w-[32rem] max-w-[calc(100%-2rem)] -translate-x-1/2'
                     : 'top-2 right-3 w-80 max-w-[calc(100%-1.5rem)] sm:right-4',
+                  morphFrameClassName,
                 )}
               >
                 <m.div

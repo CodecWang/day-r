@@ -2,11 +2,11 @@
 
 ## Three separate concepts
 
-| Layer       | Configuration         | Meaning                                                                                                                |
-| ----------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Deployment  | `APP_DATA_ROOT`       | One absolute **runtime** directory shared by API and worker; application cache and temporary upload staging      |
-| Deployment  | `STORAGE_DIRS`        | JSON array of `{ "path": "/absolute/root" }`; the directory browsing and scanning allowlist |
-| Application | Settings `photoDirs`  | Zero or more absolute content-source paths visible to the API and worker, selected after startup |
+| Layer       | Configuration        | Meaning                                                                                                     |
+| ----------- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Deployment  | `APP_DATA_ROOT`      | One absolute **runtime** directory shared by API and worker; application cache and temporary upload staging |
+| Deployment  | `STORAGE_DIRS`       | JSON array of `{ "path": "/absolute/root" }`; the directory browsing and scanning allowlist                 |
+| Application | Settings `photoDirs` | Zero or more absolute content-source paths visible to the API and worker, selected after startup            |
 
 All configured paths are used directly; there is no host-to-runtime path
 mapping. API and worker must use the same paths and see the same mounts.
@@ -138,6 +138,12 @@ All paths below are relative to `/api/v1`:
   permission changes can cause queued uploads to fail; staging is then retained.
   Originals are saved directly as `<content-hash>.<format>` in the destination,
   never under `APP_DATA_ROOT`. Client filenames are metadata only.
+  After file selection, the web upload dialog preselects the only configured
+  content source or asks the user to choose one if there are multiple. It sends
+  that path as `targetDir` only on confirmation. With no sources configured, it
+  links to Content sources settings instead of submitting an upload. The photo
+  list and album detail pages also accept image files dropped anywhere in
+  the viewport. Dropping a directory is not supported.
 
 ## Task history and activity
 

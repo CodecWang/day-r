@@ -105,6 +105,77 @@ for document scrolling with manually calculated toolbar transforms.
   app theme. Keep its nested portals in that scope and do not overwrite the
   user's saved application theme.
 
+## Uploading Photos
+
+- Open the native file picker from the upload action first. Cancelling it does
+  not open a dialog or submit an upload. After files are selected, show their
+  count and preselect the destination only if exactly one content source is
+  configured. With multiple sources, leave the destination blank until the
+  user selects one. Always require upload confirmation. Show loading, retryable
+  settings errors, and a link to Content sources when none are configured.
+- Top-level upload confirmations morph from the Shell bar, including gallery
+  actions, album Add photos, and file drops. Album upload closes the photo
+  picker before opening the native file chooser, then resumes it with unsaved
+  selection edits intact if file selection is cancelled or the upload dialog
+  closes. Keep upload failures inside the dialog and preserve the selected
+  files and destination so the user can retry.
+- The photo list and album detail pages accept image files anywhere in the
+  viewport and reuse the upload button's confirmation flow. Center the
+  full-screen drag hint in the viewport regardless of scroll position or
+  photo count. Prevent browser navigation on file drops, ignore non-file
+  drags, and suspend drop-to-upload while a dialog, photo viewer, or upload
+  submission is active. Reject non-images and folders with a clear message;
+  keep the click-to-upload control for touch and keyboard users.
+
+## Adding Existing Photos to an Album
+
+- Keep the entry named "Add photos" in the album toolbar and empty state, with
+  local upload inside the picker rather than a separate album-page action.
+  The toolbar entry uses an icon and the short label "Add" at `sm` and above,
+  retaining the full "Add photos" tooltip and accessible name. Narrow screens
+  use an accessible icon-only entry, like the library upload action.
+  Reuse the photo list presentation, not the gallery page toolbar,
+  viewer, or global selection. The picker uses monthly groups, newest taken
+  first, without changing `usePhotos` or saved browsing preferences. Read the
+  existing photo layout, size, spacing, and corner preferences.
+- Keep the local upload action outside the scrolling photo list. Close the
+  picker before opening the native file chooser, then show the shared
+  destination-confirmation dialog from the Shell with the current album ID.
+  Cancelling file selection or upload returns to the picker without losing
+  selection edits. Confirmed uploads are independent of saving or
+  discarding those edits; do not show a separate explanatory hint in the picker.
+  Keep the library's upload action and album file drops
+  unchanged.
+- Show the whole library incrementally, with existing members checked and
+  editable. Fetch membership only for each loaded page. Maintain local changes
+  across pages; save only additions/removals, never replace the whole album with
+  the loaded selection. Save at most 1000 changed photos in one transaction.
+- Keep date-group checkboxes visible in selection mode. Group selection toggles
+  only that group's loaded photos; later pages retain their original membership
+  until explicitly edited. Group deselection still requires removal confirmation
+  when saving changes to existing members.
+- Keep the header and save controls outside the scrolling photo list. A wide
+  picker opened from the toolbar retains the toolbar morph origin; its frame
+  expands within viewport bounds. The empty-album entry explicitly uses the
+  Shell bar, expanding upward and restoring focus to its page trigger on
+  dismissal. Panel size alone does not change the toolbar entry's origin.
+  Nested confirmations use normal dialogs.
+  Keep the picker's content grid item shrinkable (`min-width: 0`) so measured
+  photo layouts cannot retain a previous wide viewport's intrinsic width.
+  Validate resizing an already-open picker in both directions, including
+  photo reflow and fully visible footer actions.
+- Show addition/removal counts and "Reset changes", not "Clear selection".
+  Put the counts and "Reset changes" on one row, hiding reset when there are no
+  changes. Put the outline upload action at the lower left and Cancel/Save at
+  the lower right; allow the action row to wrap on narrow screens.
+  Saving with removals requires an explicit confirmation with the removal count
+  and a reminder that library photos and original files are kept. Cancelling
+  this confirmation preserves edits. Closing with unsaved edits requires a
+  discard confirmation. Failed saves retain the edits and display an error.
+- Preserve the current cover unless it is removed, in which case clear it.
+  An album without a cover may use the first added photo. Refresh library views
+  after the picker closes successfully.
+
 ## Incremental Lists
 
 - Photo galleries, album lists, and the album picker automatically request the

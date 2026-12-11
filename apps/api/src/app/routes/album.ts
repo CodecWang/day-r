@@ -7,6 +7,9 @@ import {
   albumListQuerySchema,
   albumParamsSchema,
   albumPhotosBodySchema,
+  albumPhotoPickerDtoSchema,
+  albumPhotosPatchBodySchema,
+  albumPhotosPatchResultSchema,
   albumUpdateBodySchema,
   batchResultSchema,
   photoListDtoSchema,
@@ -111,6 +114,37 @@ export const albumRoutes: FastifyPluginAsyncZod<{
       },
     },
     (request) => service.addPhotos(request.params.albumId, request.body.photoIds),
+  );
+
+  api.get(
+    '/:albumId/photo-picker',
+    {
+      schema: {
+        params: albumParamsSchema,
+        querystring: photoListQuerySchema,
+        response: { 200: albumPhotoPickerDtoSchema, ...errorResponses },
+      },
+    },
+    async (request) => {
+      const page = await photoService.list(request.query);
+      const memberPhotoIds = await service.photoMembership(
+        request.params.albumId,
+        page.groups.flatMap((group) => group.photos.map((photo) => photo.photoId)),
+      );
+      return { ...page, memberPhotoIds };
+    },
+  );
+
+  api.patch(
+    '/:albumId/photos',
+    {
+      schema: {
+        params: albumParamsSchema,
+        body: albumPhotosPatchBodySchema,
+        response: { 200: albumPhotosPatchResultSchema, ...errorResponses },
+      },
+    },
+    (request) => service.patchPhotos(request.params.albumId, request.body),
   );
 
   api.delete(

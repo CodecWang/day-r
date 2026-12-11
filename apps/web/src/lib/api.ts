@@ -1,6 +1,9 @@
 import {
   albumDtoSchema,
   albumListDtoSchema,
+  albumPhotoPickerDtoSchema,
+  albumPhotosPatchResultSchema,
+  type AlbumPhotosPatchBody,
   batchResultSchema,
   photoDetailDtoSchema,
   photoListDtoSchema,
@@ -112,6 +115,21 @@ export const api = {
     ),
   cover: (id: string, photoId: string | null) =>
     request(`/albums/${encodeURIComponent(id)}/cover`, albumDtoSchema, json('PUT', { photoId })),
+  albumPhotoPicker: (id: string, skip: number, signal?: AbortSignal) =>
+    request(
+      `/albums/${encodeURIComponent(id)}/photo-picker?${new URLSearchParams({
+        timeline: 'month', orderBy: 'birthTime', order: 'desc',
+        skip: String(skip), take: String(PAGE_SIZE),
+      })}`,
+      albumPhotoPickerDtoSchema,
+      { signal },
+    ),
+  patchAlbumPhotos: (id: string, body: AlbumPhotosPatchBody) =>
+    request(
+      `/albums/${encodeURIComponent(id)}/photos`,
+      albumPhotosPatchResultSchema,
+      json('PATCH', body),
+    ),
   settings: () => request('/settings', settingsDtoSchema),
   saveSettings: (body: SettingsDto) => request('/settings', settingsSaveResultSchema, json('PUT', body)),
   storageRoots: (signal?: AbortSignal) =>

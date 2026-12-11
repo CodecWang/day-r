@@ -1,0 +1,209 @@
+'use client';
+
+import { Check } from 'lucide-react';
+import { Checkbox } from 'radix-ui';
+import PhotoAlbum from 'react-photo-album';
+import type { PhotoDto, PhotoGroupDto } from '@day-r/dto';
+import { useFormatter, useTranslations } from 'next-intl';
+import { thumbnailUrl } from '@/lib/api';
+import { useAppStore } from '@/lib/store';
+import { cn } from '@/lib/utils';
+import { PhotoImage } from './photo-image';
+
+function PhotoTile({
+  photo,
+  selected,
+  selecting,
+  onSelect,
+  onOpen,
+  style,
+  hidden,
+  disabled,
+}: {
+  photo: PhotoDto;
+  selected: boolean;
+  selecting: boolean;
+  onSelect: () => void;
+  onOpen: () => void;
+  style?: React.CSSProperties;
+  hidden: boolean;
+  disabled: boolean;
+}) {
+  const t = useTranslations();
+  const arrangement = useAppStore((state) => state.arrangement);
+  const radius = useAppStore((state) => state.photoRadius);
+
+  return (
+    <div
+      data-photo-id={photo.photoId}
+      className={cn(
+        'group relative shrink-0 overflow-hidden bg-muted',
+        !style && 'aspect-square',
+        hidden && 'opacity-0',
+      )}
+      style={{ ...style, borderRadius: radius }}
+    >
+      <PhotoImage
+        id={photo.photoId}
+        hash={photo.blurHash}
+        thumbnails={photo.thumbnails}
+        fit={arrangement === 'square' ? 'cover' : 'contain'}
+        className={cn(
+          'transition-transform duration-200 motion-reduce:transition-none',
+          selected && 'scale-[0.86]',
+        )}
+      />
+      <button
+        aria-label={t('photoLabel', { id: photo.photoId })}
+        aria-pressed={selecting ? selected : undefined}
+        disabled={disabled}
+        className="absolute inset-0 h-full w-full"
+        onClick={selecting ? onSelect : onOpen}
+        onKeyDown={(event) => {
+          if (event.key === ' ') {
+            event.preventDefault();
+            onSelect();
+          }
+        }}
+      />
+      <div
+        className={cn(
+          'pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/25 to-transparent opacity-0 transition-opacity group-hover:opacity-100',
+          selected && 'opacity-100',
+        )}
+      />
+      <button
+        aria-label={t('selectPhotoLabel', { id: photo.photoId })}
+        aria-pressed={selected}
+        disabled={disabled}
+        className={cn(
+          'absolute right-2 top-2 z-10 flex size-4 items-center justify-center rounded-full border border-white/80 bg-black/20 text-white transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100',
+          (selecting || selected) && 'sm:opacity-100',
+          selected && 'border-primary bg-primary text-primary-foreground',
+        )}
+        onClick={onSelect}
+      >
+        <Check className={cn('size-4', !selected && 'opacity-0')} />
+      </button>
+    </div>
+  );
+}
+
+export function PhotoList({
+  groups,
+  selected,
+  selecting,
+  onSelect,
+  onOpen,
+  onSelectGroup,
+  hiddenPhoto = null,
+  disabled = false,
+}: {
+  groups: PhotoGroupDto[];
+  selected: string[];
+  selecting: boolean;
+  onSelect: (photo: PhotoDto) => void;
+  onOpen?: (photo: PhotoDto) => void;
+  onSelectGroup?: (photos: PhotoDto[], allSelected: boolean) => void;
+  hiddenPhoto?: string | null;
+  disabled?: boolean;
+}) {
+  const t = useTranslations();
+  const format = useFormatter();
+  const { arrangement, photoSize, photoSpacing } = useAppStore();
+  const selectedIds = new Set(selected);
+  const tileProps = (photo: PhotoDto) => ({
+    photo,
+    selected: selectedIds.has(photo.photoId),
+    selecting,
+    hidden: hiddenPhoto === photo.photoId,
+    disabled,
+    onSelect: () => onSelect(photo),
+    onOpen: () => onOpen?.(photo),
+  });
+
+  return groups.map((group) => {
+    const [year, month = '01', day = '01'] = group.title.split('-');
+    const title = /^\d{4}(?:-\d{2}){0,2}$/.test(group.title)
+      ? format.dateTime(new Date(`${year}-${month}-${day}T00:00:00Z`), {
+          year: 'numeric',
+          ...(group.title.length >= 7 && { month: 'short' }),
+          ...(group.title.length === 10 && { day: 'numeric' }),
+          timeZone: 'UTC',
+        })
+      : group.title;
+    const allSelected =
+      group.photos.length > 0 && group.photos.every((photo) => selectedIds.has(photo.photoId));
+    return (
+      <section key={group.title}>
+        {group.title && (
+          <div className="group/header relative flex h-12 items-center gap-3 px-4">
+            {onSelectGroup && (
+              <Checkbox.Root
+                aria-label={t('selectGroup', { title })}
+                checked={allSelected}
+                disabled={disabled}
+                className={cn(
+                  'flex size-4 shrink-0 items-center justify-center rounded-full border border-primary shadow-xs data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground',
+                  !selecting && !allSelected &&
+                    'sm:absolute sm:opacity-0 sm:group-hover/header:static sm:group-hover/header:opacity-100 sm:focus-visible:static sm:focus-visible:opacity-100',
+                )}
+                onCheckedChange={() => onSelectGroup(group.photos, allSelected)}
+              >
+                <Checkbox.Indicator>
+                  <Check className="size-4" />
+                </Checkbox.Indicator>
+              </Checkbox.Root>
+            )}
+            <h2 className="text-sm font-medium">{title}</h2>
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {group.photos.length}
+            </span>
+          </div>
+        )}
+        {arrangement !== 'grid' && arrangement !== 'square' ? (
+          <PhotoAlbum
+            layout={arrangement}
+            photos={group.photos.map((photo) => ({
+              ...photo,
+              src: photo.thumbnails[0] ? thumbnailUrl(photo.photoId, photo.thumbnails[0]) : '',
+              width: photo.ratio * 1000,
+              height: 1000,
+              key: photo.photoId,
+            }))}
+            spacing={photoSpacing}
+            {...(arrangement === 'rows'
+              ? {
+                  targetRowHeight: photoSize,
+                  rowConstraints: { singleRowMaxHeight: photoSize },
+                  componentsProps: {
+                    track: { style: { gap: photoSpacing, justifyContent: 'flex-start' } },
+                  },
+                }
+              : {
+                  columns: (width: number) =>
+                    Math.max(2, Math.round((width + photoSpacing) / (photoSize + photoSpacing))),
+                })}
+            render={{
+              photo: (_, { photo, width, height }) => (
+                <PhotoTile key={photo.photoId} {...tileProps(photo)} style={{ width, height }} />
+              ),
+            }}
+          />
+        ) : (
+          <div
+            className="grid"
+            style={{
+              gap: photoSpacing,
+              gridTemplateColumns: `repeat(auto-fill, minmax(min(${photoSize}px, calc((100% - ${photoSpacing}px) / 2)), 1fr))`,
+            }}
+          >
+            {group.photos.map((photo) => (
+              <PhotoTile key={photo.photoId} {...tileProps(photo)} />
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  });
+}

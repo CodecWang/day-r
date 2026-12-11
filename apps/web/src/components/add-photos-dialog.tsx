@@ -1,0 +1,313 @@
+'use client';
+
+import { flushSync } from 'react-dom';
+import { useId, useRef, useState } from 'react';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { ImagePlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { api, mergePhotoPages, nextPageOffset } from '@/lib/api';
+import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
+import { PhotoList } from './photo-list';
+import { EmptyState, ErrorNotice, Loading } from './feedback';
+import { InfiniteScroll } from './infinite-scroll';
+import { UploadButton } from './tasks';
+import { IconButton } from './icon-button';
+import { Button } from './ui/button';
+import type { MorphOrigin } from './ui/morph-origin';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
+
+export function AddPhotosDialog({
+  albumId,
+  albumTitle,
+  compact = false,
+  morphFrom = 'toolbar',
+}: {
+  albumId: string;
+  albumTitle: string;
+  compact?: boolean;
+  morphFrom?: MorphOrigin;
+}) {
+  const t = useTranslations();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      {compact ? (
+        <IconButton
+          ref={trigger}
+          label={t('addPhotos')}
+          className="sm:w-auto sm:gap-2 sm:px-3"
+          onClick={() => setOpen(true)}
+        >
+          <ImagePlus />
+          <span className="hidden sm:inline">{t('addPhotosAction')}</span>
+        </IconButton>
+      ) : (
+        <Button ref={trigger} className="rounded-full" onClick={() => setOpen(true)}>
+          <ImagePlus data-icon="inline-start" />
+          {t('addPhotos')}
+        </Button>
+      )}
+      {open && (
+        <AlbumPhotoPicker
+          albumId={albumId}
+          albumTitle={albumTitle}
+          morphFrom={morphFrom}
+          onClose={() => {
+            setOpen(false);
+            trigger.current?.focus();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function AlbumPhotoPicker({
+  albumId,
+  albumTitle,
+  morphFrom,
+  onClose,
+}: {
+  albumId: string;
+  albumTitle: string;
+  morphFrom: MorphOrigin;
+  onClose: () => void;
+}) {
+  const t = useTranslations();
+  const client = useQueryClient();
+  const sessionId = useId();
+  const [open, setOpen] = useState(true);
+  const [changes, setChanges] = useState<Map<string, boolean>>(() => new Map());
+  const [confirmation, setConfirmation] = useState<'remove' | 'discard' | null>(null);
+  const confirmationTrigger = useRef<HTMLElement | null>(null);
+  const completed = useRef(false);
+  const handoff = useRef(false);
+  const query = useInfiniteQuery({
+    queryKey: ['photos', 'album-picker', albumId, sessionId],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) => api.albumPhotoPicker(albumId, pageParam, signal),
+    getNextPageParam: nextPageOffset,
+    // Keep the membership baseline stable for this editing session.
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    enabled: open,
+  });
+  const groups = mergePhotoPages(query.data?.pages.map((page) => page.groups) ?? []);
+  const members = new Set(query.data?.pages.flatMap((page) => page.memberPhotoIds) ?? []);
+  const selected = groups.flatMap((group) =>
+    group.photos
+      .filter((photo) => changes.get(photo.photoId) ?? members.has(photo.photoId))
+      .map((photo) => photo.photoId),
+  );
+  const addPhotoIds = [...changes].filter(([, checked]) => checked).map(([id]) => id);
+  const removePhotoIds = [...changes].filter(([, checked]) => !checked).map(([id]) => id);
+  const overLimit = changes.size > 1000;
+  const mutation = useLibraryMutation(
+    () => api.patchAlbumPhotos(albumId, { addPhotoIds, removePhotoIds }),
+    () => {
+      completed.current = true;
+      setOpen(false);
+    },
+    { invalidateOnSuccess: false },
+  );
+  const showConfirmation = (value: 'remove' | 'discard') => {
+    confirmationTrigger.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setConfirmation(value);
+  };
+  const requestClose = () => {
+    if (mutation.isPending) return;
+    if (changes.size) showConfirmation('discard');
+    else setOpen(false);
+  };
+  const save = () => {
+    if (removePhotoIds.length) showConfirmation('remove');
+    else mutation.mutate(undefined);
+  };
+  const setPhotoSelection = (photoIds: string[], checked: boolean) => {
+    mutation.reset();
+    setChanges((previous) => {
+      const next = new Map(previous);
+      for (const id of photoIds) {
+        if (checked === members.has(id)) next.delete(id);
+        else next.set(id, checked);
+      }
+      return next;
+    });
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        if (!value) requestClose();
+      }}
+    >
+      <DialogContent
+        morphFrom={morphFrom}
+        morphFrameClassName="w-[64rem]"
+        className="p-0 sm:max-w-5xl"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (handoff.current) return;
+          onClose();
+          if (completed.current) void invalidateLibraryQueries(client);
+        }}
+      >
+        <div className="flex h-[calc(100dvh-6rem)] min-h-0 min-w-0 flex-col sm:h-[min(48rem,calc(100dvh-6rem))]">
+          <DialogHeader className="shrink-0 p-6 pr-12">
+            <DialogTitle>{t('addPhotosTo', { title: albumTitle })}</DialogTitle>
+            <DialogDescription>{t('addPhotosHint')}</DialogDescription>
+          </DialogHeader>
+          <div
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2"
+            data-slot="photo-picker-scroll"
+          >
+            {query.isPending && <Loading />}
+            <ErrorNotice
+              error={query.isFetchNextPageError ? null : query.error}
+              retry={() => void query.refetch()}
+            />
+            {!query.isPending && !query.isError && !groups.length && (
+              <EmptyState title={t('emptyPhotos')} description={t('emptyPhotosHint')} />
+            )}
+            <PhotoList
+              groups={groups}
+              selected={selected}
+              selecting
+              disabled={mutation.isPending}
+              onSelect={(photo) => {
+                setPhotoSelection(
+                  [photo.photoId],
+                  !(changes.get(photo.photoId) ?? members.has(photo.photoId)),
+                );
+              }}
+              onSelectGroup={(photos, allSelected) =>
+                setPhotoSelection(photos.map((photo) => photo.photoId), !allSelected)
+              }
+            />
+            <InfiniteScroll query={query} />
+          </div>
+          <div className="flex shrink-0 flex-col gap-3 border-t p-4">
+            <ErrorNotice error={mutation.error} />
+            {overLimit && (
+              <p role="alert" className="text-sm text-destructive">
+                {t('albumPhotoChangeLimit')}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <output className="text-sm text-muted-foreground">
+                {t('albumPhotoChanges', {
+                  added: addPhotoIds.length,
+                  removed: removePhotoIds.length,
+                })}
+              </output>
+              {!!changes.size && (
+                <Button
+                  variant="ghost"
+                  className="rounded-full"
+                  disabled={mutation.isPending}
+                  onClick={() => {
+                    setChanges(new Map());
+                    mutation.reset();
+                  }}
+                >
+                  {t('resetChanges')}
+                </Button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <UploadButton
+                variant="outline"
+                showSuccessHint={false}
+                disabled={mutation.isPending}
+                onBeforeOpenFilePicker={() => {
+                  handoff.current = true;
+                  flushSync(() => setOpen(false));
+                }}
+                onFilePickerReturn={() => {
+                  handoff.current = false;
+                  setOpen(true);
+                }}
+              />
+              <div className="ml-auto flex shrink-0 gap-2">
+                <Button
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={mutation.isPending}
+                  onClick={requestClose}
+                >
+                  {t('cancel')}
+                </Button>
+                <Button
+                  className="rounded-full"
+                  disabled={!changes.size || overLimit || mutation.isPending}
+                  onClick={save}
+                >
+                  {mutation.isPending ? t('loading') : t('saveChanges')}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <Dialog
+          open={confirmation !== null}
+          onOpenChange={(value) => {
+            if (!value) setConfirmation(null);
+          }}
+        >
+          <DialogContent
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              confirmationTrigger.current?.focus();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {t(confirmation === 'discard' ? 'discardChanges' : 'confirmAlbumPhotoRemoval')}
+              </DialogTitle>
+              <DialogDescription>
+                {confirmation === 'discard'
+                  ? t('discardChangesHint')
+                  : t('confirmAlbumPhotoRemovalHint', {
+                      count: removePhotoIds.length,
+                      title: albumTitle,
+                    })}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                className="rounded-full"
+                onClick={() => setConfirmation(null)}
+              >
+                {t('cancel')}
+              </Button>
+              <Button
+                variant="destructive"
+                className="rounded-full"
+                onClick={() => {
+                  if (confirmation === 'discard') setOpen(false);
+                  else mutation.mutate(undefined);
+                  setConfirmation(null);
+                }}
+              >
+                {t(confirmation === 'discard' ? 'discardChanges' : 'confirmAndSave')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -2,6 +2,7 @@ import { Prisma, type Library } from '@day-r/db';
 import {
   albumDtoSchema,
   albumListDtoSchema,
+  albumPhotoPickerDtoSchema,
   batchResultSchema,
   errorResponseSchema,
   photoDetailDtoSchema,
@@ -54,6 +55,7 @@ function createTestDatabase() {
       setCoverIfEmpty: vi.fn<ApiDaos['album']['setCoverIfEmpty']>().mockResolvedValue({ count: 1 }),
       addPhotos: vi.fn<ApiDaos['album']['addPhotos']>().mockResolvedValue({ count: 1 }),
       removePhotos: vi.fn<ApiDaos['album']['removePhotos']>().mockResolvedValue({ count: 1 }),
+      findPhotoIds: vi.fn<ApiDaos['album']['findPhotoIds']>().mockResolvedValue([{ photoId: photo.photoId }]),
     },
     photo: {
       count: vi.fn<ApiDaos['photo']['count']>().mockResolvedValue(2),
@@ -930,6 +932,97 @@ describe('API', () => {
     expect(transaction).toHaveBeenCalledOnce();
     expect(database.daos.album.addPhotos).toHaveBeenCalledExactlyOnceWith('album001', ['photo001']);
     expect(database.daos.album.setCover).toHaveBeenCalledExactlyOnceWith('album001', 'photo001');
+  });
+
+  it('lists the whole library with only the current page membership for the album picker', async () => {
+    vi.mocked(database.daos.photo.list).mockResolvedValue([photo, { ...photo, photoId: 'photo002' }]);
+    const response = await server.inject(
+      '/api/v1/albums/album001/photo-picker?timeline=month&skip=10&take=10',
+    );
+    expect(response.statusCode).toBe(200);
+    const result = albumPhotoPickerDtoSchema.parse(response.json());
+    expect(result).toMatchObject({
+      total: 2, skip: 10, take: 10, memberPhotoIds: ['photo001'],
+      groups: [{ title: '2026-01', photos: [{ photoId: 'photo001' }, { photoId: 'photo002' }] }],
+    });
+    expect(database.daos.photo.list).toHaveBeenCalledExactlyOnceWith({
+      orderBy: { birthTime: 'desc' }, skip: 10, take: 10,
+    });
+    expect(database.daos.photo.count).toHaveBeenCalledWith(undefined);
+    expect(database.daos.album.findPhotoIds).toHaveBeenCalledExactlyOnceWith(
+      'album001', ['photo001', 'photo002'],
+    );
+    expect(database.daos.photo.listByAlbumId).not.toHaveBeenCalled();
+    expect(response.body).not.toContain('/private/');
+  });
+
+  it.each(['photo003', 'photo002', null])(
+    'saves album membership differences in one transaction with cover %s',
+    async (coverId) => {
+      vi.mocked(database.daos.album.findByAlbumId).mockResolvedValue({ ...album, coverId });
+      const transaction = vi.spyOn(database, 'transaction');
+      const response = await server.inject({
+        method: 'PATCH',
+        url: '/api/v1/albums/album001/photos',
+        payload: { addPhotoIds: ['photo001'], removePhotoIds: ['photo002'] },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ added: 1, removed: 1 });
+      expect(transaction).toHaveBeenCalledOnce();
+      expect(database.daos.album.addPhotos).toHaveBeenCalledExactlyOnceWith('album001', ['photo001']);
+      expect(database.daos.album.removePhotos).toHaveBeenCalledExactlyOnceWith('album001', ['photo002']);
+      expect(vi.mocked(database.daos.album.setCover).mock.calls).toEqual(
+        coverId === 'photo002' ? [['album001', null]] : [],
+      );
+      expect(vi.mocked(database.daos.album.setCoverIfEmpty).mock.calls).toEqual(
+        coverId === null ? [['album001', 'photo001']] : [],
+      );
+      expect(database.daos.photo.deleteByPhotoIds).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { addPhotoIds: ['photo001'], removePhotoIds: [], added: 1, removed: 0 },
+    { addPhotoIds: [], removePhotoIds: ['photo002'], added: 0, removed: 1 },
+  ])('supports one-sided album membership edits: %j', async ({ added, removed, ...payload }) => {
+    const response = await server.inject({
+      method: 'PATCH', url: '/api/v1/albums/album001/photos', payload,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ added, removed });
+    expect(database.daos.album.addPhotos).toHaveBeenCalledTimes(added);
+    expect(database.daos.album.removePhotos).toHaveBeenCalledTimes(removed);
+  });
+
+  it('reports a failed membership transaction instead of partial success', async () => {
+    vi.mocked(database.daos.album.removePhotos).mockRejectedValue(new Error('Private database error'));
+    const response = await server.inject({
+      method: 'PATCH', url: '/api/v1/albums/album001/photos',
+      payload: { addPhotoIds: ['photo001'], removePhotoIds: ['photo002'] },
+    });
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toMatchObject({ error: { code: 'INTERNAL_SERVER_ERROR' } });
+    expect(response.body).not.toContain('Private database error');
+    expect(database.daos.album.setCoverIfEmpty).not.toHaveBeenCalled();
+  });
+
+  it('rejects unknown albums and invalid membership differences before writing', async () => {
+    const invalid = await server.inject({
+      method: 'PATCH', url: '/api/v1/albums/album001/photos',
+      payload: { addPhotoIds: ['photo001'], removePhotoIds: ['photo001'] },
+    });
+    expect(invalid.statusCode).toBe(400);
+    vi.mocked(database.daos.album.findByAlbumId).mockResolvedValue(null);
+    const picker = await server.inject('/api/v1/albums/album001/photo-picker');
+    const save = await server.inject({
+      method: 'PATCH', url: '/api/v1/albums/album001/photos',
+      payload: { addPhotoIds: ['photo001'], removePhotoIds: [] },
+    });
+    expect(picker.statusCode).toBe(404);
+    expect(save.statusCode).toBe(404);
+    expect(database.daos.album.findPhotoIds).not.toHaveBeenCalled();
+    expect(database.daos.album.addPhotos).not.toHaveBeenCalled();
+    expect(database.daos.album.removePhotos).not.toHaveBeenCalled();
   });
 
   it('does not report success when the transactional cover update fails', async () => {

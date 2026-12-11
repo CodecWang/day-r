@@ -5,6 +5,8 @@ import type {
   AlbumListDto,
   AlbumListQuery,
   AlbumUpdateBody,
+  AlbumPhotosPatchBody,
+  AlbumPhotosPatchResult,
   BatchResult,
 } from '@day-r/dto';
 import type { ApiDaos, Database } from '../database.ts';
@@ -86,6 +88,30 @@ export function createAlbumService(database: Database) {
         }
         return result;
       });
+    },
+
+    patchPhotos(albumId: string, body: AlbumPhotosPatchBody): Promise<AlbumPhotosPatchResult> {
+      return database.transaction(async (dao) => {
+        const album = await requireAlbum(dao, albumId);
+        const added = body.addPhotoIds.length
+          ? await dao.album.addPhotos(albumId, body.addPhotoIds)
+          : { count: 0 };
+        const removed = body.removePhotoIds.length
+          ? await dao.album.removePhotos(albumId, body.removePhotoIds)
+          : { count: 0 };
+        if (album.coverId !== null && body.removePhotoIds.includes(album.coverId)) {
+          await dao.album.setCover(albumId, null);
+        } else if (album.coverId === null && body.addPhotoIds.length) {
+          await dao.album.setCoverIfEmpty(albumId, body.addPhotoIds[0]);
+        }
+        return { added: added.count, removed: removed.count };
+      });
+    },
+
+    async photoMembership(albumId: string, photoIds: string[]): Promise<string[]> {
+      await requireAlbum(database.daos, albumId);
+      const members = await database.daos.album.findPhotoIds(albumId, photoIds);
+      return members.map((member) => member.photoId);
     },
   };
 }

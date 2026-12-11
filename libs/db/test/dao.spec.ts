@@ -46,6 +46,14 @@ afterAll(async () => {
 });
 
 describe('DAO', () => {
+  it('reads membership only for the requested album and page of photo IDs', async () => {
+    const findMany = vi.spyOn(client.albumPhoto, 'findMany').mockResolvedValue([]);
+    await createAlbumDao(client).findPhotoIds('album001', ['photo001', 'photo002']);
+    expect(findMany).toHaveBeenCalledExactlyOnceWith({
+      where: { albumId: 'album001', photoId: { in: ['photo001', 'photo002'] } },
+      select: { photoId: true },
+    });
+  });
   it('lists albums with a stable summary and photo counts', async () => {
     const findMany = vi.spyOn(client.album, 'findMany').mockResolvedValue([]);
     const options = {
