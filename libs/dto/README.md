@@ -16,7 +16,7 @@ const body = albumCreateBodySchema.parse({ title: 'Travel' });
 - `album`: create/update/cover/membership bodies, summaries and grouped results.
 - `setting`: JSON-valued settings and bounded batch writes.
 - `storage`: allowed host-root listings, bounded directory-browsing contracts,
-  and browser-safe comparison of normalized host paths for source coverage.
+  and browser-safe comparison of normalized absolute paths for source coverage.
   This comparison is not filesystem authorization; the backend still enforces
   real-path and storage-root checks.
 

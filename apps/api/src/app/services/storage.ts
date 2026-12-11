@@ -1,5 +1,5 @@
 import { readdir } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { photoDirectoriesSchema } from '@day-r/dto';
 import {
   containsPath,
@@ -12,11 +12,18 @@ import { BadRequestError } from '../http-errors.ts';
 
 export function createStorageService(config: StorageConfig) {
   return {
-    uploadTarget(hostPath: string, photoDirs: unknown) {
-      return resolveUploadDirectory(config, hostPath, photoDirs);
+    source: (path: string) => resolveStorageDirectory(config, path),
+    async runtimePath(path: string) {
+      const root = config.storageDirs.find((root) => containsPath(root, path));
+      if (!root) throw new BadRequestError('Source is outside configured storage roots');
+      const resolvedRoot = await resolveStorageDirectory(config, root);
+      return resolve(resolvedRoot, relative(root, path));
+    },
+    uploadTarget(path: string, photoDirs: unknown) {
+      return resolveUploadDirectory(config, path, photoDirs);
     },
     roots() {
-      return { roots: config.roots.map(({ path }) => ({ path })) };
+      return { roots: config.storageDirs.map((path) => ({ path })) };
     },
     async validatePhotoDirs(value: unknown, allowEmpty = true) {
       const parsed = photoDirectoriesSchema.safeParse(value);
@@ -26,22 +33,22 @@ export function createStorageService(config: StorageConfig) {
       for (const path of parsed.data) await resolveStorageDirectory(config, path);
       return [...new Set(parsed.data.map((path) => resolve(path)))];
     },
-    async browse(hostPath: string) {
-      const mountedPath = await resolveStorageDirectory(config, hostPath);
-      const path = resolve(hostPath);
-      const entries = await readdir(mountedPath, { withFileTypes: true });
+    async browse(inputPath: string) {
+      const resolvedPath = await resolveStorageDirectory(config, inputPath);
+      const path = resolve(inputPath);
+      const entries = await readdir(resolvedPath, { withFileTypes: true });
       const dataPath = await resolveDataDirectory(config);
-      const root = config.roots.find((root) => containsPath(root.path, path));
+      const root = config.storageDirs.find((root) => containsPath(root, path));
       const directories = entries
         .filter(
           (entry) =>
             entry.isDirectory() &&
-            !containsPath(config.data.path, join(path, entry.name)) &&
-            !containsPath(dataPath, join(mountedPath, entry.name)),
+            !containsPath(config.appDataRoot, join(path, entry.name)) &&
+            !containsPath(dataPath, join(resolvedPath, entry.name)),
         )
         .map((entry) => ({ name: entry.name, path: join(path, entry.name) }))
         .sort((a, b) => a.name.localeCompare(b.name));
-      return { path, parent: path === root?.path ? null : dirname(path), directories };
+      return { path, parent: path === root ? null : dirname(path), directories };
     },
   };
 }

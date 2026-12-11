@@ -26,8 +26,8 @@ function AlbumCard({ album, compact = false }: { album: AlbumSummaryDto; compact
         aria-label={`${album.title} ${t('photoCount', { count: album.photosCount })}`}
       >
         <div className="relative aspect-square overflow-hidden rounded-2xl bg-muted">
-          {album.coverId ? (
-            <PhotoImage id={album.coverId} />
+          {album.cover ? (
+            <PhotoImage id={album.cover.photoId} hash={album.cover.blurHash} thumbnails={album.cover.thumbnails} />
           ) : (
             <div className="flex h-full items-center justify-center">
               <Images className="size-8 text-muted-foreground/30" />

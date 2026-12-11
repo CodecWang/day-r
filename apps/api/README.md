@@ -42,9 +42,10 @@ The MySQL schema and Redis instance must already exist; set `REDIS_URL` to your
 existing Redis connection.
 `APP_DATA_ROOT` and `STORAGE_DIRS` are required. Redis is
 checked before HTTP startup. Configure and run the [worker](../worker/README.md)
-with the same database, Redis URL, optional `QUEUE_PREFIX`, and storage mappings.
-See [deployment storage](../../docs/storage.md) for physical host paths,
-optional container mount paths, directory access boundaries and migration.
+with the same database, Redis URL, and storage paths. The queue prefix is fixed
+to `day-r`.
+See [deployment storage](../../docs/storage.md) for shared absolute paths,
+container mount targets, directory access boundaries and migration.
 
 ```sh
 curl http://127.0.0.1:1225/health
@@ -156,7 +157,8 @@ are logged and return a generic 500 without database details.
 
 ## Scan and upload
 
-Set `photoDirs` to a nonempty array of absolute **host paths** inside
+Set `photoDirs` to a nonempty array of absolute filesystem paths visible to the
+API and worker, inside
 `STORAGE_DIRS` before scanning:
 
 ```sh
@@ -178,7 +180,7 @@ Only selected directories are checked for availability, so another offline
 source does not prevent an individual-source scan.
 
 Repeat `files` for multiple images. A request accepts 1–10 files, each at most
-50 MiB, exactly one required `targetDir` field (a host-physical directory path),
+50 MiB, exactly one required `targetDir` field (an absolute source directory path),
 and at most one optional `albumIds` field containing a JSON array
 (up to 1000 IDs). The API validates album IDs and streams to disk rather than
 buffering entire uploads. Image validity is determined asynchronously by the

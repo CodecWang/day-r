@@ -11,11 +11,21 @@ export const photoListQuerySchema = paginationSchema
   .strict();
 export const photoDeleteBodySchema = z.strictObject({ photoIds: idListSchema });
 
+export const thumbnailDtoSchema = z.strictObject({
+  type: z.enum(['sm', 'md', 'lg', 'xl']),
+  size: z.number().int().nonnegative(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  format: z.string(),
+  version: z.string().regex(/^[a-f0-9]{16}$/),
+});
+
 export const photoDtoSchema = z.strictObject({
   photoId: idSchema,
   ratio: z.number().positive(),
   blurHash: z.string().max(32),
   birthTime: z.iso.datetime(),
+  thumbnails: z.array(thumbnailDtoSchema),
 });
 export const photoGroupDtoSchema = z.strictObject({
   title: z.string(),
@@ -35,17 +45,9 @@ export const photoDetailDtoSchema = photoDtoSchema.extend({
       gpsLongitude: z.number().nullable(),
     })
     .nullable(),
-  thumbnails: z.array(
-    z.strictObject({
-      type: z.string(),
-      size: z.number().int().nonnegative(),
-      width: z.number().int().positive(),
-      height: z.number().int().positive(),
-      format: z.string(),
-    }),
-  ),
 });
 
+export type ThumbnailDto = z.infer<typeof thumbnailDtoSchema>;
 export type PhotoListQuery = z.infer<typeof photoListQuerySchema>;
 export type PhotoDto = z.infer<typeof photoDtoSchema>;
 export type PhotoGroupDto = z.infer<typeof photoGroupDtoSchema>;

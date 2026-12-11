@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { idListSchema, idSchema, paginationDtoSchema, paginationSchema } from './common.js';
+import { photoDtoSchema } from './photo.js';
 
 const titleSchema = z.string().trim().min(1).max(64);
 
@@ -33,6 +34,7 @@ export const albumDtoSchema = z.strictObject({
 export const albumSummaryDtoSchema = albumDtoSchema.extend({
   createdAt: z.iso.datetime(),
   photosCount: z.number().int().nonnegative(),
+  cover: photoDtoSchema.nullable(),
 });
 export const albumGroupDtoSchema = z.strictObject({
   title: z.string(),

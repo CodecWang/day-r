@@ -11,3 +11,7 @@ export const settingsUpdateBodySchema = settingsDtoSchema.refine(
 );
 
 export type SettingsDto = z.infer<typeof settingsDtoSchema>;
+export const settingsSaveResultSchema = z.strictObject({
+  settings: settingsDtoSchema,
+  cleanupPending: z.number().int().nonnegative(),
+});

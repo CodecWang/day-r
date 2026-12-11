@@ -4,8 +4,8 @@ import { PrismaClient } from '@day-r/db';
 import {
   createIngestionWorker,
   ingestionJobSchema,
-  mediaPaths,
-  storageConfigFromEnv,
+  getAppDataPaths,
+  storageEnvSchema,
 } from '@day-r/queue';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { mkdir } from 'node:fs/promises';
@@ -18,25 +18,24 @@ async function main() {
     .object({
       DATABASE_URL: z.url().startsWith('mysql://'),
       REDIS_URL: z.url().default('redis://127.0.0.1:6379'),
-      QUEUE_PREFIX: z.string().min(1).default('day-r'),
     })
+    .and(storageEnvSchema.transform((storage) => ({ storage })))
     .parse(process.env);
 
-  const storage = storageConfigFromEnv(process.env);
-  const paths = mediaPaths(storage.data.mountPath ?? storage.data.path);
+  const paths = getAppDataPaths(config.storage.appDataRoot);
   for (const directory of [paths.uploads, paths.thumbnails]) {
     await mkdir(directory, { recursive: true });
   }
+
   const prisma = new PrismaClient({ adapter: new PrismaMariaDb(config.DATABASE_URL) });
   const repository = createWorkerRepository(prisma);
   const logger = {
     error: (error: unknown, message: string) => console.error(message, error),
     warn: (error: unknown, message: string) => console.warn(message, error),
   };
-
   const runner = createIngestionWorker(
-    { redisUrl: config.REDIS_URL, prefix: config.QUEUE_PREFIX },
-    createProcessor(repository, storage, logger),
+    { redisUrl: config.REDIS_URL },
+    createProcessor(repository, config.storage, logger),
     (error) => logger.error(error, 'Worker Redis error'),
   );
   const pending = new Set<Promise<void>>();

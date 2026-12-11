@@ -11,6 +11,7 @@ import {
 } from './contracts.js';
 
 const queueName = 'photo-ingestion';
+const queuePrefix = 'day-r';
 
 function connection(config: QueueConfig, worker: boolean, onError: (error: Error) => void) {
   const url = z
@@ -42,7 +43,7 @@ export function createIngestionQueue(
   const redis = connection(config, false, onError);
   const queue = new Queue<IngestionJob, IngestionResult, 'scan' | 'upload'>(queueName, {
     connection: redis.client,
-    prefix: config.prefix ?? 'day-r',
+    prefix: queuePrefix,
     defaultJobOptions: {
       attempts: 3,
       backoff: { type: 'exponential', delay: 1000 },
@@ -84,7 +85,7 @@ export function createIngestionWorker(
         maxAttempts: job.opts.attempts ?? 1,
         progress: (value) => job.updateProgress(value),
       }),
-    { connection: redis.client, prefix: config.prefix ?? 'day-r', concurrency: 1 },
+    { connection: redis.client, prefix: queuePrefix, concurrency: 1 },
   );
   worker.on('error', onError);
   return {

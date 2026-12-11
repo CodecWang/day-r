@@ -13,7 +13,7 @@ import {
   thumbnailQuerySchema,
   uploadFieldsSchema,
 } from '@day-r/dto';
-import { mediaPaths, resolveWithin, type IngestionJob } from '@day-r/queue';
+import { getAppDataPaths, resolveWithin, type IngestionJob } from '@day-r/queue';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { BadRequestError, errorResponses } from '../http-errors.ts';
 import type { IngestionService } from '../services/ingestion.ts';
@@ -22,14 +22,14 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
   service: IngestionService;
   mediaRoot: string;
 }> = async (api, { service, mediaRoot }) => {
-  const paths = mediaPaths(mediaRoot);
+  const paths = getAppDataPaths(mediaRoot);
   await mkdir(paths.uploads, { recursive: true });
   api.post(
     '/scan',
     {
       schema: { body: scanBodySchema, response: { 202: taskAcceptedSchema, ...errorResponses } },
     },
-    async (request, reply) => reply.code(202).send(await service.scan(request.body?.photoDirs)),
+    async (request, reply) => reply.code(202).send(await service.scan(request.body?.photoDirs, request.body?.confirmEmpty)),
   );
 
   for (const type of ['scan', 'upload'] as const) {

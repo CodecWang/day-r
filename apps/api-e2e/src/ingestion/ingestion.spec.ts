@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
@@ -98,9 +98,7 @@ beforeAll(async () => {
   const env = {
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
-    QUEUE_PREFIX: `test-${randomUUID()}`,
     APP_DATA_ROOT: mediaRoot,
-    DAY_R_DATA_MOUNT_PATH: mediaRoot,
     STORAGE_DIRS: JSON.stringify([{ path: scanRoot }]),
     HOST: '127.0.0.1',
     API_PORT: String(port),
@@ -142,7 +140,7 @@ afterAll(async () => {
       });
       await prisma.queueTask.deleteMany({ where: { taskId: { in: taskIds } } });
       await prisma.setting.deleteMany({
-        where: { key: 'photoDirs', value: JSON.stringify([scanRoot]) },
+        where: { key: 'photoDirs', value: { in: [JSON.stringify([scanRoot]), '[]'] } },
       });
     }
   } finally {
@@ -233,10 +231,10 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
   expect(await readdir(mediaRoot)).not.toContain('originals');
   expect(await readdir(join(mediaRoot, 'uploads'))).toEqual([]);
 
-  const thumbnail = await request(`/photos/${first.photoId}/thumbnails?type=md`);
+  const thumbnail = await request(`/photos/${first.photoId}/thumbnails?type=sm`);
   expect(thumbnail.status).toBe(200);
-  expect(thumbnail.headers.get('content-type')).toBe('image/webp');
-  expect((await sharp(Buffer.from(await thumbnail.arrayBuffer())).metadata()).format).toBe('webp');
+  expect(thumbnail.headers.get('content-type')).toBe('image/avif');
+  expect((await sharp(Buffer.from(await thumbnail.arrayBuffer())).metadata()).compression).toBe('av1');
   await rm(original);
   const reconciled = await finish('scan', await request('/photos/scan', { method: 'POST' }));
   expect(reconciled).toMatchObject({ status: 'completed', total: 2, processed: 2, skipped: 2 });
@@ -254,4 +252,31 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
     failed: 1,
     skipped: 2,
   });
+
+  const originals = await readdir(scanRoot);
+  const originalBytes = await Promise.all(originals.map((name) => readFile(join(scanRoot, name))));
+  const indexed = await prisma.photo.findMany({
+    where: { PhotoFile: { some: { filePath: { startsWith: scanRoot + '/' } } } },
+    include: { Thumbnail: true },
+  });
+  const removed = await request('/settings', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ photoDirs: [] }),
+  });
+  expect(removed.status).toBe(200);
+  expect(await removed.json()).toEqual({ settings: { photoDirs: [] }, cleanupPending: 0 });
+  expect(await prisma.photo.count({
+    where: { photoId: { in: indexed.map((photo) => photo.photoId) } },
+  })).toBe(0);
+  expect((await prisma.album.findUniqueOrThrow({ where: { albumId: album.albumId } })).coverId).toBeNull();
+  for (const photo of indexed) {
+    for (const preview of photo.Thumbnail) {
+      await expect(readFile(join(mediaRoot, 'thumbnails', preview.filePath)))
+        .rejects.toMatchObject({ code: 'ENOENT' });
+    }
+  }
+  expect(await readdir(scanRoot)).toEqual(originals);
+  for (const [index, name] of originals.entries())
+    expect(await readFile(join(scanRoot, name))).toEqual(originalBytes[index]);
 });

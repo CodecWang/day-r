@@ -8,7 +8,7 @@
 - [Shared queue library](libs/queue/README.md): validated jobs and connection factories.
 - [Web app](apps/web/README.md): photo library, albums, upload/scan progress,
   bilingual settings, and themes.
-- [Deployment storage](docs/storage.md): host paths, container mount mappings,
+- [Deployment storage](docs/storage.md): shared absolute paths, container mounts,
   bounded directory browsing, and application content sources.
 
 Copy [`.env.example`](.env.example) to `.env` in the workspace root and replace
@@ -17,11 +17,11 @@ this file for both API and worker; `.env` is ignored by Git.
 Configure `DATABASE_URL`, `APP_DATA_ROOT`, `STORAGE_DIRS`, and `REDIS_URL` for
 your existing Redis instance (default `redis://127.0.0.1:6379`). Then run
 `pnpm exec nx serve api` (port 1225) and `pnpm exec nx serve worker` in separate
-terminals, using the same optional `QUEUE_PREFIX`.
-Both backend processes use the same storage mappings. Select content sources
+terminals. The queue prefix is fixed to `day-r`.
+Both backend processes use the same storage paths. Select content sources
 after startup using the `photoDirs` setting; they must remain inside deployment
-storage roots. Container deployments can map host paths to different runtime
-paths; see the deployment storage guide above.
+storage roots. In container deployments, configured paths must match container
+mount targets; see the deployment storage guide above.
 `APP_DATA_ROOT` holds thumbnails and temporary upload staging, not photo
 originals. Uploads require an explicit `targetDir` inside a configured
 `photoDirs` content source; the destination must be writable.

@@ -2,8 +2,14 @@ import { settingsDtoSchema, storagePathContains, type SettingsDto } from '@day-r
 import type { Database } from '../database.ts';
 import type { StorageService } from './storage.ts';
 import { BadRequestError } from '../http-errors.ts';
+import { cleanupResources } from '@day-r/queue';
 
-export function createSettingService(database: Database, storage: StorageService) {
+export function createSettingService(
+  database: Database,
+  storage: StorageService,
+  dataRoot: string,
+  warn: (error: unknown, message: string) => void,
+) {
   return {
     async list(): Promise<SettingsDto> {
       const settings = await database.daos.setting.list();
@@ -14,7 +20,7 @@ export function createSettingService(database: Database, storage: StorageService
       );
     },
 
-    async save(settings: SettingsDto): Promise<SettingsDto> {
+    async save(settings: SettingsDto) {
       if ('photoDirs' in settings) {
         const photoDirs = await storage.validatePhotoDirs(settings.photoDirs);
         for (const [index, path] of photoDirs.entries()) {
@@ -30,12 +36,32 @@ export function createSettingService(database: Database, storage: StorageService
         }
         settings = { ...settings, photoDirs };
       }
-      await database.transaction(async (dao) => {
-        for (const [key, value] of Object.entries(settings)) {
-          await dao.setting.setValue(key, JSON.stringify(value));
+
+      return database.library.exclusive(async () => {
+        if ('photoDirs' in settings) {
+          const paths = await storage.validatePhotoDirs(settings.photoDirs);
+          const sources = await Promise.all(
+            paths.map(async (path) => ({
+              path,
+              runtimePath: await storage.source(path),
+            })),
+          );
+          await database.library.configureSources(
+            sources,
+            Object.fromEntries(
+              Object.entries(settings).map(([key, value]) => [key, JSON.stringify(value)]),
+            ),
+            storage.runtimePath,
+          );
+        } else {
+          await database.transaction(async (dao) => {
+            for (const [key, value] of Object.entries(settings))
+              await dao.setting.setValue(key, JSON.stringify(value));
+          });
         }
+        const cleanupPending = await cleanupResources(database.library, dataRoot, warn);
+        return { settings, cleanupPending };
       });
-      return settings;
     },
   };
 }

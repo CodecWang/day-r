@@ -1,4 +1,12 @@
-import { createDaos, Prisma, type ExifData, type PrismaClient } from '@day-r/db';
+import {
+  createDaos,
+  createLibrary,
+  pruneOrphanPhotos,
+  Prisma,
+  type ExifData,
+  type Library,
+  type PrismaClient,
+} from '@day-r/db';
 import type { IngestionResult } from '@day-r/queue';
 
 export interface ImportedImage {
@@ -25,20 +33,23 @@ export interface TaskRecord extends IngestionResult {
 }
 
 export interface WorkerRepository {
+  library: Library;
   findPhotoDirs(): Promise<string | null>;
   findTask(taskId: string): Promise<TaskRecord | null>;
   updateTask(taskId: string, data: Partial<IngestionResult> & { status?: string }): Promise<void>;
   saveImage(
     image: ImportedImage,
     albumIds: string[],
-  ): Promise<{ photoId: string; created: boolean }>;
+  ): Promise<{ photoId: string; created: boolean; obsoleteThumbnails: string[] }>;
   filesWithin(prefix: string): Promise<{ filePath: string }[]>;
-  removeFile(filePath: string): Promise<void>;
 }
 
 export function createWorkerRepository(client: PrismaClient): WorkerRepository {
   const dao = createDaos(client);
+  const library = createLibrary(client);
+
   return {
+    library,
     async findPhotoDirs() {
       const setting = await dao.setting.findByKey('photoDirs');
       return setting?.value ?? null;
@@ -53,6 +64,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           const dao = createDaos(tx);
           const existing = await dao.photo.findByHash(image.hash);
           const { photoId, hash, filePath, exif, thumbnails, ...metadata } = image;
+          const previousFile = await dao.photoFile.findByPath(filePath);
           const photo = existing
             ? await dao.photo.update(existing.photoId, {
                 ratio: metadata.ratio,
@@ -68,24 +80,38 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
                 Thumbnail: { createMany: { data: thumbnails } },
               });
           await dao.photoFile.upsertByPath(photo.photoId, filePath);
+          const obsoleteThumbnails =
+            existing?.Thumbnail.filter(
+              (old) => !thumbnails.some((current) => current.filePath === old.filePath),
+            ).map((old) => old.filePath) ?? [];
+          if (previousFile && previousFile.photoId !== photo.photoId)
+            obsoleteThumbnails.push(
+              ...(await pruneOrphanPhotos(tx, [previousFile.photoId])).thumbnails,
+            );
           for (const albumId of albumIds) {
             await dao.albumPhoto.addPhotos(albumId, [photo.photoId]);
             await dao.album.setCoverIfEmpty(albumId, photo.photoId);
           }
-          return { photoId: photo.photoId, created: existing === null };
+          return {
+            photoId: photo.photoId,
+            created: existing === null,
+            obsoleteThumbnails,
+          };
         });
+      const save = async () => {
+        const result = await persist();
+        await library.rememberThumbnails(result.obsoleteThumbnails);
+        return result;
+      };
       try {
-        return await persist();
+        return await save();
       } catch (error) {
         if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
           throw error;
         }
-        return persist();
+        return save();
       }
     },
     filesWithin: (prefix) => dao.photoFile.listByDirectory(prefix),
-    async removeFile(filePath) {
-      await dao.photoFile.deleteByPath(filePath);
-    },
   };
 }

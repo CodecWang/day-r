@@ -5,6 +5,7 @@ import {
   photoDetailDtoSchema,
   photoListDtoSchema,
   settingsDtoSchema,
+  settingsSaveResultSchema,
   taskAcceptedSchema,
   taskDtoSchema,
   storageRootsDtoSchema,
@@ -16,6 +17,7 @@ import {
   type PhotoGroupDto,
   type AlbumGroupDto,
   type PaginationDto,
+  type ThumbnailDto,
 } from '@day-r/dto';
 
 export class ApiError extends Error {
@@ -68,8 +70,11 @@ const json = (method: string, body: unknown): RequestInit => ({
 
 export const PAGE_SIZE = 10;
 
-export const thumbnailUrl = (id: string, type = 'md') =>
-  `/api/v1/photos/${encodeURIComponent(id)}/thumbnails?type=${type}`;
+export const thumbnailUrl = (id: string, thumbnail: Pick<ThumbnailDto, 'type' | 'version'>) =>
+  `/api/v1/photos/${encodeURIComponent(id)}/thumbnails?${new URLSearchParams({
+    type: thumbnail.type,
+    v: thumbnail.version,
+  })}`;
 
 export const api = {
   photos: (query: PhotoListQuery, albumId?: string, signal?: AbortSignal) =>
@@ -105,7 +110,7 @@ export const api = {
   cover: (id: string, photoId: string | null) =>
     request(`/albums/${encodeURIComponent(id)}/cover`, albumDtoSchema, json('PUT', { photoId })),
   settings: () => request('/settings', settingsDtoSchema),
-  saveSettings: (body: SettingsDto) => request('/settings', settingsDtoSchema, json('PUT', body)),
+  saveSettings: (body: SettingsDto) => request('/settings', settingsSaveResultSchema, json('PUT', body)),
   storageRoots: (signal?: AbortSignal) =>
     request('/storage/roots', storageRootsDtoSchema, { signal }),
   storageDirectories: (path: string, signal?: AbortSignal) =>

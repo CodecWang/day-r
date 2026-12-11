@@ -2,6 +2,7 @@ import type { BatchResult, PhotoDetailDto, PhotoListDto, PhotoListQuery } from '
 import type { Database } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
+import { photoPreview } from './photo-preview.ts';
 
 export function createPhotoService(database: Database) {
   return {
@@ -14,6 +15,7 @@ export function createPhotoService(database: Database) {
       if (albumId !== undefined && !(await database.daos.album.findByAlbumId(albumId))) {
         throw new NotFoundError('Album');
       }
+
       const [photos, total] = await Promise.all([
         albumId === undefined
           ? database.daos.photo.list(options)
@@ -30,10 +32,7 @@ export function createPhotoService(database: Database) {
         query.order,
       ).map(({ title, items }) => ({
         title,
-        photos: items.map((photo) => ({
-          ...photo,
-          birthTime: photo.birthTime.toISOString(),
-        })),
+        photos: items.map(photoPreview),
       }));
       return { groups, total, skip: query.skip, take: query.take };
     },
@@ -43,11 +42,9 @@ export function createPhotoService(database: Database) {
       if (!photo) {
         throw new NotFoundError('Photo');
       }
+
       return {
-        photoId: photo.photoId,
-        ratio: photo.ratio,
-        blurHash: photo.blurHash,
-        birthTime: photo.birthTime.toISOString(),
+        ...photoPreview(photo),
         modifiedTime: photo.modifiedTime.toISOString(),
         exif:
           photo.Exif === null
@@ -60,13 +57,6 @@ export function createPhotoService(database: Database) {
                 gpsLatitude: photo.Exif.gpsLatitude,
                 gpsLongitude: photo.Exif.gpsLongitude,
               },
-        thumbnails: photo.Thumbnail.map(({ type, size, width, height, format }) => ({
-          type,
-          size,
-          width,
-          height,
-          format,
-        })),
       };
     },
 

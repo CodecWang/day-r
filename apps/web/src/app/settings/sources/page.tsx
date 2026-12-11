@@ -31,7 +31,9 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
     onMutate: () => client.cancelQueries({ queryKey: ['settings'] }),
     onSuccess: async (data) => {
       await client.cancelQueries({ queryKey: ['settings'] });
-      client.setQueryData<SettingsDto>(['settings'], (previous) => ({ ...previous, ...data }));
+      client.setQueryData<SettingsDto>(['settings'], (previous) => ({ ...previous, ...data.settings }));
+      await Promise.all(['photos', 'photo', 'albums', 'album'].map((key) =>
+        client.invalidateQueries({ queryKey: [key] })));
     },
   });
   const scan = useMutation({
@@ -112,6 +114,12 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
         )}
       </div>
       <ErrorNotice error={scan.error} />
+      {save.data && save.data.cleanupPending > 0 && (
+        <ErrorNotice
+          error={new Error(t('cleanupPending', { count: save.data.cleanupPending }))}
+          retry={() => save.mutate(paths)}
+        />
+      )}
       {removing !== null && (
         <ConfirmDialog
           label={t('removeSource')}

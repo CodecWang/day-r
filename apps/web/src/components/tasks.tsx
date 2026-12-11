@@ -30,7 +30,7 @@ function TaskItem({ task }: { task: TrackedTask }) {
     if (finished && !invalidated.current) {
       invalidated.current = true;
       void Promise.all(
-        ['photos', 'albums', 'album'].map((key) => client.invalidateQueries({ queryKey: [key] })),
+        ['photos', 'photo', 'albums', 'album'].map((key) => client.invalidateQueries({ queryKey: [key] })),
       );
     }
   }, [finished, client]);
@@ -68,6 +68,9 @@ function TaskItem({ task }: { task: TrackedTask }) {
         </div>
       )}
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+      {data && status === 'partial' && data.failed === 0 && (
+        <ErrorNotice error={new Error(t('cleanupIncomplete'))} />
+      )}
     </div>
   );
 }

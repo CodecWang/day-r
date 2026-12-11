@@ -8,16 +8,22 @@ Nx-generated backend library shared by API producers and the worker.
 - `createIngestionQueue`: fail-fast API producer, stable `taskId` job IDs.
 - `createIngestionWorker`: sequential consumer with retry-attempt context and
   Redis progress reporting.
-- `mediaPaths` / `resolveWithin`: shared storage layout and path containment.
-- `storageConfigFromEnv` / `resolveStorageDirectory`: deployment-independent
-  host-to-runtime path mapping, directory checks and source allowlist enforcement.
+- `getAppDataPaths` / `resolveWithin`: `APP_DATA_ROOT` layout (upload staging and
+  thumbnails) and path containment.
+- `storageEnvSchema`: shared environment parsing and storage validation,
+  composed into each application's configuration schema.
+- `resolveStorageDirectory`: direct absolute-path directory checks and source
+  allowlist enforcement.
 - `resolveUploadDirectory`: require a writable destination within a configured
   content source, not merely within a deployment storage root.
 
 Factories require an error logger and return explicit `ready` / `close` methods.
-API and worker must use the same Redis URL, prefix and storage mappings.
-Scan jobs carry host paths; workers resolve them against their own allowlist.
-The queue is named `photo-ingestion`, prefixed by `day-r` by default.
+API and worker must use the same Redis URL and storage paths.
+Scan jobs carry configured paths; workers validate them against their own allowlist.
+The queue is named `photo-ingestion`, with the fixed prefix `day-r`.
+Separate deployments must use separate Redis instances or logical databases.
+If upgrading from a custom prefix, drain that queue before switching both
+API and worker; existing jobs are not migrated automatically.
 Jobs have up to three attempts with exponential backoff; completed/failed jobs have
 bounded Redis retention. MySQL task records remain available after Redis
 job retention expires.

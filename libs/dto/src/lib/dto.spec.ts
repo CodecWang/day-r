@@ -6,9 +6,17 @@ import {
   photoListQuerySchema,
   settingsUpdateBodySchema,
   storagePathContains,
+  thumbnailQuerySchema,
 } from '../index.js';
 
 describe('request DTOs', () => {
+  it('accepts versioned four-tier URLs while rejecting unsupported preview parameters', () => {
+    expect(thumbnailQuerySchema.parse({ type: 'xl', v: '0123456789abcdef' })).toEqual({
+      type: 'xl', v: '0123456789abcdef',
+    });
+    expect(thumbnailQuerySchema.safeParse({ type: '4k' }).success).toBe(false);
+    expect(thumbnailQuerySchema.safeParse({ type: 'sm', retry: '1' }).success).toBe(false);
+  });
   it('coerces pagination and supplies sorting defaults', () => {
     expect(photoListQuerySchema.parse({ skip: '10', take: '100' })).toEqual({
       skip: 10,

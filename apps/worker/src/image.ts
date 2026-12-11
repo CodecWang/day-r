@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { encode } from 'blurhash';
 import exifr from 'exifr';
 import sharp, { type Metadata, type Sharp } from 'sharp';
-import { mediaPaths } from '@day-r/queue';
+import { getAppDataPaths } from '@day-r/queue';
 import { z } from 'zod';
 import type { ImportedImage } from './repository.ts';
 
@@ -25,13 +25,22 @@ const exifSchema = z.object({
   longitude: z.number().min(-180).max(180).optional(),
 });
 
-export function createImageProcessor(mediaRoot: string, logger: WorkerLogger) {
-  const paths = mediaPaths(mediaRoot);
+export function createImageProcessor(
+  mediaRoot: string,
+  logger: WorkerLogger,
+  remember?: (thumbnail: string, temporary: string) => Promise<void>,
+) {
+  // Content sources are mutable; cached file decoders can outlive an in-place replacement.
+  sharp.cache(false);
+
+  const paths = getAppDataPaths(mediaRoot);
+
   async function hashFile(path: string) {
     const hasher = createHash('md5');
     for await (const chunk of createReadStream(path)) hasher.update(chunk);
     return hasher.digest('hex');
   }
+
   return async function prepareImage(
     filePath: string,
     uploadDirectory?: string,
@@ -40,6 +49,7 @@ export function createImageProcessor(mediaRoot: string, logger: WorkerLogger) {
     let metadata: Metadata;
     let fileStat: Awaited<ReturnType<typeof stat>>;
     let hash: string;
+
     try {
       fileStat = await stat(filePath);
       hash = await hashFile(filePath);
@@ -48,6 +58,7 @@ export function createImageProcessor(mediaRoot: string, logger: WorkerLogger) {
     } catch (error) {
       throw new ImageInputError(`Cannot read image: ${filePath}`, { cause: error });
     }
+
     const base = sharp(filePath, { limitInputPixels: 100_000_000 }).rotate();
     async function render(image: Sharp) {
       try {
@@ -56,14 +67,23 @@ export function createImageProcessor(mediaRoot: string, logger: WorkerLogger) {
         throw new ImageInputError(`Cannot decode image: ${filePath}`, { cause: error });
       }
     }
+
     const thumbnailDir = join(paths.thumbnails, hash);
     await mkdir(thumbnailDir, { recursive: true });
     const thumbnails: ImportedImage['thumbnails'] = [];
-    for (const [type, size] of [
-      ['sm', 256],
-      ['md', 1024],
-      ['lg', 2048],
-    ] as const) {
+    const sourceSize = Math.max(metadata.width, metadata.height);
+    const tiers = (
+      [
+        ['sm', 320],
+        ['md', 640],
+        ['lg', 1280],
+        ['xl', 2560],
+      ] as const
+    )
+      .map(([type, size]) => ({ type, size: Math.min(size, sourceSize) }))
+      .filter((tier, index, all) => index === 0 || tier.size !== all[index - 1].size);
+
+    for (const [index, { type, size }] of tiers.entries()) {
       const { data, info } = await render(
         base
           .clone()
@@ -73,10 +93,19 @@ export function createImageProcessor(mediaRoot: string, logger: WorkerLogger) {
             fit: 'inside',
             withoutEnlargement: true,
           })
-          .webp({ quality: 80 }),
+          .avif({
+            quality: index === tiers.length - 1 ? 65 : 60,
+            effort: 4,
+            chromaSubsampling: '4:4:4',
+            bitdepth: 8,
+          }),
       );
-      const target = join(thumbnailDir, `${type}.webp`);
+
+      const version = createHash('sha256').update(data).digest('hex').slice(0, 16);
+      const filename = `${type}-${version}.avif`;
+      const target = join(thumbnailDir, filename);
       const temporary = `${target}.${photoId}.tmp`;
+      await remember?.(`${hash}/${filename}`, `${hash}/${filename}.${photoId}.tmp`);
       try {
         await writeFile(temporary, data, { flag: 'wx' });
         await rename(temporary, target);
@@ -85,11 +114,11 @@ export function createImageProcessor(mediaRoot: string, logger: WorkerLogger) {
       }
       thumbnails.push({
         type,
-        filePath: `${hash}/${type}.webp`,
+        filePath: `${hash}/${filename}`,
         size: info.size,
         width: info.width,
         height: info.height,
-        format: 'webp',
+        format: 'avif',
       });
     }
     const preview = await render(
@@ -148,6 +177,7 @@ export function createImageProcessor(mediaRoot: string, logger: WorkerLogger) {
       );
     }
     const rotated = [5, 6, 7, 8].includes(metadata.orientation ?? 1);
+
     return {
       photoId,
       hash,

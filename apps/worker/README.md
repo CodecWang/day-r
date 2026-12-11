@@ -31,15 +31,14 @@ precedence. The local `.env` file is ignored by Git.
 ```sh
 DATABASE_URL=mysql://USER:PASSWORD@127.0.0.1:3306/DATABASE
 REDIS_URL=redis://127.0.0.1:6379
-QUEUE_PREFIX=day-r
 APP_DATA_ROOT=/absolute/path/to/.day-r
 STORAGE_DIRS='[{"path":"/absolute/path/to/photos"}]'
 ```
 
 `DATABASE_URL`, `APP_DATA_ROOT` and `STORAGE_DIRS` are required.
-Redis URL and queue prefix default to the values shown. Both processes must
-use identical host-to-runtime storage mappings, including shared mounts when
-deployed in containers. See [deployment storage](../../docs/storage.md).
+Redis URL defaults to the value shown; the queue prefix is fixed to `day-r`. Both processes must
+use identical storage paths, including shared container mount targets.
+See [deployment storage](../../docs/storage.md).
 Use standalone Redis with `maxmemory-policy noeviction`; enable Redis persistence
 for durable jobs. Do not commit credentials.
 
@@ -56,11 +55,11 @@ pnpm exec nx serve api
 - **Scan:** recursively index supported image extensions; overlapping roots are
   collapsed and directory/file symlinks are not followed. Originals are never
   moved or deleted. All managed application data is excluded. Scan payloads
-  contain host paths, which the worker independently checks against its storage
-  allowlist and translates before enumeration.
+  contain configured paths, which the worker independently checks against its
+  storage allowlist before enumeration.
 - **Upload:** stream files to application-data `uploads/<taskId>/<randomId>` in
   the API, then persist originals as `<content-hash>.<format>` directly in the
-  explicitly requested `targetDir`. The worker rechecks that this host path is
+  explicitly requested `targetDir`. The worker rechecks that this source path is
   inside a current `photoDirs` content source and maps to a writable directory.
   Application data never archives originals. User filenames are metadata only
   and never become filesystem paths. Existing destination files are not

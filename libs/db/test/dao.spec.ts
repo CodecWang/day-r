@@ -26,6 +26,17 @@ function createClient() {
 const client = createClient();
 const transactionClient = createClient();
 
+const previewSelect = {
+  photoId: true, blurHash: true, birthTime: true, ratio: true,
+  Thumbnail: {
+    select: { type: true, size: true, width: true, height: true, format: true, filePath: true },
+  },
+} as const;
+type PreviewPhoto = {
+  photoId: string; blurHash: string; birthTime: Date; ratio: number;
+  Thumbnail: { type: string; size: number; width: number; height: number; format: string; filePath: string }[];
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -55,6 +66,7 @@ describe('DAO', () => {
         pinned: true,
         createdAt: true,
         _count: { select: { AlbumPhoto: true } },
+        Photo: { select: previewSelect },
       },
     });
     expectTypeOf(result).toEqualTypeOf<
@@ -65,6 +77,7 @@ describe('DAO', () => {
         pinned: boolean;
         createdAt: Date;
         _count: { AlbumPhoto: number };
+        Photo: PreviewPhoto | null;
       }[]
     >();
   });
@@ -89,10 +102,10 @@ describe('DAO', () => {
       },
       orderBy: { birthTime: 'desc' },
       take: 20,
-      select: { photoId: true, blurHash: true, birthTime: true, ratio: true },
+      select: previewSelect,
     });
     expectTypeOf(result).toEqualTypeOf<
-      { photoId: string; blurHash: string; birthTime: Date; ratio: number }[]
+      PreviewPhoto[]
     >();
   });
 
@@ -106,7 +119,7 @@ describe('DAO', () => {
         AlbumPhoto: { some: { albumId: 'album001' } },
         AND: undefined,
       },
-      select: { photoId: true, blurHash: true, birthTime: true, ratio: true },
+      select: previewSelect,
     });
   });
 

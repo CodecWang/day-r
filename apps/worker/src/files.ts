@@ -1,4 +1,5 @@
-import { opendir, realpath, stat } from 'node:fs/promises';
+import { access, lstat, opendir, realpath } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import { resolveWithin } from '@day-r/queue';
 import type { WorkerRepository } from './repository.ts';
@@ -52,13 +53,16 @@ export async function collectImages(directories: string[], excludedDirectories: 
   return { roots, files };
 }
 
-export async function reconcileFiles(roots: string[], repository: WorkerRepository) {
+export async function missingFiles(roots: string[], repository: WorkerRepository, confirmEmpty = false) {
+  const missing: string[] = [];
   for (const root of roots) {
+    await access(root, constants.R_OK | constants.X_OK);
     const prefix = root.endsWith(sep) ? root : root + sep;
     const records = await repository.filesWithin(prefix);
+    const absent: string[] = [];
     for (const { filePath } of records) {
       try {
-        await stat(filePath);
+        if (!(await lstat(filePath)).isFile()) absent.push(filePath);
       } catch (error) {
         if (
           !(error instanceof Error) ||
@@ -66,8 +70,13 @@ export async function reconcileFiles(roots: string[], repository: WorkerReposito
           (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')
         )
           throw error;
-        await repository.removeFile(filePath);
+        absent.push(filePath);
       }
     }
+    if (records.length > 0 && absent.length === records.length && !confirmEmpty)
+      throw new Error('All indexed files in a source are missing; verify the mount and rescan with confirmEmpty');
+    await access(root, constants.R_OK | constants.X_OK);
+    missing.push(...absent);
   }
+  return missing;
 }

@@ -1,0 +1,24 @@
+# Architecture Decision Records
+
+ADRs explain accepted architectural choices, their historical context,
+alternatives, and consequences. They are not a continuously updated description
+of the application; operational details belong in the relevant implementation
+documentation.
+
+No existing ADR template or numbering convention was found when this index was
+created. Records use sequential four-digit numbers and include Context,
+Decision, Alternatives Considered, and Consequences.
+
+| ADR | Decision | Status | Date |
+| --- | --- | --- | --- |
+| [0001](./0001-use-avif-for-photo-previews.md) | Use AVIF for photo previews | Accepted | 2026-12-11 |
+| [0002](./0002-use-four-photo-preview-size-tiers.md) | Use four photo-preview size tiers | Accepted | 2026-12-11 |
+
+## Supporting evidence
+
+Keep the measurements needed to understand a decision in its ADR. Put detailed
+results, methodology, environment, and limitations in a dated benchmark report,
+and link the ADR to that report. A later benchmark does not silently change an
+accepted decision.
+
+- [2026-12-11: Photo-preview compression benchmark](../benchmarks/2026-12-11-photo-preview-compression.md)

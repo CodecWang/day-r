@@ -14,7 +14,7 @@ export type StorageRootsDto = z.infer<typeof storageRootsDtoSchema>;
 export type StorageBrowseQuery = z.infer<typeof storageBrowseQuerySchema>;
 export type StorageBrowseDto = z.infer<typeof storageBrowseDtoSchema>;
 
-// DTO paths are normalized host paths; filesystem authorization stays on the server.
+// DTO paths are normalized absolute paths; filesystem authorization stays on the server.
 export function storagePathContains(parent: string, path: string) {
   const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(parent);
   const normalize = (value: string) =>

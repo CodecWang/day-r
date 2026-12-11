@@ -1,17 +1,25 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
+const singleDensityTest = test.extend({ deviceScaleFactor: 1 });
 const date = '2026-01-02T03:04:05.000Z';
-const photo = (index: number) => ({
+const smallAvif = Buffer.from(
+  'AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAAA+gABAAAAAAAAAD0AAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRtAAAAAAABAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgSACAAAAABRpc3BlAAAAAAAAALQAAAB4AAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAABFbWRhdBIACgk4Haz7tICGg0gyLhgbCYwSgAPKAAAAAAAQTGMMlAUD01SMbCM8kcmoddBMYwyUBQPTVIxsIzyRyao=',
+  'base64',
+);
+const photo = (index: number, ratio = 1.5) => ({
   photoId: `p${String(index).padStart(7, '0')}`,
-  ratio: 1.5,
+  ratio,
   blurHash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
   birthTime: date,
+  thumbnails: [
+    { type: 'md', size: 100, width: Math.round(ratio * 240), height: 240, format: 'webp', version: '1111111111111111' },
+    { type: 'lg', size: 400, width: Math.round(ratio * 240) * 4, height: 960, format: 'webp', version: '2222222222222222' },
+  ],
 });
 
 async function mockApi(page: Page, count: number | ((take: number) => number) = 2, ratios?: readonly number[], sourcePaths = ['/photos']) {
   const createPhotos = (count: number) => Array.from({ length: count }, (_, index) => ({
-    ...photo(index + 1),
-    ratio: ratios?.length ? ratios[index % ratios.length] : 1.5,
+    ...photo(index + 1, ratios?.length ? ratios[index % ratios.length] : 1.5),
   }));
   let generated = typeof count === 'number';
   let photos = createPhotos(typeof count === 'number' ? count : 0);
@@ -68,7 +76,10 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
       });
     }
     if (path === '/settings') {
-      if (method === 'PUT') settings = { ...settings, ...request.postDataJSON() };
+      if (method === 'PUT') {
+        settings = { ...settings, ...request.postDataJSON() };
+        return respond({ settings, cleanupPending: 0 });
+      }
       return respond(settings);
     }
     if (path === '/storage/roots') {
@@ -124,6 +135,7 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
                   ...album,
                   createdAt: date,
                   photosCount: membership.size,
+                  cover: photos.find((photo) => photo.photoId === album.coverId) ?? null,
                 })),
               },
             ]
@@ -199,7 +211,6 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
               gpsLatitude: 0,
               gpsLongitude: 0,
             },
-            thumbnails: [{ type: 'lg', size: 1024, width: 300, height: 200, format: 'webp' }],
           })
         : respond({ error: { code: 'NOT_FOUND', message: 'Photo not found' } }, 404);
     }
@@ -238,6 +249,7 @@ test('paginates albums using the response total and merges boundary groups', asy
     pinned: false,
     createdAt: date,
     photosCount: 0,
+    cover: null,
   }));
   let albums = createAlbums(0);
   await page.route('**/api/v1/albums?**', (route) => {
@@ -705,11 +717,11 @@ async function sampleViewer(page: Page, action: () => Promise<unknown>) {
   return samples;
 }
 
-test('morphs from a decoded thumbnail, upgrades resolution and closes to the current photo', async ({ page }, testInfo) => {
+singleDensityTest('morphs from a decoded thumbnail, upgrades resolution and closes to the current photo', async ({ page }, testInfo) => {
   await mockApi(page, 12, [2, 0.6, 1.5]);
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  await page.route('**/thumbnails?type=lg', async (route) => {
+  await page.route('**/thumbnails?type=lg*', async (route) => {
     await gate;
     await route.fallback();
   });
@@ -768,7 +780,7 @@ test('retains the current image on slow or failed navigation and ignores stale d
   const nextGate = new Promise<void>((resolve) => { releaseNext = resolve; });
   const staleGate = new Promise<void>((resolve) => { releaseStale = resolve; });
   let fail = true;
-  await page.route('**/photos/p0000002/thumbnails?type=lg', async (route) => {
+  await page.route('**/photos/p0000002/thumbnails?type=lg*', async (route) => {
     await nextGate;
     if (fail) {
       await route.fulfill({ status: 503, body: 'temporarily unavailable' });
@@ -776,7 +788,7 @@ test('retains the current image on slow or failed navigation and ignores stale d
       await route.fallback();
     }
   });
-  await page.route('**/photos/p0000003/thumbnails?type=lg', async (route) => {
+  await page.route('**/photos/p0000003/thumbnails?type=lg*', async (route) => {
     await staleGate;
     await route.fallback();
   });
@@ -823,7 +835,7 @@ test('retains the current image on slow or failed navigation and ignores stale d
 
 test('handles direct-link decode failures, missing close targets and narrow viewports', async ({ page }) => {
   await mockApi(page);
-  const broken = '**/photos/p0000001/thumbnails?type=lg';
+  const broken = '**/photos/p0000001/thumbnails?type=lg*';
   await page.route(broken, (route) => route.fulfill({ contentType: 'image/jpeg', body: 'not an image' }));
   await page.goto('/photos?photo=p0000001');
   const dialog = page.getByRole('dialog');
@@ -1037,7 +1049,7 @@ for (const width of [1280, 375]) {
               ? [{ title: '', photos: [photo(1)] }]
               : [{ title: '', albums: [{
                   albumId: 'album001', title: 'Weekend', coverId: null,
-                  pinned: false, createdAt: date, photosCount: 1,
+                  pinned: false, createdAt: date, photosCount: 1, cover: null,
                 }] }],
           },
         });
@@ -1122,7 +1134,7 @@ test('manages content sources with bounded browsing, individual scans and remova
   expect((await scanAll).postData()).toBeNull();
   await page.getByRole('button', { name: '移除内容源 /photos/2025', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: '移除内容源', exact: true });
-  await expect(confirm).toContainText('已索引的照片和磁盘文件都会保留');
+  await expect(confirm).toContainText('原图不会删除');
   await confirm.getByRole('button', { name: '取消', exact: true }).click();
   await expect(sources.getByText('/photos/2025', { exact: true })).toBeVisible();
   for (const [path, remaining] of [
@@ -1140,6 +1152,45 @@ test('manages content sources with bounded browsing, individual scans and remova
   await page.reload();
   await expect(page.getByRole('heading', { name: '暂无内容源', exact: true })).toBeVisible();
   expect(deletions).toEqual([]);
+});
+
+test('removing a source invalidates the photo index and exposes retryable cleanup warnings', async ({ page }) => {
+  await mockApi(page, 1);
+  let removed = false;
+  let cleanupPending = 1;
+  let writes = 0;
+  await page.route('**/api/v1/settings', async (route) => {
+    if (route.request().method() === 'PUT') {
+      writes++;
+      removed = true;
+      return route.fulfill({ json: { settings: { photoDirs: [] }, cleanupPending } });
+    }
+    return route.fulfill({ json: { photoDirs: removed ? [] : ['/photos'] } });
+  });
+  await page.route('**/api/v1/photos?**', (route) => route.fulfill({
+    json: {
+      groups: removed ? [] : [{ title: '', photos: [photo(1)] }],
+      total: removed ? 0 : 1, skip: 0, take: 10,
+    },
+  }));
+  await page.goto('/photos');
+  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+  await page.goto('/settings/sources');
+  await page.getByRole('button', { name: '移除内容源 /photos', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '移除内容源', exact: true });
+  await expect(dialog).toContainText('原图不会删除');
+  await dialog.getByRole('button', { name: '移除内容源', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const warning = page.getByRole('alert').filter({ hasText: '资源未能回收' });
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole('heading', { name: '暂无内容源', exact: true })).toBeVisible();
+  cleanupPending = 0;
+  await warning.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(warning).toHaveCount(0);
+  expect(writes).toBe(2);
+  await page.getByRole('link', { name: '照片', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '还没有照片', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toHaveCount(0);
 });
 
 test('content source children remain browsable but cannot be added beneath an existing parent', async ({ page }) => {
@@ -1663,8 +1714,16 @@ test('retries failed thumbnails without adding unsupported API query parameters'
   page,
 }) => {
   await mockApi(page);
+  const first = photo(1);
+  await page.route('**/api/v1/photos?**', (route) => route.fulfill({
+    json: {
+      groups: [{ title: '', photos: [{ ...first, thumbnails: first.thumbnails.slice(0, 1) }, photo(2)] }],
+      total: 2, skip: 0, take: 10,
+    },
+  }));
   let attempts = 0;
-  await page.route('**/api/v1/photos/p0000001/thumbnails?type=md', async (route) => {
+  await page.route('**/api/v1/photos/p0000001/thumbnails?type=md*', async (route) => {
+    expect([...new URL(route.request().url()).searchParams.keys()]).toEqual(['type', 'v']);
     attempts += 1;
     if (attempts === 1) return route.fulfill({ status: 404 });
     return route.fallback();
@@ -1677,6 +1736,117 @@ test('retries failed thumbnails without adding unsupported API query parameters'
     .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
     .toBeGreaterThan(0);
   expect(attempts).toBe(2);
+});
+
+singleDensityTest('upgrades available AVIF tiers without blanking or downgrading on resize', async ({ page }) => {
+  await mockApi(page, 1);
+  const thumbnails = [320, 640, 1280, 2560].map((width, index) => ({
+    type: ['sm', 'md', 'lg', 'xl'][index],
+    width, height: Math.round(width / 1.5), size: width,
+    format: 'avif', version: String(index + 1).repeat(16),
+  }));
+  const item = { ...photo(1), thumbnails };
+  await page.route('**/api/v1/photos?**', (route) => route.fulfill({
+    json: { groups: [{ title: '', photos: [item] }], total: 1, skip: 0, take: 10 },
+  }));
+  const requested: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/photos/p0000001/thumbnails?**', async (route) => {
+    const type = new URL(route.request().url()).searchParams.get('type');
+    const thumbnail = thumbnails.find((candidate) => candidate.type === type)!;
+    requested.push(type!);
+    if (type === 'lg') await gate;
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${thumbnail.width}" height="${thumbnail.height}"><rect width="100%" height="100%" fill="green"/></svg>`,
+    });
+  });
+  try {
+    await page.goto('/photos');
+    const tile = page.locator('[data-photo-id="p0000001"]');
+    const image = tile.locator('img');
+    await expect(image).toBeVisible();
+    const initial = await image.getAttribute('src');
+    await image.evaluate((element) => { element.dataset['instance'] = 'retained'; });
+    await tile.evaluate((element) => {
+      element.style.width = '900px';
+      element.style.height = '900px';
+    });
+    await expect.poll(() => requested.includes('lg')).toBe(true);
+    await expect(image).toHaveAttribute('src', initial!);
+    await expect(tile.locator('canvas')).toHaveCount(0);
+    release();
+    await expect(image).toHaveAttribute('src', /type=lg&v=/);
+    await expect(image).toHaveAttribute('data-instance', 'retained');
+    await tile.evaluate((element) => {
+      element.style.width = '100px';
+      element.style.height = '100px';
+    });
+    await expect.poll(() => tile.evaluate((element) => element.clientWidth)).toBe(100);
+    await expect(image).toHaveAttribute('src', /type=lg&v=/);
+    await page.setViewportSize({ width: 1800, height: 1200 });
+    await tile.getByRole('button', { name: /^照片 p/ }).click();
+    await expect(page.getByRole('dialog').locator('img[src*="type=xl"]')).toBeVisible();
+    expect(requested).toContain('xl');
+  } finally {
+    release();
+  }
+});
+
+test('shares the sole small preview between list and fullscreen without an original request', async ({ page }) => {
+  await mockApi(page, 1);
+  const item = {
+    ...photo(1), thumbnails: [{
+      type: 'sm', width: 180, height: 120, size: smallAvif.length,
+      format: 'avif', version: '1111111111111111',
+    }],
+  };
+  await page.route('**/api/v1/photos?**', (route) => route.fulfill({
+    json: { groups: [{ title: '', photos: [item] }], total: 1, skip: 0, take: 10 },
+  }));
+  await page.route('**/photos/p0000001/thumbnails?**', (route) =>
+    route.fulfill({ contentType: 'image/avif', body: smallAvif }));
+  const imageRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'image') imageRequests.push(request.url());
+  });
+  await page.goto('/photos');
+  const tile = page.locator('[data-photo-id="p0000001"]');
+  await expect(tile.locator('img')).toBeVisible();
+  await expect.poll(() => tile.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(180);
+  await tile.getByRole('button', { name: /^照片 p/ }).click();
+  await expect(page.getByRole('dialog').locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
+  expect(imageRequests.length).toBeGreaterThan(0);
+  expect(imageRequests.every((url) => url.includes('/thumbnails?type=sm&v='))).toBe(true);
+});
+
+test('loads album cover candidates without an extra photo-details request', async ({ page }) => {
+  await mockApi(page);
+  const cover = { ...photo(1), thumbnails: [{
+    type: 'sm', width: 180, height: 120, size: smallAvif.length,
+    format: 'avif', version: '1111111111111111',
+  }] };
+  await page.route('**/api/v1/albums?**', (route) => route.fulfill({
+    json: {
+      groups: [{ title: '', albums: [{
+        albumId: 'album001', title: 'Preview album', coverId: cover.photoId,
+        cover, pinned: false, createdAt: date, photosCount: 1,
+      }] }], total: 1, skip: 0, take: 10,
+    },
+  }));
+  await page.route('**/photos/p0000001/thumbnails?**', (route) =>
+    route.fulfill({ contentType: 'image/avif', body: smallAvif }));
+  const details: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/v1/photos/p0000001')
+      details.push(request.url());
+  });
+  await page.goto('/albums');
+  const image = page.getByRole('img', { name: '照片 p0000001', exact: true });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(180);
+  expect(details).toEqual([]);
 });
 
 test('shows API errors rather than an empty success state and supports retry', async ({ page }) => {

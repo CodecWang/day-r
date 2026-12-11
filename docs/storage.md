@@ -4,20 +4,16 @@
 
 | Layer       | Configuration         | Meaning                                                                                                                |
 | ----------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Deployment  | `APP_DATA_ROOT`       | One absolute **host-physical** directory, normally named `.day-r`; application cache and temporary upload staging      |
-| Deployment  | `STORAGE_DIRS`        | JSON array of `{ "path": "/host/root", "mountPath"?: "/runtime/root" }`; the directory browsing and scanning allowlist |
-| Application | Settings `photoDirs`  | Zero or more absolute **host-physical** content-source directories, selected after startup                             |
+| Deployment  | `APP_DATA_ROOT`       | One absolute **runtime** directory shared by API and worker; application cache and temporary upload staging      |
+| Deployment  | `STORAGE_DIRS`        | JSON array of `{ "path": "/absolute/root" }`; the directory browsing and scanning allowlist |
+| Application | Settings `photoDirs`  | Zero or more absolute content-source paths visible to the API and worker, selected after startup |
 
-`DAY_R_DATA_MOUNT_PATH` optionally maps the host data directory to a different
-runtime path. A root's `mountPath` serves the same purpose for that root. Omit
-both for manual deployment or same-path bind mounts. Docker-specific detection
-is unnecessary: API and worker always use the same mapping contract.
+All configured paths are used directly; there is no host-to-runtime path
+mapping. API and worker must use the same paths and see the same mounts.
 
-The host `path` is the canonical external identifier, **not merely a display
-label**. API responses, saved `photoDirs`, and queued scan jobs use host paths.
-Only filesystem operations translate them to runtime paths. API and worker must
-use identical configuration and see the same runtime mounts. The browser never
-reads the NAS filesystem directly.
+The configured `path` is the canonical identifier used by API responses, saved
+`photoDirs`, and queued scan jobs. The browser never reads the NAS filesystem
+directly.
 
 ```text
 /volume1/.day-r/         # APP_DATA_ROOT; writable by API and worker
@@ -51,14 +47,11 @@ permission on application data. Mount remote SMB/NFS storage on the server
 first; these settings are filesystem paths, not network URLs.
 Uploading additionally requires write permission on the selected destination.
 
-## Docker Compose mount contract
-
-For different host/container paths:
+## Docker Compose mounts
 
 ```dotenv
-APP_DATA_ROOT=/volume1/.day-r
-DAY_R_DATA_MOUNT_PATH=/var/lib/day-r
-STORAGE_DIRS='[{"path":"/volume1/photos","mountPath":"/storage/photos"},{"path":"/volume1/family","mountPath":"/storage/family"}]'
+APP_DATA_ROOT=/var/lib/day-r
+STORAGE_DIRS='[{"path":"/storage/photos"},{"path":"/storage/family"}]'
 ```
 
 Apply this fragment to **both** API and worker services in a deployment Compose
@@ -66,9 +59,8 @@ file. It specifies storage only, not a complete one-click stack or image build:
 
 ```yaml
 environment:
-  APP_DATA_ROOT: /volume1/.day-r
-  DAY_R_DATA_MOUNT_PATH: /var/lib/day-r
-  STORAGE_DIRS: '[{"path":"/volume1/photos","mountPath":"/storage/photos"},{"path":"/volume1/family","mountPath":"/storage/family"}]'
+  APP_DATA_ROOT: /var/lib/day-r
+  STORAGE_DIRS: '[{"path":"/storage/photos"},{"path":"/storage/family"}]'
 volumes:
   - type: bind
     source: /volume1/.day-r
@@ -89,11 +81,11 @@ volumes:
       create_host_path: false
 ```
 
-Create these host directories beforehand. Mount only intended source roots,
-not the entire NAS filesystem. Declaring a mapping does not create a mount;
-containers cannot discover or access an unmounted host directory.
-The photos mount above allows uploads; the family mount is scan-only.
-Keep mounts read-only where uploads are not needed.
+Create these host directories beforehand. Each `STORAGE_DIRS.path` must match
+the target path visible inside both containers. Mount only intended source
+roots, not the entire NAS filesystem. The photos mount above allows uploads;
+the family mount is scan-only. Keep mounts read-only where uploads are not
+needed.
 
 ## API contract
 
@@ -117,27 +109,100 @@ All paths below are relative to `/api/v1`:
   directories and children covered by an existing parent, while keeping them
   browsable. Selecting a parent of existing sources requires confirmation and
   replaces only the displayed children in one atomic settings update; unrelated
-  sources, indexed photos and original files are kept. The API rejects
+  sources and indexed photos still covered by the new parent are kept. Original
+  files are never deleted. The API rejects
   overlapping submissions rather than silently deleting or merging entries.
   Legacy overlapping settings remain readable and scannable.
+  A successful update returns `{ "settings": { ... }, "cleanupPending": 0 }`.
+  Removing a source detaches indexed paths no longer covered by any remaining
+  source, removes newly orphaned photos and their database associations, and
+  then synchronously reclaims their generated previews. A nonzero
+  `cleanupPending` reports file-reclamation failures after the settings/index
+  transaction committed; it does not mean the settings were rolled back.
 - `GET /settings` continues returning the saved settings, including `photoDirs`.
 - `POST /photos/scan` requires nonempty `photoDirs`, rechecks their availability
-  and boundaries, and enqueues **host paths**. Workers revalidate and translate
-  them using their own allowlist before reading. Saving settings does not start
-  a scan; changing sources does not delete already indexed photos.
+  and boundaries, and enqueues configured paths. Workers revalidate them using
+  their own allowlist before reading. Saving settings does not start
+  a scan. Removing sources does remove indexes that have no remaining source.
   An omitted body or `{}` scans all sources. An optional request
   `{ "photoDirs": ["/volume1/photos/school"] }` scans only those exact configured
   entries. Empty or unconfigured selections are rejected. Unselected offline
-  sources do not block individual scans. Removing a source does not cancel
-  previously queued scans.
+  sources do not block individual scans. Jobs recheck current configured
+  sources before processing and publishing files; removing a source can make
+  its previously queued jobs fail rather than reinsert removed indexes.
 - `POST /photos/upload` requires a multipart `targetDir` field containing an
-  existing writable **host path** equal to or inside a currently configured
+  existing writable absolute path equal to or inside a currently configured
   `photoDirs` entry. Being inside a storage root alone is insufficient. The API
   checks this before enqueueing, and the worker rechecks against current settings
   when processing. There is no implicit default directory. Source removal or
   permission changes can cause queued uploads to fail; staging is then retained.
   Originals are saved directly as `<content-hash>.<format>` in the destination,
   never under `APP_DATA_ROOT`. Client filenames are metadata only.
+
+## Synchronous index and resource cleanup
+
+The first version uses the existing database schema. It adds no source registry,
+deletion table, persistent source revision, scheduled GC, or separate cleanup
+queue. Index deletion and file reclamation run in the scan/source-update
+operation itself.
+
+After a complete, error-free scan, the worker checks indexed paths within only
+the scanned roots. Confirmed missing paths are detached. Root identity and
+accessibility are checked again before reconciliation; failed traversal,
+unavailable roots, or image-processing failures do not trigger missing-file
+reconciliation. If every previously indexed file in a source has disappeared,
+automatic deletion is refused: an unmounted NAS can leave an accessible empty
+directory. Verify the source first, then explicitly submit
+`POST /api/v1/photos/scan` with
+`{ "photoDirs": ["/volume1/photos/school"], "confirmEmpty": true }` to authorize
+that reconciliation. This confirmation never deletes originals.
+
+A photo is removed only when it has no `PhotoFile` references left. The
+transaction clears album covers pointing at the removed photo and deletes the
+photo; database cascades remove EXIF, thumbnail metadata, and album membership.
+Albums themselves remain. A duplicate with another indexed file/source remains
+available. Replacing a file's contents at the same path also checks whether
+reassigning that path orphaned the previous content-hash record.
+The declared runtime storage root must remain resolvable when removing a source
+so canonical indexed paths can be matched safely; a missing child source does
+not itself prevent explicit removal. If that root cannot be resolved, settings
+and index changes fail rather than guess which paths to detach.
+
+When a parent source replaces a child, paths covered by the parent are retained,
+not deleted and reimported. Removing a source is different from an unavailable
+source: removal is an explicit index-removal request, whereas an I/O failure
+does not authorize deletion. Re-adding a source later does not restore deleted
+album memberships or old photo IDs automatically.
+
+The API and ingestion worker use a database-scoped MariaDB/MySQL advisory lock
+on a dedicated connection while modifying source/index state or publishing and
+reclaiming previews. The lock adds no table or rows; disconnecting releases it.
+This intentionally serializes those mutations, including per-photo encoding,
+but does not lock normal library reads. Source removal and large cleanup
+operations can therefore take longer or report the library as busy. Do not mix
+old and new API/worker releases, since older writers do not participate in this
+coordination.
+
+Files are deleted only after the index transaction commits. Deletion rechecks
+thumbnail references while holding the same mutation lock and operates only
+inside managed `thumbnails` or an exact completed-upload task directory.
+Path traversal and symlink traversal are rejected. Originals, active uploads,
+failed/partial uploads that can contain the only copy, and unknown staging
+directories are not swept.
+
+Known generated paths are tracked in the creating process. Failed deletions are
+logged and retained in that process for the next scan/settings operation to
+retry. A scan with successful indexing but failed file cleanup reports `partial`;
+source updates return the remaining count separately. **These retry paths are
+not durable across process restarts**, and another process does not inherit
+them. There is no full-directory orphan-file sweep; historical files without
+database references may require manual recovery using logs.
+
+Current configuration checks prevent writes to a source while it is removed.
+There is deliberately no persistent generation token in this version: removing
+and re-adding the same source before an old job resumes is not isolated from
+that old job. Stronger source-generation isolation and restart-safe file retry
+remain deferred.
 
 A source may equal a root or be any existing readable descendant.
 `/volume1/photos-other` is not inside `/volume1/photos`. Traversal outside a root,
@@ -150,10 +215,9 @@ directories 503 (`STORAGE_UNAVAILABLE`, logged). Unexpected I/O errors return a
 logged generic 500. Unavailable directories are not automatically removed from
 settings or treated as deleted photos. Root listing does not probe mount health.
 
-Deployment paths must be absolute. Host roots must not overlap one another,
-and runtime root mappings must not overlap one another, to avoid ambiguous
-translation. Roots cannot be inside application data. Application data may be
-nested under a source root, but remains excluded from browsing and scanning.
+Deployment paths must be absolute. Storage roots must not overlap one another
+or be inside application data. Application data may be nested under a source
+root, but remains excluded from browsing and scanning.
 Deployment configuration is not editable through settings; changing mounts or
 roots requires restarting both backend processes.
 
@@ -161,18 +225,77 @@ This application currently has no authentication. These endpoints reveal NAS
 directory names; expose them only to a trusted local network/interface until
 authentication and authorization are added.
 
+## Photo previews and rescan rollout
+
+Newly imported or rescanned photos use AVIF previews with long-edge ceilings of
+320 (`sm`), 640 (`md`), 1280 (`lg`), and 2560 (`xl`) pixels. Aspect ratio is
+preserved and small sources are not enlarged. Duplicate output sizes are stored
+once: a 180 px source has one 180 px `sm` preview, while a 900 px source has
+320/640/900 px previews. All non-terminal outputs use AVIF quality 60; the
+largest available preview uses quality 65, including for small sources.
+Encoding uses effort 4, 8-bit output, and 4:4:4 chroma sampling.
+The worker disables Sharp/libvips operation caching because a source path can be
+overwritten between scans. Otherwise a long-running process can combine a new
+file hash with cached dimensions or decoded pixels from the previous file.
+Deleting generated files does not clear that in-memory cache. Restart workers
+when deploying this policy, then rescan sources to replace affected previews.
+This does not disable HTTP/browser caching of versioned preview URLs.
+
+Previews are extra storage alongside originals, not replacements for them.
+Browsing, including fullscreen, uses only previews. If no candidate meets the
+display demand, the largest available preview is used, not an original-file
+fallback. Browsers must support AVIF for new resources; no second WebP set is
+generated. A fifth 4K tier remains out of scope.
+
+Photo lists and details return `thumbnails`, with each candidate's `type`, byte
+`size`, actual `width`/`height`, `format`, and opaque `version`. Album lists return
+the same metadata under `cover` (or `null`). No thumbnail filesystem path is
+exposed. The frontend measures the image container and uses fit/crop behavior
+and DPR to select an existing candidate. A decoded image remains visible until
+an upgrade is decoded; shrinking a container does not downgrade a decoded image.
+Previews are already encoded by the worker and are not re-encoded by Next.js.
+
+`GET /api/v1/photos/:photoId/thumbnails?type=sm&v=<version>` streams the selected
+stored preview with its actual MIME type. `type` accepts `sm`, `md`, `lg`, and
+`xl`; omission retains the legacy `md` default, which may not exist for a small
+source. Clients must use advertised candidates rather than assume four files
+exist. Missing candidates return 404, never an original or an invented tier.
+The optional `v` is a 16-character lowercase hexadecimal cache key from metadata,
+not a historical-resource selector; the endpoint resolves the current stored
+candidate. Content-versioned AVIF filenames change the cache key when the
+encoded representation changes, without overwriting the old preview bytes.
+
+Existing WebP records remain readable using their stored format and dimensions;
+the frontend does not infer a size from `sm`/`md`/`lg`. To upgrade existing photos,
+trigger a scan for their configured content source from Settings, or use
+`POST /api/v1/photos/scan` with the selected configured `photoDirs`. No
+whole-library re-encoding runs automatically at startup, and no database schema
+migration is required.
+
+During rescan the worker writes all new files before transactionally replacing
+the photo's preview records. Only after the database update succeeds does it
+remove replaced files referenced by the previous records. Cleanup errors are
+logged and make the operation partial; they do not undo a successful
+replacement. Existing-photo scan counters
+continue counting the photo as skipped/deduplicated even though its previews
+are refreshed. Originals, photo IDs, album memberships, and cover IDs are kept.
+Keep the API, worker, and web application on the same release for the new
+candidate metadata contract; older API responses without candidate metadata are
+not the legacy-asset compatibility mechanism.
+
+For rationale and measurements, see
+[ADR 0001](./architecture/decisions/0001-use-avif-for-photo-previews.md),
+[ADR 0002](./architecture/decisions/0002-use-four-photo-preview-size-tiers.md), and
+the [compression benchmark](./architecture/benchmarks/2026-12-11-photo-preview-compression.md).
+
 ## Migration from MEDIA_ROOT
 
-`MEDIA_ROOT` is replaced, not silently used as a fallback. For manual deployment,
-set `APP_DATA_ROOT` to the previous `MEDIA_ROOT` value; no data needs moving.
-For containers, set it to the actual host data directory and set
-`DAY_R_DATA_MOUNT_PATH` to the previous in-container `MEDIA_ROOT`.
+`MEDIA_ROOT` is replaced, not silently used as a fallback. Set `APP_DATA_ROOT`
+to the previous `MEDIA_ROOT` value; no data needs moving. For containers, this
+is the in-container application data path.
 
-Declare all intended source roots explicitly. Existing `photoDirs` remain
-unchanged when already expressed as host paths; container-local entries must
-be saved again using host paths. Drain queued scans before switching, because
-old scan payloads may contain container-local paths and will now fail validation.
-Current `PhotoFile` records still store runtime absolute paths: preserve existing
-runtime mount locations across redeployments to retain file identity. Changing
-those locations requires a separate data migration; this change does not
-silently rewrite database records.
+Declare all intended source roots explicitly using the absolute paths visible
+to both API and worker. `APP_DATA_ROOT` must also use the path visible inside
+the container. Changing source paths still requires a separate data migration
+to keep existing `PhotoFile` records consistent; this change does not silently
+rewrite database records.

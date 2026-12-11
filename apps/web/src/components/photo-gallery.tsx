@@ -76,6 +76,7 @@ function PhotoTile({
       <PhotoImage
         id={photo.photoId}
         hash={photo.blurHash}
+        thumbnails={photo.thumbnails}
         fit={arrangement === 'square' ? 'cover' : 'contain'}
         className={cn(
           'transition-transform duration-200 motion-reduce:transition-none',
@@ -385,7 +386,7 @@ export function PhotoGallery({
                   layout={state.arrangement}
                   photos={group.photos.map((photo) => ({
                     ...photo,
-                    src: thumbnailUrl(photo.photoId),
+                    src: photo.thumbnails[0] ? thumbnailUrl(photo.photoId, photo.thumbnails[0]) : '',
                     width: photo.ratio * 1000,
                     height: 1000,
                     key: photo.photoId,
@@ -444,6 +445,7 @@ export function PhotoGallery({
             key="photo-viewer"
             id={viewerId}
             ids={photos.map((photo) => photo.photoId)}
+            photos={photos}
             origin={openingSource?.thumbnail?.id === viewerId ? openingSource : null}
             getSource={getSource}
             onDisplayChange={setHiddenPhoto}

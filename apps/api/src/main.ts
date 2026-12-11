@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @nx-target-name: serve
 import { createDaos, PrismaClient } from '@day-r/db';
-import { createIngestionQueue, storageConfigFromEnv } from '@day-r/queue';
+import { createIngestionQueue, storageEnvSchema } from '@day-r/queue';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import Fastify from 'fastify';
 import { z } from 'zod';
@@ -15,18 +15,16 @@ async function main() {
       HOST: z.string().min(1).default('127.0.0.1'),
       API_PORT: z.coerce.number().int().min(1).max(65535).default(1225),
       REDIS_URL: z.url().default('redis://127.0.0.1:6379'),
-      QUEUE_PREFIX: z.string().min(1).default('day-r'),
     })
+    .and(storageEnvSchema.transform((storage) => ({ storage })))
     .parse(process.env);
 
-  const storage = storageConfigFromEnv(process.env);
   const prisma = new PrismaClient({
     adapter: new PrismaMariaDb(config.DATABASE_URL),
   });
   const server = Fastify({ logger: true });
-  const queue = createIngestionQueue(
-    { redisUrl: config.REDIS_URL, prefix: config.QUEUE_PREFIX },
-    (error) => server.log.error(error, 'Queue Redis error'),
+  const queue = createIngestionQueue({ redisUrl: config.REDIS_URL }, (error) =>
+    server.log.error(error, 'Queue Redis error'),
   );
   server.addHook('onClose', async () => {
     try {
@@ -49,7 +47,7 @@ async function main() {
     await queue.ready();
     await server.register(app, {
       database: createDatabase(prisma),
-      storage,
+      storage: config.storage,
       ingestion: { queue, daos: createDaos(prisma) },
     });
     await server.listen({ host: config.HOST, port: config.API_PORT });

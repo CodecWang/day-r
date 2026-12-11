@@ -20,12 +20,14 @@ export const uploadFieldsSchema = z.strictObject({
   albumIds: z.array(idSchema).max(1000).default([]),
 });
 export const thumbnailQuerySchema = z.strictObject({
-  type: z.enum(['sm', 'md', 'lg']).default('md'),
+  type: z.enum(['sm', 'md', 'lg', 'xl']).default('md'),
+  v: z.string().regex(/^[a-f0-9]{16}$/).optional(),
 });
 export const photoDirectoriesSchema = z.array(z.string().min(1)).min(1).max(100);
 export const scanBodySchema = z
   .strictObject({
     photoDirs: photoDirectoriesSchema.optional(),
+    confirmEmpty: z.boolean().optional(),
   })
   .nullish();
 

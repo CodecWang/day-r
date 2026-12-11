@@ -23,10 +23,14 @@ import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
 import { Button } from './ui/button';
 import { PortalScope } from './ui/portal-scope';
 import { ActionToolbar } from './ui/action-toolbar';
+import type { PhotoDto } from '@day-r/dto';
+import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
+import { selectPreview } from '@/lib/photo-previews';
 
 export function PhotoViewer({
   id,
   ids,
+  photos,
   onNavigate,
   onClose,
   origin,
@@ -35,6 +39,7 @@ export function PhotoViewer({
 }: {
   id: string;
   ids: string[];
+  photos: PhotoDto[];
   onNavigate: (id: string) => void;
   onClose: () => void;
   origin: ImageOrigin | null;
@@ -67,7 +72,22 @@ export function PhotoViewer({
     safeToRemove?.();
   };
   const displayedId = frame?.id ?? id;
-  const imageQuery = useQuery({ ...viewerImageOptions(id), enabled: present });
+  const viewport = usePreviewBounds(stage);
+  const listedPhoto = photos.find((photo) => photo.photoId === id);
+  const metadataQuery = useQuery({
+    queryKey: ['photo', id],
+    queryFn: ({ signal }) => api.photo(id, signal),
+    enabled: present && !listedPhoto,
+  });
+  const metadata = listedPhoto ?? metadataQuery.data;
+  const { candidate, commit } = usePreviewCandidate(id, metadata?.thumbnails ?? [], viewport, 'contain');
+  const imageQuery = useQuery({
+    ...viewerImageOptions(id, candidate),
+    enabled: present && !!metadata && viewport.width > 0 && viewport.height > 0,
+  });
+  useEffect(() => {
+    if (imageQuery.data) commit();
+  }, [imageQuery.data, commit]);
   const query = useQuery({
     queryKey: ['photo', displayedId],
     queryFn: ({ signal }) => api.photo(displayedId, signal),
@@ -162,14 +182,20 @@ export function PhotoViewer({
     client.removeQueries(obsolete);
     for (const neighbor of [previous, next]) {
       if (!neighbor) continue;
-      void client.prefetchQuery(viewerImageOptions(neighbor));
+      const neighborPhoto = photos.find((photo) => photo.photoId === neighbor);
+      if (neighborPhoto && viewport.width > 0 && viewport.height > 0) {
+        void client.prefetchQuery(viewerImageOptions(
+          neighbor,
+          selectPreview(neighborPhoto.thumbnails, viewport, 'contain'),
+        ));
+      }
       void client.prefetchQuery({
         queryKey: ['photo', neighbor],
         queryFn: ({ signal }) => api.photo(neighbor, signal),
         staleTime: 30_000,
       });
     }
-  }, [id, previous, next, frame?.id, present, client]);
+  }, [id, previous, next, frame?.id, present, client, photos, viewport]);
 
   const photo = query.data;
   return (
@@ -320,7 +346,7 @@ export function PhotoViewer({
               <Loading />
             </div>
           )}
-          {(imageQuery.error || query.error) && (
+          {(imageQuery.error || query.error || metadataQuery.error) && (
             <div className="pointer-events-auto absolute right-4 bottom-4 left-4 z-30 space-y-2">
               {imageQuery.error && (
                 <ErrorNotice
@@ -330,6 +356,9 @@ export function PhotoViewer({
               )}
               {query.error && (
                 <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+              )}
+              {metadataQuery.error && displayedId !== id && (
+                <ErrorNotice error={metadataQuery.error} retry={() => void metadataQuery.refetch()} />
               )}
             </div>
           )}

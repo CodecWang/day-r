@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { open, realpath, rm } from 'node:fs/promises';
 import type { createDaos } from '@day-r/db';
 import { photoDirectoriesSchema, taskDtoSchema, type TaskAccepted, type TaskDto } from '@day-r/dto';
-import { mediaPaths, resolveWithin, type IngestionJob, type IngestionQueue } from '@day-r/queue';
+import { getAppDataPaths, resolveWithin, type IngestionJob, type IngestionQueue } from '@day-r/queue';
 import type { Database } from '../database.ts';
 import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../http-errors.ts';
 import type { StorageService } from './storage.ts';
@@ -19,7 +19,7 @@ export function createIngestionService(
   storage: StorageService,
   dataRoot: string,
 ) {
-  const paths = mediaPaths(dataRoot);
+  const paths = getAppDataPaths(dataRoot);
   const tasks = options.daos.queueTask;
   async function readPhotoDirs(): Promise<unknown> {
     const setting = await database.daos.setting.findByKey('photoDirs');
@@ -40,7 +40,7 @@ export function createIngestionService(
     }
   }
   return {
-    async scan(selectedDirs?: string[]): Promise<TaskAccepted> {
+    async scan(selectedDirs?: string[], confirmEmpty = false): Promise<TaskAccepted> {
       const configured = photoDirectoriesSchema.safeParse(await readPhotoDirs());
       if (!configured.success) throw new BadRequestError('Configure photoDirs before scanning');
       if (selectedDirs?.some((path) => !configured.data.includes(path))) {
@@ -49,7 +49,7 @@ export function createIngestionService(
       const photoDirs = await storage.validatePhotoDirs(selectedDirs ?? configured.data, false);
       const taskId = randomBytes(6).toString('base64url');
       await tasks.create({ taskId, type: 'scan' });
-      return enqueue({ type: 'scan', taskId, photoDirs });
+      return enqueue({ type: 'scan', taskId, photoDirs, confirmEmpty });
     },
 
     async upload(

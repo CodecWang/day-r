@@ -10,63 +10,45 @@ const absolutePath = z
     (value) => isAbsolute(value) && !value.includes('\0'),
     'An absolute path without null bytes is required',
   );
-const pathMappingSchema = z.strictObject({
-  path: absolutePath,
-  mountPath: absolutePath.optional(),
-});
-
-export const storageConfigSchema = z.strictObject({
-  data: pathMappingSchema,
-  roots: z.array(pathMappingSchema).min(1).max(100),
-});
-export type StorageConfig = z.infer<typeof storageConfigSchema>;
+const storageDirsEnvSchema = z
+  .string()
+  .transform((value) => JSON.parse(value))
+  .pipe(
+    z
+      .array(z.strictObject({ path: absolutePath }))
+      .min(1)
+      .max(100),
+  )
+  .transform((directories) => directories.map(({ path }) => path));
 
 export function containsPath(root: string, path: string) {
   const child = relative(resolve(root), resolve(path));
   return child === '' || (child !== '..' && !child.startsWith(`..${sep}`) && !isAbsolute(child));
 }
 
-export function createStorageConfig(input: StorageConfig): StorageConfig {
-  const parsed = storageConfigSchema.parse(input);
-  const normalize = (mapping: StorageConfig['data']) => ({
-    path: resolve(mapping.path),
-    mountPath: resolve(mapping.mountPath ?? mapping.path),
-  });
-  const config = { data: normalize(parsed.data), roots: parsed.roots.map(normalize) };
-  for (const [index, root] of config.roots.entries()) {
-    if (
-      containsPath(config.data.path, root.path) ||
-      containsPath(config.data.mountPath, root.mountPath)
-    ) {
-      throw new Error('Storage roots must not be inside APP_DATA_ROOT');
-    }
-    for (const other of config.roots.slice(0, index)) {
-      if (
-        containsPath(root.path, other.path) ||
-        containsPath(other.path, root.path) ||
-        containsPath(root.mountPath, other.mountPath) ||
-        containsPath(other.mountPath, root.mountPath)
-      ) {
-        throw new Error('Storage root mappings must not overlap');
+export const storageEnvSchema = z
+  .object({
+    APP_DATA_ROOT: absolutePath,
+    STORAGE_DIRS: storageDirsEnvSchema,
+  })
+  .transform(({ APP_DATA_ROOT, STORAGE_DIRS }) => {
+    const config = {
+      appDataRoot: resolve(APP_DATA_ROOT),
+      storageDirs: STORAGE_DIRS.map((path) => resolve(path)),
+    };
+    for (const [index, root] of config.storageDirs.entries()) {
+      if (containsPath(config.appDataRoot, root)) {
+        throw new Error('Storage roots must not be inside APP_DATA_ROOT');
+      }
+      for (const other of config.storageDirs.slice(0, index)) {
+        if (containsPath(root, other) || containsPath(other, root)) {
+          throw new Error('Storage roots must not overlap');
+        }
       }
     }
-  }
-  return config;
-}
-
-export function storageConfigFromEnv(env: NodeJS.ProcessEnv): StorageConfig {
-  const values = z
-    .object({
-      APP_DATA_ROOT: absolutePath,
-      DAY_R_DATA_MOUNT_PATH: absolutePath.optional(),
-      STORAGE_DIRS: z.string().min(1),
-    })
-    .parse(env);
-  return createStorageConfig({
-    data: { path: values.APP_DATA_ROOT, mountPath: values.DAY_R_DATA_MOUNT_PATH },
-    roots: JSON.parse(values.STORAGE_DIRS),
+    return config;
   });
-}
+export type StorageConfig = z.output<typeof storageEnvSchema>;
 
 export class StorageAccessError extends Error {
   constructor(
@@ -79,7 +61,7 @@ export class StorageAccessError extends Error {
 }
 
 export async function resolveDataDirectory(config: StorageConfig) {
-  const path = config.data.mountPath ?? config.data.path;
+  const path = config.appDataRoot;
   try {
     return await realpath(path);
   } catch (error) {
@@ -90,37 +72,42 @@ export async function resolveDataDirectory(config: StorageConfig) {
 
 export async function resolveStorageDirectory(
   config: StorageConfig,
-  hostPath: string,
+  path: string,
   writable = false,
 ) {
-  if (!isAbsolute(hostPath) || hostPath.includes('\0')) {
+  if (!isAbsolute(path) || path.includes('\0')) {
     throw new StorageAccessError('invalid', 'An absolute storage path is required');
   }
-  const path = resolve(hostPath);
-  const root = config.roots.find((root) => containsPath(root.path, path));
-  if (!root || containsPath(config.data.path, path)) {
+
+  const resolvedPath = resolve(path);
+  const root = config.storageDirs.find((root) => containsPath(root, resolvedPath));
+  if (!root || containsPath(config.appDataRoot, resolvedPath)) {
     throw new StorageAccessError('invalid', 'Directory is outside the available storage roots');
   }
+
   try {
-    const mountedRoot = await realpath(root.mountPath ?? root.path);
-    let mountedPath = mountedRoot;
-    const child = relative(root.path, path);
+    const canonicalRoot = await realpath(root);
+    let candidate = canonicalRoot;
+    const child = relative(root, resolvedPath);
     for (const part of child ? child.split(sep) : []) {
-      mountedPath = join(mountedPath, part);
-      if ((await lstat(mountedPath)).isSymbolicLink()) {
+      candidate = join(candidate, part);
+      if ((await lstat(candidate)).isSymbolicLink()) {
         throw new StorageAccessError('invalid', 'Symbolic link directories are not supported');
       }
     }
-    const canonical = await realpath(mountedPath);
+
+    const canonical = await realpath(candidate);
     if (
-      !containsPath(mountedRoot, canonical) ||
+      !containsPath(canonicalRoot, canonical) ||
       containsPath(await resolveDataDirectory(config), canonical)
     ) {
       throw new StorageAccessError('invalid', 'Directory is outside the available storage roots');
     }
+
     if (!(await lstat(canonical)).isDirectory()) {
       throw new StorageAccessError('invalid', 'Storage path must be a directory');
     }
+
     await access(canonical, constants.R_OK | constants.X_OK | (writable ? constants.W_OK : 0));
     return canonical;
   } catch (error) {
@@ -128,6 +115,7 @@ export async function resolveStorageDirectory(
       if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
         throw new StorageAccessError('missing', 'Storage directory not found', { cause: error });
       }
+
       if (error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EROFS') {
         throw new StorageAccessError('unavailable', 'Storage directory is not accessible', {
           cause: error,
@@ -140,27 +128,27 @@ export async function resolveStorageDirectory(
 
 export async function resolveUploadDirectory(
   config: StorageConfig,
-  hostPath: string,
+  path: string,
   photoDirs: unknown,
 ) {
   const parsed = z.array(absolutePath).min(1).max(100).safeParse(photoDirs);
-  if (!parsed.success || !parsed.data.some((directory) => containsPath(directory, hostPath))) {
+  if (!parsed.success || !parsed.data.some((directory) => containsPath(directory, path))) {
     throw new StorageAccessError(
       'invalid',
       'targetDir must be inside a configured photoDirs directory',
     );
   }
-  return resolveStorageDirectory(config, hostPath, true);
+  return resolveStorageDirectory(config, path, true);
 }
 
-export function mediaPaths(root: string) {
-  if (!isAbsolute(root)) {
+export function getAppDataPaths(appDataRoot: string) {
+  if (!isAbsolute(appDataRoot)) {
     throw new Error('Application data must use an absolute path shared by API and worker');
   }
   return {
-    root: resolve(root),
-    uploads: join(root, 'uploads'),
-    thumbnails: join(root, 'thumbnails'),
+    root: resolve(appDataRoot),
+    uploads: join(appDataRoot, 'uploads'),
+    thumbnails: join(appDataRoot, 'thumbnails'),
   };
 }
 

@@ -8,6 +8,7 @@ export const ingestionJobSchema = z.discriminatedUnion('type', [
     type: z.literal('scan'),
     taskId: idSchema,
     photoDirs: z.array(absolutePath).min(1),
+    confirmEmpty: z.boolean().optional(),
   }),
   z.strictObject({
     type: z.literal('upload'),
@@ -36,7 +37,6 @@ export interface JobContext {
 }
 export interface QueueConfig {
   redisUrl: string;
-  prefix?: string;
 }
 export interface IngestionQueue {
   add(data: IngestionJob): Promise<{ jobId: string }>;

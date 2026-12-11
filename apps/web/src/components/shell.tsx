@@ -19,7 +19,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const anchor = useMemo(() => ({ layoutId, setExpanded }), [layoutId]);
   return (
     <ShellAnchorContext value={anchor}>
-      <main className="min-h-dvh pb-[calc(6rem+env(safe-area-inset-bottom))]">
+      <main className="min-h-dvh pb-[env(safe-area-inset-bottom)]">
         {children}
         <TaskPanel />
       </main>

@@ -30,6 +30,9 @@ items, photo hit areas, and specialized selection controls retain their roles.
 Inputs, cards, menus, and dialogs are not covered by the pill-button rule.
 An expanded toolbar panel is a dialog surface, not a pill-shaped action bar.
 
+The floating Shell bar overlays page content. Keep only device safe-area padding
+at the bottom of `main`, without extra spacing to avoid the bar.
+
 Keep photo-selection actions in the sticky `ActionToolbar`, not in conditional
 rows above the photo list. In albums, show "Set as cover" only for a single
 selected photo. On small screens, keep add-to-album and clear-selection actions

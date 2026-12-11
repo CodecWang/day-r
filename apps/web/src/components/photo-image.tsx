@@ -6,6 +6,8 @@ import Image from 'next/image';
 import { thumbnailUrl } from '@/lib/api';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
+import type { ThumbnailDto } from '@day-r/dto';
+import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
 
 export function PhotoImage({
   id,
@@ -13,18 +15,66 @@ export function PhotoImage({
   large = false,
   className,
   fit,
+  thumbnails,
 }: {
   id: string;
   hash?: string;
   large?: boolean;
   className?: string;
   fit?: 'cover' | 'contain';
+  thumbnails: ThumbnailDto[];
 }) {
   const t = useTranslations();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const bounds = usePreviewBounds(container);
+  const imageFit = fit ?? (large ? 'contain' : 'cover');
+  const { candidate, commit } = usePreviewCandidate(id, thumbnails, bounds, imageFit);
+  const src = candidate ? thumbnailUrl(id, candidate) : undefined;
+  const [visible, setVisible] = useState(large);
+  const [decoded, setDecoded] = useState<{ id: string; src: string }>();
+  const [paintedId, setPaintedId] = useState<string>();
+  const [failure, setFailure] = useState<{ id: string; src: string | undefined }>();
+  const loaded = decoded?.id === id;
+  const painted = paintedId === id;
+  const failed = visible && ((!thumbnails.length) || (failure?.id === id && failure.src === src));
   const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!container || visible) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: '200px' });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [container, visible]);
+
+  useEffect(() => {
+    if (!visible || !src) return;
+    let cancelled = false;
+    const image = new window.Image();
+    image.decoding = 'async';
+    image.src = src;
+    void image.decode().then(() => {
+      if (!cancelled) {
+        commit();
+        setDecoded({ id, src });
+        setFailure(undefined);
+      }
+    }).catch((error: unknown) => {
+      if (!cancelled) {
+        console.error('Photo preview could not be decoded', id, error);
+        setFailure({ id, src });
+      }
+    });
+    return () => {
+      cancelled = true;
+      image.removeAttribute('src');
+    };
+  }, [id, src, visible, attempt, commit]);
 
   useEffect(() => {
     if (!hash) return;
@@ -41,8 +91,8 @@ export function PhotoImage({
   }, [hash, id]);
 
   return (
-    <div className={cn('relative h-full w-full overflow-hidden bg-muted', className)}>
-      {hash && !loaded && (
+    <div ref={setContainer} className={cn('relative h-full w-full overflow-hidden bg-muted', className)}>
+      {hash && !painted && (
         <canvas
           ref={canvas}
           width={32}
@@ -51,25 +101,26 @@ export function PhotoImage({
           aria-hidden
         />
       )}
-      {!failed && (
+      {loaded && (
         <Image
-          key={attempt}
-          src={thumbnailUrl(id, large ? 'lg' : 'md')}
+          src={decoded.src}
           fill
           unoptimized
-          sizes={large ? '100vw' : '(max-width: 640px) 50vw, 25vw'}
           alt={t('photoLabel', { id })}
           loading={large ? 'eager' : 'lazy'}
           decoding="async"
           className={cn(
             'relative h-full w-full transition-opacity',
-            (fit ?? (large ? 'contain' : 'cover')) === 'contain'
+            imageFit === 'contain'
               ? 'object-contain'
               : 'object-cover',
-            !loaded && 'opacity-0',
+            !painted && 'opacity-0',
           )}
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
+          onLoad={() => setPaintedId(id)}
+          onError={() => {
+            console.error('Decoded photo preview could not be displayed', id, decoded.src);
+            setFailure({ id, src: decoded.src });
+          }}
         />
       )}
       {failed && (
@@ -82,8 +133,7 @@ export function PhotoImage({
             className="pointer-events-auto underline"
             onClick={(event) => {
               event.stopPropagation();
-              setFailed(false);
-              setLoaded(false);
+              setFailure(undefined);
               setAttempt((value) => value + 1);
             }}
           >

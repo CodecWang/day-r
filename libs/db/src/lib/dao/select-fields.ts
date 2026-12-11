@@ -7,18 +7,22 @@ export const albumSelect = {
   pinned: true,
 } as const satisfies Prisma.AlbumSelect;
 
-export const albumListSelect = {
-  ...albumSelect,
-  createdAt: true,
-  _count: { select: { AlbumPhoto: true } },
-} as const satisfies Prisma.AlbumSelect;
-
 export const photoSelect = {
   photoId: true,
   blurHash: true,
   birthTime: true,
   ratio: true,
+  Thumbnail: {
+    select: { type: true, size: true, width: true, height: true, format: true, filePath: true },
+  },
 } as const satisfies Prisma.PhotoSelect;
+
+export const albumListSelect = {
+  ...albumSelect,
+  createdAt: true,
+  _count: { select: { AlbumPhoto: true } },
+  Photo: { select: photoSelect },
+} as const satisfies Prisma.AlbumSelect;
 
 export const photoDetailsInclude = {
   Exif: true,

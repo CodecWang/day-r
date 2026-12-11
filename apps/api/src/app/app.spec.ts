@@ -1,4 +1,4 @@
-import { Prisma } from '@day-r/db';
+import { Prisma, type Library } from '@day-r/db';
 import {
   albumDtoSchema,
   albumListDtoSchema,
@@ -23,6 +23,10 @@ const photo = {
   ratio: 1.5,
   blurHash: 'blurhash',
   birthTime: new Date('2025-12-31T16:30:00Z'),
+  Thumbnail: [{
+    type: 'sm', size: 100, width: 200, height: 100, format: 'webp',
+    filePath: '/private/thumbnails/image.webp',
+  }],
 };
 
 function createTestDatabase() {
@@ -35,6 +39,7 @@ function createTestDatabase() {
           ...album,
           createdAt: photo.birthTime,
           _count: { AlbumPhoto: 2 },
+          Photo: null,
         },
       ]),
       create: vi.fn<ApiDaos['album']['create']>().mockResolvedValue(album),
@@ -101,6 +106,20 @@ function createTestDatabase() {
   };
   const database: Database = {
     daos,
+    library: {
+      exclusive: async (work) => work(),
+      assertSources: vi.fn<Library['assertSources']>().mockResolvedValue(),
+      configureSources: vi.fn<Library['configureSources']>().mockImplementation(async (_sources, values) => {
+        for (const [key, value] of Object.entries(values)) await daos.setting.setValue(key, value);
+      }),
+      reconcile: vi.fn<Library['reconcile']>().mockResolvedValue(),
+      pending: vi.fn<Library['pending']>().mockResolvedValue([]),
+      referenced: vi.fn<Library['referenced']>().mockResolvedValue(false),
+      completeDeletion: vi.fn<Library['completeDeletion']>().mockResolvedValue(),
+      scheduleUploadDeletion: vi.fn<Library['scheduleUploadDeletion']>().mockResolvedValue(),
+      rememberPreviews: vi.fn<Library['rememberPreviews']>().mockResolvedValue(),
+      rememberThumbnails: vi.fn<Library['rememberThumbnails']>().mockResolvedValue(),
+    },
     async transaction(work) {
       return work(daos);
     },
@@ -112,6 +131,7 @@ describe('API', () => {
   let server: FastifyInstance;
   let database: Database;
   let storageDirectory: string;
+  const photoPath = (...segments: string[]) => join(storageDirectory, ...segments);
 
   beforeEach(async () => {
     database = createTestDatabase();
@@ -120,8 +140,8 @@ describe('API', () => {
     await server.register(app, {
       database,
       storage: {
-        data: { path: '/nas/.day-r', mountPath: join(storageDirectory, '.day-r') },
-        roots: [{ path: '/photos', mountPath: storageDirectory }],
+        appDataRoot: join(storageDirectory, '.day-r'),
+        storageDirs: [storageDirectory],
       },
     });
   });
@@ -182,8 +202,8 @@ describe('API', () => {
         database,
         ingestion: options,
         storage: {
-          data: { path: '/nas/.day-r', mountPath: root },
-          roots: [{ path: '/photos', mountPath: storageDirectory }],
+          appDataRoot: root,
+          storageDirs: [storageDirectory],
         },
       });
     });
@@ -193,7 +213,7 @@ describe('API', () => {
       await rm(root, { recursive: true, force: true });
     });
 
-    function multipart(files: number, albumIds?: string, targetDir: string | null = '/photos') {
+    function multipart(files: number, albumIds?: string, targetDir: string | null = storageDirectory) {
       const parts = Array.from(
         { length: files },
         () =>
@@ -225,7 +245,7 @@ describe('API', () => {
     it('persists enqueue failure and returns 503 when Redis is unavailable', async () => {
       vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
         key: 'photoDirs',
-        value: JSON.stringify(['/photos']),
+        value: JSON.stringify([photoPath()]),
       });
       const response = await server.inject({ method: 'POST', url: '/api/v1/photos/scan' });
       expect(response.statusCode).toBe(503);
@@ -235,14 +255,14 @@ describe('API', () => {
         { status: 'failed' },
       );
       expect(options.queue.add).toHaveBeenCalledWith(
-        expect.objectContaining({ photoDirs: ['/photos'] }),
+        expect.objectContaining({ photoDirs: [photoPath()] }),
       );
     });
 
     it('revalidates stored scan directories before creating or enqueuing a task', async () => {
       vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
         key: 'photoDirs',
-        value: JSON.stringify(['/photos-other']),
+        value: JSON.stringify([`${storageDirectory}-other`]),
       });
       const response = await server.inject({ method: 'POST', url: '/api/v1/photos/scan' });
       expect(response.statusCode).toBe(400);
@@ -253,19 +273,19 @@ describe('API', () => {
     it('scans only a selected configured source even when another source is unavailable', async () => {
       vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
         key: 'photoDirs',
-        value: JSON.stringify(['/photos', '/photos/missing']),
+        value: JSON.stringify([photoPath(), photoPath('missing')]),
       });
       vi.mocked(options.queue.add).mockResolvedValue({ jobId: 'task0001' });
       const response = await server.inject({
         method: 'POST',
         url: '/api/v1/photos/scan',
-        payload: { photoDirs: ['/photos'] },
+        payload: { photoDirs: [photoPath()] },
       });
       expect(response.statusCode).toBe(202);
       expect(options.queue.add).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'scan',
-          photoDirs: ['/photos'],
+          photoDirs: [photoPath()],
         }),
       );
     });
@@ -274,21 +294,21 @@ describe('API', () => {
       await mkdir(join(storageDirectory, 'school'));
       vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
         key: 'photoDirs',
-        value: JSON.stringify(['/photos', '/photos/school']),
+        value: JSON.stringify([photoPath(), photoPath('school')]),
       });
       vi.mocked(options.queue.add).mockResolvedValue({ jobId: 'task0001' });
       const response = await server.inject({ method: 'POST', url: '/api/v1/photos/scan' });
       expect(response.statusCode).toBe(202);
       expect(options.queue.add).toHaveBeenCalledWith(
         expect.objectContaining({
-          photoDirs: ['/photos', '/photos/school'],
+          photoDirs: [photoPath(), photoPath('school')],
         }),
       );
     });
 
     it.each([
       { photoDirs: [] },
-      { photoDirs: ['/photos/school'] },
+      { photoDirs: ['school-path'] },
       { photoDirs: ['/outside'] },
       { photoDirs: 'invalid' },
       { extra: true },
@@ -296,12 +316,18 @@ describe('API', () => {
       await mkdir(join(storageDirectory, 'school'));
       vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
         key: 'photoDirs',
-        value: JSON.stringify(['/photos']),
+        value: JSON.stringify([photoPath()]),
       });
+      const requestPayload =
+        'photoDirs' in payload &&
+        Array.isArray(payload.photoDirs) &&
+        payload.photoDirs[0] === 'school-path'
+          ? { photoDirs: [photoPath('school')] }
+          : payload;
       const response = await server.inject({
         method: 'POST',
         url: '/api/v1/photos/scan',
-        payload,
+        payload: requestPayload,
       });
       expect(response.statusCode).toBe(400);
       expect(options.queue.add).not.toHaveBeenCalled();
@@ -335,7 +361,7 @@ describe('API', () => {
     it('retains task-owned staging after an ambiguous enqueue failure without using client filenames', async () => {
       vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
         key: 'photoDirs',
-        value: JSON.stringify(['/photos']),
+        value: JSON.stringify([photoPath()]),
       });
       const response = await server.inject({
         method: 'POST',
@@ -353,25 +379,25 @@ describe('API', () => {
     });
 
     it.each([1, 10])(
-      'queues %i files with an explicit host upload target inside a content source',
+      'queues %i files with an explicit path inside a content source',
       async (files) => {
         await mkdir(join(storageDirectory, 'school'));
         vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
           key: 'photoDirs',
-          value: JSON.stringify(['/photos/school']),
+          value: JSON.stringify([photoPath('school')]),
         });
         vi.mocked(options.queue.add).mockResolvedValue({ jobId: 'task0001' });
         const response = await server.inject({
           method: 'POST',
           url: '/api/v1/photos/upload',
           headers: { 'content-type': 'multipart/form-data; boundary=test-boundary' },
-          payload: multipart(files, '[]', '/photos/school'),
+          payload: multipart(files, '[]', photoPath('school')),
         });
         expect(response.statusCode).toBe(202);
         expect(options.queue.add).toHaveBeenCalledWith(
           expect.objectContaining({
             type: 'upload',
-            targetDir: '/photos/school',
+            targetDir: photoPath('school'),
             albumIds: [],
           }),
         );
@@ -383,22 +409,30 @@ describe('API', () => {
       null,
       'relative',
       '/outside',
-      '/photos',
-      '/photos/school-other',
-      '/photos/school/missing',
+      'root-path',
+      'school-other',
+      'school-missing',
     ])(
       'rejects missing or unselected upload targets and removes staging: %s',
       async (targetDir) => {
         await mkdir(join(storageDirectory, 'school'));
+        const selectedTarget =
+          targetDir === 'root-path'
+            ? photoPath()
+            : targetDir === 'school-other'
+              ? photoPath('school-other')
+              : targetDir === 'school-missing'
+                ? photoPath('school', 'missing')
+                : targetDir;
         vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
           key: 'photoDirs',
-          value: JSON.stringify(['/photos/school']),
+          value: JSON.stringify([photoPath('school')]),
         });
         const response = await server.inject({
           method: 'POST',
           url: '/api/v1/photos/upload',
           headers: { 'content-type': 'multipart/form-data; boundary=test-boundary' },
-          payload: multipart(1, '[]', targetDir),
+          payload: multipart(1, '[]', selectedTarget),
         });
         expect([400, 404]).toContain(response.statusCode);
         expect(options.queue.add).not.toHaveBeenCalled();
@@ -415,14 +449,14 @@ describe('API', () => {
         await chmod(target, 0o555);
         vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
           key: 'photoDirs',
-          value: JSON.stringify(['/photos/school']),
+          value: JSON.stringify([photoPath('school')]),
         });
         try {
           const response = await server.inject({
             method: 'POST',
             url: '/api/v1/photos/upload',
             headers: { 'content-type': 'multipart/form-data; boundary=test-boundary' },
-            payload: multipart(1, '[]', '/photos/school'),
+            payload: multipart(1, '[]', photoPath('school')),
           });
           expect(response.statusCode).toBe(503);
           expect(response.json()).toMatchObject({ error: { code: 'STORAGE_UNAVAILABLE' } });
@@ -457,6 +491,24 @@ describe('API', () => {
       expect(response.statusCode).toBe(500);
       expect(response.body).not.toContain('outside.webp');
     });
+
+    it.each([['md', 'webp'], ['xl', 'avif']])(
+      'serves the stored %s preview as %s without requiring other tiers',
+      async (type, format) => {
+        await mkdir(join(root, 'thumbnails'));
+        await writeFile(join(root, 'thumbnails', `preview.${format}`), 'encoded preview');
+        vi.mocked(options.daos.thumbnail.findByPhotoIdAndType).mockResolvedValue({
+          id: 1, photoId: 'photo001', type, format, size: 15, width: 180, height: 120,
+          filePath: `preview.${format}`, createdAt: new Date(), updatedAt: new Date(),
+        });
+        const response = await server.inject(
+          `/api/v1/photos/photo001/thumbnails?type=${type}&v=0123456789abcdef`,
+        );
+        expect(response.statusCode).toBe(200);
+        expect(response.headers['content-type']).toBe(`image/${format}`);
+        expect(response.body).toBe('encoded preview');
+      },
+    );
   });
 
   afterEach(async () => {
@@ -464,30 +516,36 @@ describe('API', () => {
     await rm(storageDirectory, { recursive: true, force: true });
   });
 
-  it('browses only host-visible directories and hides symlinks, files and application data', async () => {
+  it('browses configured directories and hides symlinks, files and application data', async () => {
     await mkdir(join(storageDirectory, 'school'));
     await mkdir(join(storageDirectory, '.day-r'));
     await writeFile(join(storageDirectory, 'image.jpg'), 'image');
     await symlink('/etc', join(storageDirectory, 'escape'));
     const roots = await server.inject('/api/v1/storage/roots');
     expect(roots.statusCode).toBe(200);
-    expect(roots.json()).toEqual({ roots: [{ path: '/photos' }] });
-    const response = await server.inject('/api/v1/storage/directories?path=%2Fphotos');
+    expect(roots.json()).toEqual({ roots: [{ path: photoPath() }] });
+    const rootPath = photoPath();
+    const schoolPath = photoPath('school');
+    const response = await server.inject(
+      `/api/v1/storage/directories?path=${encodeURIComponent(rootPath)}`,
+    );
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      path: '/photos',
+      path: rootPath,
       parent: null,
-      directories: [{ name: 'school', path: '/photos/school' }],
+      directories: [{ name: 'school', path: schoolPath }],
     });
-    const child = await server.inject('/api/v1/storage/directories?path=%2Fphotos%2Fschool');
-    expect(child.json()).toEqual({ path: '/photos/school', parent: '/photos', directories: [] });
+    const child = await server.inject(
+      `/api/v1/storage/directories?path=${encodeURIComponent(schoolPath)}`,
+    );
+    expect(child.json()).toEqual({ path: schoolPath, parent: rootPath, directories: [] });
     for (const [path, status] of [
-      ['/photos-other', 400],
-      ['/photos/../etc', 400],
-      ['/photos/escape', 400],
-      ['/photos/.day-r', 400],
-      ['/photos/image.jpg', 400],
-      ['/photos/missing', 404],
+      [`${storageDirectory}-other`, 400],
+      [photoPath('..', 'etc'), 400],
+      [photoPath('escape'), 400],
+      [photoPath('.day-r'), 400],
+      [photoPath('image.jpg'), 400],
+      [photoPath('missing'), 404],
     ] as const) {
       const response = await server.inject(
         `/api/v1/storage/directories?path=${encodeURIComponent(path)}`,
@@ -496,13 +554,18 @@ describe('API', () => {
     }
   });
 
-  it.each([null, 'invalid', [123], ['/etc'], ['/photos-other'], ['relative'], ['/photos/missing']])(
+  it.each([null, 'invalid', [123], ['/etc'], ['other-root'], ['relative'], ['missing-root']])(
     'rejects invalid photoDirs without partially saving settings: %j',
     async (photoDirs) => {
+      const selected = photoDirs === 'other-root'
+        ? [`${storageDirectory}-other`]
+        : photoDirs === 'missing-root'
+          ? [photoPath('missing')]
+          : photoDirs;
       const response = await server.inject({
         method: 'PUT',
         url: '/api/v1/settings',
-        payload: { theme: 'dark', photoDirs },
+        payload: { theme: 'dark', photoDirs: selected },
       });
       expect([400, 404]).toContain(response.statusCode);
       expect(database.daos.setting.setValue).not.toHaveBeenCalled();
@@ -510,11 +573,17 @@ describe('API', () => {
   );
 
   it.each([
-    ['/photos', '/photos/school'],
-    ['/photos/school', '/photos'],
-    ['/photos/', '/photos/school/../school'],
-  ])('rejects overlapping content sources before saving any settings: %j', async (...photoDirs) => {
+    ['root', 'school'],
+    ['school', 'root'],
+    ['root-trailing', 'school-traversal'],
+  ])('rejects overlapping content sources before saving any settings: %j', async (...entries) => {
     await mkdir(join(storageDirectory, 'school'));
+    const photoDirs = entries.map((entry) => {
+      if (entry === 'root') return photoPath();
+      if (entry === 'school') return photoPath('school');
+      if (entry === 'root-trailing') return `${photoPath()}/`;
+      return photoPath('school', '..', 'school');
+    });
     const response = await server.inject({
       method: 'PUT',
       url: '/api/v1/settings',
@@ -528,7 +597,7 @@ describe('API', () => {
   it('accepts sibling source directories without confusing shared name prefixes', async () => {
     await mkdir(join(storageDirectory, 'school'));
     await mkdir(join(storageDirectory, 'school-archive'));
-    const photoDirs = ['/photos/school', '/photos/school-archive'];
+    const photoDirs = [photoPath('school'), photoPath('school-archive')];
     const response = await server.inject({
       method: 'PUT',
       url: '/api/v1/settings',
@@ -550,8 +619,23 @@ describe('API', () => {
     expect(response.statusCode).toBe(200);
     expect(database.daos.setting.setValue).toHaveBeenCalledWith('photoDirs', '[]');
     expect((await server.inject('/api/v1/storage/roots')).json()).toEqual({
-      roots: [{ path: '/photos' }],
+      roots: [{ path: storageDirectory }],
     });
+  });
+
+  it('reports source-save cleanup failures without pretending the index transaction rolled back', async () => {
+    await mkdir(join(storageDirectory, '.day-r', 'thumbnails', 'blocked.avif'), { recursive: true });
+    vi.mocked(database.library.pending).mockResolvedValue([{
+      id: 1, kind: 'thumbnail', filePath: 'blocked.avif', createdAt: new Date(),
+    }]);
+    const response = await server.inject({
+      method: 'PUT', url: '/api/v1/settings', payload: { photoDirs: [] },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ settings: { photoDirs: [] }, cleanupPending: 1 });
+    expect(database.library.configureSources).toHaveBeenCalledOnce();
+    expect(database.library.completeDeletion).not.toHaveBeenCalled();
+    expect(database.daos.setting.setValue).toHaveBeenCalledWith('photoDirs', '[]');
   });
 
   it('groups photos by Shanghai date across the UTC year boundary and coerces pagination', async () => {
@@ -610,11 +694,45 @@ describe('API', () => {
         width: 200,
         height: 100,
         format: 'webp',
+        version: expect.stringMatching(/^[a-f0-9]{16}$/),
       },
     ]);
     expect(response.body).not.toContain('/private/');
     expect(response.json()).not.toHaveProperty('id');
     expect(response.json()).not.toHaveProperty('hash');
+  });
+
+  it('includes safe preview metadata in photo lists and album covers', async () => {
+    vi.mocked(database.daos.album.list).mockResolvedValue([{
+      ...album, coverId: photo.photoId, Photo: photo,
+      createdAt: photo.birthTime, _count: { AlbumPhoto: 1 },
+    }]);
+    const photos = await server.inject('/api/v1/photos');
+    const albums = await server.inject('/api/v1/albums');
+    const listed = photoListDtoSchema.parse(photos.json()).groups[0].photos[0];
+    const cover = albumListDtoSchema.parse(albums.json()).groups[0].albums[0].cover;
+    expect(cover).toEqual(listed);
+    expect(listed.thumbnails).toEqual([expect.objectContaining({
+      type: 'sm', width: 200, height: 100, format: 'webp',
+    })]);
+    expect(photos.body + albums.body).not.toContain('/private/');
+    expect(photos.body + albums.body).not.toContain('filePath');
+  });
+
+  it('changes cache versions when rescan replaces a legacy preview', async () => {
+    const before = photoListDtoSchema.parse((await server.inject('/api/v1/photos')).json())
+      .groups[0].photos[0].thumbnails[0];
+    vi.mocked(database.daos.photo.list).mockResolvedValue([{
+      ...photo,
+      Thumbnail: [{
+        ...photo.Thumbnail[0], format: 'avif', width: 180, height: 120,
+        filePath: 'content-hash/sm-0123456789abcdef.avif',
+      }],
+    }]);
+    const after = photoListDtoSchema.parse((await server.inject('/api/v1/photos')).json())
+      .groups[0].photos[0].thumbnails[0];
+    expect(after.version).not.toBe(before.version);
+    expect(after).toMatchObject({ type: 'sm', width: 180, height: 120, format: 'avif' });
   });
 
   it.each([
@@ -664,6 +782,7 @@ describe('API', () => {
             ...album,
             createdAt: '2025-12-31T16:30:00.000Z',
             photosCount: 2,
+            cover: null,
           },
         ],
       },
@@ -847,25 +966,31 @@ describe('API', () => {
       {
         id: 1,
         key: 'photoDirs',
-        value: '["/photos"]',
+        value: JSON.stringify([photoPath()]),
         createdAt: photo.birthTime,
         updatedAt: photo.birthTime,
       },
     ]);
-    const transaction = vi.spyOn(database, 'transaction');
+    const configure = vi.mocked(database.library.configureSources);
     const read = await server.inject('/api/v1/settings');
     const update = await server.inject({
       method: 'PUT',
       url: '/api/v1/settings',
-      payload: { photoDirs: ['/photos'], optional: null },
+      payload: { photoDirs: [photoPath()], optional: null },
     });
 
     expect(read.statusCode).toBe(200);
-    expect(settingsDtoSchema.parse(read.json())).toEqual({ photoDirs: ['/photos'] });
+    expect(settingsDtoSchema.parse(read.json())).toEqual({ photoDirs: [photoPath()] });
     expect(update.statusCode).toBe(200);
-    expect(update.json()).toEqual({ photoDirs: ['/photos'], optional: null });
-    expect(transaction).toHaveBeenCalledOnce();
-    expect(database.daos.setting.setValue).toHaveBeenCalledWith('photoDirs', '["/photos"]');
+    expect(update.json()).toEqual({
+      settings: { photoDirs: [photoPath()], optional: null },
+      cleanupPending: 0,
+    });
+    expect(configure).toHaveBeenCalledOnce();
+    expect(database.daos.setting.setValue).toHaveBeenCalledWith(
+      'photoDirs',
+      JSON.stringify([photoPath()]),
+    );
     expect(database.daos.setting.setValue).toHaveBeenCalledWith('optional', 'null');
   });
 

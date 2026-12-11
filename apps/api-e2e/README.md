@@ -39,7 +39,7 @@ data is read, written, or removed.
 ## Ingestion E2E
 
 This separate target starts its own built API and worker processes on an
-ephemeral HTTP port, uses a unique Redis prefix and temporary media/source
+ephemeral HTTP port, uses the fixed `day-r` Redis prefix and temporary media/source
 directories, and stops only the processes it created. It verifies scanning,
 uploading, hash deduplication, album associations, thumbnails, invalid images
 and stale-path reconciliation against real MySQL and Redis.
@@ -56,6 +56,9 @@ pnpm exec nx run api-e2e:ingestion-e2e
 
 The target fails unless both variables are supplied and the MySQL database
 name starts with `day_r_test_`. Never point it at development/production data.
+Use a clean, dedicated Redis instance or logical database for each run; no
+other API, worker, or concurrent test run may share it. The fixed prefix does
+not isolate test jobs from other jobs in the same Redis database.
 It is not included in the health smoke target or workspace unit-test runs.
 Fixtures clean up their own task/photo/album records and temporary files.
 The `photoDirs` setting is used in this dedicated test database, so do not

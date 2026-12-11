@@ -10,6 +10,7 @@ import type {
 import type { ApiDaos, Database } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
+import { photoPreview } from './photo-preview.ts';
 
 async function requireAlbum(dao: ApiDaos, albumId: string) {
   const album = await dao.album.findByAlbumId(albumId);
@@ -33,10 +34,11 @@ export function createAlbumService(database: Database) {
       const groups = groupByDate(albums, (album) => album.createdAt, query.groupBy, 'desc').map(
         ({ title, items }) => ({
           title,
-          albums: items.map(({ _count, createdAt, ...album }) => ({
+          albums: items.map(({ _count, createdAt, Photo, ...album }) => ({
             ...album,
             createdAt: createdAt.toISOString(),
             photosCount: _count.AlbumPhoto,
+            cover: Photo ? photoPreview(Photo) : null,
           })),
         }),
       );
