@@ -1,4 +1,4 @@
-import type { Prisma } from '../../../generated/prisma/client.js';
+import { Prisma } from '../../../generated/prisma/client.js';
 import type { DaoClient } from './client.js';
 import { photoDetailsInclude, photoSelect } from './select-fields.js';
 
@@ -9,8 +9,35 @@ export type PhotoListOptions = Pick<
   'where' | 'orderBy' | 'cursor' | 'skip' | 'take'
 >;
 
-export function createPhotoDao(client: Pick<DaoClient, 'photo' | 'exif'>) {
+export function createPhotoDao(client: Pick<DaoClient, 'photo' | 'exif' | 'photoTag' | '$queryRaw'>) {
   return {
+    async lockByPhotoIds(photoIds: string[]) {
+      return client.$queryRaw<{ photoId: string }[]>(Prisma.sql`
+        SELECT photoId FROM Photo WHERE photoId IN (${Prisma.join(photoIds)})
+        ORDER BY photoId FOR UPDATE
+      `);
+    },
+
+    updateAttributes(photoIds: string[], rating?: number | null) {
+      return client.photo.updateMany({
+        where: { photoId: { in: photoIds } },
+        data: { ...(rating !== undefined && { rating }), updatedAt: new Date() },
+      });
+    },
+
+    async addTags(photoIds: string[], tagIds: string[]) {
+      const data = photoIds.flatMap((photoId) => tagIds.map((tagId) => ({ photoId, tagId })));
+      for (let index = 0; index < data.length; index += 1000) {
+        await client.photoTag.createMany({ data: data.slice(index, index + 1000), skipDuplicates: true });
+      }
+    },
+
+    removeTags(photoIds: string[], tagIds?: string[]) {
+      return client.photoTag.deleteMany({
+        where: { photoId: { in: photoIds }, ...(tagIds && { tagId: { in: tagIds } }) },
+      });
+    },
+
     async listCameraOptions(where?: Prisma.PhotoWhereInput) {
       const cameras = await client.exif.groupBy({
         by: ['cameraMake', 'cameraModel'],

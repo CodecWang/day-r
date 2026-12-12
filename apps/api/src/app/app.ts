@@ -14,6 +14,8 @@ import { ingestionRoutes } from './routes/ingestion.ts';
 import { getAppDataPaths, type StorageConfig } from '@day-r/queue';
 import { createStorageService } from './services/storage.ts';
 import { storageRoutes } from './routes/storage.ts';
+import { tagRoutes } from './routes/tag.ts';
+import { createTagService } from './services/tag.ts';
 
 export interface AppOptions {
   database: Database;
@@ -28,6 +30,10 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
   fastify.setValidatorCompiler(validatorCompiler);
   fastify.setSerializerCompiler(serializerCompiler);
   installErrorHandler(fastify);
+  await fastify.register(tagRoutes, {
+    prefix: '/api/v1/tags',
+    service: createTagService(options.database),
+  });
   fastify.get('/health', async () => ({ status: 'ok' }));
   await fastify.register(photoRoutes, {
     prefix: '/api/v1/photos',

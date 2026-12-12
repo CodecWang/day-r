@@ -14,6 +14,19 @@ export function photoFilterWhere(
   albumId?: string,
 ): Prisma.PhotoWhereInput | undefined {
   const and: Prisma.PhotoWhereInput[] = [];
+  if (filters.rating?.length) {
+    and.push({
+      OR: filters.rating.map((rating) => ({ rating: rating === 'unrated' ? null : Number(rating) })),
+    });
+  }
+  if (filters.untagged) and.push({ PhotoTag: { none: {} } });
+  if (filters.tagIds?.length) {
+    if (filters.tagMatch === 'all') {
+      and.push(...filters.tagIds.map((tagId) => ({ PhotoTag: { some: { tagId } } })));
+    } else {
+      and.push({ PhotoTag: { some: { tagId: { in: filters.tagIds } } } });
+    }
+  }
   if (albumId !== undefined) and.push({ AlbumPhoto: { some: { albumId } } });
   if (filters.birthFrom || filters.birthTo) {
     and.push({ birthTime: dateRange(filters.birthFrom, filters.birthTo) });

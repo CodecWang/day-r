@@ -108,6 +108,9 @@ function DialogContent({
   const open = React.useContext(DialogOpenContext);
   const reducedMotion = useReducedMotion();
   const toolbarRight = useMotionValue(16);
+  const [toolbarPositioned, setToolbarPositioned] = React.useState(false);
+  const followsToolbar = alignToolbar && morphFrom === 'toolbar' && !!anchor?.getElement;
+  if (!open && toolbarPositioned) setToolbarPositioned(false);
   const isMorphPanel = !!anchor;
   React.useLayoutEffect(() => {
     if (!anchor || !open) return;
@@ -116,16 +119,24 @@ function DialogContent({
   }, [anchor, open]);
   React.useLayoutEffect(() => {
     const getToolbar = anchor?.getElement;
-    if (!alignToolbar || morphFrom !== 'toolbar' || !open || !getToolbar) return;
+    if (!followsToolbar || !open || !getToolbar) return;
     let frame = 0;
+    let positioned = false;
     const update = () => {
       const bounds = getToolbar()?.getBoundingClientRect();
-      if (bounds) toolbarRight.set(Math.max(8, window.innerWidth - bounds.right));
+      if (bounds) {
+        toolbarRight.set(Math.max(8, window.innerWidth - bounds.right));
+        if (!positioned) {
+          positioned = true;
+          // Mount only after positioning so Motion's first layout measurement is correct.
+          setToolbarPositioned(true);
+        }
+      }
       frame = requestAnimationFrame(update);
     };
     update();
     return () => cancelAnimationFrame(frame);
-  }, [alignToolbar, anchor, morphFrom, open, toolbarRight]);
+  }, [followsToolbar, anchor, open, toolbarRight]);
   const closeButton = showCloseButton && (
     <DialogPrimitive.Close
       data-slot="dialog-close"
@@ -175,7 +186,7 @@ function DialogContent({
   if (anchor) {
     return (
       <AnimatePresence onExitComplete={onMorphExitComplete}>
-        {open && (
+        {open && (!followsToolbar || toolbarPositioned) && (
           <DialogPortal forceMount>
             <DialogPrimitive.Overlay forceMount asChild>
               <m.div

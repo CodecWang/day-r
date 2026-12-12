@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query';
 import { api, nextPageOffset, PAGE_SIZE } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
-import type { PhotoFilters } from '@day-r/dto';
+import { tagNameSchema, type PhotoFilters, type TagDto } from '@day-r/dto';
 
 export function usePhotoFilterOptions(albumId: string | undefined, enabled: boolean) {
   return useQuery({
@@ -60,10 +60,37 @@ export function useAlbums(groupBy: 'none' | 'year' = 'none') {
 
 export function invalidateLibraryQueries(client: QueryClient) {
   return Promise.all(
-    ['photos', 'photo', 'albums', 'album'].map((key) =>
+    ['photos', 'photo', 'albums', 'album', 'tags'].map((key) =>
       client.invalidateQueries({ queryKey: [key] }),
     ),
   );
+}
+
+export function useTags(search = '', albumId?: string, enabled = true) {
+  return useInfiniteQuery({
+    enabled,
+    queryKey: ['tags', 'list', albumId ?? null, search],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) =>
+      api.tags({ search, albumId, skip: pageParam, take: 50 }, signal),
+    getNextPageParam: nextPageOffset,
+  });
+}
+
+export function useSelectedTags(tagIds: string[]) {
+  return useQuery({
+    queryKey: ['tags', 'selected', tagIds],
+    queryFn: ({ signal }) => api.tags({ tagIds, skip: 0, take: 100 }, signal),
+    enabled: tagIds.length > 0,
+  });
+}
+
+export function useTagCreation(search: string, tags: TagDto[], onCreated: (tag: TagDto) => void) {
+  const name = tagNameSchema.safeParse(search);
+  const key = name.success ? name.data.toLowerCase().normalize('NFC') : undefined;
+  const exact = tags.some((tag) => tag.name.toLowerCase().normalize('NFC') === key);
+  const mutation = useLibraryMutation(api.createTag, onCreated);
+  return { name, exact, mutation };
 }
 
 export function useLibraryMutation<T, V>(

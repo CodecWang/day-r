@@ -59,6 +59,11 @@ function createTestDatabase() {
       findPhotoIds: vi.fn<ApiDaos['album']['findPhotoIds']>().mockResolvedValue([{ photoId: photo.photoId }]),
     },
     photo: {
+      lockByPhotoIds: vi.fn<ApiDaos['photo']['lockByPhotoIds']>().mockImplementation(async (ids) =>
+        ids.map((photoId) => ({ photoId }))),
+      updateAttributes: vi.fn<ApiDaos['photo']['updateAttributes']>().mockResolvedValue({ count: 1 }),
+      addTags: vi.fn<ApiDaos['photo']['addTags']>().mockResolvedValue(),
+      removeTags: vi.fn<ApiDaos['photo']['removeTags']>().mockResolvedValue({ count: 1 }),
       listCameraOptions: vi.fn<ApiDaos['photo']['listCameraOptions']>().mockResolvedValue({
         cameras: [{ make: 'Canon', models: ['EOS'] }, { make: 'Nikon', models: ['Z 6'] }],
       }),
@@ -67,6 +72,8 @@ function createTestDatabase() {
       findByHash: vi.fn<ApiDaos['photo']['findByHash']>(),
       findByPhotoId: vi.fn<ApiDaos['photo']['findByPhotoId']>().mockResolvedValue({
         ...photo,
+        rating: null,
+        PhotoTag: [],
         id: 1,
         hash: '0123456789abcdef0123456789abcdef',
         modifiedTime: photo.birthTime,
@@ -110,6 +117,17 @@ function createTestDatabase() {
       findByKey: vi.fn<ApiDaos['setting']['findByKey']>(),
       setValue: vi.fn<ApiDaos['setting']['setValue']>(),
     },
+    tag: {
+      lockByTagIds: vi.fn<ApiDaos['tag']['lockByTagIds']>().mockImplementation(async (ids) =>
+        ids.map((tagId) => ({ tagId }))),
+      count: vi.fn<ApiDaos['tag']['count']>().mockResolvedValue(1),
+      list: vi.fn<ApiDaos['tag']['list']>().mockResolvedValue([
+        { tagId: 'tag00001', name: 'Travel', _count: { PhotoTag: 2 } },
+      ]),
+      create: vi.fn<ApiDaos['tag']['create']>().mockResolvedValue({ tagId: 'tag00001', name: 'Travel' }),
+      update: vi.fn<ApiDaos['tag']['update']>().mockResolvedValue({ tagId: 'tag00001', name: 'Travel' }),
+      delete: vi.fn<ApiDaos['tag']['delete']>().mockResolvedValue({ tagId: 'tag00001', name: 'Travel' }),
+    },
   };
   const database: Database = {
     daos,
@@ -151,6 +169,121 @@ describe('API', () => {
         storageDirs: [storageDirectory],
       },
     });
+  });
+
+  it('patches attributes atomically, deduplicates targets and preserves unrelated tags', async () => {
+    const transaction = vi.spyOn(database, 'transaction');
+    const response = await server.inject({
+      method: 'PATCH', url: '/api/v1/photos/attributes',
+      payload: { photoIds: ['photo002', 'photo001', 'photo001'], rating: 5, tags: { operation: 'add', tagIds: ['tag00001', 'tag00001'] } },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ count: 2 });
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(database.daos.photo.lockByPhotoIds).toHaveBeenCalledWith(['photo001', 'photo002']);
+    expect(database.daos.photo.updateAttributes).toHaveBeenCalledWith(['photo001', 'photo002'], 5);
+    expect(database.daos.photo.addTags).toHaveBeenCalledWith(['photo001', 'photo002'], ['tag00001']);
+    expect(database.daos.photo.removeTags).not.toHaveBeenCalled();
+  });
+
+  it('replaces all memberships in one transaction after validating references', async () => {
+    const transaction = vi.spyOn(database, 'transaction');
+    const response = await server.inject({
+      method: 'PATCH', url: '/api/v1/photos/attributes',
+      payload: { photoIds: ['photo001', 'photo002'], tags: { operation: 'replace', tagIds: ['tag00002'] } },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(database.daos.photo.removeTags).toHaveBeenCalledWith(['photo001', 'photo002']);
+    expect(database.daos.photo.addTags).toHaveBeenCalledWith(['photo001', 'photo002'], ['tag00002']);
+    expect(vi.mocked(database.daos.tag.lockByTagIds).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(database.daos.photo.removeTags).mock.invocationCallOrder[0]);
+    expect(vi.mocked(database.daos.photo.removeTags).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(database.daos.photo.addTags).mock.invocationCallOrder[0]);
+  });
+
+  it('does not erase existing tags when a replacement tag is missing', async () => {
+    vi.mocked(database.daos.tag.lockByTagIds).mockResolvedValue([]);
+    const response = await server.inject({
+      method: 'PATCH', url: '/api/v1/photos/attributes',
+      payload: { photoIds: ['photo001'], tags: { operation: 'replace', tagIds: ['tag00002'] } },
+    });
+    expect(response.statusCode).toBe(404);
+    expect(database.daos.photo.removeTags).not.toHaveBeenCalled();
+    expect(database.daos.photo.addTags).not.toHaveBeenCalled();
+  });
+
+  it('clears rating without clearing tags and returns the current single-photo attributes', async () => {
+    const response = await server.inject({
+      method: 'PATCH', url: '/api/v1/photos/photo001/attributes', payload: { rating: null },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ photoId: 'photo001', rating: null, tags: [] });
+    expect(database.daos.photo.updateAttributes).toHaveBeenCalledWith(['photo001'], null);
+    expect(database.daos.photo.removeTags).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ operation: 'remove', tagIds: ['tag00001'] }, ['tag00001']],
+    [{ operation: 'clear' }, undefined],
+  ])('applies the explicit tag operation %j without changing rating', async (tags, ids) => {
+    const response = await server.inject({
+      method: 'PATCH', url: '/api/v1/photos/attributes',
+      payload: { photoIds: ['photo001'], tags },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(database.daos.photo.updateAttributes).toHaveBeenCalledWith(['photo001'], undefined);
+    expect(database.daos.photo.removeTags).toHaveBeenCalledWith(['photo001'], ids);
+  });
+
+  it.each(['photo', 'tag'])('rejects a batch containing a missing %s before writing', async (missing) => {
+    if (missing === 'photo') vi.mocked(database.daos.photo.lockByPhotoIds).mockResolvedValue([]);
+    else vi.mocked(database.daos.tag.lockByTagIds).mockResolvedValue([]);
+    const response = await server.inject({
+      method: 'PATCH', url: '/api/v1/photos/attributes',
+      payload: { photoIds: ['photo001'], rating: 4, tags: { operation: 'add', tagIds: ['tag00001'] } },
+    });
+    expect(response.statusCode).toBe(404);
+    expect(database.daos.photo.updateAttributes).not.toHaveBeenCalled();
+    expect(database.daos.photo.addTags).not.toHaveBeenCalled();
+  });
+
+  it('shares rating and all-tag filters between list, count and timeline in an album', async () => {
+    const query = 'rating=unrated&rating=5&tagIds=tag00001&tagIds=tag00002&tagMatch=all';
+    expect((await server.inject(`/api/v1/albums/album001/photos?${query}`)).statusCode).toBe(200);
+    expect((await server.inject(`/api/v1/albums/album001/photos/timeline?${query}`)).statusCode).toBe(200);
+    const filters = [
+      { OR: [{ rating: 5 }, { rating: null }] },
+      { PhotoTag: { some: { tagId: 'tag00001' } } },
+      { PhotoTag: { some: { tagId: 'tag00002' } } },
+    ];
+    expect(database.daos.photo.listByAlbumId).toHaveBeenCalledWith('album001', expect.objectContaining({ where: { AND: filters } }));
+    const scoped = { AND: [...filters, { AlbumPhoto: { some: { albumId: 'album001' } } }] };
+    expect(database.daos.photo.count).toHaveBeenCalledWith(scoped);
+    expect(database.daos.photo.listDates).toHaveBeenCalledWith('birthTime', scoped);
+  });
+
+  it('supports any-tag matching and genuinely untagged photos', async () => {
+    await server.inject('/api/v1/photos?tagIds=tag00001&tagIds=tag00002');
+    expect(database.daos.photo.count).toHaveBeenLastCalledWith({
+      PhotoTag: { some: { tagId: { in: ['tag00001', 'tag00002'] } } },
+    });
+    await server.inject('/api/v1/photos?untagged=true');
+    expect(database.daos.photo.count).toHaveBeenLastCalledWith({ PhotoTag: { none: {} } });
+  });
+
+  it('creates normalized tags, scopes counts to an album and deletes only the tag', async () => {
+    const created = await server.inject({ method: 'POST', url: '/api/v1/tags', payload: { name: '  TRAVEL  ' } });
+    expect(created.statusCode).toBe(201);
+    expect(database.daos.tag.create).toHaveBeenCalledWith(expect.stringMatching(/^[\w-]{8}$/), 'TRAVEL', 'travel');
+    const listed = await server.inject('/api/v1/tags?albumId=album001&search=Tra');
+    expect(listed.json()).toMatchObject({ tags: [{ tagId: 'tag00001', photosCount: 2 }] });
+    expect(database.daos.tag.list).toHaveBeenCalledWith({
+      normalizedName: { contains: 'tra' },
+      PhotoTag: { some: { Photo: { AlbumPhoto: { some: { albumId: 'album001' } } } } },
+    }, 0, 50, 'album001');
+    expect((await server.inject({ method: 'DELETE', url: '/api/v1/tags/tag00001' })).statusCode).toBe(200);
+    expect(database.daos.photo.deleteByPhotoIds).not.toHaveBeenCalled();
   });
 
   describe('ingestion API failures', () => {

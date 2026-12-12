@@ -8,6 +8,9 @@ import {
   photoParamsSchema,
   photoTimelineDtoSchema,
   photoTimelineQuerySchema,
+  photoAttributesBodySchema,
+  photoAttributesBatchBodySchema,
+  photoAttributesDtoSchema,
 } from '@day-r/dto';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { errorResponses } from '../http-errors.ts';
@@ -17,6 +20,24 @@ export const photoRoutes: FastifyPluginAsyncZod<{ service: PhotoService }> = asy
   api,
   { service },
 ) => {
+  api.patch('/attributes', {
+    schema: {
+      body: photoAttributesBatchBodySchema,
+      response: { 200: batchResultSchema, ...errorResponses },
+    },
+  }, (request) => {
+    const { photoIds, ...attributes } = request.body;
+    return service.updateManyAttributes(photoIds, attributes);
+  });
+
+  api.patch('/:photoId/attributes', {
+    schema: {
+      params: photoParamsSchema,
+      body: photoAttributesBodySchema,
+      response: { 200: photoAttributesDtoSchema, ...errorResponses },
+    },
+  }, (request) => service.updateAttributes(request.params.photoId, request.body));
+
   api.get(
     '/filter-options',
     { schema: { response: { 200: photoFilterOptionsDtoSchema, ...errorResponses } } },

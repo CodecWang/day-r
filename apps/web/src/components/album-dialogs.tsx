@@ -136,6 +136,7 @@ export function ConfirmDialog({
   onClose,
   morphFrom = 'toolbar',
   refreshAfterClose = false,
+  alignToolbar = false,
 }: {
   label: string;
   description: React.ReactNode;
@@ -149,6 +150,7 @@ export function ConfirmDialog({
   onClose?: () => void;
   morphFrom?: MorphOrigin;
   refreshAfterClose?: boolean;
+  alignToolbar?: boolean;
 }) {
   const t = useTranslations();
   const client = useQueryClient();
@@ -193,6 +195,7 @@ export function ConfirmDialog({
       )}
       <DialogContent
         morphFrom={morphFrom}
+        alignToolbar={alignToolbar}
         placement="bottom"
         showCloseButton={false}
         onMorphExitComplete={() => {
@@ -242,10 +245,12 @@ export function AddToAlbumDialog({
   photoIds,
   onDone,
   iconOnly = false,
+  alignToolbar = false,
 }: {
   photoIds: string[];
   onDone: () => void;
   iconOnly?: boolean;
+  alignToolbar?: boolean;
 }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
@@ -266,6 +271,7 @@ export function AddToAlbumDialog({
       </DialogTrigger>
       <DialogContent
         morphFrom="toolbar"
+        alignToolbar={alignToolbar}
         placement="bottom"
         onCloseAutoFocus={() => {
           if (completed.current) {

@@ -1,4 +1,5 @@
 import type { Prisma } from '../../../generated/prisma/client.js';
+import { tagSelect } from './tag.js';
 
 export const albumSelect = {
   albumId: true,
@@ -28,4 +29,5 @@ export const photoDetailsInclude = {
   Exif: true,
   Thumbnail: true,
   PhotoFile: true,
+  PhotoTag: { select: { Tag: { select: tagSelect } }, orderBy: { tagId: 'asc' } },
 } as const satisfies Prisma.PhotoInclude;

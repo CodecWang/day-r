@@ -8,6 +8,7 @@ const client = new PrismaClient({
 const date = new Date('2026-12-11T00:00:00Z');
 const photo = {
   id: 1, photoId: 'photo001', hash: '0'.repeat(32), ratio: 1, blurHash: '',
+  rating: null,
   birthTime: date, modifiedTime: date, createdAt: date, updatedAt: date,
   Thumbnail: [{ filePath: 'hash/sm.avif' }],
 };

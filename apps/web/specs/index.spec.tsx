@@ -19,6 +19,67 @@ const photo = (photoId: string): PhotoDto => ({
 });
 
 describe('photo filter requests', () => {
+  it.each([
+    ['gte', ['3', '4', '5']],
+    ['eq', ['3']],
+    ['lte', ['1', '2', '3']],
+  ] as const)('expands the %s star comparison into exact server-side values', (ratingComparison, rating) => {
+    expect(parsePhotoFilters({ rating: ['3'], ratingComparison })).toEqual({
+      success: true, data: { rating },
+    });
+    expect(parsePhotoFilters({ rating: ['6'], ratingComparison }).success).toBe(false);
+  });
+
+  it('keeps comparison-only drafts unrestricted and resets the operator with the group', () => {
+    const { result, unmount } = renderHook(() => usePhotoFilters());
+    try {
+      act(() => result.current.change({ ratingComparison: 'lte' }));
+      expect(result.current.count).toBe(0);
+      expect(result.current.filters).toEqual({});
+      act(() => result.current.change({ rating: ['1'], ratingComparison: 'lte' }));
+      expect(result.current.filters).toEqual({ rating: ['1'] });
+      act(() => result.current.change({ rating: ['5'], ratingComparison: 'gte' }));
+      expect(result.current.filters).toEqual({ rating: ['5'] });
+      act(() => result.current.resetGroup(filterGroups[3]));
+      expect(result.current.draft).toEqual({});
+      expect(result.current.filters).toEqual({});
+    } finally {
+      unmount();
+    }
+  });
+
+  it('keeps organization as one group and resets ratings, tag matching and untagged together', () => {
+    const { result, unmount } = renderHook(() => usePhotoFilters());
+    try {
+      act(() => result.current.change({
+        rating: ['unrated', '5'], tagIds: ['tag00001', 'tag00002'], tagMatch: 'all', cameraMake: ['Canon'],
+      }));
+      expect(result.current.count).toBe(2);
+      expect(result.current.filters).toMatchObject({ rating: ['5', 'unrated'], tagMatch: 'all' });
+      act(() => result.current.resetGroup(filterGroups[3]));
+      expect(result.current.filters).toEqual({ cameraMake: ['Canon'] });
+      act(() => result.current.change({ untagged: 'true' }));
+      expect(result.current.count).toBe(1);
+      expect(result.current.filters).toEqual({ untagged: 'true' });
+    } finally {
+      unmount();
+    }
+  });
+
+  it('sends incremental tag changes and explicit null ratings without replacing metadata', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ photoId: 'photo001', rating: null, tags: [] })))
+      .mockResolvedValueOnce(new Response('{"count":2}'));
+    vi.stubGlobal('fetch', fetch);
+    await api.photoAttributes('photo001', { rating: null });
+    await api.batchPhotoAttributes({ photoIds: ['photo001', 'photo002'], tags: { operation: 'remove', tagIds: ['tag00001'] } });
+    expect(fetch.mock.calls[0]).toMatchObject(['/api/v1/photos/photo001/attributes', {
+      method: 'PATCH', body: '{"rating":null}',
+    }]);
+    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toEqual({
+      photoIds: ['photo001', 'photo002'], tags: { operation: 'remove', tagIds: ['tag00001'] },
+    });
+  });
   it('offers only models of selected brands and deduplicates shared model names', () => {
     const cameras = [
       { make: 'A', models: ['Shared', 'A1'] },

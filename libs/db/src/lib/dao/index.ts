@@ -7,6 +7,7 @@ import { createPhotoFileDao } from './photo-file.js';
 import { createQueueTaskDao } from './queue-task.js';
 import { createSettingDao } from './setting.js';
 import { createThumbnailDao } from './thumbnail.js';
+import { createTagDao } from './tag.js';
 
 export {
   createAlbumDao,
@@ -17,6 +18,7 @@ export {
   createQueueTaskDao,
   createSettingDao,
   createThumbnailDao,
+  createTagDao,
 };
 export type { AlbumListOptions } from './album.js';
 export type { DaoClient } from './client.js';
@@ -33,5 +35,6 @@ export function createDaos(client: DaoClient) {
     queueTask: createQueueTaskDao(client),
     setting: createSettingDao(client),
     thumbnail: createThumbnailDao(client),
+    tag: createTagDao(client),
   };
 }

@@ -27,6 +27,12 @@ import {
   type AlbumGroupDto,
   type PaginationDto,
   type ThumbnailDto,
+  tagDtoSchema,
+  tagListDtoSchema,
+  photoAttributesDtoSchema,
+  type TagListQuery,
+  type PhotoAttributesBody,
+  type PhotoAttributesBatchBody,
 } from '@day-r/dto';
 
 export class ApiError extends Error {
@@ -93,6 +99,17 @@ export const thumbnailUrl = (id: string, thumbnail: Pick<ThumbnailDto, 'type' | 
   })}`;
 
 export const api = {
+  tags: (query: TagListQuery, signal?: AbortSignal) =>
+    request(`/tags?${queryString(query)}`, tagListDtoSchema, { signal }),
+  createTag: (name: string) => request('/tags', tagDtoSchema, json('POST', { name })),
+  renameTag: (tagId: string, name: string) =>
+    request(`/tags/${encodeURIComponent(tagId)}`, tagDtoSchema, json('PATCH', { name })),
+  deleteTag: (tagId: string) =>
+    request(`/tags/${encodeURIComponent(tagId)}`, batchResultSchema, { method: 'DELETE' }),
+  photoAttributes: (photoId: string, body: PhotoAttributesBody) =>
+    request(`/photos/${encodeURIComponent(photoId)}/attributes`, photoAttributesDtoSchema, json('PATCH', body)),
+  batchPhotoAttributes: (body: PhotoAttributesBatchBody) =>
+    request('/photos/attributes', batchResultSchema, json('PATCH', body)),
   photoFilterOptions: (albumId?: string, signal?: AbortSignal) =>
     request(
       `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos/filter-options`,

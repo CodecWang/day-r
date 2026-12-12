@@ -68,6 +68,12 @@ All resource endpoints are under `/api/v1`.
 | ------ | ------------------------------------- | --------------------------------------------------------- |
 | GET    | `/photos`                             | List/group photo summaries                                |
 | GET    | `/photos/:photoId`                    | Photo metadata, EXIF, thumbnail metadata                  |
+| PATCH  | `/photos/:photoId/attributes`         | Set/clear rating or incrementally edit tags               |
+| PATCH  | `/photos/attributes`                  | Atomically edit attributes for `{ photoIds, ...changes }` |
+| GET    | `/tags`                               | Search/page library or album-scoped tags and photo counts |
+| POST   | `/tags`                               | Create `{ name }`; returns 201                            |
+| PATCH  | `/tags/:tagId`                        | Rename with `{ name }`                                    |
+| DELETE | `/tags/:tagId`                        | Delete the tag and associations, keeping photos           |
 | DELETE | `/photos`                             | Delete photo database records by `{ photoIds }`           |
 | POST   | `/photos/scan`                        | Scan all sources or an explicit configured subset; returns 202 |
 | GET    | `/photos/scan/:taskId`                | Read scan progress                                        |
@@ -119,6 +125,50 @@ An overview can request `take=1` from each list and use `total` without loading
 the entire library.
 Photo details never expose internal numeric IDs, hashes, or filesystem paths.
 Batch mutations return `{ count }`.
+
+### Organization attributes
+
+Photo details include `rating: number | null` and `tags: { tagId, name }[]`.
+The list/cover summary DTO stays unchanged. Single attribute patches return
+`{ photoId, rating, tags }`. For example:
+
+```json
+{
+  "photoIds": ["photo001", "photo002"],
+  "rating": 4,
+  "tags": { "operation": "add", "tagIds": ["tag00001"] }
+}
+```
+
+Omit `photoIds` for the single-photo endpoint. Omitted fields are unchanged;
+`rating: null` clears the rating, while 1–5 assigns it. Tags accept `add`,
+`remove`, `replace` (all require 1–100 tag IDs), or `{ "operation": "clear" }` (no IDs).
+`replace` replaces every target photo's entire tag set in the same transaction;
+it validates all references before removing memberships. At least one change is required. Photo batches
+accept 1–1000 IDs and deduplicate them. Every referenced photo and tag must
+exist; a failure rolls back the batch. `count` means distinct photos processed,
+including already-equal values, not database changed rows.
+
+`GET /tags` supports `search`, `skip`, `take`, optional `albumId`, and repeated
+`tagIds` (up to 100, used to resolve selected names). Returns
+`{ tags: [{ tagId, name, photosCount }], total, skip, take }`. In album scope,
+both candidates and counts reflect that album, independent of active photo
+filters. Creating, renaming and deleting always affect the entire library.
+Names are NFC-normalized, trimmed, 1–64 characters, and unique after lowercase
+normalization. A duplicate name returns 409. Deletion does not delete photos.
+
+Library and album photo lists, counts and timelines share these extra filters:
+
+- Repeated `rating=unrated|1|2|3|4|5` values are ORed.
+- Repeated `tagIds` use `tagMatch=any` (implicit default) or `tagMatch=all`.
+  `all` means every selected tag is present, not that the photo has no other tags.
+- `untagged=true` matches no tag memberships and cannot combine with `tagIds`.
+- Rating, tag, date and camera predicates are ANDed. An empty selection is
+  unrestricted. Tag match mode requires at least one tag.
+
+Attributes are database-only organization data, not metadata overrides or
+EXIF/XMP writes. Apply the [database change](../../libs/db/README.md#applying-the-database-change)
+before deploying this API.
 
 Settings are a JSON object such as `{ "photoDirs": ["/photos"], "theme": "dark" }`.
 Each key contains 1–32 characters; a write accepts 1–100 keys. Unspecified keys

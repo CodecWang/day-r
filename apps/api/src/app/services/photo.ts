@@ -6,14 +6,34 @@ import type {
   PhotoListQuery,
   PhotoTimelineEntry,
   PhotoTimelineQuery,
+  PhotoAttributesBody,
+  PhotoAttributesDto,
 } from '@day-r/dto';
-import type { Database } from '../database.ts';
+import type { ApiDaos, Database } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
 import { photoPreview } from './photo-preview.ts';
 import { photoFilterWhere } from './photo-filters.ts';
 
 export function createPhotoService(database: Database) {
+  async function patchAttributes(dao: ApiDaos, photoIds: string[], body: PhotoAttributesBody) {
+    const photos = await dao.photo.lockByPhotoIds(photoIds);
+    if (photos.length !== photoIds.length) throw new NotFoundError('Photo');
+    if (body.tags && body.tags.operation !== 'clear') {
+      const tags = await dao.tag.lockByTagIds(body.tags.tagIds);
+      if (tags.length !== body.tags.tagIds.length) throw new NotFoundError('Tag');
+    }
+    await dao.photo.updateAttributes(photoIds, body.rating);
+    if (body.tags?.operation === 'replace') {
+      await dao.photo.removeTags(photoIds);
+      await dao.photo.addTags(photoIds, body.tags.tagIds);
+    } else if (body.tags?.operation === 'add') {
+      await dao.photo.addTags(photoIds, body.tags.tagIds);
+    } else if (body.tags) {
+      await dao.photo.removeTags(photoIds, body.tags.operation === 'clear' ? undefined : body.tags.tagIds);
+    }
+  }
+
   async function checkAlbum(albumId?: string) {
     if (albumId !== undefined && !(await database.daos.album.findByAlbumId(albumId))) {
       throw new NotFoundError('Album');
@@ -21,6 +41,25 @@ export function createPhotoService(database: Database) {
   }
 
   return {
+    updateAttributes(photoId: string, body: PhotoAttributesBody): Promise<PhotoAttributesDto> {
+      return database.transaction(async (dao) => {
+        await patchAttributes(dao, [photoId], body);
+        const photo = await dao.photo.findByPhotoId(photoId);
+        if (!photo) throw new NotFoundError('Photo');
+        return {
+          photoId, rating: photo.rating,
+          tags: photo.PhotoTag.map(({ Tag }) => Tag),
+        };
+      });
+    },
+
+    updateManyAttributes(photoIds: string[], body: PhotoAttributesBody): Promise<BatchResult> {
+      return database.transaction(async (dao) => {
+        await patchAttributes(dao, photoIds, body);
+        return { count: photoIds.length };
+      });
+    },
+
     async filterOptions(albumId?: string): Promise<PhotoFilterOptionsDto> {
       await checkAlbum(albumId);
       return database.daos.photo.listCameraOptions(photoFilterWhere({}, albumId));
@@ -79,6 +118,8 @@ export function createPhotoService(database: Database) {
 
       return {
         ...photoPreview(photo),
+        rating: photo.rating,
+        tags: photo.PhotoTag.map(({ Tag }) => Tag),
         modifiedTime: photo.modifiedTime.toISOString(),
         exif:
           photo.Exif === null

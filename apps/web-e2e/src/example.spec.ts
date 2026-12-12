@@ -24,6 +24,16 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
   }));
   let generated = typeof count === 'number';
   let photos = createPhotos(typeof count === 'number' ? count : 0);
+  const tags = [
+    { tagId: 'tag00001', name: '旅行' },
+    { tagId: 'tag00002', name: '风景' },
+  ];
+  const attributes = new Map<string, { rating: number | null; tagIds: string[] }>();
+  const getAttributes = (id: string) => attributes.get(id) ?? { rating: null, tagIds: [] };
+  const detailAttributes = (id: string) => ({
+    rating: getAttributes(id).rating,
+    tags: tags.filter((tag) => getAttributes(id).tagIds.includes(tag.tagId)),
+  });
   const albums = [
     {
       albumId: 'album001',
@@ -48,6 +58,52 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
     const path = url.pathname.replace('/api/v1', '');
     const method = request.method();
     const respond = (body: unknown, status = 200) => route.fulfill({ json: body, status });
+    if (path === '/photos/attributes' || /^\/photos\/[^/]+\/attributes$/.test(path)) {
+      const body = request.postDataJSON();
+      const ids: string[] = path === '/photos/attributes' ? body.photoIds : [path.split('/')[2]];
+      for (const id of ids) {
+        const previous = getAttributes(id);
+        attributes.set(id, {
+          rating: 'rating' in body ? body.rating : previous.rating,
+          tagIds: !body.tags ? previous.tagIds : body.tags.operation === 'clear' ? []
+            : body.tags.operation === 'replace' ? [...body.tags.tagIds]
+            : body.tags.operation === 'add' ? [...new Set<string>([...previous.tagIds, ...body.tags.tagIds])]
+              : previous.tagIds.filter((tagId) => !body.tags.tagIds.includes(tagId)),
+        });
+      }
+      return respond(path === '/photos/attributes' ? { count: ids.length } : { photoId: ids[0], ...detailAttributes(ids[0]) });
+    }
+    if (path === '/tags' || path.startsWith('/tags/')) {
+      if (method === 'POST' || method === 'PATCH') {
+        const name = String(request.postDataJSON().name).trim();
+        const id = method === 'PATCH' ? path.split('/')[2] : `tag${String(tags.length + 1).padStart(5, '0')}`;
+        if (tags.some((tag) => tag.tagId !== id && tag.name.toLowerCase() === name.toLowerCase()))
+          return respond({ error: { code: 'CONFLICT', message: 'Tag already exists' } }, 409);
+        const tag = { tagId: id, name };
+        const index = tags.findIndex((item) => item.tagId === id);
+        if (index >= 0) tags[index] = tag;
+        else tags.push(tag);
+        return respond(tag, method === 'POST' ? 201 : 200);
+      }
+      if (method === 'DELETE') {
+        const id = path.split('/')[2];
+        const index = tags.findIndex((tag) => tag.tagId === id);
+        if (index >= 0) tags.splice(index, 1);
+        for (const [photoId, value] of attributes) attributes.set(photoId, { ...value, tagIds: value.tagIds.filter((tagId) => tagId !== id) });
+        return respond({ count: 1 });
+      }
+      const ids = url.searchParams.getAll('tagIds');
+      const search = url.searchParams.get('search') ?? '';
+      const skip = Number(url.searchParams.get('skip') ?? 0);
+      const take = Number(url.searchParams.get('take') ?? 50);
+      const filtered = tags.filter((tag) => (!ids.length || ids.includes(tag.tagId)) && tag.name.includes(search));
+      return respond({
+        tags: filtered.slice(skip, skip + take).map((tag) => ({
+          ...tag, photosCount: photos.filter((item) => getAttributes(item.photoId).tagIds.includes(tag.tagId)).length,
+        })),
+        total: filtered.length, skip, take,
+      });
+    }
     if (path.includes('/thumbnails')) {
       const item = photos.find((photo) => photo.photoId === path.split('/')[2]);
       const width = Math.round((item?.ratio ?? 1.5) * 240);
@@ -226,7 +282,14 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
         const makes = url.searchParams.getAll('cameraMake');
         const models = url.searchParams.getAll('cameraModel');
         const canon = Number(item.photoId.slice(1)) % 2 === 0;
-        return (!orientations.length || orientations.some((orientation) =>
+        const rating = url.searchParams.getAll('rating');
+        const tagIds = url.searchParams.getAll('tagIds');
+        const attrs = getAttributes(item.photoId);
+        return (!rating.length || rating.includes(attrs.rating === null ? 'unrated' : String(attrs.rating))) &&
+          (!url.searchParams.has('untagged') || !attrs.tagIds.length) &&
+          (!tagIds.length || (url.searchParams.get('tagMatch') === 'all'
+            ? tagIds.every((id) => attrs.tagIds.includes(id)) : tagIds.some((id) => attrs.tagIds.includes(id)))) &&
+          (!orientations.length || orientations.some((orientation) =>
           orientation === 'portrait' ? item.ratio < 1 : orientation === 'landscape' ? item.ratio > 1 : item.ratio === 1)) &&
           (!makes.length || makes.includes(canon ? 'Canon' : 'Nikon')) &&
           (!models.length || models.includes(canon ? 'EOS' : 'Z 6'));
@@ -260,6 +323,7 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
       return item
         ? respond({
             ...item,
+            ...detailAttributes(item.photoId),
             modifiedTime: date,
             exif: {
               shotTime: date,
@@ -313,6 +377,495 @@ async function dispatchFileDrag(
     },
     { ...file, position, type },
   );
+}
+
+test('photo attributes: edits details, preserves the viewer after filtering out, and isolates keyboard navigation', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.evaluate(async () => {
+    await fetch('/api/v1/photos/attributes', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ photoIds: ['p0000001', 'p0000002'], rating: 1 }),
+    });
+  });
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  const filters = page.getByRole('complementary', { name: '筛选照片' });
+  await filters.getByRole('button', { name: '星级大于等于（点击切换）', exact: true }).click();
+  await filters.getByRole('radio', { name: '1 星', exact: true }).click();
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
+  const details = viewer.locator('[data-slot="photo-attributes"]');
+  await details.locator('[aria-label="4 星"]').click();
+  await expect(details.locator('[aria-label="4 星"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(viewer).toBeVisible();
+  await expect(page).toHaveURL(/photo=p0000001/);
+  await details.locator('[aria-label="4 星"]').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/photo=p0000001/);
+  await expect(details.getByRole('button', { name: '应用', exact: true })).toHaveCount(0);
+  await expect(details.getByRole('textbox', { name: '搜索标签' })).toHaveCount(0);
+  await expect(details.getByRole('button', { name: '旅行', exact: true })).toHaveCount(0);
+  await expect(details.getByRole('button', { name: '风景', exact: true })).toHaveCount(0);
+  await details.getByRole('button', { name: '添加标签', exact: true }).click();
+  const available = page.getByRole('dialog', { name: '可用标签', exact: true });
+  await expect(details.getByPlaceholder('搜索标签')).toBeFocused();
+  await expect(details.getByText('搜索标签', { exact: true })).toHaveCount(0);
+  await expect(available.getByRole('button', { name: '风景', exact: true })).toBeVisible();
+  await details.getByPlaceholder('搜索标签').press('ArrowDown');
+  await expect(available.locator('button:focus')).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath('tag-dropdown.png'), animations: 'disabled' });
+  await available.getByRole('button', { name: '旅行', exact: true }).click();
+  await expect(details.getByRole('button', { name: '移除标签 旅行' })).toBeVisible();
+  await details.getByRole('textbox', { name: '搜索标签' }).fill('纪念');
+  await available.getByRole('button', { name: '创建并选择“纪念”' }).click();
+  await expect(details.getByRole('button', { name: '移除标签 纪念' })).toBeVisible();
+  await expect(details.getByRole('button', { name: '移除标签 旅行' })).toBeVisible();
+  await expect(details.getByRole('textbox', { name: '搜索标签' })).toHaveValue('');
+  await expect(details.getByRole('button', { name: '风景', exact: true })).toHaveCount(0);
+  const chip = await details.getByRole('button', { name: '移除标签 旅行' }).boundingBox();
+  const input = await details.getByRole('textbox', { name: '搜索标签' }).boundingBox();
+  expect(chip!.y + chip!.height).toBeLessThanOrEqual(input!.y);
+  await page.keyboard.press('Escape');
+  await expect(available).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('photo-attributes-details.png'), animations: 'disabled' });
+  await details.getByRole('button', { name: '移除标签 旅行' }).click();
+  await expect(details.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(0);
+  await expect(details.getByRole('button', { name: '移除标签 纪念' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '照片 p0000002', exact: true })).toBeVisible();
+});
+
+for (const path of ['/photos', '/albums/album001']) {
+  for (const width of [390, 1280]) {
+    test(`photo attributes: bulk editing through More in ${path} at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light', reducedMotion: 'reduce' });
+      await mockApi(page);
+      await page.goto(path);
+      const select = async () => {
+        for (const id of ['p0000001', 'p0000002']) {
+          await page.getByRole('button', { name: `照片 ${id}`, exact: true }).focus();
+          await page.keyboard.press('Space');
+        }
+        await page.getByRole('button', { name: '更多操作', exact: true }).click();
+      };
+      await select();
+      await page.getByRole('menuitem', { name: '设置星级', exact: true }).click();
+      const rating = page.getByRole('dialog', { name: '设置星级', exact: true });
+      await expect(rating.getByRole('button', { name: '应用' })).toBeDisabled();
+      await expect(rating.getByRole('button', { name: /清除评分|未评分/ })).toHaveCount(0);
+      await rating.getByRole('radio', { name: '3 星', exact: true }).click();
+      await rating.getByRole('radio', { name: '2 星', exact: true }).click();
+      await expect(rating.getByRole('radio', { name: '2 星', exact: true })).toHaveAttribute('aria-checked', 'true');
+      await rating.getByRole('radio', { name: '2 星', exact: true }).click();
+      await expect(rating.locator('[aria-checked="true"]')).toHaveCount(0);
+      await expect(rating.getByRole('button', { name: '应用' })).toBeEnabled();
+      const clearRequest = page.waitForRequest((request) =>
+        request.url().endsWith('/photos/attributes') && request.method() === 'PATCH',
+      );
+      await rating.getByRole('button', { name: '应用' }).click();
+      expect((await clearRequest).postDataJSON()).toEqual({
+        photoIds: ['p0000001', 'p0000002'], rating: null,
+      });
+      await expect(rating).toHaveCount(0);
+      await select();
+      await page.getByRole('menuitem', { name: '设置星级', exact: true }).click();
+      await rating.locator('[aria-label="5 星"]').click();
+      await rating.getByRole('button', { name: '应用' }).click();
+      await expect(rating).toHaveCount(0);
+      await expect(page.getByText('已选择：2', { exact: true })).toHaveCount(0);
+      await select();
+      await page.getByRole('menuitem', { name: '编辑标签', exact: true }).click();
+      const tags = page.getByRole('dialog', { name: '编辑标签', exact: true });
+      const available = page.getByRole('dialog', { name: '可用标签', exact: true });
+      const search = tags.getByPlaceholder('搜索标签');
+      await expect(tags.getByRole('button', { name: '旅行', exact: true })).toHaveCount(0);
+      await search.click();
+      await expect(available.getByRole('button', { name: '风景', exact: true })).toBeVisible();
+      await search.fill('旅');
+      await available.getByRole('button', { name: '旅行', exact: true }).click();
+      await expect(tags.getByRole('button', { name: '移除标签 旅行' })).toBeVisible();
+      await tags.getByRole('textbox', { name: '搜索标签' }).fill('风');
+      await available.getByRole('button', { name: '风景', exact: true }).click();
+      await tags.getByRole('button', { name: '移除标签 风景' }).click();
+      await expect(tags.getByRole('button', { name: '移除标签 风景' })).toHaveCount(0);
+      await tags.getByPlaceholder('搜索标签').focus();
+      await available.getByRole('button', { name: '风景', exact: true }).click();
+      await tags.getByRole('textbox', { name: '搜索标签' }).fill('');
+      await expect(tags.getByRole('button', { name: '风景', exact: true })).toHaveCount(0);
+      await expect(tags.getByRole('button', { name: '移除标签 风景' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(available).toHaveCount(0);
+      await tags.getByRole('button', { name: '应用', exact: true }).click();
+      await expect(tags).toHaveCount(0);
+      await select();
+      await page.getByRole('menuitem', { name: '编辑标签', exact: true }).click();
+      await tags.getByRole('radio', { name: '覆盖标签', exact: true }).click();
+      await expect(tags.getByRole('alert')).toContainText('其他标签会被移除');
+      await expect(tags.getByRole('button', { name: '确认覆盖标签' })).toBeDisabled();
+      await tags.getByRole('textbox', { name: '搜索标签' }).fill('风');
+      await available.getByRole('button', { name: '风景', exact: true }).click();
+      await page.keyboard.press('Escape');
+      await expect(available).toHaveCount(0);
+      await tags.getByRole('button', { name: '确认覆盖标签', exact: true }).click();
+      await expect(tags).toHaveCount(0);
+      await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+      const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+      await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
+      const details = page.locator('[data-slot="photo-attributes"]');
+      await expect(details.locator('[aria-label="5 星"]')).toHaveAttribute('aria-checked', 'true');
+      await expect(details.getByRole('button', { name: '移除标签 风景' })).toBeVisible();
+      await expect(details.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(0);
+      await expect(details.getByRole('button', { name: '旅行', exact: true })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(details).toHaveCount(0);
+      await expect(viewer.getByRole('button', { name: '照片信息', exact: true })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(viewer).toHaveCount(0);
+      await select();
+      await page.getByRole('menuitem', { name: '编辑标签', exact: true }).click();
+      await tags.getByRole('radio', { name: '清空标签', exact: true }).click();
+      await expect(tags.getByRole('alert')).toContainText('清空所选 2 张照片');
+      const rect = await tags.getByRole('button', { name: '确认清空标签' }).boundingBox();
+      expect(rect!.x).toBeGreaterThanOrEqual(0);
+      expect(rect!.x + rect!.width).toBeLessThanOrEqual(width);
+      await tags.getByRole('button', { name: '确认清空标签' }).click();
+      await expect(tags).toHaveCount(0);
+    });
+  }
+}
+
+test('photo attributes: combines rating and any/all tag filters and resets one group', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.evaluate(async () => {
+    for (const [photoId, rating, tagIds] of [
+      ['p0000001', 4, ['tag00001', 'tag00002']],
+      ['p0000002', 5, ['tag00001']],
+    ] as const) {
+      await fetch(`/api/v1/photos/${photoId}/attributes`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating, tags: { operation: 'add', tagIds } }),
+      });
+    }
+  });
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  const filters = page.getByRole('complementary', { name: '筛选照片' });
+  await expect(filters.getByRole('textbox', { name: '搜索标签' })).toHaveCount(0);
+  await expect(filters.getByRole('radio', { name: '匹配全部' })).toHaveCount(0);
+  await filters.getByRole('button', { name: '旅行', exact: true }).click();
+  await expect(filters.getByRole('radio', { name: '匹配全部' })).toHaveCount(0);
+  await filters.getByRole('button', { name: '风景', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
+  await filters.getByRole('radio', { name: '匹配全部' }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
+  await filters.getByRole('button', { name: '风景', exact: true }).click();
+  await expect(filters.getByRole('radio', { name: '匹配全部' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
+  await filters.getByRole('button', { name: '风景', exact: true }).click();
+  await expect(filters.getByRole('radio', { name: '匹配全部' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath('photo-attributes-filters.png'), animations: 'disabled' });
+  await filters.getByRole('radio', { name: '5 星', exact: true }).click();
+  await expect(page.getByText('没有匹配的照片', { exact: true })).toBeVisible();
+  await filters.getByRole('button', { name: '重置整理分组' }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
+  await filters.getByRole('radio', { name: '无标签', exact: true }).click();
+  await expect(page.getByText('没有匹配的照片', { exact: true })).toBeVisible();
+  await filters.getByRole('button', { name: '旅行', exact: true }).click();
+  await page.clock.setFixedTime(new Date(Date.now() + 31_000));
+  await page.evaluate(async () => {
+    await fetch('/api/v1/tags/tag00001', { method: 'DELETE' });
+    window.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(filters.getByText('已从筛选条件中移除被删除的标签。')).toBeVisible();
+  await expect(filters.getByRole('button', { name: '旅行', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
+});
+
+for (const path of ['/photos', '/albums/album001']) {
+  for (const width of [390, 1280]) {
+    test(`photo attributes: keeps filter tags visible and ordered after reverse selection in ${path} at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await mockApi(page);
+      const selectedTagLookups: string[][] = [];
+      await page.route('**/api/v1/tags?*', async (route) => {
+        const ids = new URL(route.request().url()).searchParams.getAll('tagIds');
+        if (ids.length) selectedTagLookups.push(ids);
+        return route.fallback();
+      });
+      await page.goto(path);
+      await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+      const filters = page.getByRole(width < 1024 ? 'dialog' : 'complementary', { name: '筛选照片', exact: true });
+      const choices = filters.getByRole('toolbar', { name: '标签', exact: true });
+      const expectChoices = async () => {
+        await expect(filters.getByText('加载中…', { exact: true })).toHaveCount(0);
+        await expect(choices.getByRole('button')).toHaveText(['旅行', '风景']);
+        await expect(choices.getByRole('button', { name: '旅行', exact: true })).toBeVisible();
+        await expect(choices.getByRole('button', { name: '风景', exact: true })).toBeVisible();
+      };
+      await expectChoices();
+      await choices.getByRole('button', { name: '风景', exact: true }).click();
+      await expectChoices();
+      expect(selectedTagLookups).toEqual([]);
+      await expect(choices.getByRole('button', { name: '风景', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await choices.getByRole('button', { name: '旅行', exact: true }).click();
+      await expectChoices();
+      await expect(choices.locator('[aria-pressed="true"]')).toHaveCount(2);
+      await filters.getByRole('radio', { name: '匹配全部' }).click();
+      await expectChoices();
+      await choices.getByRole('button', { name: '风景', exact: true }).click();
+      await expectChoices();
+      await filters.getByRole('button', { name: '重置全部筛选' }).click();
+      await expectChoices();
+      await expect(choices.locator('[aria-pressed="true"]')).toHaveCount(0);
+      expect(selectedTagLookups).toEqual([]);
+      await choices.getByRole('button', { name: '风景', exact: true }).click();
+      await filters.getByRole('button', { name: '重置整理分组' }).click();
+      await expectChoices();
+      await expect(choices.locator('[aria-pressed="true"]')).toHaveCount(0);
+    });
+  }
+}
+
+test('photo attributes: searches and creates tags in the settings dropdown, then manages them in the list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await mockApi(page);
+  let createFailed = false;
+  await page.route('**/api/v1/tags', (route) => {
+    if (route.request().method() === 'POST' && !createFailed) {
+      createFailed = true;
+      return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Try creating again' } } });
+    }
+    return route.fallback();
+  });
+  await page.goto('/settings');
+  await page.getByRole('link', { name: '标签管理', exact: true }).click();
+  await expect(page.getByRole('button', { name: '新建标签', exact: true })).toHaveCount(0);
+  const settings = page.getByRole('region', { name: '标签管理' });
+  const search = settings.getByPlaceholder('搜索标签');
+  const available = page.getByRole('dialog', { name: '可用标签', exact: true });
+  await expect(settings.getByText('搜索标签', { exact: true })).toHaveCount(0);
+  await expect(search).toHaveAccessibleName('搜索标签');
+  await expect(available).toHaveCount(0);
+  await search.focus();
+  await expect(search).toHaveValue('');
+  await expect(available.getByRole('button', { name: '风景', exact: true })).toBeVisible();
+  await search.press('ArrowDown');
+  await expect(available.getByRole('button', { name: '旅行', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(available).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await search.fill('旅');
+  await expect(available.getByRole('button', { name: '风景', exact: true })).toHaveCount(0);
+  await available.getByRole('button', { name: '旅行', exact: true }).click();
+  await expect(available).toHaveCount(0);
+  await expect(search).toHaveValue('旅行');
+  await expect(page.getByRole('button', { name: '重命名标签 旅行' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '重命名标签 风景' })).toHaveCount(0);
+  await search.click();
+  await expect(available.getByRole('button', { name: '旅行', exact: true })).toBeVisible();
+  await expect(available.getByRole('button', { name: '创建标签“旅行”' })).toHaveCount(0);
+  await search.fill('家庭');
+  const create = available.getByRole('button', { name: '创建标签“家庭”' });
+  await create.click();
+  await expect(available.getByRole('alert')).toContainText('Try creating again');
+  await expect(search).toHaveValue('家庭');
+  await settings.getByRole('heading', { name: '标签管理', exact: true }).click();
+  await expect(available).toHaveCount(0);
+  await expect(settings.getByRole('alert')).toContainText('Try creating again');
+  await search.click();
+  await create.click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: '重命名标签 家庭' }).click();
+  const rename = page.getByRole('dialog', { name: '重命名标签', exact: true });
+  await rename.getByRole('textbox').fill('家人');
+  await rename.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(rename).toHaveCount(0);
+  await page.getByRole('button', { name: '删除标签 家人' }).click();
+  const deletion = page.getByRole('dialog', { name: '删除标签', exact: true });
+  await expect(deletion).toContainText('删除标签“家人”，并从整个图库的 0 张照片中移除此标签？');
+  await deletion.getByRole('button', { name: '删除标签', exact: true }).click();
+  await expect(deletion).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '删除标签 家人' })).toHaveCount(0);
+});
+
+test('photo attributes: failed inline saves are retryable and phone tag input isolates keyboard navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await mockApi(page);
+  let failed = false;
+  let tagFailed = false;
+  await page.route('**/api/v1/photos/p0000001/attributes', async (route) => {
+    if (!failed) {
+      failed = true;
+      return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Try saving again' } } });
+    }
+    if (route.request().postDataJSON().tags && !tagFailed) {
+      tagFailed = true;
+      return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Try tagging again' } } });
+    }
+    return route.fallback();
+  });
+  await page.goto('/photos');
+  const openPhoto = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  await openPhoto.click();
+  const viewer = page.locator('[role="dialog"]').filter({ has: page.locator('[data-viewer-backdrop]') });
+  await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
+  const details = page.locator('[data-slot="photo-attributes"]');
+  await details.locator('[aria-label="3 星"]').click();
+  await expect(details.getByRole('alert')).toContainText('Try saving again');
+  await expect(details.locator('[aria-label="3 星"]')).toHaveAttribute('aria-checked', 'false');
+  await details.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(details.locator('[aria-label="3 星"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(details.getByRole('button', { name: /清除评分|未评分/ })).toHaveCount(0);
+  await details.getByRole('radio', { name: '2 星', exact: true }).click();
+  await expect(details.getByRole('radio', { name: '2 星', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await details.getByRole('radio', { name: '2 星', exact: true }).click();
+  await expect(details.locator('[aria-checked="true"]')).toHaveCount(0);
+  await details.getByRole('button', { name: '添加标签', exact: true }).click();
+  const available = page.getByRole('dialog', { name: '可用标签', exact: true });
+  await details.getByRole('textbox', { name: '搜索标签' }).fill('旅');
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/photo=p0000001/);
+  await available.getByRole('button', { name: '旅行', exact: true }).click();
+  await expect(details.getByRole('alert')).toContainText('Try tagging again');
+  await expect(details.getByRole('textbox', { name: '搜索标签' })).toHaveValue('旅');
+  await expect(details.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(0);
+  await details.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(details.getByRole('button', { name: '移除标签 旅行' })).toBeVisible();
+  await details.getByPlaceholder('搜索标签').focus();
+  await expect(available).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(available).toHaveCount(0);
+  await expect(details).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(details).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+});
+
+for (const width of [390, 1280]) {
+  test(`photo attributes: single selection edits existing tags immediately at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await mockApi(page);
+    await page.goto('/photos');
+    await page.evaluate(async () => {
+      await fetch('/api/v1/photos/p0000001/attributes', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tags: { operation: 'add', tagIds: ['tag00001'] } }),
+      });
+    });
+    let failed = true;
+    await page.route('**/api/v1/photos/p0000001', (route) => {
+      if (failed) {
+        return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Try loading again' } } });
+      }
+      return route.fallback();
+    });
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).focus();
+    await page.keyboard.press('Space');
+    await page.getByRole('button', { name: '更多操作', exact: true }).click();
+    await page.getByRole('menuitem', { name: '编辑标签', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: '编辑标签', exact: true });
+    await expect(editor.getByRole('alert')).toContainText('Try loading again');
+    failed = false;
+    await editor.getByRole('button', { name: '重试' }).click();
+    await expect(editor.getByRole('button', { name: '移除标签 旅行' })).toBeVisible();
+    await expect(editor.getByRole('radio')).toHaveCount(0);
+    await expect(editor.getByRole('button', { name: '应用' })).toHaveCount(0);
+    await expect(editor.getByPlaceholder('搜索标签')).toHaveCount(0);
+    await editor.getByRole('button', { name: '添加标签', exact: true }).click();
+    const available = page.getByRole('dialog', { name: '可用标签' });
+    await expect(available).toBeVisible();
+    const bounds = await available.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: testInfo.outputPath('single-photo-tags.png'), animations: 'disabled' });
+    await available.getByRole('button', { name: '风景', exact: true }).click();
+    await expect(editor.getByRole('button', { name: '移除标签 风景' })).toBeVisible();
+    let releaseCreation = () => {};
+    const creationGate = new Promise<void>((resolve) => { releaseCreation = resolve; });
+    await page.route('**/api/v1/tags', async (route) => {
+      if (route.request().method() === 'POST') await creationGate;
+      return route.fallback();
+    });
+    await editor.getByPlaceholder('搜索标签').fill('家庭');
+    await available.getByRole('button', { name: '创建并选择“家庭”' }).click();
+    try {
+      await expect(editor.getByRole('button', { name: '完成', exact: true })).toBeDisabled();
+    } finally {
+      releaseCreation();
+    }
+    await expect(editor.getByRole('button', { name: '移除标签 家庭' })).toBeVisible();
+    await editor.getByRole('button', { name: '移除标签 家庭' }).click();
+    await expect(editor.getByRole('button', { name: '移除标签 家庭' })).toHaveCount(0);
+    await editor.getByRole('button', { name: '移除标签 旅行' }).click();
+    await expect(editor.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(0);
+    await editor.getByRole('button', { name: '完成', exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(page.getByText('已选择：1', { exact: true })).toHaveCount(0);
+    const tags = await page.evaluate(async () =>
+      Promise.all(['p0000001', 'p0000002'].map(async (id) =>
+        (await (await fetch(`/api/v1/photos/${id}`)).json()).tags,
+      )),
+    );
+    expect(tags).toEqual([[{ tagId: 'tag00002', name: '风景' }], []]);
+  });
+}
+
+for (const path of ['/photos', '/albums/album001']) {
+  for (const width of [390, 1280]) {
+    test(`photo attributes: star comparisons in ${path} at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light', reducedMotion: 'reduce' });
+      await mockApi(page, 6);
+      await page.goto(path);
+      await page.evaluate(async () => {
+        for (let rating = 1; rating <= 5; rating++) {
+          await fetch(`/api/v1/photos/p000000${rating + 1}/attributes`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rating }),
+          });
+        }
+      });
+      await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+      const filters = page.getByRole(width < 1024 ? 'dialog' : 'complementary', { name: '筛选照片', exact: true });
+      const photos = page.getByRole('button', { name: /^照片 p/, includeHidden: true });
+      await expect(filters.getByRole('button', { name: '未评分', exact: true })).toHaveCount(0);
+      await filters.getByRole('radio', { name: '3 星', exact: true }).click();
+      await expect(photos).toHaveCount(3);
+      await expect(page.getByRole('button', { name: '照片 p0000001', exact: true, includeHidden: true })).toHaveCount(0);
+      await filters.getByRole('button', { name: '星级大于等于（点击切换）', exact: true }).click();
+      await expect(photos).toHaveCount(1);
+      await expect(page.getByRole('button', { name: '照片 p0000004', exact: true, includeHidden: true })).toHaveCount(1);
+      await filters.getByRole('button', { name: '星级等于（点击切换）', exact: true }).click();
+      await expect(photos).toHaveCount(3);
+      await expect(page.getByRole('button', { name: '照片 p0000002', exact: true, includeHidden: true })).toHaveCount(1);
+      await expect(page.getByRole('button', { name: '照片 p0000006', exact: true, includeHidden: true })).toHaveCount(0);
+      await filters.getByRole('button', { name: '星级小于等于（点击切换）', exact: true }).click();
+      await expect(photos).toHaveCount(3);
+      await expect(page.getByRole('button', { name: '照片 p0000006', exact: true, includeHidden: true })).toHaveCount(1);
+      await filters.getByRole('radio', { name: '3 星', exact: true }).click();
+      await expect(photos).toHaveCount(6);
+      await filters.getByRole('radio', { name: '5 星', exact: true }).click();
+      const lastStar = await filters.getByRole('radio', { name: '5 星', exact: true }).boundingBox();
+      expect(lastStar!.x + lastStar!.width).toBeLessThanOrEqual(width);
+      await expect(photos).toHaveCount(1);
+      await filters.getByRole('button', { name: '重置整理分组' }).click();
+      await expect(photos).toHaveCount(6);
+      await expect(filters.locator('[aria-checked="true"]')).toHaveCount(0);
+      await expect(filters.getByRole('button', { name: '星级大于等于（点击切换）', exact: true })).toBeVisible();
+    });
+  }
 }
 
 test('stops automatic pagination when the total exactly fills the first page', async ({ page }) => {
@@ -3381,6 +3934,8 @@ for (const appearance of [
     if (appearance.width >= 1024) {
       await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
       await expect(toolbar.getByText('已选择：1', { exact: true })).toBeVisible();
+      await expect(toolbar.getByRole('button', { name: /^筛选照片/ })).toHaveCount(0);
+      await toolbar.getByRole('button', { name: '取消选择', exact: true }).click();
     }
     const trigger = toolbar.getByRole('button', { name: /^筛选照片/, includeHidden: true });
     await trigger.click();
@@ -3817,6 +4372,7 @@ async function sampleSurfaceMorph(
       panelHeight: number;
       panelY: number;
       panelBottom: number;
+      panelRight: number;
       panelCenterX: number;
       textScale: number;
       sourceOpacity: number;
@@ -3841,6 +4397,7 @@ async function sampleSurfaceMorph(
           panelHeight: panelBox.height,
           panelY: panelBox.y,
           panelBottom: panelBox.bottom,
+          panelRight: panelBox.right,
           panelCenterX: panelBox.x + panelBox.width / 2,
           textScale: heading.getBoundingClientRect().height / heading.offsetHeight,
           sourceOpacity: Number(getComputedStyle(sourceContent).opacity),
@@ -4053,33 +4610,45 @@ test('morphs viewer album and delete dialogs from its own action toolbar', async
   await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute('data-resolution', 'lg');
   const toolbar = viewer.locator('[data-slot="action-toolbar"]');
   await expect(toolbar).toHaveCount(1);
-  const source = (await toolbar.boundingBox())!;
   const navigation = page.locator('nav');
   const dock = await navigation.boundingBox();
   const sourceSelector = '[role="dialog"] [data-slot="toolbar-surface"]';
-  for (const label of ['加入相册', '删除']) {
-    const trigger = viewer.getByRole('button', { name: label, exact: true });
-    const opening = await sampleSurfaceMorph(page, () => trigger.click(), { surfaceSelector: sourceSelector });
-    const dialog = page.getByRole('dialog', { name: label, exact: true });
-    const panel = dialog.locator('[data-toolbar-panel]');
-    await expect(panel).toBeVisible();
-    await expect(toolbar).toHaveAttribute('data-expanded', 'true');
-    const box = (await panel.boundingBox())!;
-    expect(box.y).toBeLessThan(32);
-    expect(box.x + box.width).toBeCloseTo(source.x + source.width, 0);
-    expect(opening.some((frame) => frame.panelHeight > source.height + 5 && frame.panelHeight < box.height - 5)).toBe(true);
-    expect(opening.every((frame) => frame.panelY < source.y + 2)).toBe(true);
-    const closing = await sampleSurfaceMorph(page, () => page.keyboard.press('Escape'), { surfaceSelector: sourceSelector });
-    expect(closing.some((frame) => frame.sourceOpacity > 0.1 && frame.sourceHeight > source.height + 5)).toBe(true);
-    expect(closing.filter((frame) => Math.abs(frame.sourceScale - 1) > 0.05)).toEqual([]);
-    expect(closing.some((frame) => frame.sourceHeight > source.height + 5 && frame.sourceHeight < box.height - 5)).toBe(true);
-    await expect(dialog).toHaveCount(0);
-    await expect(toolbar).toHaveAttribute('data-expanded', 'false');
-    await expect(trigger).toBeFocused();
-    await expect(viewer).toBeVisible();
-    expect(await navigation.boundingBox()).toEqual(dock);
-    expect(await toolbar.boundingBox()).toEqual(source);
+  for (const detailsOpen of [true, true, false]) {
+    const detailsTrigger = viewer.locator('button[aria-expanded][aria-pressed]');
+    if ((await detailsTrigger.getAttribute('aria-expanded') === 'true') !== detailsOpen) {
+      await detailsTrigger.click();
+      await expect(viewer.locator('[data-slot="viewer-stage"]')).toHaveCSS('width', `${page.viewportSize()!.width - (detailsOpen ? 320 : 0)}px`);
+    }
+    const source = (await toolbar.boundingBox())!;
+    for (const label of ['加入相册', '删除']) {
+      const trigger = viewer.getByRole('button', { name: label, exact: true });
+      const opening = await sampleSurfaceMorph(page, () => trigger.click(), { surfaceSelector: sourceSelector });
+      const dialog = page.getByRole('dialog', { name: label, exact: true });
+      const panel = dialog.locator('[data-toolbar-panel]');
+      await expect(panel).toBeVisible();
+      await expect(toolbar).toHaveAttribute('data-expanded', 'true');
+      const box = (await panel.boundingBox())!;
+      expect(box.y).toBeLessThan(32);
+      expect(box.x + box.width).toBeCloseTo(source.x + source.width, 0);
+      expect(Math.max(...opening.map((frame) => Math.abs(frame.panelRight - source.x - source.width)))).toBeLessThan(2);
+      expect(opening.some((frame) => frame.panelHeight > source.height + 5 && frame.panelHeight < box.height - 5)).toBe(true);
+      expect(opening.every((frame) => frame.panelY < source.y + 2)).toBe(true);
+      const closing = await sampleSurfaceMorph(page, () => page.keyboard.press('Escape'), { surfaceSelector: sourceSelector });
+      expect(Math.max(...closing.map((frame) => Math.abs(frame.panelRight - source.x - source.width)))).toBeLessThan(2);
+      expect(closing.some((frame) => frame.sourceOpacity > 0.1 && frame.sourceHeight > source.height + 5)).toBe(true);
+      expect(closing.filter((frame) => Math.abs(frame.sourceScale - 1) > 0.05)).toEqual([]);
+      expect(closing.some((frame) => frame.sourceHeight > source.height + 5 && frame.sourceHeight < box.height - 5)).toBe(true);
+      await expect(dialog).toHaveCount(0);
+      await expect(toolbar).toHaveAttribute('data-expanded', 'false');
+      await expect(trigger).toBeFocused();
+      await expect(viewer).toBeVisible();
+      await expect(viewer.locator('[data-slot="photo-details-panel"]')).toHaveCount(detailsOpen ? 1 : 0);
+      expect(await navigation.boundingBox()).toEqual(dock);
+      expect(await toolbar.boundingBox()).toEqual(source);
+    }
   }
+  await expect(viewer.locator('[data-slot="photo-details-panel"]')).toHaveCount(0);
+  await expect(viewer.locator('[data-slot="viewer-stage"]')).toHaveCSS('width', `${page.viewportSize()!.width}px`);
   await page.setViewportSize({ width: 320, height: 640 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await viewer.getByRole('button', { name: '加入相册', exact: true }).click();

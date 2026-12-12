@@ -58,11 +58,36 @@ model Photo {
   modifiedTime DateTime     @db.DateTime(0)
   createdAt    DateTime     @default(now()) @db.DateTime(0)
   updatedAt    DateTime     @default(now()) @db.DateTime(0)
+  rating       Int?         @db.UnsignedTinyInt
+  PhotoTag     PhotoTag[]
   Album        Album[]
   AlbumPhoto   AlbumPhoto[]
   Exif         Exif?
   PhotoFile    PhotoFile[]
   Thumbnail    Thumbnail[]
+
+  @@index([rating, birthTime, photoId], map: "Photo_rating_birthTime_photoId")
+}
+
+model Tag {
+  id             Int        @id @default(autoincrement())
+  tagId          String     @unique(map: "tagId") @db.Char(8)
+  name           String     @db.VarChar(64)
+  normalizedName String     @unique(map: "normalizedName") @db.VarChar(128)
+  createdAt      DateTime   @default(now()) @db.DateTime(0)
+  updatedAt      DateTime   @default(now()) @db.DateTime(0)
+  PhotoTag       PhotoTag[]
+}
+
+model PhotoTag {
+  photoId   String   @db.Char(8)
+  tagId     String   @db.Char(8)
+  createdAt DateTime @default(now()) @db.DateTime(0)
+  Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "PhotoTag_photoId_fkey")
+  Tag       Tag      @relation(fields: [tagId], references: [tagId], onDelete: Cascade, map: "PhotoTag_tagId_fkey")
+
+  @@id([photoId, tagId])
+  @@index([tagId, photoId], map: "PhotoTag_tagId_photoId")
 }
 
 model PhotoFile {

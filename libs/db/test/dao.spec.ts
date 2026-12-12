@@ -12,6 +12,7 @@ import {
   type DaoClient,
   type Prisma,
 } from '../src/index.js';
+import { photoDetailsInclude } from '../src/lib/dao/select-fields.js';
 
 function createClient() {
   return new PrismaClient({
@@ -299,11 +300,11 @@ describe('DAO', () => {
     await expect(dao.findByPhotoId('photo001')).rejects.toBe(error);
     expect(findUnique).toHaveBeenNthCalledWith(1, {
       where: { hash: 'missing' },
-      include: { Exif: true, Thumbnail: true, PhotoFile: true },
+      include: photoDetailsInclude,
     });
     expect(findUnique).toHaveBeenNthCalledWith(2, {
       where: { photoId: 'photo001' },
-      include: { Exif: true, Thumbnail: true, PhotoFile: true },
+      include: photoDetailsInclude,
     });
   });
 });

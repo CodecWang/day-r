@@ -38,7 +38,8 @@ Keep bulk photo-selection actions in the sticky `ActionToolbar`, not in conditio
 rows above the photo list. In albums, show "Set as cover" only for a single
 selected photo. On small screens, keep add-to-album and clear-selection actions
 visible and collect select-all, cover, remove, and delete in the toolbar's
-overflow menu without reducing their hit areas.
+overflow menu without reducing their hit areas. Rating and tag editing are in
+More on every screen size, in both library and album selection toolbars.
 
 ### Accepted Motion Exceptions
 
@@ -78,7 +79,15 @@ for document scrolling with manually calculated toolbar transforms.
   an explicit origin it remains a normal dialog; there is no implicit Shell
   fallback when a toolbar anchor is absent.
 - Toolbar operations keep their nearest `ActionToolbar` origin and top-right
-  placement. Album rename and delete dialogs reuse the same components: album
+  placement. Gallery layout/sort panels and viewer add-to-album/delete panels
+  align their right edge with the actual toolbar bounds, including when a
+  filter or details sidebar shifts the toolbar. Reuse `alignToolbar` rather
+  than applying a fixed sidebar offset; preserve the closing morph and focus.
+  Resolve the toolbar offset before mounting the morph frame, so the first
+  opening uses the same layout measurements as subsequent openings.
+  The viewer enables this for desktop sidebars; narrow-screen modal details
+  do not shift its toolbar, so retain the existing viewport-edge placement.
+  Album rename and delete dialogs reuse the same components: album
   list actions explicitly use the Shell bar, while album-detail actions retain
   their toolbar origin. Defer album-list refresh until the delete panel has
   morphed closed. Source-directory selection and source removal also use the
@@ -199,7 +208,7 @@ for document scrolling with manually calculated toolbar transforms.
   Keep the time rail at the photo content's right edge throughout the transition.
   Filtering does not morph or hide the toolbar. Hide the filter toggle in
   selection mode at every viewport width; clear selection to access it again.
-- Keep only collapsible capture date, image, and camera sections. Date range
+- Keep collapsible capture date, image, camera, and organization sections. Date range
   endpoints share a row; use the gallery's Shanghai calendar and include both
   end dates. Keep ISO ranges, but no import/modified dates, metadata-presence,
   file-path or album-membership filters in the UI or API.
@@ -225,6 +234,59 @@ for document scrolling with manually calculated toolbar transforms.
 - Filters belong to the current gallery view, survive closing the sidebar, and
   reset when leaving it. Clear photo selection on filter changes. Use a dedicated
   no-matches state, distinct from an empty library or a failed request.
+- Organization filters share one active-group count. Ratings use five stars and
+  an adjacent comparison button cycling At least (default), Equals, and At most.
+  Clicking the selected star removes the rating restriction; there is no Unrated
+  option. Comparisons exclude unrated photos and expand to the existing exact-value
+  API filter, including for totals and timelines. A comparison without a selected
+  star does not count as an active filter. Tag IDs support Any/All matching (Any by
+  default); show the matching switch only for two or more selected tags.
+  No tags is mutually exclusive with selected tags. List tag candidates without
+  a search input, scoped to the library/album independently of active photo filters.
+  Keep candidates in server list order when selecting, deselecting, or resetting;
+  resolving selected names must not move selected candidates to the front.
+  Resolve selected tags separately so pagination/search never loses their
+  labels. Explain when a server-deleted tag is removed from the filter draft.
+
+## Photo Organization
+
+- Show editable ratings and tags above the flat metadata list in viewer details.
+  Use five stars with accessible numeric labels; clicking the current rating
+  clears it immediately. Do not show separate Unrated or Clear rating buttons.
+  Keep keyboard arrows within the rating/tag control rather than changing photos.
+  Tags show the photo's assigned tags as removable chips with an adjacent
+  plus icon. Clicking it reveals a search input with a placeholder and accessible
+  name, not a separate visible label. Focusing the input opens a scrollable
+  popover of available, unselected tags even before typing; typing narrows it.
+  Keep the popover in the viewer/dialog portal scope and let Escape dismiss it
+  before the containing panel. Selecting a result
+  or removing a chip saves immediately. When no exact tag exists, offer explicit
+  Create and select. Keep unrelated tags unchanged.
+- Preserve the current preview when an edit removes it from the filtered gallery.
+  Bind saves to the displayed photo ID, not an incoming image still decoding.
+  Keep mutation errors visible and retryable; disable repeated submissions.
+- Bulk dialogs open from More in the toolbar and freeze the selected IDs.
+  Tag editing for a single selected photo loads its current tags and reuses the
+  details editor with immediate saves and a Done action; failed loads are retryable.
+  Multi-photo tag edits and ratings require Apply. No default rating is selected.
+  Ratings use only the five stars: toggling the selected star off prepares an
+  explicit clear, saved with Apply; there are no separate rating-clear buttons.
+  Multi-photo tag operations are Add tags, Replace tags, and Clear tags.
+  Add/Replace reuse removable chips above an always-visible input with placeholder
+  and focus-triggered candidate popover. Chips represent only the pending operation;
+  do not prefill common tags. Both allow creating tags.
+  Replace atomically assigns exactly the chosen nonempty tag set to every target.
+  Replace and Clear explain the selected-photo count and destructive scope and
+  require an explicitly labelled confirmation.
+  Save failures keep edits; success closes the dialog and clears selection.
+- Manage tags at `/settings/tags` in the Library group, with search, incremental
+  lists, counts, creation and renaming. Reuse the placeholder-only tag search
+  and focus-triggered popover from photo editing. Selecting a result fills the
+  search and closes the popover so the tag's management actions are accessible.
+  Offer creation in the popover when no exact tag exists, not a separate New tag
+  button or dialog. Failed creation retains the search and shows the error.
+  Renaming keeps its dialog. Delete confirmation explains that all library
+  associations are removed while photos/files are kept.
 
 ## Incremental Lists
 

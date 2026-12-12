@@ -9,9 +9,45 @@ import {
   settingsUpdateBodySchema,
   storagePathContains,
   thumbnailQuerySchema,
+  photoAttributesBodySchema,
+  photoAttributesBatchBodySchema,
+  tagWriteBodySchema,
 } from '../index.js';
 
 describe('request DTOs', () => {
+  it('distinguishes omitted attributes, explicit clearing and bounded incremental tag changes', () => {
+    expect(photoAttributesBodySchema.parse({ rating: null })).toEqual({ rating: null });
+    expect(photoAttributesBodySchema.parse({ rating: 1 }).rating).toBe(1);
+    expect(photoAttributesBodySchema.parse({ rating: 5 }).rating).toBe(5);
+    expect(photoAttributesBodySchema.parse({ tags: { operation: 'clear' } })).toEqual({ tags: { operation: 'clear' } });
+    expect(photoAttributesBodySchema.parse({ tags: { operation: 'replace', tagIds: ['tag00002', 'tag00001', 'tag00002'] } }))
+      .toEqual({ tags: { operation: 'replace', tagIds: ['tag00001', 'tag00002'] } });
+    for (const body of [
+      {}, { rating: 0 }, { rating: 6 }, { rating: 1.5 }, { rating: '5' },
+      { tags: { operation: 'replace', tagIds: [] } },
+      { tags: { operation: 'add', tagIds: [] } },
+      { tags: { operation: 'clear', tagIds: ['tag00001'] } },
+      { tags: { operation: 'add', tagIds: Array(101).fill('tag00001') } },
+    ]) expect(photoAttributesBodySchema.safeParse(body).success).toBe(false);
+    expect(photoAttributesBatchBodySchema.safeParse({ photoIds: Array(1001).fill('photo001'), rating: 1 }).success).toBe(false);
+    expect(photoAttributesBatchBodySchema.parse({ photoIds: ['photo001', 'photo001'], rating: 1 }).photoIds).toEqual(['photo001']);
+  });
+
+  it('validates rating, tag modes and mutually exclusive untagged filtering for every photo query', () => {
+    for (const schema of [photoListQuerySchema, photoTimelineQuerySchema]) {
+      expect(schema.parse({ rating: ['5', 'unrated', '5'], tagIds: 'tag00001', tagMatch: 'all' })).toMatchObject({
+        rating: ['5', 'unrated'], tagIds: ['tag00001'], tagMatch: 'all',
+      });
+      expect(schema.parse({ untagged: 'true' })).toMatchObject({ untagged: 'true' });
+      for (const invalid of [
+        { rating: '0' }, { rating: '6' }, { untagged: 'false' },
+        { tagMatch: 'all' }, { tagIds: 'invalid' },
+        { untagged: 'true', tagIds: 'tag00001' },
+      ]) expect(schema.safeParse(invalid).success).toBe(false);
+    }
+    expect(tagWriteBodySchema.parse({ name: '  Cafe\u0301  ' })).toEqual({ name: 'Café' });
+    expect(tagWriteBodySchema.safeParse({ name: '   ' }).success).toBe(false);
+  });
   it('validates the same filter ranges for paginated photos and timeline queries', () => {
     const filters = {
       birthFrom: '2026-01-01', birthTo: '2026-01-01',

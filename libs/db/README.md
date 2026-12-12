@@ -19,7 +19,7 @@ entry point is `dist/src/index.js`.
 ## DAO
 
 `src/lib/dao` provides factories for Album, AlbumPhoto, Exif, Photo, PhotoFile,
-QueueTask, Setting, and Thumbnail, in separate model files. They expose business
+QueueTask, Setting, Thumbnail, and Tag, in separate model files. They expose business
 operations rather than forwarding the full Prisma CRUD API:
 
 | DAO        | Operations                                                                                                                                           |
@@ -27,6 +27,7 @@ operations rather than forwarding the full Prisma CRUD API:
 | Album      | `findByAlbumId`, `list`, `create`, `update`, `setCover`, `setCoverIfEmpty`, `deleteByAlbumIds`, `clearCoversByPhotoIds`, `addPhotos`, `removePhotos` |
 | AlbumPhoto | `findByAlbumAndPhotoId`, `addPhotos`, `removePhotos`                                                                                                 |
 | Photo      | `findByHash`, `findByPhotoId`, `list`, `listByAlbumId`, `create`, `update`, `deleteByPhotoIds`                                                       |
+| Tag        | `list`, `count`, `create`, `update`, `delete`, `lockByTagIds`                                                                                   |
 | Exif       | `findByPhotoId`, `upsertByPhotoId`                                                                                                                   |
 | PhotoFile  | `findByPath`, `listByPhotoId`, `addToPhoto`, `upsertByPath`, `listByDirectory`, `deleteByPath`                                                       |
 | QueueTask  | `findByTaskId`, `create`, `update`                                                                                                                   |
@@ -44,7 +45,7 @@ missing setting from a stored null value.
 Album and photo list methods use fixed projections and accept `where`, `orderBy`,
 `cursor`, `skip`, and `take`, not arbitrary `select` or `include`. Album lists
 include photo counts; photo lists return summary fields. Photo lookups include
-EXIF, thumbnails, and file records. `listByAlbumId` combines extra filters with
+EXIF, thumbnails, file records, and tags. `listByAlbumId` combines extra filters with
 the album restriction rather than allowing them to override it.
 
 Create and manage the Prisma client in the application, then inject it:
@@ -103,3 +104,59 @@ pnpm exec tsc --project libs/db/tsconfig.spec.json --noEmit
 ```
 
 DAO unit tests mock Prisma delegates and do not connect to a database.
+
+## Photo ratings and tags
+
+`Photo.rating` is nullable (unrated) or an integer from 1 to 5. `Tag` stores
+library-wide names and stable 8-character IDs; `PhotoTag` is a many-to-many
+relation with a composite primary key. Deleting either endpoint cascades only
+the associations. Tags are not settings or EXIF. Rescans must leave these fields
+and relationships intact. Removing the photo record removes its organization
+data, even if the file is subsequently reimported.
+
+The attribute service locks target photos and validates/locks referenced tags
+inside a transaction. Adds skip existing memberships; removals preserve other
+tags. Scalar updates and all tag operations explicitly update `Photo.updatedAt`,
+not the original file's `modifiedTime`. A tag rename changes the shared name,
+not each photo's timestamp. Tag deletion cascades memberships without rewriting
+photo timestamps.
+
+### Applying the database change
+
+The repository has an introspected schema and no established Prisma migration
+baseline. The additive SQL is
+[`prisma/changes/add-photo-attributes.sql`](./prisma/changes/add-photo-attributes.sql).
+It is deliberately **not** registered as a new Prisma migration history.
+
+1. Back up the database and rehearse on a copy. Confirm MySQL 8.0.16+ or MariaDB
+   10.2.1+ so the rating CHECK constraint is enforced.
+2. Run `SHOW FULL COLUMNS FROM Photo` and verify the `photoId` character set and
+   collation. The script assumes `utf8mb4_unicode_ci`; if yours differs, match
+   **only `PhotoTag.photoId`** to the existing column before executing it.
+   Keep `Tag.normalizedName` explicitly `utf8mb4_bin` so Unicode-normalized,
+   lowercase names use the same uniqueness semantics as the application.
+3. Apply the reviewed SQL once with your normal database administration tool.
+   It adds `Photo.rating`, its range constraint and compound index, plus `Tag`
+   and `PhotoTag`. Existing photos remain unrated and untagged; no backfill or
+   original-file changes are needed.
+4. Generate the Prisma client with the command above and deploy API and web.
+   Schema generation or `db push` alone does not install the CHECK constraint
+   or preserve the explicit normalized-name collation.
+
+MySQL DDL is not an all-or-nothing transaction. If execution fails, inspect
+which statements completed before continuing; do not blindly rerun the script.
+Rolling back application code should retain the added columns/tables and user
+data. If adopting Prisma Migrate later, baseline the existing database first,
+including these custom constraints and collations.
+
+The opt-in integration test exercises real constraints, idempotent changes,
+rollback and cascades. Point it only at a **disposable migrated database**:
+
+```sh
+PHOTO_ATTRIBUTES_TEST_DATABASE_URL='mysql://...' \
+  pnpm nx run db:test --skipNxCache -- --run test/photo-attributes.integration.spec.ts
+```
+
+A future single color label can be another nullable scalar on `Photo`, sharing
+the attribute patch/transaction/filter pipeline. It does not require an EAV
+table or a metadata-editing system.

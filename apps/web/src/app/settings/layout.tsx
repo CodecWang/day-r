@@ -12,6 +12,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ListTodo,
+  Tags,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/icon-button';
@@ -30,6 +31,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       items: [
         { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
         { title: 'contentSources', href: '/settings/sources', icon: FolderOpen },
+        { title: 'tagManagement', href: '/settings/tags', icon: Tags },
         { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
       ],
     },

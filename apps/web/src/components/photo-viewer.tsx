@@ -26,6 +26,8 @@ import type { PhotoDto } from '@day-r/dto';
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
 import { selectPreview } from '@/lib/photo-previews';
 import { ResponsiveSidePanel, useSidePanelDesktop } from './responsive-side-panel';
+import { PhotoAttributes } from './photo-attributes';
+import { Separator } from './ui/separator';
 
 export function PhotoViewer({
   id,
@@ -312,7 +314,12 @@ export function PhotoViewer({
                 </span>
                 <fieldset disabled={displayedId !== id || !present}>
                   <ActionToolbar>
-                    <AddToAlbumDialog photoIds={[displayedId]} onDone={() => undefined} iconOnly />
+                    <AddToAlbumDialog
+                      photoIds={[displayedId]}
+                      onDone={() => undefined}
+                      iconOnly
+                      alignToolbar={detailsDesktop}
+                    />
                     <ConfirmDialog
                       label={t('delete')}
                       description={t('deletePhotosHint')}
@@ -320,6 +327,7 @@ export function PhotoViewer({
                       onDone={close}
                       icon={<Trash2 />}
                       iconOnly
+                      alignToolbar={detailsDesktop}
                     />
                     <IconButton
                       ref={detailsTrigger}
@@ -397,70 +405,74 @@ export function PhotoViewer({
                 <ErrorNotice error={query.error} retry={() => void query.refetch()} />
               )}
               {photo && (
-                <dl className="flex flex-col gap-6 break-words text-sm">
-                  <div>
-                    <dt className="mb-1 text-xs text-muted-foreground">{t('birthTime')}</dt>
-                    <dd>
-                      {format.dateTime(new Date(photo.birthTime), {
-                        year: 'numeric',
-                        month: 'numeric',
-                        day: 'numeric',
-                        hour: 'numeric',
-                        minute: '2-digit',
-                        second: '2-digit',
-                      })}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="mb-1 text-xs text-muted-foreground">{t('modified')}</dt>
-                    <dd>
-                      {format.dateTime(new Date(photo.modifiedTime), {
-                        year: 'numeric',
-                        month: 'numeric',
-                        day: 'numeric',
-                        hour: 'numeric',
-                        minute: '2-digit',
-                        second: '2-digit',
-                      })}
-                    </dd>
-                  </div>
-                  {photo.exif ? (
-                    <>
-                      <div>
-                        <dt className="mb-1 text-xs text-muted-foreground">{t('camera')}</dt>
-                        <dd>
-                          {[photo.exif.cameraMake, photo.exif.cameraModel]
-                            .filter(Boolean)
-                            .join(' ') || '—'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="mb-1 text-xs text-muted-foreground">ISO</dt>
-                        <dd>{photo.exif.iso ?? '—'}</dd>
-                      </div>
-                      {photo.exif.gpsLatitude !== null && photo.exif.gpsLongitude !== null && (
+                <div className="flex flex-col gap-6">
+                  <dl className="flex flex-col gap-6 break-words text-sm">
+                    <div>
+                      <dt className="mb-1 text-xs text-muted-foreground">{t('birthTime')}</dt>
+                      <dd>
+                        {format.dateTime(new Date(photo.birthTime), {
+                          year: 'numeric',
+                          month: 'numeric',
+                          day: 'numeric',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="mb-1 text-xs text-muted-foreground">{t('modified')}</dt>
+                      <dd>
+                        {format.dateTime(new Date(photo.modifiedTime), {
+                          year: 'numeric',
+                          month: 'numeric',
+                          day: 'numeric',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </dd>
+                    </div>
+                    {photo.exif ? (
+                      <>
                         <div>
-                          <dt className="mb-1 text-xs text-muted-foreground">{t('location')}</dt>
+                          <dt className="mb-1 text-xs text-muted-foreground">{t('camera')}</dt>
                           <dd>
-                            {photo.exif.gpsLatitude}, {photo.exif.gpsLongitude}
+                            {[photo.exif.cameraMake, photo.exif.cameraModel]
+                              .filter(Boolean)
+                              .join(' ') || '—'}
                           </dd>
                         </div>
-                      )}
-                    </>
-                  ) : (
+                        <div>
+                          <dt className="mb-1 text-xs text-muted-foreground">ISO</dt>
+                          <dd>{photo.exif.iso ?? '—'}</dd>
+                        </div>
+                        {photo.exif.gpsLatitude !== null && photo.exif.gpsLongitude !== null && (
+                          <div>
+                            <dt className="mb-1 text-xs text-muted-foreground">{t('location')}</dt>
+                            <dd>
+                              {photo.exif.gpsLatitude}, {photo.exif.gpsLongitude}
+                            </dd>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div>
+                        <dd className="text-muted-foreground">{t('noExif')}</dd>
+                      </div>
+                    )}
                     <div>
-                      <dd className="text-muted-foreground">{t('noExif')}</dd>
+                      <dt className="mb-1 text-xs text-muted-foreground">{t('dimensions')}</dt>
+                      {photo.thumbnails.map((thumb) => (
+                        <dd key={thumb.type}>
+                          {thumb.type}: {thumb.width} × {thumb.height} · {thumb.format}
+                        </dd>
+                      ))}
                     </div>
-                  )}
-                  <div>
-                    <dt className="mb-1 text-xs text-muted-foreground">{t('dimensions')}</dt>
-                    {photo.thumbnails.map((thumb) => (
-                      <dd key={thumb.type}>
-                        {thumb.type}: {thumb.width} × {thumb.height} · {thumb.format}
-                      </dd>
-                    ))}
-                  </div>
-                </dl>
+                  </dl>
+                  <Separator />
+                  <PhotoAttributes key={photo.photoId} photo={photo} />
+                </div>
               )}
             </ResponsiveSidePanel>
           </div>

@@ -6,7 +6,7 @@ import { useAppStore } from '@/lib/store';
 
 export type FilterDraft = {
   [K in keyof PhotoFilters]?: NonNullable<PhotoFilters[K]> extends string[] ? string[] : string;
-};
+} & { ratingComparison?: 'gte' | 'eq' | 'lte' };
 
 export function modelsForCameraMakes(cameras: PhotoFilterOptionsDto['cameras'], makes: string[]) {
   return [...new Set(cameras.filter((camera) => makes.includes(camera.make))
@@ -34,6 +34,13 @@ export const filterGroups = [
       { label: 'iso', keys: ['isoMin', 'isoMax'], type: 'number' },
     ],
   },
+  {
+    name: 'attributes',
+    fields: [
+      { label: 'rating', keys: ['rating', 'ratingComparison'], type: 'multiple' },
+      { label: 'tags', keys: ['tagIds', 'tagMatch', 'untagged'], type: 'multiple' },
+    ],
+  },
 ] as const;
 
 export function countPhotoFilters(draft: FilterDraft) {
@@ -41,13 +48,24 @@ export function countPhotoFilters(draft: FilterDraft) {
 }
 
 export function isPhotoFilterGroupActive(draft: FilterDraft, group: (typeof filterGroups)[number]) {
-  return group.fields.some((field) => field.keys.some((key) => draft[key]?.length));
+  return group.fields.some((field) => field.keys.some((key) => key !== 'ratingComparison' && draft[key]?.length));
 }
 
 export function parsePhotoFilters(draft: FilterDraft) {
-  return photoFiltersSchema.safeParse(
-    Object.fromEntries(Object.entries(draft).filter(([, value]) => value?.length)),
+  const { ratingComparison, ...fields } = draft;
+  const result = photoFiltersSchema.safeParse(
+    Object.fromEntries(Object.entries(fields).filter(([, value]) => value?.length)),
   );
+  if (result.success && ratingComparison && result.data.rating?.length === 1) {
+    const threshold = result.data.rating[0];
+    if (threshold !== 'unrated') {
+      result.data.rating = (['1', '2', '3', '4', '5'] as const).filter((rating) =>
+        ratingComparison === 'gte' ? rating >= threshold
+          : ratingComparison === 'lte' ? rating <= threshold : rating === threshold,
+      );
+    }
+  }
+  return result;
 }
 
 export function usePhotoFilters() {
