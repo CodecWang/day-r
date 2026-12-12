@@ -5,6 +5,8 @@ import {
   photoListDtoSchema,
   photoListQuerySchema,
   photoParamsSchema,
+  photoTimelineDtoSchema,
+  photoTimelineQuerySchema,
 } from '@day-r/dto';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { errorResponses } from '../http-errors.ts';
@@ -14,6 +16,17 @@ export const photoRoutes: FastifyPluginAsyncZod<{ service: PhotoService }> = asy
   api,
   { service },
 ) => {
+  api.get(
+    '/timeline',
+    {
+      schema: {
+        querystring: photoTimelineQuerySchema,
+        response: { 200: photoTimelineDtoSchema, ...errorResponses },
+      },
+    },
+    (request) => service.timeline(request.query),
+  );
+
   api.get(
     '/',
     {

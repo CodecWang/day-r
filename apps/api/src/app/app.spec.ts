@@ -24,6 +24,7 @@ const photo = {
   ratio: 1.5,
   blurHash: 'blurhash',
   birthTime: new Date('2025-12-31T16:30:00Z'),
+  createdAt: new Date('2026-02-01T00:00:00Z'),
   Thumbnail: [{
     type: 'sm', size: 100, width: 200, height: 100, format: 'webp',
     filePath: '/private/thumbnails/image.webp',
@@ -59,6 +60,7 @@ function createTestDatabase() {
     },
     photo: {
       count: vi.fn<ApiDaos['photo']['count']>().mockResolvedValue(2),
+      listDates: vi.fn<ApiDaos['photo']['listDates']>().mockResolvedValue([]),
       findByHash: vi.fn<ApiDaos['photo']['findByHash']>(),
       findByPhotoId: vi.fn<ApiDaos['photo']['findByPhotoId']>().mockResolvedValue({
         ...photo,
@@ -729,10 +731,50 @@ describe('API', () => {
     expect(groups.map(({ title }) => title)).toEqual(['2026-01-01', '2025-12-31']);
     expect(groups[0].photos[0].birthTime).toBe('2025-12-31T16:30:00.000Z');
     expect(database.daos.photo.list).toHaveBeenCalledExactlyOnceWith({
-      orderBy: { birthTime: 'desc' },
+      orderBy: [{ birthTime: 'desc' }, { photoId: 'desc' }],
       skip: 2,
       take: 10,
     });
+  });
+
+  it('indexes nonempty months in gallery order and returns offsets usable by the photo list', async () => {
+    vi.mocked(database.daos.photo.listDates).mockResolvedValue([
+      photo.birthTime,
+      new Date('2023-02-01T12:00:00Z'),
+      new Date('2026-01-03T00:00:00Z'),
+    ]);
+
+    const response = await server.inject('/api/v1/photos/timeline');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual([
+      { month: '2026-01', offset: 0 },
+      { month: '2023-02', offset: 2 },
+    ]);
+    expect(database.daos.photo.listDates).toHaveBeenCalledExactlyOnceWith('birthTime', undefined);
+  });
+
+  it('uses the requested album and date-added sort for the timeline', async () => {
+    vi.mocked(database.daos.photo.listDates).mockResolvedValue([
+      photo.createdAt,
+      new Date('2025-05-01T00:00:00Z'),
+    ]);
+    const url = '/api/v1/albums/album001/photos/timeline?orderBy=createdAt&order=asc';
+    const response = await server.inject(url);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual([
+      { month: '2025-05', offset: 0 },
+      { month: '2026-02', offset: 1 },
+    ]);
+    expect(database.daos.photo.listDates).toHaveBeenCalledExactlyOnceWith('createdAt', 'album001');
+    const page = await server.inject(
+      '/api/v1/albums/album001/photos?orderBy=createdAt&timeline=month&skip=1',
+    );
+    const group = photoListDtoSchema.parse(page.json()).groups[0];
+    expect(group.title).toBe('2026-02');
+    expect(group.photos[0].createdAt).toBe(
+      '2026-02-01T00:00:00.000Z',
+    );
+    expect((await server.inject(`${url}&skip=1`)).statusCode).toBe(400);
   });
 
   it.each([
@@ -912,7 +954,7 @@ describe('API', () => {
       AlbumPhoto: { some: { albumId: 'album001' } },
     });
     expect(database.daos.photo.listByAlbumId).toHaveBeenCalledExactlyOnceWith('album001', {
-      orderBy: { birthTime: 'asc' },
+      orderBy: [{ birthTime: 'asc' }, { photoId: 'asc' }],
       skip: 0,
       take: 50,
     });
@@ -946,7 +988,7 @@ describe('API', () => {
       groups: [{ title: '2026-01', photos: [{ photoId: 'photo001' }, { photoId: 'photo002' }] }],
     });
     expect(database.daos.photo.list).toHaveBeenCalledExactlyOnceWith({
-      orderBy: { birthTime: 'desc' }, skip: 10, take: 10,
+      orderBy: [{ birthTime: 'desc' }, { photoId: 'desc' }], skip: 10, take: 10,
     });
     expect(database.daos.photo.count).toHaveBeenCalledWith(undefined);
     expect(database.daos.album.findPhotoIds).toHaveBeenCalledExactlyOnceWith(

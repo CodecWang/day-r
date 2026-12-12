@@ -1,20 +1,31 @@
-import type { BatchResult, PhotoDetailDto, PhotoListDto, PhotoListQuery } from '@day-r/dto';
+import type {
+  BatchResult,
+  PhotoDetailDto,
+  PhotoListDto,
+  PhotoListQuery,
+  PhotoTimelineEntry,
+  PhotoTimelineQuery,
+} from '@day-r/dto';
 import type { Database } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
 import { photoPreview } from './photo-preview.ts';
 
 export function createPhotoService(database: Database) {
+  async function checkAlbum(albumId?: string) {
+    if (albumId !== undefined && !(await database.daos.album.findByAlbumId(albumId))) {
+      throw new NotFoundError('Album');
+    }
+  }
+
   return {
     async list(query: PhotoListQuery, albumId?: string): Promise<PhotoListDto> {
       const options = {
-        orderBy: { [query.orderBy]: query.order },
+        orderBy: [{ [query.orderBy]: query.order }, { photoId: query.order }],
         skip: query.skip,
         take: query.take,
       };
-      if (albumId !== undefined && !(await database.daos.album.findByAlbumId(albumId))) {
-        throw new NotFoundError('Album');
-      }
+      await checkAlbum(albumId);
 
       const [photos, total] = await Promise.all([
         albumId === undefined
@@ -27,14 +38,30 @@ export function createPhotoService(database: Database) {
 
       const groups = groupByDate(
         photos,
-        (photo) => photo.birthTime,
+        (photo) => photo[query.orderBy],
         query.timeline,
         query.order,
       ).map(({ title, items }) => ({
         title,
-        photos: items.map(photoPreview),
+        photos: items.map((photo) => ({
+          ...photoPreview(photo),
+          ...(query.orderBy === 'createdAt' && { createdAt: photo.createdAt.toISOString() }),
+        })),
       }));
       return { groups, total, skip: query.skip, take: query.take };
+    },
+
+    async timeline(query: PhotoTimelineQuery, albumId?: string): Promise<PhotoTimelineEntry[]> {
+      await checkAlbum(albumId);
+      const dates = await database.daos.photo.listDates(query.orderBy, albumId);
+      let offset = 0;
+      return groupByDate(dates, (date) => date, 'month', query.order).map(
+        ({ title: month, items }) => {
+          const entry = { month, offset };
+          offset += items.length;
+          return entry;
+        },
+      );
     },
 
     async findByPhotoId(photoId: string): Promise<PhotoDetailDto> {

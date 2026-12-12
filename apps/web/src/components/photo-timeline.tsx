@@ -1,0 +1,316 @@
+'use client';
+
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Slider } from 'radix-ui';
+import { useFormatter, useTranslations } from 'next-intl';
+import type { PhotoTimelineEntry } from '@day-r/dto';
+import { PHOTO_SCROLL_INSET, timelineEntryAtOffset } from '@/lib/photo-timeline';
+import { cn } from '@/lib/utils';
+
+function useVisiblePhotoOffset(gallery: RefObject<HTMLDivElement | null>, total: number) {
+  const [offset, setOffset] = useState(0);
+
+  useEffect(() => {
+    const element = gallery.current;
+    if (!element) return;
+
+    const visible = new Set<HTMLElement>();
+    let frame = 0;
+
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        let first = Infinity;
+        let last = 0;
+        let top = Infinity;
+        let height = 1;
+        let lastPhotoVisible = false;
+        for (const tile of visible) {
+          const rect = tile.getBoundingClientRect();
+          if (
+            rect.bottom <= PHOTO_SCROLL_INSET ||
+            rect.top >= window.innerHeight ||
+            !tile.isConnected
+          )
+            continue;
+          const index = Number(tile.dataset.photoOffset);
+          if (index === total - 1) lastPhotoVisible = true;
+          if (rect.top < top - 1) {
+            first = last = index;
+            top = rect.top;
+            height = rect.height;
+          } else if (Math.abs(rect.top - top) < 1) {
+            first = Math.min(first, index);
+            last = Math.max(last, index);
+          }
+        }
+        if (first === Infinity) return;
+        const progress = Math.max(0, Math.min(1, (PHOTO_SCROLL_INSET - top) / height));
+        const atEnd =
+          lastPhotoVisible &&
+          window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+        setOffset(atEnd ? total - 1 : Math.min(total - 1, first + progress * (last - first + 1)));
+      });
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!(target instanceof HTMLElement)) continue;
+          if (isIntersecting) visible.add(target);
+          else visible.delete(target);
+        }
+        update();
+      },
+      { rootMargin: `-${PHOTO_SCROLL_INSET}px 0px 0px` },
+    );
+
+    let tiles = new Set<HTMLElement>();
+    const observeTiles = () => {
+      const next = new Set(element.querySelectorAll<HTMLElement>('[data-photo-offset]'));
+      for (const tile of tiles) {
+        if (!next.has(tile)) {
+          observer.unobserve(tile);
+          visible.delete(tile);
+        }
+      }
+      for (const tile of next) if (!tiles.has(tile)) observer.observe(tile);
+      tiles = next;
+      update();
+    };
+    const mutations = new MutationObserver(observeTiles);
+    mutations.observe(element, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-photo-offset'],
+    });
+
+    const resize = new ResizeObserver(update);
+    resize.observe(element);
+    observeTiles();
+    window.addEventListener('scroll', update, { passive: true });
+
+    return () => {
+      mutations.disconnect();
+      resize.disconnect();
+      observer.disconnect();
+      window.removeEventListener('scroll', update);
+      cancelAnimationFrame(frame);
+    };
+  }, [gallery, total]);
+
+  return offset;
+}
+
+export function useGalleryOverflow(gallery: RefObject<HTMLDivElement | null>) {
+  const [overflow, setOverflow] = useState(false);
+
+  useEffect(() => {
+    const element = gallery.current;
+    if (!element) return;
+    const update = () =>
+      setOverflow(element.getBoundingClientRect().height + PHOTO_SCROLL_INSET > window.innerHeight);
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    window.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, [gallery]);
+
+  return overflow;
+}
+
+function useFastScrolling() {
+  const minDistance = 75;
+  const [active, setActive] = useState(false);
+
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let lastTime = performance.now();
+    let timeout: ReturnType<typeof setTimeout>;
+    const onScroll = () => {
+      const now = performance.now();
+      const distance = Math.abs(window.scrollY - lastY);
+      const elapsed = Math.max(16, Math.min(100, now - lastTime));
+      if (distance >= minDistance && distance / elapsed >= 0.7) {
+        setActive(true);
+        clearTimeout(timeout);
+        timeout = setTimeout(() => setActive(false), 1000);
+      }
+      if (now - lastTime >= 80 || distance >= minDistance) {
+        lastY = window.scrollY;
+        lastTime = now;
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      clearTimeout(timeout);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+  return active;
+}
+
+export function PhotoTimeline({
+  entries,
+  total,
+  gallery,
+  pendingOffset,
+  orderLabel,
+  onJump,
+}: {
+  entries: PhotoTimelineEntry[];
+  total: number;
+  gallery: RefObject<HTMLDivElement | null>;
+  pendingOffset?: number;
+  orderLabel: string;
+  onJump: (offset: number) => void;
+}) {
+  const t = useTranslations();
+  const format = useFormatter();
+  const current = useVisiblePhotoOffset(gallery, total);
+  const scrolling = useFastScrolling();
+  const [hover, setHover] = useState<number>();
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState<number>();
+  const pointer = useRef<{ id: number; offset: number } | null>(null);
+  const [height, setHeight] = useState(0);
+  const rail = useRef<HTMLSpanElement>(null);
+  const max = total - 1;
+  const clamp = (offset: number) => Math.max(0, Math.min(max, offset));
+  const value = clamp(draft ?? pendingOffset ?? current);
+  const active = clamp(draft ?? hover ?? pendingOffset ?? current);
+  const revealed = hover !== undefined || draft !== undefined || focused || scrolling;
+  const label = (offset: number) =>
+    format.dateTime(new Date(`${timelineEntryAtOffset(entries, offset).month}-01T00:00:00Z`), {
+      year: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    });
+
+  useEffect(() => {
+    const element = rail.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const yearLabels: PhotoTimelineEntry[] = [];
+  let lastLabel = -Infinity;
+  for (let i = 0; i < entries.length; i++) {
+    if (i > 0 && entries[i].month.slice(0, 4) === entries[i - 1].month.slice(0, 4)) continue;
+    const y = (entries[i].offset / max) * height;
+    if (y - lastLabel < 24) continue;
+    lastLabel = y;
+    yearLabels.push(entries[i]);
+  }
+
+  const resetPointer = () => {
+    pointer.current = null;
+    setDraft(undefined);
+  };
+
+  return (
+    <aside
+      data-slot="photo-timeline"
+      data-visible={revealed}
+      className={cn(
+        'fixed inset-y-20 right-0 z-20 w-16 transition-opacity duration-200 motion-reduce:transition-none',
+        revealed ? 'opacity-100' : 'opacity-0',
+      )}
+    >
+      <Slider.Root
+        ref={rail}
+        className="relative flex h-full w-full touch-none cursor-ns-resize select-none flex-col items-end pr-1.5"
+        orientation="vertical"
+        inverted
+        max={max}
+        step={0.001}
+        value={[value]}
+        onValueChange={([next]) => {
+          if (pointer.current) {
+            pointer.current.offset = next;
+            setDraft(next);
+          }
+        }}
+        onKeyDown={(event) => {
+          const keys: Record<string, number> = {
+            Home: 0,
+            End: max,
+            ArrowDown: value + 1,
+            ArrowRight: value + 1,
+            ArrowUp: value - 1,
+            ArrowLeft: value - 1,
+            PageDown: value + 10,
+            PageUp: value - 10,
+          };
+          if (event.key in keys) {
+            event.preventDefault();
+            onJump(clamp(keys[event.key]));
+          }
+        }}
+        onFocus={(event) => setFocused(event.target.matches(':focus-visible'))}
+        onBlur={() => setFocused(false)}
+        onPointerDown={(event) => {
+          if (event.button !== 0 || !event.isPrimary) {
+            event.preventDefault();
+            return;
+          }
+          pointer.current = { id: event.pointerId, offset: value };
+          setDraft(value);
+        }}
+        onPointerUp={(event) => {
+          if (pointer.current?.id === event.pointerId) onJump(clamp(pointer.current.offset));
+          if (event.pointerType !== 'mouse') setHover(undefined);
+        }}
+        onPointerMove={(event) => {
+          if (event.pointerType !== 'mouse') return;
+          const { top, height } = event.currentTarget.getBoundingClientRect();
+          setHover(clamp(((event.clientY - top) / height) * max));
+        }}
+        onPointerLeave={() => setHover(undefined)}
+        onTouchEnd={(event) => {
+          // A touch jump must not synthesize a click on the photo underneath.
+          event.preventDefault();
+        }}
+        onLostPointerCapture={resetPointer}
+        onPointerCancel={resetPointer}
+      >
+        <Slider.Track
+          data-slot="photo-timeline-track"
+          className="pointer-events-none relative h-full w-px bg-border shadow-sm"
+        />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-1.5">
+          {yearLabels.map(({ month, offset }) => (
+            <span
+              key={month}
+              className="absolute right-0 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-sm bg-background/90 px-1 text-xs tabular-nums text-muted-foreground"
+              style={{ top: `${(offset / max) * 100}%` }}
+            >
+              {month.slice(0, 4)}
+              <span className="w-1 border-t border-muted-foreground" />
+            </span>
+          ))}
+        </div>
+        <Slider.Thumb
+          aria-label={t('photoTimelineLabel', { date: orderLabel })}
+          aria-valuetext={label(value)}
+          className="relative -right-[0.28125rem] block size-2.5 rounded-full bg-primary ring-2 ring-background outline-none before:absolute before:-inset-2 focus-visible:ring-ring"
+        />
+        <span
+          data-slot="photo-timeline-label"
+          aria-hidden="true"
+          className="pointer-events-none absolute right-5 -translate-y-1/2 whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm"
+          style={{ top: `${(active / max) * 100}%` }}
+        >
+          {label(active)}
+        </span>
+      </Slider.Root>
+    </aside>
+  );
+}

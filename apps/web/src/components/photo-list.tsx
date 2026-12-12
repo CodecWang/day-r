@@ -19,6 +19,7 @@ function PhotoTile({
   style,
   hidden,
   disabled,
+  offset,
 }: {
   photo: PhotoDto;
   selected: boolean;
@@ -28,6 +29,7 @@ function PhotoTile({
   style?: React.CSSProperties;
   hidden: boolean;
   disabled: boolean;
+  offset?: number;
 }) {
   const t = useTranslations();
   const arrangement = useAppStore((state) => state.arrangement);
@@ -36,8 +38,9 @@ function PhotoTile({
   return (
     <div
       data-photo-id={photo.photoId}
+      data-photo-offset={offset}
       className={cn(
-        'group relative shrink-0 overflow-hidden bg-muted',
+        'group relative shrink-0 scroll-mt-14 overflow-hidden bg-muted',
         !style && 'aspect-square',
         hidden && 'opacity-0',
       )}
@@ -98,6 +101,7 @@ export function PhotoList({
   onSelectGroup,
   hiddenPhoto = null,
   disabled = false,
+  offsets,
 }: {
   groups: PhotoGroupDto[];
   selected: string[];
@@ -107,20 +111,24 @@ export function PhotoList({
   onSelectGroup?: (photos: PhotoDto[], allSelected: boolean) => void;
   hiddenPhoto?: string | null;
   disabled?: boolean;
+  offsets?: ReadonlyMap<string, number>;
 }) {
   const t = useTranslations();
   const format = useFormatter();
   const { arrangement, photoSize, photoSpacing } = useAppStore();
   const selectedIds = new Set(selected);
-  const tileProps = (photo: PhotoDto) => ({
-    photo,
-    selected: selectedIds.has(photo.photoId),
-    selecting,
-    hidden: hiddenPhoto === photo.photoId,
-    disabled,
-    onSelect: () => onSelect(photo),
-    onOpen: () => onOpen?.(photo),
-  });
+  const tileProps = (photo: PhotoDto) => {
+    return {
+      photo,
+      offset: offsets?.get(photo.photoId),
+      selected: selectedIds.has(photo.photoId),
+      selecting,
+      hidden: hiddenPhoto === photo.photoId,
+      disabled,
+      onSelect: () => onSelect(photo),
+      onOpen: () => onOpen?.(photo),
+    };
+  };
 
   return groups.map((group) => {
     const [year, month = '01', day = '01'] = group.title.split('-');
@@ -135,7 +143,7 @@ export function PhotoList({
     const allSelected =
       group.photos.length > 0 && group.photos.every((photo) => selectedIds.has(photo.photoId));
     return (
-      <section key={group.title}>
+      <section key={group.title} data-photo-group={group.title} className="scroll-mt-14">
         {group.title && (
           <div className="group/header relative flex h-12 items-center gap-3 px-4">
             {onSelectGroup && (

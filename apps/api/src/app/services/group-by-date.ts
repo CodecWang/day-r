@@ -1,5 +1,7 @@
+import { PHOTO_DATE_TIME_ZONE } from '@day-r/dto';
+
 const formatter = new Intl.DateTimeFormat('en', {
-  timeZone: 'Asia/Shanghai',
+  timeZone: PHOTO_DATE_TIME_ZONE,
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',

@@ -14,6 +14,8 @@ import {
   batchResultSchema,
   photoListDtoSchema,
   photoListQuerySchema,
+  photoTimelineDtoSchema,
+  photoTimelineQuerySchema,
 } from '@day-r/dto';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { errorResponses } from '../http-errors.ts';
@@ -102,6 +104,18 @@ export const albumRoutes: FastifyPluginAsyncZod<{
       },
     },
     (request) => photoService.list(request.query, request.params.albumId),
+  );
+
+  api.get(
+    '/:albumId/photos/timeline',
+    {
+      schema: {
+        params: albumParamsSchema,
+        querystring: photoTimelineQuerySchema,
+        response: { 200: photoTimelineDtoSchema, ...errorResponses },
+      },
+    },
+    (request) => photoService.timeline(request.query, request.params.albumId),
   );
 
   api.post(

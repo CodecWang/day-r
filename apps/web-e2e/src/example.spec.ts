@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
 const singleDensityTest = test.extend({ deviceScaleFactor: 1 });
+const touchTest = test.extend({ hasTouch: true });
 const date = '2026-01-02T03:04:05.000Z';
 const smallAvif = Buffer.from(
   'AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAAA+gABAAAAAAAAAD0AAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRtAAAAAAABAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgSACAAAAABRpc3BlAAAAAAAAALQAAAB4AAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAABFbWRhdBIACgk4Haz7tICGg0gyLhgbCYwSgAPKAAAAAAAQTGMMlAUD01SMbCM8kcmoddBMYwyUBQPTVIxsIzyRyao=',
@@ -66,6 +67,7 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
       };
       return respond({ taskId: 'task0001', jobId: 'job00001' }, 202);
     }
+    if (/^(\/albums\/[^/]+)?\/photos\/timeline$/.test(path)) return respond([]);
     if (path === '/photos/tasks/activity') {
       if (task?.status === 'running') {
         polls += 1;
@@ -305,6 +307,199 @@ test('stops automatic pagination when the total exactly fills the first page', a
   await expect(page.getByRole('button', { name: /^照片 p/ }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(pagination.pageSize);
   await expect(page.locator('[data-slot="infinite-scroll"]')).toHaveCount(0);
+  await expect(page.getByRole('slider', { name: /照片时间轴/ })).toHaveCount(0);
+});
+
+async function mockTimeline(page: Page) {
+  await mockApi(page);
+  const months = [
+    { month: '2026-01', offset: 0 },
+    { month: '2024-06', offset: 20 },
+    { month: '2021-08', offset: 50 },
+  ];
+  const descendingOffsets = [...months].reverse();
+  await page.route('**/api/v1/photos/timeline?**', (route) => route.fulfill({ json: months }));
+  const offsets: number[] = [];
+  await page.route('**/api/v1/photos?**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const skip = Number(params.get('skip'));
+    const take = Number(params.get('take'));
+    offsets.push(skip);
+    const photos = Array.from({ length: Math.min(take, 60 - skip) }, (_, index) => {
+      const position = skip + index;
+      const period = descendingOffsets.find((month) => month.offset <= position)!;
+      return { ...photo(position + 1), birthTime: `${period.month}-15T00:00:00Z` };
+    });
+    return route.fulfill({ json: { skip, take, total: 60, groups: [{ title: '', photos }] } });
+  });
+  return offsets;
+}
+
+touchTest('photo timeline previews a drag and jumps directly to an unloaded month', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  const offsets = await mockTimeline(page);
+  await page.goto('/photos');
+  const slider = page.getByRole('slider', { name: /照片时间轴/ });
+  await expect(slider).toHaveAttribute('aria-valuetext', '2026年1月');
+  const rail = slider.locator('xpath=ancestor::aside');
+  await expect(rail).toHaveCSS('opacity', '0');
+  const gallery = page.locator('[data-slot="photo-gallery"]');
+  const galleryWidth = (await gallery.boundingBox())!.width;
+  expect(await gallery.evaluate((element) => getComputedStyle(element).paddingRight)).toBe('4px');
+  const bounds = (await rail.boundingBox())!;
+  expect(bounds.width).toBe(64);
+  expect(bounds.x + bounds.width).toBe(await page.evaluate(() => document.documentElement.clientWidth));
+  const x = bounds.x + 4;
+  const dateLabel = rail.locator('[data-slot="photo-timeline-label"]');
+  const labelRight = () => dateLabel.evaluate((element) => element.getBoundingClientRect().right);
+  const restingLabelRight = await labelRight();
+  await page.mouse.move(x, bounds.y + bounds.height * 0.4);
+  await expect(rail).toHaveCSS('opacity', '1');
+  expect((await rail.boundingBox())!.width).toBe(bounds.width);
+  expect(Math.abs(await labelRight() - restingLabelRight)).toBeLessThan(1);
+  const track = (await rail.locator('[data-slot="photo-timeline-track"]').boundingBox())!;
+  expect(track.x - await labelRight()).toBeGreaterThan(6);
+  expect(track.x - await labelRight()).toBeLessThan(20);
+  expect((await gallery.boundingBox())!.width).toBe(galleryWidth);
+  await expect(rail.getByText('2024', { exact: true })).toBeVisible();
+  await expect(rail.getByText('2024年6月')).toBeVisible();
+  await page.mouse.down();
+  await page.mouse.move(x, bounds.y + bounds.height * 0.45);
+  const firstPosition = Number(await slider.getAttribute('aria-valuenow'));
+  await page.mouse.move(x, bounds.y + bounds.height * 0.6);
+  await expect.poll(async () => Number(await slider.getAttribute('aria-valuenow')))
+    .toBeGreaterThan(firstPosition + 5);
+  await expect(slider).toHaveAttribute('aria-valuetext', '2024年6月');
+  await page.mouse.move(x, bounds.y + bounds.height * 0.9);
+  await expect(rail.getByText('2021年8月')).toBeVisible();
+  expect(offsets).not.toContain(40);
+  await page.mouse.up();
+
+  await expect(page.getByRole('button', { name: '照片 p0000054' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: '照片 p0000001' })).toHaveCount(0);
+  await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
+  expect(offsets).toContain(40);
+  expect(offsets).not.toContain(30);
+  await expect(page.getByText(/从 .* 开始浏览|返回列表开头/)).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await page.mouse.move(150, 100);
+  await expect(rail).toHaveCSS('opacity', '0');
+  await page.evaluate(async () => {
+    const scrolled = new Promise<void>((resolve) => {
+      window.addEventListener('scroll', () => resolve(), { once: true });
+    });
+    window.scrollBy({ top: -72, behavior: 'instant' });
+    await scrolled;
+  });
+  await expect(rail).toHaveAttribute('data-visible', 'false');
+  await page.mouse.wheel(0, -900);
+  await expect(rail).toHaveAttribute('data-visible', 'true');
+  expect(Math.abs(await labelRight() - restingLabelRight)).toBeLessThan(1);
+  await expect(rail).toHaveCSS('opacity', '0');
+  expect((await rail.boundingBox())!.width).toBe(bounds.width);
+  expect(Math.abs(await labelRight() - restingLabelRight)).toBeLessThan(1);
+
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(page.locator('[data-photo-id="p0000031"]')).toBeAttached();
+  await page.locator('[data-photo-id="p0000041"]').scrollIntoViewIfNeeded();
+  await expect(slider).toHaveAttribute('aria-valuetext', '2024年6月');
+  await page.locator('[data-photo-id="p0000060"]').scrollIntoViewIfNeeded();
+  await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
+
+  await slider.press('Home');
+  await expect(page.getByRole('button', { name: '照片 p0000001' })).toBeVisible();
+  await expect(slider).toHaveAttribute('aria-valuetext', '2026年1月');
+
+  await page.locator('[data-photo-id="p0000010"]').scrollIntoViewIfNeeded();
+  await page.locator('[data-photo-id="p0000020"]').scrollIntoViewIfNeeded();
+  await page
+    .locator('[data-photo-id="p0000021"]')
+    .evaluate((tile) => tile.scrollIntoView({ block: 'start' }));
+  await expect(slider).toHaveAttribute('aria-valuetext', '2024年6月');
+
+  await page.touchscreen.tap(x, bounds.y);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(slider).toHaveAttribute('aria-valuetext', '2026年1月');
+  await expect(page.getByRole('button', { name: '照片 p0000001' })).toBeInViewport();
+});
+
+test('photo timeline keeps the visible photo anchored when loading earlier pages', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await mockTimeline(page);
+  let releasePrevious: (() => void) | undefined;
+  const previousResponse = new Promise<void>((resolve) => { releasePrevious = resolve; });
+  let holdPrevious = false;
+  let attempts = 0;
+  let failPrevious = false;
+  await page.route('**/api/v1/photos?**', async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (holdPrevious && params.get('take') === '10' && params.get('skip') === '30') {
+      attempts++;
+      if (failPrevious) {
+        return route.fulfill({
+          status: 400, json: { error: { code: 'BAD_REQUEST', message: 'Previous page unavailable' } },
+        });
+      }
+      await previousResponse;
+    }
+    return route.fallback();
+  });
+  await page.goto('/photos');
+  const rail = page.locator('[data-slot="photo-timeline"]');
+  const slider = rail.getByRole('slider');
+  await expect(rail).toHaveCSS('opacity', '0');
+  expect(await page.locator('[data-slot="photo-gallery"]')
+    .evaluate((element) => getComputedStyle(element).paddingRight)).toBe('0px');
+  const bounds = (await rail.boundingBox())!;
+  expect(bounds.width).toBe(64);
+  expect(bounds.x + bounds.width).toBe(await page.evaluate(() => document.documentElement.clientWidth));
+  const dateLabel = rail.locator('[data-slot="photo-timeline-label"]');
+  const labelRight = await dateLabel.evaluate((element) => element.getBoundingClientRect().right);
+  await page.mouse.move(bounds.x + 4, bounds.y + bounds.height * 0.9);
+  await expect(rail).toHaveCSS('opacity', '1');
+  expect((await rail.boundingBox())!.width).toBe(bounds.width);
+  expect(Math.abs(await dateLabel.evaluate((element) => element.getBoundingClientRect().right) - labelRight))
+    .toBeLessThan(1);
+  await page.mouse.click(bounds.x + 4, bounds.y + bounds.height * 0.9);
+  await expect(page.locator('[data-photo-id="p0000054"]')).toBeInViewport();
+  await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
+  holdPrevious = true;
+  failPrevious = true;
+  await page.mouse.move(600, 300);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  const error = page.locator('[data-slot="previous-photos"]').getByRole('alert');
+  await expect(error).toContainText('Previous page unavailable');
+  expect(attempts).toBe(1);
+  await expect(page.locator('[data-photo-id="p0000054"]')).toBeAttached();
+  await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+  expect(attempts).toBe(1);
+
+  failPrevious = false;
+  await error.getByRole('button', { name: '重试', exact: true }).click({ trial: true });
+  const anchor = page.locator('[data-photo-id="p0000041"]');
+  const before = (await anchor.boundingBox())!.y;
+  await error.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(page.locator('[data-slot="previous-photos"]').getByRole('status')).toBeVisible();
+  releasePrevious?.();
+  await expect(page.locator('[data-photo-id="p0000031"]')).toBeAttached();
+  await expect.poll(() => page.evaluate(async (before) => {
+    let largestShift = 0;
+    for (let frame = 0; frame < 5; frame++) {
+      await new Promise(requestAnimationFrame);
+      const tile = document.querySelector('[data-photo-id="p0000041"]');
+      largestShift = Math.max(largestShift, tile ? Math.abs(tile.getBoundingClientRect().top - before) : Infinity);
+    }
+    return largestShift;
+  }, before)).toBeLessThan(2);
+  await page.mouse.wheel(0, 3000);
+  await expect(page.locator('[data-photo-id="p0000060"]')).toBeInViewport();
+  await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
+  await expect(rail).toHaveCSS('opacity', '0');
+  expect(Math.abs(await dateLabel.evaluate((element) => element.getBoundingClientRect().right) - labelRight))
+    .toBeLessThan(1);
 });
 
 test('paginates albums using the response total and merges boundary groups', async ({ page }) => {

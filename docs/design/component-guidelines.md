@@ -188,6 +188,30 @@ for document scrolling with manually calculated toolbar transforms.
 - Continue loading while the sentinel remains visible, including when a page
   does not fill the viewport. Stop when pagination reports no next page.
 
+### Photo Time Navigation
+
+- The right-side gallery rail is independent of the date-grouping preference.
+  Index all nonempty months in the current library or album, using the active
+  sort field and direction. Position months by their photo offsets, with
+  continuous movement inside each month rather than snapping to month ticks.
+  A month label applies until the next month's boundary. Show fixed year ticks
+  as four digits without a suffix, and suppress overlapping year labels.
+- Overlay the rail without reserving gallery space or changing photo sizes.
+  Hide it at rest; reveal on right-edge hover, keyboard focus, touch interaction,
+  or fast page scrolling (at least 75px at 0.7px/ms), fading out one second
+  after fast scrolling stops. Keep the rail at the content's right edge and
+  extend its activation area 64px inward so it remains reachable next to a
+  native overlay scrollbar. Do not resize this area during reveal or fade-out.
+- Use one dynamic date label for hover/drag previews and the current scroll
+  position, distinct from fixed year ticks. Anchor it at a constant small gap
+  to the left of the track, not to the activation area's left edge. Reveal and
+  hide with opacity only, without shifting the track or label horizontally.
+- Hover and drag preview the continuous position; click, release, or keyboard
+  navigation commits the jump. Fetch the destination and its neighboring pages,
+  not the intervening library. Continue ordinary scrolling in both directions,
+  preserving the visible photo when earlier pages are inserted. Do not show
+  a separate browsing-start banner or reset action. Keep failures retryable.
+
 ## Settings Layout
 
 - Keep settings in a shared nested layout with grouped category links:

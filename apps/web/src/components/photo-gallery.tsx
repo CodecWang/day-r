@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { api, mergePhotoPages } from '@/lib/api';
-import { usePhotos, useLibraryMutation } from '@/hooks/use-library';
+import { useLibraryMutation, usePhotoTimeline } from '@/hooks/use-library';
+import { usePhotoNavigation } from '@/hooks/use-photo-navigation';
 import { useAppStore } from '@/lib/store';
 import { PhotoList } from './photo-list';
 import { AddPhotosDialog } from './add-photos-dialog';
@@ -38,6 +39,7 @@ import { UploadButton, UploadProvider, useUploadController } from './tasks';
 import { IconButton } from './icon-button';
 import { PageHeader } from './page-header';
 import { PhotoFilterDialog, PhotoLayoutDialog, TimelineToggle } from './photo-controls';
+import { PhotoTimeline, useGalleryOverflow } from './photo-timeline';
 
 export function PhotoGallery({
   albumId,
@@ -66,13 +68,19 @@ function PhotoGalleryContent({
 }) {
   const t = useTranslations();
   const upload = useUploadController();
-  const query = usePhotos(albumId);
+  const state = useAppStore();
+  const timeline = usePhotoTimeline(albumId);
+  const listScope = JSON.stringify([albumId, state.orderBy, state.order, state.timeline]);
+  const entries = timeline.data ?? [];
+  const { gallery, previous, query, offsets, pendingJump, jumpTo, retryPrevious, total } =
+    usePhotoNavigation(albumId, listScope);
   const groups = mergePhotoPages(query.data?.pages.map((page) => page.groups) ?? []);
   const photos = groups.flatMap((group) => group.photos);
-  const state = useAppStore();
   const scope = albumId ?? 'library';
   const selected = state.selectionScope === scope ? state.selected : [];
-  const gallery = useRef<HTMLDivElement>(null);
+  const overflows = useGalleryOverflow(gallery);
+  const showTimeline = entries.length > 0 && total !== undefined && total > 1 &&
+    (overflows || query.hasNextPage || query.hasPreviousPage || pendingJump !== undefined);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [dropError, setDropError] = useState<Error | null>(null);
   const selectionMenuTrigger = useRef<HTMLButtonElement>(null);
@@ -82,7 +90,7 @@ function PhotoGalleryContent({
   const getSource = useCallback((id: string, scroll = false) => {
     const tile = gallery.current?.querySelector<HTMLElement>(`[data-photo-id="${CSS.escape(id)}"]`);
     return tile ? readImageOrigin(tile, id, scroll) : null;
-  }, []);
+  }, [gallery]);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -293,12 +301,18 @@ function PhotoGalleryContent({
           </ActionToolbar>
         )}
       </PageHeader>
-      <div ref={gallery} data-slot="photo-gallery" tabIndex={-1} className="px-1 sm:px-0">
+      <div
+        ref={gallery}
+        data-slot="photo-gallery"
+        tabIndex={-1}
+        className="px-1 sm:px-0 [overflow-anchor:none]"
+      >
         <div className="px-4">
           <ErrorNotice error={dropError} />
           <ErrorNotice error={cover.error} />
+          {query.data && <ErrorNotice error={timeline.error} retry={() => void timeline.refetch()} />}
           <ErrorNotice
-            error={query.isFetchNextPageError ? null : query.error}
+            error={query.isFetchNextPageError || query.isFetchPreviousPageError ? null : query.error}
             retry={() => void query.refetch()}
           />
           {query.isPending && <Loading />}
@@ -318,8 +332,18 @@ function PhotoGalleryContent({
             </EmptyState>
           )}
         </div>
+        <div ref={previous} data-slot="previous-photos" className="relative min-h-px">
+          {query.isFetchingPreviousPage && (
+            <div className="absolute inset-x-0 top-0 z-10 bg-background/90"><Loading /></div>
+          )}
+          <ErrorNotice
+            error={query.isFetchPreviousPageError ? query.error : null}
+            retry={retryPrevious}
+          />
+        </div>
         <PhotoList
           groups={groups}
+          offsets={offsets}
           selected={selected}
           selecting={selecting}
           hiddenPhoto={hiddenPhoto}
@@ -339,6 +363,17 @@ function PhotoGalleryContent({
         />
         <InfiniteScroll query={query} />
       </div>
+      {showTimeline && (
+        <PhotoTimeline
+          key={listScope}
+          entries={entries}
+          total={total}
+          gallery={gallery}
+          pendingOffset={pendingJump}
+          orderLabel={t(state.orderBy)}
+          onJump={jumpTo}
+        />
+      )}
       {draggingFiles && (
         <output className="pointer-events-none fixed inset-0 z-50 grid bg-background/90 p-2 text-center text-lg font-medium text-primary">
           <span className="flex items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-primary p-4">

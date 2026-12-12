@@ -7,6 +7,7 @@ import {
   batchResultSchema,
   photoDetailDtoSchema,
   photoListDtoSchema,
+  photoTimelineDtoSchema,
   settingsDtoSchema,
   settingsSaveResultSchema,
   taskAcceptedSchema,
@@ -19,6 +20,7 @@ import {
   type AlbumListQuery,
   type AlbumUpdateBody,
   type PhotoListQuery,
+  type PhotoTimelineQuery,
   type SettingsDto,
   type PhotoGroupDto,
   type AlbumGroupDto,
@@ -93,6 +95,12 @@ export const api = {
     ),
   photo: (id: string, signal?: AbortSignal) =>
     request(`/photos/${encodeURIComponent(id)}`, photoDetailDtoSchema, { signal }),
+  photoTimeline: (query: PhotoTimelineQuery, albumId?: string, signal?: AbortSignal) =>
+    request(
+      `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos/timeline?${new URLSearchParams(query)}`,
+      photoTimelineDtoSchema,
+      { signal },
+    ),
   deletePhotos: (photoIds: string[]) =>
     request('/photos', batchResultSchema, json('DELETE', { photoIds })),
   albums: (query: AlbumListQuery, signal?: AbortSignal) =>

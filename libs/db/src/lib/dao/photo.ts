@@ -2,6 +2,8 @@ import type { Prisma } from '../../../generated/prisma/client.js';
 import type { DaoClient } from './client.js';
 import { photoDetailsInclude, photoSelect } from './select-fields.js';
 
+const photoListSelect = { ...photoSelect, createdAt: true } as const;
+
 export type PhotoListOptions = Pick<
   Prisma.PhotoFindManyArgs,
   'where' | 'orderBy' | 'cursor' | 'skip' | 'take'
@@ -11,6 +13,17 @@ export function createPhotoDao(client: Pick<DaoClient, 'photo'>) {
   return {
     count(where?: Prisma.PhotoWhereInput) {
       return client.photo.count({ where });
+    },
+
+    async listDates(field: 'birthTime' | 'createdAt', albumId?: string) {
+      const where = albumId === undefined ? undefined : { AlbumPhoto: { some: { albumId } } };
+      return field === 'birthTime'
+        ? (await client.photo.findMany({ where, select: { birthTime: true } })).map(
+            ({ birthTime }) => birthTime,
+          )
+        : (await client.photo.findMany({ where, select: { createdAt: true } })).map(
+            ({ createdAt }) => createdAt,
+          );
     },
 
     findByHash(hash: string) {
@@ -28,7 +41,7 @@ export function createPhotoDao(client: Pick<DaoClient, 'photo'>) {
     },
 
     list(options: PhotoListOptions = {}) {
-      return client.photo.findMany({ ...options, select: photoSelect });
+      return client.photo.findMany({ ...options, select: photoListSelect });
     },
 
     listByAlbumId(albumId: string, options: PhotoListOptions = {}) {
@@ -38,7 +51,7 @@ export function createPhotoDao(client: Pick<DaoClient, 'photo'>) {
           AlbumPhoto: { some: { albumId } },
           AND: options.where,
         },
-        select: photoSelect,
+        select: photoListSelect,
       });
     },
 

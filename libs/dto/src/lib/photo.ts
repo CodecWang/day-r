@@ -10,6 +10,14 @@ export const photoListQuerySchema = paginationSchema
   })
   .strict();
 export const photoDeleteBodySchema = z.strictObject({ photoIds: idListSchema });
+export const photoTimelineQuerySchema = photoListQuerySchema.pick({ orderBy: true, order: true });
+export const photoTimelineDtoSchema = z.array(
+  z.strictObject({
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    offset: z.number().int().nonnegative(),
+  }),
+);
+export const PHOTO_DATE_TIME_ZONE = 'Asia/Shanghai';
 
 export const thumbnailDtoSchema = z.strictObject({
   type: z.enum(['sm', 'md', 'lg', 'xl']),
@@ -25,6 +33,7 @@ export const photoDtoSchema = z.strictObject({
   ratio: z.number().positive(),
   blurHash: z.string().max(32),
   birthTime: z.iso.datetime(),
+  createdAt: z.iso.datetime().optional(),
   thumbnails: z.array(thumbnailDtoSchema),
 });
 export const photoGroupDtoSchema = z.strictObject({
@@ -49,6 +58,8 @@ export const photoDetailDtoSchema = photoDtoSchema.extend({
 
 export type ThumbnailDto = z.infer<typeof thumbnailDtoSchema>;
 export type PhotoListQuery = z.infer<typeof photoListQuerySchema>;
+export type PhotoTimelineQuery = z.infer<typeof photoTimelineQuerySchema>;
+export type PhotoTimelineEntry = z.infer<typeof photoTimelineDtoSchema>[number];
 export type PhotoDto = z.infer<typeof photoDtoSchema>;
 export type PhotoGroupDto = z.infer<typeof photoGroupDtoSchema>;
 export type PhotoListDto = z.infer<typeof photoListDtoSchema>;

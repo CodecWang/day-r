@@ -4,6 +4,7 @@ import { selectPreview } from '../src/lib/photo-previews';
 import { ApiError, api, mergePhotoPages, nextPageOffset, request } from '../src/lib/api';
 import { useAppStore } from '../src/lib/store';
 import { taskPercentage } from '../src/lib/task-state';
+import { timelineEntryAtOffset } from '../src/lib/photo-timeline';
 import { getApiOrigin, getWebPort } from '../src/lib/server-config.mjs';
 import { GET as proxyGet, POST as proxyPost } from '../src/app/api/v1/[...path]/route';
 
@@ -13,6 +14,21 @@ const photo = (photoId: string): PhotoDto => ({
   ratio: 1.5,
   birthTime: '2026-01-01T00:00:00.000Z',
   thumbnails: [],
+});
+
+describe('continuous photo timeline', () => {
+  it('keeps the month throughout its interval instead of snapping at the midpoint', () => {
+    const entries = [
+      { month: '2026-09', offset: 0 },
+      { month: '2026-10', offset: 100 },
+      { month: '2026-12', offset: 120 },
+    ];
+    expect(timelineEntryAtOffset(entries, 50.25)?.month).toBe('2026-09');
+    expect(timelineEntryAtOffset(entries, 99.999)?.month).toBe('2026-09');
+    expect(timelineEntryAtOffset(entries, 100)?.month).toBe('2026-10');
+    expect(timelineEntryAtOffset(entries, 119.99)?.month).toBe('2026-10');
+    expect(timelineEntryAtOffset(entries, 140)?.month).toBe('2026-12');
+  });
 });
 
 describe('preview selection', () => {

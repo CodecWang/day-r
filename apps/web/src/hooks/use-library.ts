@@ -1,22 +1,40 @@
 import {
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
 import { api, nextPageOffset, PAGE_SIZE } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 
-export function usePhotos(albumId?: string) {
+export function usePhotos(albumId?: string, start = 0) {
   const timeline = useAppStore((state) => state.timeline);
   const orderBy = useAppStore((state) => state.orderBy);
   const order = useAppStore((state) => state.order);
   return useInfiniteQuery({
-    queryKey: ['photos', albumId ?? null, { timeline, orderBy, order }],
-    initialPageParam: 0,
+    queryKey: ['photos', albumId ?? null, { timeline, orderBy, order, start }],
+    initialPageParam: Math.max(0, start - PAGE_SIZE),
     queryFn: ({ pageParam, signal }) =>
-      api.photos({ timeline, orderBy, order, skip: pageParam, take: PAGE_SIZE }, albumId, signal),
+      api.photos(
+        {
+          timeline, orderBy, order, skip: pageParam,
+          take: start > 0 && pageParam === Math.max(0, start - PAGE_SIZE) ? PAGE_SIZE * 3 : PAGE_SIZE,
+        },
+        albumId,
+        signal,
+      ),
     getNextPageParam: nextPageOffset,
+    getPreviousPageParam: (first) => first.skip > 0 ? Math.max(0, first.skip - PAGE_SIZE) : undefined,
+  });
+}
+
+export function usePhotoTimeline(albumId?: string) {
+  const orderBy = useAppStore((state) => state.orderBy);
+  const order = useAppStore((state) => state.order);
+  return useQuery({
+    queryKey: ['photos', 'timeline', albumId ?? null, { orderBy, order }],
+    queryFn: ({ signal }) => api.photoTimeline({ orderBy, order }, albumId, signal),
   });
 }
 

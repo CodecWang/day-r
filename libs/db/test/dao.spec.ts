@@ -110,10 +110,10 @@ describe('DAO', () => {
       },
       orderBy: { birthTime: 'desc' },
       take: 20,
-      select: previewSelect,
+      select: { ...previewSelect, createdAt: true },
     });
     expectTypeOf(result).toEqualTypeOf<
-      PreviewPhoto[]
+      (PreviewPhoto & { createdAt: Date })[]
     >();
   });
 
@@ -127,7 +127,18 @@ describe('DAO', () => {
         AlbumPhoto: { some: { albumId: 'album001' } },
         AND: undefined,
       },
-      select: previewSelect,
+      select: { ...previewSelect, createdAt: true },
+    });
+  });
+
+  it('projects only the timeline date for photos in the requested album', async () => {
+    const findMany = vi.spyOn(client.photo, 'findMany').mockResolvedValue([]);
+
+    await createPhotoDao(client).listDates('createdAt', 'album001');
+
+    expect(findMany).toHaveBeenCalledExactlyOnceWith({
+      where: { AlbumPhoto: { some: { albumId: 'album001' } } },
+      select: { createdAt: true },
     });
   });
 
