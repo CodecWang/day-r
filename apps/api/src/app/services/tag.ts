@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import type { TagListDto, TagListQuery, TagWriteBody } from '@day-r/dto';
+
 import type { Prisma } from '@day-r/db';
+import type { TagListDto, TagListQuery, TagWriteBody } from '@day-r/dto';
+
 import type { Database } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
 

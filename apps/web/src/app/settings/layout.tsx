@@ -1,9 +1,5 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useTranslations } from 'next-intl';
 import {
   ChevronRight,
   FolderOpen,
@@ -14,15 +10,21 @@ import {
   ListTodo,
   Tags,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useState } from 'react';
+
 import { IconButton } from '@/components/icon-button';
 import { PageHeader } from '@/components/page-header';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   const t = useTranslations();
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+
   const isIndex = pathname === '/settings';
   const isTaskDetail = pathname.startsWith('/settings/tasks/');
   const groups = [
@@ -43,6 +45,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
 
   function navigation(compact: boolean, desktop: boolean) {
     const id = desktop ? 'settings-sidebar' : 'settings-index';
+
     return (
       <nav id={id} aria-label={t('settingsNavigation')} className="flex flex-col gap-6">
         {groups.map(({ label, items }) => (
@@ -59,7 +62,8 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
             </h2>
             {items.map(({ title, href, icon: Icon }) => {
               const active =
-                pathname === href || pathname.startsWith(`${href}/`) ||
+                pathname === href ||
+                pathname.startsWith(`${href}/`) ||
                 (desktop && isIndex && title === 'interfacePreferences');
               const link = (
                 <Link href={href} aria-current={active ? 'page' : undefined}>
@@ -102,7 +106,10 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
         <PageHeader title={t('settings')} />
       </div>
       <div className="contents sm:hidden">
-        <PageHeader title={t('settings')} backHref={isIndex ? undefined : isTaskDetail ? '/settings/tasks' : '/settings'} />
+        <PageHeader
+          title={t('settings')}
+          backHref={isIndex ? undefined : isTaskDetail ? '/settings/tasks' : '/settings'}
+        />
       </div>
       <div className="mx-auto flex max-w-6xl gap-12 px-4 py-6">
         <aside

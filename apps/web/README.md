@@ -39,11 +39,11 @@ after changing ports:
 
 ```sh
 pnpm exec nx serve api
-pnpm exec nx dev @day-r/web
+pnpm exec nx dev web
 ```
 
-For production, build once with `pnpm exec nx build @day-r/web`, then run
-`pnpm exec nx start @day-r/web`. Outside Nx, use
+For production, build once with `pnpm exec nx build web`, then run
+`pnpm exec nx start web`. Outside Nx, use
 `node --env-file=.env apps/web/scripts/next.mjs start` from the workspace root,
 or supply the variables directly in the deployment environment.
 Direct `next dev` / `next start` bypass the project's launcher and retain Next's

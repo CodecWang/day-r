@@ -1,19 +1,20 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import type { TaskDto } from '@day-r/dto';
-import { useTranslations } from 'next-intl';
 import { ChevronDown, ChevronRight, ScanLine, Upload } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { Collapsible } from 'radix-ui';
-import { api, nextPageOffset } from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { useState } from 'react';
+
 import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
 import { InfiniteScroll } from '@/components/infinite-scroll';
 import { TaskStatus, TaskSummary, TaskUpdatedAt, useTaskActivity } from '@/components/tasks';
-import { taskPercentage } from '@/lib/task-state';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { api, nextPageOffset } from '@/lib/api';
+import { taskPercentage } from '@/lib/task-state';
+import { cn } from '@/lib/utils';
+import type { TaskDto } from '@day-r/dto';
 
 function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
   const t = useTranslations();

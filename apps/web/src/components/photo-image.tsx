@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
 import { decode, isBlurhashValid } from 'blurhash';
-import Image from 'next/image';
-import { thumbnailUrl } from '@/lib/api';
 import { useTranslations } from 'next-intl';
+import Image from 'next/image';
+import { useEffect, useRef, useState } from 'react';
+
+import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
+import { thumbnailUrl } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { ThumbnailDto } from '@day-r/dto';
-import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
 
 export function PhotoImage({
   id,
@@ -37,17 +38,20 @@ export function PhotoImage({
   const [failure, setFailure] = useState<{ id: string; src: string | undefined }>();
   const loaded = decoded?.id === id;
   const painted = paintedId === id;
-  const failed = visible && ((!thumbnails.length) || (failure?.id === id && failure.src === src));
+  const failed = visible && (!thumbnails.length || (failure?.id === id && failure.src === src));
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!container || visible) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        setVisible(true);
-        observer.disconnect();
-      }
-    }, { rootMargin: '200px' });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '200px' },
+    );
     observer.observe(container);
     return () => observer.disconnect();
   }, [container, visible]);
@@ -58,18 +62,21 @@ export function PhotoImage({
     const image = new window.Image();
     image.decoding = 'async';
     image.src = src;
-    void image.decode().then(() => {
-      if (!cancelled) {
-        commit();
-        setDecoded({ id, src });
-        setFailure(undefined);
-      }
-    }).catch((error: unknown) => {
-      if (!cancelled) {
-        console.error('Photo preview could not be decoded', id, error);
-        setFailure({ id, src });
-      }
-    });
+    void image
+      .decode()
+      .then(() => {
+        if (!cancelled) {
+          commit();
+          setDecoded({ id, src });
+          setFailure(undefined);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          console.error('Photo preview could not be decoded', id, error);
+          setFailure({ id, src });
+        }
+      });
     return () => {
       cancelled = true;
       image.removeAttribute('src');
@@ -91,7 +98,10 @@ export function PhotoImage({
   }, [hash, id]);
 
   return (
-    <div ref={setContainer} className={cn('relative h-full w-full overflow-hidden bg-muted', className)}>
+    <div
+      ref={setContainer}
+      className={cn('relative h-full w-full overflow-hidden bg-muted', className)}
+    >
       {hash && !painted && (
         <canvas
           ref={canvas}
@@ -111,9 +121,7 @@ export function PhotoImage({
           decoding="async"
           className={cn(
             'relative h-full w-full transition-opacity',
-            imageFit === 'contain'
-              ? 'object-contain'
-              : 'object-cover',
+            imageFit === 'contain' ? 'object-contain' : 'object-cover',
             !painted && 'opacity-0',
           )}
           onLoad={() => setPaintedId(id)}

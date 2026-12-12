@@ -1,20 +1,22 @@
-import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
+import type { FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+
+import { getAppDataPaths, type StorageConfig } from '@day-r/queue';
+
 import type { Database } from './database.ts';
 import { installErrorHandler } from './http-errors.ts';
 import { albumRoutes } from './routes/album.ts';
+import { ingestionRoutes } from './routes/ingestion.ts';
 import { photoRoutes } from './routes/photo.ts';
 import { settingRoutes } from './routes/setting.ts';
-import { createAlbumService } from './services/album.ts';
-import { createPhotoService } from './services/photo.ts';
-import { createSettingService } from './services/setting.ts';
-import { createIngestionService, type IngestionOptions } from './services/ingestion.ts';
-import { ingestionRoutes } from './routes/ingestion.ts';
-import { getAppDataPaths, type StorageConfig } from '@day-r/queue';
-import { createStorageService } from './services/storage.ts';
 import { storageRoutes } from './routes/storage.ts';
 import { tagRoutes } from './routes/tag.ts';
+import { createAlbumService } from './services/album.ts';
+import { createIngestionService, type IngestionOptions } from './services/ingestion.ts';
+import { createPhotoService } from './services/photo.ts';
+import { createSettingService } from './services/setting.ts';
+import { createStorageService } from './services/storage.ts';
 import { createTagService } from './services/tag.ts';
 
 export interface AppOptions {

@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
-import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+
 import {
   photoParamsSchema,
   scanBodySchema,
@@ -18,7 +21,7 @@ import {
   uploadFieldsSchema,
 } from '@day-r/dto';
 import { getAppDataPaths, resolveWithin, type IngestionJob } from '@day-r/queue';
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+
 import { BadRequestError, errorResponses } from '../http-errors.ts';
 import type { IngestionService } from '../services/ingestion.ts';
 
@@ -40,18 +43,22 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
   );
   api.get(
     '/tasks/activity',
-    { schema: {
-      querystring: taskActivityQuerySchema,
-      response: { 200: taskActivityDtoSchema, ...errorResponses },
-    } },
+    {
+      schema: {
+        querystring: taskActivityQuerySchema,
+        response: { 200: taskActivityDtoSchema, ...errorResponses },
+      },
+    },
     (request) => service.activity(request.query.since),
   );
   api.get(
     '/tasks/:taskId',
-    { schema: {
-      params: taskParamsSchema,
-      response: { 200: taskDtoSchema, ...errorResponses },
-    } },
+    {
+      schema: {
+        params: taskParamsSchema,
+        response: { 200: taskDtoSchema, ...errorResponses },
+      },
+    },
     (request) => service.status(request.params.taskId),
   );
   api.post(
@@ -59,7 +66,8 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
     {
       schema: { body: scanBodySchema, response: { 202: taskAcceptedSchema, ...errorResponses } },
     },
-    async (request, reply) => reply.code(202).send(await service.scan(request.body?.photoDirs, request.body?.confirmEmpty)),
+    async (request, reply) =>
+      reply.code(202).send(await service.scan(request.body?.photoDirs, request.body?.confirmEmpty)),
   );
 
   for (const type of ['scan', 'upload'] as const) {

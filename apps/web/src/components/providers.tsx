@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ThemeProvider, useTheme } from 'next-themes';
-import { NextIntlClientProvider } from 'next-intl';
 import { LazyMotion, MotionConfig } from 'motion/react';
+import { NextIntlClientProvider } from 'next-intl';
+import { ThemeProvider, useTheme } from 'next-themes';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+
 import { messages } from '@/i18n/config';
 import { ApiError } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
+
 import { TooltipProvider } from './ui/tooltip';
 
 const loadMotionFeatures = () => import('./ui/motion-features').then((module) => module.default);
@@ -17,6 +19,7 @@ function BrowserTheme() {
   const viewerActive = useAppStore((state) => state.viewerActive);
   const mode = viewerActive || resolvedTheme === 'dark' ? 'dark' : 'light';
   const themeColor = useRef<HTMLMetaElement>(null);
+
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.browserTheme = mode;
@@ -28,6 +31,7 @@ function BrowserTheme() {
       delete root.dataset.browserTheme;
     };
   }, [mode]);
+
   return (
     <>
       <meta name="theme-color" content="transparent" ref={themeColor} />
@@ -38,7 +42,7 @@ function BrowserTheme() {
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const ready = useSyncExternalStore(
-    () => () => { },
+    () => () => {},
     () => true,
     () => false,
   );

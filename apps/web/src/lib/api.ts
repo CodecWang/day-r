@@ -83,12 +83,14 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-const queryString = (query: object) => new URLSearchParams(
-  Object.entries(query)
-    .filter(([, value]) => value !== undefined)
-    .flatMap(([key, value]) =>
-      (Array.isArray(value) ? value : [value]).map((item) => [key, String(item)])),
-);
+const queryString = (query: object) =>
+  new URLSearchParams(
+    Object.entries(query)
+      .filter(([, value]) => value !== undefined)
+      .flatMap(([key, value]) =>
+        (Array.isArray(value) ? value : [value]).map((item) => [key, String(item)]),
+      ),
+  );
 
 export const PAGE_SIZE = 10;
 
@@ -107,7 +109,11 @@ export const api = {
   deleteTag: (tagId: string) =>
     request(`/tags/${encodeURIComponent(tagId)}`, batchResultSchema, { method: 'DELETE' }),
   photoAttributes: (photoId: string, body: PhotoAttributesBody) =>
-    request(`/photos/${encodeURIComponent(photoId)}/attributes`, photoAttributesDtoSchema, json('PATCH', body)),
+    request(
+      `/photos/${encodeURIComponent(photoId)}/attributes`,
+      photoAttributesDtoSchema,
+      json('PATCH', body),
+    ),
   batchPhotoAttributes: (body: PhotoAttributesBatchBody) =>
     request('/photos/attributes', batchResultSchema, json('PATCH', body)),
   photoFilterOptions: (albumId?: string, signal?: AbortSignal) =>
@@ -155,8 +161,11 @@ export const api = {
   albumPhotoPicker: (id: string, skip: number, signal?: AbortSignal) =>
     request(
       `/albums/${encodeURIComponent(id)}/photo-picker?${new URLSearchParams({
-        timeline: 'month', orderBy: 'birthTime', order: 'desc',
-        skip: String(skip), take: String(PAGE_SIZE),
+        timeline: 'month',
+        orderBy: 'birthTime',
+        order: 'desc',
+        skip: String(skip),
+        take: String(PAGE_SIZE),
       })}`,
       albumPhotoPickerDtoSchema,
       { signal },
@@ -168,7 +177,8 @@ export const api = {
       json('PATCH', body),
     ),
   settings: () => request('/settings', settingsDtoSchema),
-  saveSettings: (body: SettingsDto) => request('/settings', settingsSaveResultSchema, json('PUT', body)),
+  saveSettings: (body: SettingsDto) =>
+    request('/settings', settingsSaveResultSchema, json('PUT', body)),
   storageRoots: (signal?: AbortSignal) =>
     request('/storage/roots', storageRootsDtoSchema, { signal }),
   storageDirectories: (path: string, signal?: AbortSignal) =>

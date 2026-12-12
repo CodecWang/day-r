@@ -9,11 +9,12 @@ import type {
   PhotoAttributesBody,
   PhotoAttributesDto,
 } from '@day-r/dto';
+
 import type { ApiDaos, Database } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
-import { photoPreview } from './photo-preview.ts';
 import { photoFilterWhere } from './photo-filters.ts';
+import { photoPreview } from './photo-preview.ts';
 
 export function createPhotoService(database: Database) {
   async function patchAttributes(dao: ApiDaos, photoIds: string[], body: PhotoAttributesBody) {
@@ -30,7 +31,10 @@ export function createPhotoService(database: Database) {
     } else if (body.tags?.operation === 'add') {
       await dao.photo.addTags(photoIds, body.tags.tagIds);
     } else if (body.tags) {
-      await dao.photo.removeTags(photoIds, body.tags.operation === 'clear' ? undefined : body.tags.tagIds);
+      await dao.photo.removeTags(
+        photoIds,
+        body.tags.operation === 'clear' ? undefined : body.tags.tagIds,
+      );
     }
   }
 
@@ -47,7 +51,8 @@ export function createPhotoService(database: Database) {
         const photo = await dao.photo.findByPhotoId(photoId);
         if (!photo) throw new NotFoundError('Photo');
         return {
-          photoId, rating: photo.rating,
+          photoId,
+          rating: photo.rating,
           tags: photo.PhotoTag.map(({ Tag }) => Tag),
         };
       });
@@ -99,7 +104,10 @@ export function createPhotoService(database: Database) {
 
     async timeline(query: PhotoTimelineQuery, albumId?: string): Promise<PhotoTimelineEntry[]> {
       await checkAlbum(albumId);
-      const dates = await database.daos.photo.listDates(query.orderBy, photoFilterWhere(query, albumId));
+      const dates = await database.daos.photo.listDates(
+        query.orderBy,
+        photoFilterWhere(query, albumId),
+      );
       let offset = 0;
       return groupByDate(dates, (date) => date, 'month', query.order).map(
         ({ title: month, items }) => {

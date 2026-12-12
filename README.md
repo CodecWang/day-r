@@ -29,7 +29,7 @@ originals. Uploads require an explicit `targetDir` inside a configured
 Web defaults to port `1224`, and API defaults to `1225`. Set independent
 `WEB_PORT` and `API_PORT` values in the root `.env` or deployment environment
 to override them, then restart the services. Run Web with
-`pnpm exec nx dev @day-r/web`, or build and use `pnpm exec nx start @day-r/web`
+`pnpm exec nx dev web`, or build and use `pnpm exec nx start web`
 for production. Worker does not expose a listening port.
 The Web API proxy follows `API_PORT` at runtime without rebuilding Web.
 For an API on another host/container, set server-only `API_ORIGIN` explicitly.
@@ -43,6 +43,20 @@ trusted/private network.
 [Learn more about this workspace setup and its capabilities](https://nx.dev/nx-api/next?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
 
 ## Run tasks
+
+Nx project names are unscoped (`web`, `web-e2e`, `api`, `api-e2e`, `worker`,
+`db`, `dto`, and `queue`); npm package names retain the `@day-r/` scope.
+E2E projects use `projectType: "application"` and a `-e2e` name suffix so Nx
+Graph groups them under E2E Tests.
+
+`pnpm exec nx run-many -t lint` checks internal JavaScript and TypeScript imports
+with Nx's Oxlint module-boundary rule. Web and server projects can import
+libraries on their own platform or from `platform:shared`; shared libraries can
+only import other shared libraries. This does not change E2E task dependencies.
+
+Oxfmt groups and sorts JavaScript and TypeScript imports, treating `@day-r/` and
+`@/` as internal. This runs with VS Code's format-on-save. To format a file
+manually, run `pnpm exec oxfmt path/to/file.ts`.
 
 To run the dev server for your app, use:
 

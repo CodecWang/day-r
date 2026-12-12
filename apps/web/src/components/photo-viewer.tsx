@@ -1,32 +1,34 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight, Info, Trash2, X } from 'lucide-react';
 import { AnimatePresence, usePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
-import { ChevronLeft, ChevronRight, Info, Trash2, X } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { api } from '@/lib/api';
-import { useAppStore } from '@/lib/store';
-import { IconButton } from './icon-button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
-import { ErrorNotice, Loading } from './feedback';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+
+import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
+import { api } from '@/lib/api';
+import { selectPreview } from '@/lib/photo-previews';
+import { useAppStore } from '@/lib/store';
+import type { PhotoDto } from '@day-r/dto';
+
+import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
+import { ErrorNotice, Loading } from './feedback';
+import { IconButton } from './icon-button';
+import { PhotoAttributes } from './photo-attributes';
 import {
   PhotoViewerImage,
   type ImageBounds,
   type ImageOrigin,
   type ViewerFrame,
 } from './photo-viewer-image';
-import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
-import { Button } from './ui/button';
-import { PortalScope } from './ui/portal-scope';
-import { ActionToolbar } from './ui/action-toolbar';
-import type { PhotoDto } from '@day-r/dto';
-import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
-import { selectPreview } from '@/lib/photo-previews';
 import { ResponsiveSidePanel, useSidePanelDesktop } from './responsive-side-panel';
-import { PhotoAttributes } from './photo-attributes';
+import { ActionToolbar } from './ui/action-toolbar';
+import { Button } from './ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
+import { PortalScope } from './ui/portal-scope';
 import { Separator } from './ui/separator';
 
 export function PhotoViewer({
@@ -406,7 +408,7 @@ export function PhotoViewer({
               )}
               {photo && (
                 <div className="flex flex-col gap-6">
-                  <dl className="flex flex-col gap-6 break-words text-sm">
+                  <dl className="flex flex-col gap-6 wrap-break-word text-sm">
                     <div>
                       <dt className="mb-1 text-xs text-muted-foreground">{t('birthTime')}</dt>
                       <dd>

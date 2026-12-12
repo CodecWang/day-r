@@ -1,5 +1,5 @@
-import type { AppLocale } from './config';
 import type messages from '../messages/en.json';
+import type { AppLocale } from './config';
 
 declare module 'next-intl' {
   interface AppConfig {

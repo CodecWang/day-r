@@ -1,16 +1,17 @@
 'use client';
 
-import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
-import type { SettingsDto } from '@day-r/dto';
 import { Folder, ScanLine, Trash2 } from 'lucide-react';
-import { api } from '@/lib/api';
-import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
-import { Button } from '@/components/ui/button';
-import { DirectoryPicker } from '@/components/directory-picker';
+import { useTranslations } from 'next-intl';
+import { useRef, useState } from 'react';
+
 import { ConfirmDialog } from '@/components/album-dialogs';
+import { DirectoryPicker } from '@/components/directory-picker';
+import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
+import { Button } from '@/components/ui/button';
+import { api } from '@/lib/api';
+import type { SettingsDto } from '@day-r/dto';
 
 function DirectorySettings({ settings }: { settings: SettingsDto }) {
   const t = useTranslations();
@@ -29,9 +30,15 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
     onMutate: () => client.cancelQueries({ queryKey: ['settings'] }),
     onSuccess: async (data) => {
       await client.cancelQueries({ queryKey: ['settings'] });
-      client.setQueryData<SettingsDto>(['settings'], (previous) => ({ ...previous, ...data.settings }));
-      await Promise.all(['photos', 'photo', 'albums', 'album'].map((key) =>
-        client.invalidateQueries({ queryKey: [key] })));
+      client.setQueryData<SettingsDto>(['settings'], (previous) => ({
+        ...previous,
+        ...data.settings,
+      }));
+      await Promise.all(
+        ['photos', 'photo', 'albums', 'album'].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
     },
   });
   const scan = useMutation({

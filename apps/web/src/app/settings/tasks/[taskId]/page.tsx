@@ -1,17 +1,18 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
-import { ArrowLeft } from 'lucide-react';
-import { api } from '@/lib/api';
-import { isTaskActive } from '@/lib/task-state';
+import { useEffect } from 'react';
+
 import { ErrorNotice, Loading } from '@/components/feedback';
 import { TaskDetails, TaskProgress, TaskStatus, useTaskActivity } from '@/components/tasks';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { api } from '@/lib/api';
+import { isTaskActive } from '@/lib/task-state';
 
 export default function TaskDetailPage() {
   const { taskId } = useParams<{ taskId: string }>();

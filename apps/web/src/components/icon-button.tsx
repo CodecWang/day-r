@@ -1,8 +1,9 @@
 'use client';
 
+import { cn } from '@/lib/utils';
+
 import { Button } from './ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
-import { cn } from '@/lib/utils';
 
 export function IconButton({
   label,

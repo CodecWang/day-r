@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
 import { Plus, X } from 'lucide-react';
-import type { TagDto } from '@day-r/dto';
+import { useTranslations } from 'next-intl';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
 import { useSelectedTags, useTagCreation, useTags } from '@/hooks/use-library';
+import type { TagDto } from '@day-r/dto';
+
 import { ErrorNotice, Loading } from './feedback';
-import { InfiniteScroll } from './infinite-scroll';
 import { IconButton } from './icon-button';
+import { InfiniteScroll } from './infinite-scroll';
 import { TagSearch, TagSearchOption } from './tag-search';
 import { Button } from './ui/button';
 import { FieldDescription, FieldGroup } from './ui/field';
@@ -56,8 +58,10 @@ export function TagPicker({
   const resolved = selectedTags ?? selected.data?.tags ?? [];
   const tags = [
     ...new Map(
-      (searchable ? [...resolved, ...matches] : [...matches, ...resolved])
-        .map((tag) => [tag.tagId, tag]),
+      (searchable ? [...resolved, ...matches] : [...matches, ...resolved]).map((tag) => [
+        tag.tagId,
+        tag,
+      ]),
     ).values(),
   ];
   const {
@@ -104,7 +108,7 @@ export function TagPicker({
       <InfiniteScroll query={options} />
       {allowCreate && name.success && !exact && options.isSuccess && (
         <Button
-          className="h-auto min-h-9 max-w-full rounded-full whitespace-normal break-words"
+          className="h-auto min-h-9 max-w-full rounded-full whitespace-normal wrap-break-word"
           type="button"
           variant="outline"
           disabled={busy || value.length >= maxSelected}
@@ -132,7 +136,7 @@ export function TagPicker({
               type="button"
               variant="secondary"
               size="sm"
-              className="h-auto min-h-9 max-w-full rounded-full whitespace-normal break-words"
+              className="h-auto min-h-9 max-w-full rounded-full whitespace-normal wrap-break-word"
               aria-label={t('removeTag', { name: tag.name })}
               disabled={busy}
               onClick={() => onChange(value.filter((tagId) => tagId !== tag.tagId))}
@@ -191,7 +195,7 @@ export function TagPicker({
               key={tag.tagId}
               value={tag.tagId}
               disabled={busy || (value.length >= maxSelected && !value.includes(tag.tagId))}
-              className="h-auto min-h-9 max-w-full whitespace-normal break-words"
+              className="h-auto min-h-9 max-w-full whitespace-normal wrap-break-word"
             >
               {tag.name}
             </ToggleGroupItem>

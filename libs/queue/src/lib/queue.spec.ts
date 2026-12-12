@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
 import { mkdtemp, mkdir, realpath, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+
 import {
   ingestionJobSchema,
   getAppDataPaths,
@@ -112,7 +114,9 @@ describe('job and storage contracts', () => {
       expect(() => readConfig([])).toThrow('STORAGE_DIRS');
       expect(() => readConfig([{ path: 'relative' }])).toThrow('absolute path');
       expect(() => readConfig([{ path: '/data/photos' }])).toThrow('inside');
-      expect(() => readConfig([{ path: '/photos' }, { path: '/photos/school' }])).toThrow('overlap');
+      expect(() => readConfig([{ path: '/photos' }, { path: '/photos/school' }])).toThrow(
+        'overlap',
+      );
     });
 
     it('combines application fields and normalized storage in one environment parse', () => {

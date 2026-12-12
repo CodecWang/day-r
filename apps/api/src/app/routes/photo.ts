@@ -1,3 +1,5 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+
 import {
   batchResultSchema,
   photoDeleteBodySchema,
@@ -12,7 +14,7 @@ import {
   photoAttributesBatchBodySchema,
   photoAttributesDtoSchema,
 } from '@day-r/dto';
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+
 import { errorResponses } from '../http-errors.ts';
 import type { PhotoService } from '../services/photo.ts';
 
@@ -20,23 +22,31 @@ export const photoRoutes: FastifyPluginAsyncZod<{ service: PhotoService }> = asy
   api,
   { service },
 ) => {
-  api.patch('/attributes', {
-    schema: {
-      body: photoAttributesBatchBodySchema,
-      response: { 200: batchResultSchema, ...errorResponses },
+  api.patch(
+    '/attributes',
+    {
+      schema: {
+        body: photoAttributesBatchBodySchema,
+        response: { 200: batchResultSchema, ...errorResponses },
+      },
     },
-  }, (request) => {
-    const { photoIds, ...attributes } = request.body;
-    return service.updateManyAttributes(photoIds, attributes);
-  });
+    (request) => {
+      const { photoIds, ...attributes } = request.body;
+      return service.updateManyAttributes(photoIds, attributes);
+    },
+  );
 
-  api.patch('/:photoId/attributes', {
-    schema: {
-      params: photoParamsSchema,
-      body: photoAttributesBodySchema,
-      response: { 200: photoAttributesDtoSchema, ...errorResponses },
+  api.patch(
+    '/:photoId/attributes',
+    {
+      schema: {
+        params: photoParamsSchema,
+        body: photoAttributesBodySchema,
+        response: { 200: photoAttributesDtoSchema, ...errorResponses },
+      },
     },
-  }, (request) => service.updateAttributes(request.params.photoId, request.body));
+    (request) => service.updateAttributes(request.params.photoId, request.body),
+  );
 
   api.get(
     '/filter-options',

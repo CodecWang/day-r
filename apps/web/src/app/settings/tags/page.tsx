@@ -1,15 +1,13 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
 import { Pencil, Trash2 } from 'lucide-react';
-import { tagNameSchema, type TagListDto } from '@day-r/dto';
-import { api } from '@/lib/api';
-import { useLibraryMutation, useTagCreation, useTags } from '@/hooks/use-library';
+import { useTranslations } from 'next-intl';
+import { useRef, useState } from 'react';
+
 import { ConfirmDialog } from '@/components/album-dialogs';
 import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
-import { InfiniteScroll } from '@/components/infinite-scroll';
 import { IconButton } from '@/components/icon-button';
+import { InfiniteScroll } from '@/components/infinite-scroll';
 import { TagSearch, TagSearchOption } from '@/components/tag-search';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,6 +20,9 @@ import {
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
+import { useLibraryMutation, useTagCreation, useTags } from '@/hooks/use-library';
+import { api } from '@/lib/api';
+import { tagNameSchema, type TagListDto } from '@day-r/dto';
 
 type ManagedTag = TagListDto['tags'][number];
 
@@ -110,7 +111,11 @@ export default function TagsPage() {
       query.data?.pages.flatMap((page) => page.tags.map((tag) => [tag.tagId, tag] as const)),
     ).values(),
   ];
-  const { name, exact, mutation: create } = useTagCreation(search, tags, () => {
+  const {
+    name,
+    exact,
+    mutation: create,
+  } = useTagCreation(search, tags, () => {
     setSearch('');
     setSearchOpen(false);
   });
@@ -170,7 +175,7 @@ export default function TagsPage() {
           <Button
             type="button"
             variant="outline"
-            className="h-auto min-h-9 max-w-full rounded-full whitespace-normal break-words"
+            className="h-auto min-h-9 max-w-full rounded-full whitespace-normal wrap-break-word"
             disabled={create.isPending}
             onClick={() => create.mutate(name.data)}
           >
@@ -183,7 +188,9 @@ export default function TagsPage() {
         <>
           {searchStatus}
           <ErrorNotice error={create.error} />
-          {query.isSuccess && !tags.length && <EmptyState title={t('photoAttributes.noTagsFound')} />}
+          {query.isSuccess && !tags.length && (
+            <EmptyState title={t('photoAttributes.noTagsFound')} />
+          )}
         </>
       )}
       <ul className="flex flex-col">
@@ -191,7 +198,7 @@ export default function TagsPage() {
           <li key={tag.tagId}>
             <div className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
-                <p className="break-words">{tag.name}</p>
+                <p className="wrap-break-word">{tag.name}</p>
                 <p className="text-sm text-muted-foreground">
                   {t('photoAttributes.photoCount', { count: tag.photosCount })}
                 </p>

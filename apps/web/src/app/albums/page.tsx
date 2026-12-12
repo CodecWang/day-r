@@ -1,20 +1,21 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
 import { Images, Pin } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import type { AlbumSummaryDto } from '@day-r/dto';
-import { mergeAlbumPages } from '@/lib/api';
-import { useAlbums } from '@/hooks/use-library';
-import { PhotoImage } from '@/components/photo-image';
-import { AlbumTitleDialog } from '@/components/album-dialogs';
+import Link from 'next/link';
+import { useState } from 'react';
+
 import { AlbumActions } from '@/components/album-actions';
+import { AlbumTitleDialog } from '@/components/album-dialogs';
 import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
 import { SelectField } from '@/components/form-controls';
-import { PageHeader } from '@/components/page-header';
 import { InfiniteScroll } from '@/components/infinite-scroll';
+import { PageHeader } from '@/components/page-header';
+import { PhotoImage } from '@/components/photo-image';
 import { ActionToolbar } from '@/components/ui/action-toolbar';
+import { useAlbums } from '@/hooks/use-library';
+import { mergeAlbumPages } from '@/lib/api';
+import type { AlbumSummaryDto } from '@day-r/dto';
 
 function AlbumCard({ album, compact = false }: { album: AlbumSummaryDto; compact?: boolean }) {
   const t = useTranslations();
@@ -27,17 +28,18 @@ function AlbumCard({ album, compact = false }: { album: AlbumSummaryDto; compact
       >
         <div className="relative aspect-square overflow-hidden rounded-2xl bg-muted">
           {album.cover ? (
-            <PhotoImage id={album.cover.photoId} hash={album.cover.blurHash} thumbnails={album.cover.thumbnails} />
+            <PhotoImage
+              id={album.cover.photoId}
+              hash={album.cover.blurHash}
+              thumbnails={album.cover.thumbnails}
+            />
           ) : (
             <div className="flex h-full items-center justify-center">
               <Images className="size-8 text-muted-foreground/30" />
             </div>
           )}
           {album.pinned && !compact && (
-            <span
-              className="glass absolute bottom-2 left-2 p-1.5"
-              aria-label={t('pinned')}
-            >
+            <span className="glass absolute bottom-2 left-2 p-1.5" aria-label={t('pinned')}>
               <Pin className="size-3" />
             </span>
           )}
@@ -88,7 +90,10 @@ export default function AlbumsPage() {
       </PageHeader>
       <div className="space-y-6 p-4">
         {query.isPending && <Loading />}
-        <ErrorNotice error={query.isFetchNextPageError ? null : query.error} retry={() => void query.refetch()} />
+        <ErrorNotice
+          error={query.isFetchNextPageError ? null : query.error}
+          retry={() => void query.refetch()}
+        />
         {!query.isPending && !query.isError && !groups.length && (
           <EmptyState title={t('emptyAlbums')} description={t('emptyAlbumsHint')}>
             <AlbumTitleDialog />

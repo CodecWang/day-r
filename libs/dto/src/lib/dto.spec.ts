@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import {
   albumCreateBodySchema,
   albumPhotosBodySchema,
@@ -19,58 +20,103 @@ describe('request DTOs', () => {
     expect(photoAttributesBodySchema.parse({ rating: null })).toEqual({ rating: null });
     expect(photoAttributesBodySchema.parse({ rating: 1 }).rating).toBe(1);
     expect(photoAttributesBodySchema.parse({ rating: 5 }).rating).toBe(5);
-    expect(photoAttributesBodySchema.parse({ tags: { operation: 'clear' } })).toEqual({ tags: { operation: 'clear' } });
-    expect(photoAttributesBodySchema.parse({ tags: { operation: 'replace', tagIds: ['tag00002', 'tag00001', 'tag00002'] } }))
-      .toEqual({ tags: { operation: 'replace', tagIds: ['tag00001', 'tag00002'] } });
+    expect(photoAttributesBodySchema.parse({ tags: { operation: 'clear' } })).toEqual({
+      tags: { operation: 'clear' },
+    });
+    expect(
+      photoAttributesBodySchema.parse({
+        tags: { operation: 'replace', tagIds: ['tag00002', 'tag00001', 'tag00002'] },
+      }),
+    ).toEqual({ tags: { operation: 'replace', tagIds: ['tag00001', 'tag00002'] } });
     for (const body of [
-      {}, { rating: 0 }, { rating: 6 }, { rating: 1.5 }, { rating: '5' },
+      {},
+      { rating: 0 },
+      { rating: 6 },
+      { rating: 1.5 },
+      { rating: '5' },
       { tags: { operation: 'replace', tagIds: [] } },
       { tags: { operation: 'add', tagIds: [] } },
       { tags: { operation: 'clear', tagIds: ['tag00001'] } },
       { tags: { operation: 'add', tagIds: Array(101).fill('tag00001') } },
-    ]) expect(photoAttributesBodySchema.safeParse(body).success).toBe(false);
-    expect(photoAttributesBatchBodySchema.safeParse({ photoIds: Array(1001).fill('photo001'), rating: 1 }).success).toBe(false);
-    expect(photoAttributesBatchBodySchema.parse({ photoIds: ['photo001', 'photo001'], rating: 1 }).photoIds).toEqual(['photo001']);
+    ])
+      expect(photoAttributesBodySchema.safeParse(body).success).toBe(false);
+    expect(
+      photoAttributesBatchBodySchema.safeParse({
+        photoIds: Array(1001).fill('photo001'),
+        rating: 1,
+      }).success,
+    ).toBe(false);
+    expect(
+      photoAttributesBatchBodySchema.parse({ photoIds: ['photo001', 'photo001'], rating: 1 })
+        .photoIds,
+    ).toEqual(['photo001']);
   });
 
   it('validates rating, tag modes and mutually exclusive untagged filtering for every photo query', () => {
     for (const schema of [photoListQuerySchema, photoTimelineQuerySchema]) {
-      expect(schema.parse({ rating: ['5', 'unrated', '5'], tagIds: 'tag00001', tagMatch: 'all' })).toMatchObject({
-        rating: ['5', 'unrated'], tagIds: ['tag00001'], tagMatch: 'all',
+      expect(
+        schema.parse({ rating: ['5', 'unrated', '5'], tagIds: 'tag00001', tagMatch: 'all' }),
+      ).toMatchObject({
+        rating: ['5', 'unrated'],
+        tagIds: ['tag00001'],
+        tagMatch: 'all',
       });
       expect(schema.parse({ untagged: 'true' })).toMatchObject({ untagged: 'true' });
       for (const invalid of [
-        { rating: '0' }, { rating: '6' }, { untagged: 'false' },
-        { tagMatch: 'all' }, { tagIds: 'invalid' },
+        { rating: '0' },
+        { rating: '6' },
+        { untagged: 'false' },
+        { tagMatch: 'all' },
+        { tagIds: 'invalid' },
         { untagged: 'true', tagIds: 'tag00001' },
-      ]) expect(schema.safeParse(invalid).success).toBe(false);
+      ])
+        expect(schema.safeParse(invalid).success).toBe(false);
     }
     expect(tagWriteBodySchema.parse({ name: '  Cafe\u0301  ' })).toEqual({ name: 'Café' });
     expect(tagWriteBodySchema.safeParse({ name: '   ' }).success).toBe(false);
   });
   it('validates the same filter ranges for paginated photos and timeline queries', () => {
     const filters = {
-      birthFrom: '2026-01-01', birthTo: '2026-01-01',
-      isoMin: '100', isoMax: '800', cameraMake: 'Canon',
-      orientation: ['portrait', 'landscape', 'portrait'], cameraModel: ['EOS', 'Z 6'],
+      birthFrom: '2026-01-01',
+      birthTo: '2026-01-01',
+      isoMin: '100',
+      isoMax: '800',
+      cameraMake: 'Canon',
+      orientation: ['portrait', 'landscape', 'portrait'],
+      cameraModel: ['EOS', 'Z 6'],
     };
     for (const schema of [photoListQuerySchema, photoTimelineQuerySchema]) {
       expect(schema.parse(filters)).toMatchObject({
-        ...filters, cameraMake: ['Canon'], isoMin: 100, isoMax: 800,
+        ...filters,
+        cameraMake: ['Canon'],
+        isoMin: 100,
+        isoMax: 800,
         orientation: ['landscape', 'portrait'],
       });
       for (const invalid of [
-        { birthFrom: '2026-02-30' }, { addedFrom: '2026-02-01', addedTo: '2026-01-01' },
-        { modifiedTo: 'yesterday' }, { isoMin: 800, isoMax: 100 }, { isoMin: '' },
-        { isoMax: '32768' }, { exif: 'false' }, { orientation: 'panorama' },
-        { cameraModel: '' }, { cameraMake: ['Canon', 'x'.repeat(51)] }, { orientation: ['portrait', 'panorama'] },
-        { gps: 'yes' }, { shotTime: 'yes' }, { inAlbum: 'yes' }, { filePath: '/photos' },
-      ]) expect(schema.safeParse(invalid).success).toBe(false);
+        { birthFrom: '2026-02-30' },
+        { addedFrom: '2026-02-01', addedTo: '2026-01-01' },
+        { modifiedTo: 'yesterday' },
+        { isoMin: 800, isoMax: 100 },
+        { isoMin: '' },
+        { isoMax: '32768' },
+        { exif: 'false' },
+        { orientation: 'panorama' },
+        { cameraModel: '' },
+        { cameraMake: ['Canon', 'x'.repeat(51)] },
+        { orientation: ['portrait', 'panorama'] },
+        { gps: 'yes' },
+        { shotTime: 'yes' },
+        { inAlbum: 'yes' },
+        { filePath: '/photos' },
+      ])
+        expect(schema.safeParse(invalid).success).toBe(false);
     }
   });
   it('accepts versioned four-tier URLs while rejecting unsupported preview parameters', () => {
     expect(thumbnailQuerySchema.parse({ type: 'xl', v: '0123456789abcdef' })).toEqual({
-      type: 'xl', v: '0123456789abcdef',
+      type: 'xl',
+      v: '0123456789abcdef',
     });
     expect(thumbnailQuerySchema.safeParse({ type: '4k' }).success).toBe(false);
     expect(thumbnailQuerySchema.safeParse({ type: 'sm', retry: '1' }).success).toBe(false);
@@ -131,18 +177,25 @@ describe('request DTOs', () => {
 
   it('bounds membership changes by their combined distinct additions and removals', () => {
     const ids = Array.from({ length: 1001 }, (_, index) => `p${String(index).padStart(7, '0')}`);
-    expect(albumPhotosPatchBodySchema.safeParse({
-      addPhotoIds: ids.slice(0, 500), removePhotoIds: ids.slice(500, 1000),
-    }).success).toBe(true);
-    expect(albumPhotosPatchBodySchema.safeParse({
-      addPhotoIds: ids.slice(0, 500), removePhotoIds: ids.slice(500),
-    }).success).toBe(false);
+    expect(
+      albumPhotosPatchBodySchema.safeParse({
+        addPhotoIds: ids.slice(0, 500),
+        removePhotoIds: ids.slice(500, 1000),
+      }).success,
+    ).toBe(true);
+    expect(
+      albumPhotosPatchBodySchema.safeParse({
+        addPhotoIds: ids.slice(0, 500),
+        removePhotoIds: ids.slice(500),
+      }).success,
+    ).toBe(false);
     for (const body of [
       { addPhotoIds: [], removePhotoIds: [] },
       { addPhotoIds: ['photo001'], removePhotoIds: ['photo001'] },
       { addPhotoIds: ['photo001', 'photo001'], removePhotoIds: [] },
       { addPhotoIds: [], removePhotoIds: ['invalid'] },
-    ]) expect(albumPhotosPatchBodySchema.safeParse(body).success).toBe(false);
+    ])
+      expect(albumPhotosPatchBodySchema.safeParse(body).success).toBe(false);
   });
 
   it('accepts JSON settings and rejects empty batches or oversized keys', () => {

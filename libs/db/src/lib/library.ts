@@ -1,7 +1,9 @@
-import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createConnection } from 'mariadb';
+import { createHash } from 'node:crypto';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+
+import { createConnection } from 'mariadb';
+
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 
 export type SourcePath = { path: string; runtimePath: string };
@@ -44,11 +46,15 @@ export async function pruneOrphanPhotos(tx: Prisma.TransactionClient, photoIds?:
 export function createLibrary(client: PrismaClient) {
   const ownership = new AsyncLocalStorage<boolean>();
   // First-version retries are deliberately process-local, not a durable GC queue.
-  const pending = new Map<string, { id: number; kind: string; filePath: string; createdAt: Date }>();
+  const pending = new Map<
+    string,
+    { id: number; kind: string; filePath: string; createdAt: Date }
+  >();
   let nextId = 0;
   function remember(kind: string, filePath: string) {
     const key = `${kind}:${filePath}`;
-    if (!pending.has(key)) pending.set(key, { id: ++nextId, kind, filePath, createdAt: new Date() });
+    if (!pending.has(key))
+      pending.set(key, { id: ++nextId, kind, filePath, createdAt: new Date() });
   }
 
   async function exclusive<T>(work: () => Promise<T>): Promise<T> {
@@ -62,8 +68,10 @@ export function createLibrary(client: PrismaClient) {
     connectionUrl.protocol = 'mariadb:';
     // Keep one session across the index commit and subsequent filesystem cleanup.
     const connection = await createConnection(connectionUrl.href).catch((error: unknown) => {
-      const code = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
-        ? ` (${error.code})` : '';
+      const code =
+        error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+          ? ` (${error.code})`
+          : '';
       throw new Error(`Could not establish library coordination connection${code}`);
     });
     const errors: unknown[] = [];
@@ -73,7 +81,8 @@ export function createLibrary(client: PrismaClient) {
       const databases = await connection.query<{ name: string }[]>('SELECT DATABASE() AS name');
       const name = `day-r:${createHash('sha256').update(databases[0].name).digest('hex').slice(0, 40)}`;
       const locks = await connection.query<{ acquired: number | bigint | null }[]>(
-        'SELECT GET_LOCK(?, 30) AS acquired', [name],
+        'SELECT GET_LOCK(?, 30) AS acquired',
+        [name],
       );
       if (Number(locks[0]?.acquired) !== 1) throw new Error('Library mutation lock is unavailable');
       key = name;
@@ -84,7 +93,8 @@ export function createLibrary(client: PrismaClient) {
     if (key) {
       try {
         const released = await connection.query<{ released: number | bigint | null }[]>(
-          'SELECT RELEASE_LOCK(?) AS released', [key],
+          'SELECT RELEASE_LOCK(?) AS released',
+          [key],
         );
         if (Number(released[0]?.released) !== 1)
           throw new Error('Library mutation lock could not be released');
@@ -104,7 +114,9 @@ export function createLibrary(client: PrismaClient) {
   }
 
   async function assertSources(paths: string[]) {
-    const configured = configuredPaths((await client.setting.findUnique({ where: { key: 'photoDirs' } }))?.value);
+    const configured = configuredPaths(
+      (await client.setting.findUnique({ where: { key: 'photoDirs' } }))?.value,
+    );
     if (!paths.length || paths.some((path) => !configured.includes(path)))
       throw new SourceChangedError('Content source changed; submit the operation again');
   }
@@ -117,34 +129,51 @@ export function createLibrary(client: PrismaClient) {
       values: Record<string, string>,
       runtimePath: (path: string) => string | Promise<string>,
     ) {
-      const files = await client.$transaction(async (tx) => {
-        const previous = configuredPaths((await tx.setting.findUnique({ where: { key: 'photoDirs' } }))?.value);
-        const removed = previous.filter((path) => !sources.some((source) => source.path === path));
-        for (const path of removed) {
-          const prefix = await runtimePath(path);
-          const candidates = await tx.photoFile.findMany({
-            where: { filePath: { startsWith: prefix.endsWith(sep) ? prefix : prefix + sep } },
-            select: { id: true, filePath: true },
-          });
-          const ids = candidates.filter((file) =>
-            !sources.some((source) => contains(source.runtimePath, file.filePath))).map((file) => file.id);
-          for (let index = 0; index < ids.length; index += 200)
-            await tx.photoFile.deleteMany({ where: { id: { in: ids.slice(index, index + 200) } } });
-        }
-        const orphans = await pruneOrphanPhotos(tx);
-        for (const [key, value] of Object.entries(values))
-          await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
-        return orphans.thumbnails;
-      }, { timeout: 60_000 });
+      const files = await client.$transaction(
+        async (tx) => {
+          const previous = configuredPaths(
+            (await tx.setting.findUnique({ where: { key: 'photoDirs' } }))?.value,
+          );
+          const removed = previous.filter(
+            (path) => !sources.some((source) => source.path === path),
+          );
+          for (const path of removed) {
+            const prefix = await runtimePath(path);
+            const candidates = await tx.photoFile.findMany({
+              where: { filePath: { startsWith: prefix.endsWith(sep) ? prefix : prefix + sep } },
+              select: { id: true, filePath: true },
+            });
+            const ids = candidates
+              .filter(
+                (file) => !sources.some((source) => contains(source.runtimePath, file.filePath)),
+              )
+              .map((file) => file.id);
+            for (let index = 0; index < ids.length; index += 200)
+              await tx.photoFile.deleteMany({
+                where: { id: { in: ids.slice(index, index + 200) } },
+              });
+          }
+          const orphans = await pruneOrphanPhotos(tx);
+          for (const [key, value] of Object.entries(values))
+            await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+          return orphans.thumbnails;
+        },
+        { timeout: 60_000 },
+      );
       for (const file of files) remember('thumbnail', file);
     },
     async reconcile(sources: string[], paths: string[]) {
       await assertSources(sources);
-      const files = await client.$transaction(async (tx) => {
-        for (let index = 0; index < paths.length; index += 200)
-          await tx.photoFile.deleteMany({ where: { filePath: { in: paths.slice(index, index + 200) } } });
-        return (await pruneOrphanPhotos(tx)).thumbnails;
-      }, { timeout: 60_000 });
+      const files = await client.$transaction(
+        async (tx) => {
+          for (let index = 0; index < paths.length; index += 200)
+            await tx.photoFile.deleteMany({
+              where: { filePath: { in: paths.slice(index, index + 200) } },
+            });
+          return (await pruneOrphanPhotos(tx)).thumbnails;
+        },
+        { timeout: 60_000 },
+      );
       for (const file of files) remember('thumbnail', file);
     },
     async pending() {
@@ -155,8 +184,12 @@ export function createLibrary(client: PrismaClient) {
       if (kind === 'temporary') return false;
       if (kind === 'upload') {
         const task = await client.queueTask.findUnique({ where: { taskId: filePath } });
-        return !task || !['completed', 'partial'].includes(task.status) ||
-          task.failed > 0 || task.processed !== task.total;
+        return (
+          !task ||
+          !['completed', 'partial'].includes(task.status) ||
+          task.failed > 0 ||
+          task.processed !== task.total
+        );
       }
       throw new Error('Unknown pending-deletion resource kind');
     },

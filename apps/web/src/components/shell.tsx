@@ -1,24 +1,28 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useTranslations } from 'next-intl';
-import { cn } from '@/lib/utils';
-import { TaskProvider } from './tasks';
-import { TaskBar } from './task-bar';
-import { useId, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useId, useMemo, useRef, useState } from 'react';
+
+import { cn } from '@/lib/utils';
+
+import { TaskBar } from './task-bar';
+import { TaskProvider } from './tasks';
 import { morphTransition, ShellAnchorContext } from './ui/morph-origin';
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const t = useTranslations();
   const layoutId = useId();
-  const [expanded, setExpanded] = useState(false);
   const navigation = useRef<HTMLElement>(null);
   const reducedMotion = useReducedMotion();
+
+  const [expanded, setExpanded] = useState(false);
   const anchor = useMemo(() => ({ layoutId, setExpanded }), [layoutId]);
+
   return (
     <TaskProvider>
       <ShellAnchorContext value={anchor}>

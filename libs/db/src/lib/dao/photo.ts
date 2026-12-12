@@ -9,7 +9,9 @@ export type PhotoListOptions = Pick<
   'where' | 'orderBy' | 'cursor' | 'skip' | 'take'
 >;
 
-export function createPhotoDao(client: Pick<DaoClient, 'photo' | 'exif' | 'photoTag' | '$queryRaw'>) {
+export function createPhotoDao(
+  client: Pick<DaoClient, 'photo' | 'exif' | 'photoTag' | '$queryRaw'>,
+) {
   return {
     async lockByPhotoIds(photoIds: string[]) {
       return client.$queryRaw<{ photoId: string }[]>(Prisma.sql`
@@ -28,7 +30,10 @@ export function createPhotoDao(client: Pick<DaoClient, 'photo' | 'exif' | 'photo
     async addTags(photoIds: string[], tagIds: string[]) {
       const data = photoIds.flatMap((photoId) => tagIds.map((tagId) => ({ photoId, tagId })));
       for (let index = 0; index < data.length; index += 1000) {
-        await client.photoTag.createMany({ data: data.slice(index, index + 1000), skipDuplicates: true });
+        await client.photoTag.createMany({
+          data: data.slice(index, index + 1000),
+          skipDuplicates: true,
+        });
       }
     },
 
@@ -52,7 +57,8 @@ export function createPhotoDao(client: Pick<DaoClient, 'photo' | 'exif' | 'photo
       }
       return {
         cameras: [...byMake.keys()].sort().map((make) => ({
-          make, models: [...byMake.get(make)!].sort(),
+          make,
+          models: [...byMake.get(make)!].sort(),
         })),
       };
     },

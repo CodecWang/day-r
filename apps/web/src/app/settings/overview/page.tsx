@@ -2,9 +2,10 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useFormatter, useTranslations } from 'next-intl';
-import { api } from '@/lib/api';
+
 import { ErrorNotice, Loading } from '@/components/feedback';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { api } from '@/lib/api';
 
 export default function OverviewPage() {
   const t = useTranslations();

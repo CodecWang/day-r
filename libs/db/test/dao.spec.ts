@@ -1,5 +1,6 @@
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { afterAll, afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+
 import {
   createAlbumDao,
   createAlbumPhotoDao,
@@ -28,14 +29,27 @@ const client = createClient();
 const transactionClient = createClient();
 
 const previewSelect = {
-  photoId: true, blurHash: true, birthTime: true, ratio: true,
+  photoId: true,
+  blurHash: true,
+  birthTime: true,
+  ratio: true,
   Thumbnail: {
     select: { type: true, size: true, width: true, height: true, format: true, filePath: true },
   },
 } as const;
 type PreviewPhoto = {
-  photoId: string; blurHash: string; birthTime: Date; ratio: number;
-  Thumbnail: { type: string; size: number; width: number; height: number; format: string; filePath: string }[];
+  photoId: string;
+  blurHash: string;
+  birthTime: Date;
+  ratio: number;
+  Thumbnail: {
+    type: string;
+    size: number;
+    width: number;
+    height: number;
+    format: string;
+    filePath: string;
+  }[];
 };
 
 afterEach(() => {
@@ -66,7 +80,8 @@ describe('DAO', () => {
       ],
     });
     expect(groupBy).toHaveBeenCalledExactlyOnceWith({
-      by: ['cameraMake', 'cameraModel'], where: { Photo: where },
+      by: ['cameraMake', 'cameraModel'],
+      where: { Photo: where },
     });
   });
 
@@ -136,9 +151,7 @@ describe('DAO', () => {
       take: 20,
       select: { ...previewSelect, createdAt: true },
     });
-    expectTypeOf(result).toEqualTypeOf<
-      (PreviewPhoto & { createdAt: Date })[]
-    >();
+    expectTypeOf(result).toEqualTypeOf<(PreviewPhoto & { createdAt: Date })[]>();
   });
 
   it('supports album photo listing without extra filters', async () => {

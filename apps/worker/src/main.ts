@@ -1,5 +1,10 @@
 #!/usr/bin/env node
 // @nx-target-name: serve
+import { mkdir } from 'node:fs/promises';
+
+import { PrismaMariaDb } from '@prisma/adapter-mariadb';
+import { z } from 'zod';
+
 import { PrismaClient } from '@day-r/db';
 import {
   createIngestionWorker,
@@ -7,9 +12,7 @@ import {
   getAppDataPaths,
   storageEnvSchema,
 } from '@day-r/queue';
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
-import { mkdir } from 'node:fs/promises';
-import { z } from 'zod';
+
 import { createProcessor } from './processor.ts';
 import { createWorkerRepository } from './repository.ts';
 

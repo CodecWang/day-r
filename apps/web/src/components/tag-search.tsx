@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useRef, type ReactNode, type RefObject } from 'react';
 import { useTranslations } from 'next-intl';
+import { useId, useRef, type ReactNode, type RefObject } from 'react';
+
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Popover, PopoverAnchor, PopoverContent } from './ui/popover';
@@ -90,7 +91,7 @@ export function TagSearchOption({
     <Button
       type="button"
       variant="ghost"
-      className="h-auto min-h-9 w-full justify-start rounded-full whitespace-normal break-words"
+      className="h-auto min-h-9 w-full justify-start rounded-full whitespace-normal wrap-break-word"
       disabled={disabled}
       onClick={onSelect}
     >

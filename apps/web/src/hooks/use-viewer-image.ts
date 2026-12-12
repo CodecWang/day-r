@@ -1,4 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
+
 import { thumbnailUrl } from '@/lib/api';
 import type { ThumbnailDto } from '@day-r/dto';
 

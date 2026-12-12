@@ -1,3 +1,5 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+
 import {
   batchResultSchema,
   tagDtoSchema,
@@ -6,7 +8,7 @@ import {
   tagParamsSchema,
   tagWriteBodySchema,
 } from '@day-r/dto';
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+
 import { errorResponses } from '../http-errors.ts';
 import type { TagService } from '../services/tag.ts';
 

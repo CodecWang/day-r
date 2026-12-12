@@ -1,4 +1,5 @@
 import { z } from 'zod';
+
 import { idSchema, paginationDtoSchema, paginationSchema } from './common.js';
 
 export const taskTypeSchema = z.enum(['scan', 'upload']);
@@ -37,7 +38,10 @@ export const uploadFieldsSchema = z.strictObject({
 });
 export const thumbnailQuerySchema = z.strictObject({
   type: z.enum(['sm', 'md', 'lg', 'xl']).default('md'),
-  v: z.string().regex(/^[a-f0-9]{16}$/).optional(),
+  v: z
+    .string()
+    .regex(/^[a-f0-9]{16}$/)
+    .optional(),
 });
 export const photoDirectoriesSchema = z.array(z.string().min(1)).min(1).max(100);
 export const scanBodySchema = z

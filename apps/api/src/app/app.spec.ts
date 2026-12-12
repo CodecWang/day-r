@@ -1,3 +1,10 @@
+import { chmod, mkdtemp, mkdir, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import Fastify, { type FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { Prisma, type Library } from '@day-r/db';
 import {
   albumDtoSchema,
@@ -9,13 +16,9 @@ import {
   photoListDtoSchema,
   settingsDtoSchema,
 } from '@day-r/dto';
-import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { app } from './app.ts';
 import type { ApiDaos, Database } from './database.ts';
-import { chmod, mkdtemp, mkdir, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { IngestionOptions } from './services/ingestion.ts';
 
 const album = { albumId: 'album001', title: 'Travel', coverId: null, pinned: false };
@@ -25,10 +28,16 @@ const photo = {
   blurHash: 'blurhash',
   birthTime: new Date('2025-12-31T16:30:00Z'),
   createdAt: new Date('2026-02-01T00:00:00Z'),
-  Thumbnail: [{
-    type: 'sm', size: 100, width: 200, height: 100, format: 'webp',
-    filePath: '/private/thumbnails/image.webp',
-  }],
+  Thumbnail: [
+    {
+      type: 'sm',
+      size: 100,
+      width: 200,
+      height: 100,
+      format: 'webp',
+      filePath: '/private/thumbnails/image.webp',
+    },
+  ],
 };
 
 function createTestDatabase() {
@@ -56,16 +65,24 @@ function createTestDatabase() {
       setCoverIfEmpty: vi.fn<ApiDaos['album']['setCoverIfEmpty']>().mockResolvedValue({ count: 1 }),
       addPhotos: vi.fn<ApiDaos['album']['addPhotos']>().mockResolvedValue({ count: 1 }),
       removePhotos: vi.fn<ApiDaos['album']['removePhotos']>().mockResolvedValue({ count: 1 }),
-      findPhotoIds: vi.fn<ApiDaos['album']['findPhotoIds']>().mockResolvedValue([{ photoId: photo.photoId }]),
+      findPhotoIds: vi
+        .fn<ApiDaos['album']['findPhotoIds']>()
+        .mockResolvedValue([{ photoId: photo.photoId }]),
     },
     photo: {
-      lockByPhotoIds: vi.fn<ApiDaos['photo']['lockByPhotoIds']>().mockImplementation(async (ids) =>
-        ids.map((photoId) => ({ photoId }))),
-      updateAttributes: vi.fn<ApiDaos['photo']['updateAttributes']>().mockResolvedValue({ count: 1 }),
+      lockByPhotoIds: vi
+        .fn<ApiDaos['photo']['lockByPhotoIds']>()
+        .mockImplementation(async (ids) => ids.map((photoId) => ({ photoId }))),
+      updateAttributes: vi
+        .fn<ApiDaos['photo']['updateAttributes']>()
+        .mockResolvedValue({ count: 1 }),
       addTags: vi.fn<ApiDaos['photo']['addTags']>().mockResolvedValue(),
       removeTags: vi.fn<ApiDaos['photo']['removeTags']>().mockResolvedValue({ count: 1 }),
       listCameraOptions: vi.fn<ApiDaos['photo']['listCameraOptions']>().mockResolvedValue({
-        cameras: [{ make: 'Canon', models: ['EOS'] }, { make: 'Nikon', models: ['Z 6'] }],
+        cameras: [
+          { make: 'Canon', models: ['EOS'] },
+          { make: 'Nikon', models: ['Z 6'] },
+        ],
       }),
       count: vi.fn<ApiDaos['photo']['count']>().mockResolvedValue(2),
       listDates: vi.fn<ApiDaos['photo']['listDates']>().mockResolvedValue([]),
@@ -118,15 +135,22 @@ function createTestDatabase() {
       setValue: vi.fn<ApiDaos['setting']['setValue']>(),
     },
     tag: {
-      lockByTagIds: vi.fn<ApiDaos['tag']['lockByTagIds']>().mockImplementation(async (ids) =>
-        ids.map((tagId) => ({ tagId }))),
+      lockByTagIds: vi
+        .fn<ApiDaos['tag']['lockByTagIds']>()
+        .mockImplementation(async (ids) => ids.map((tagId) => ({ tagId }))),
       count: vi.fn<ApiDaos['tag']['count']>().mockResolvedValue(1),
-      list: vi.fn<ApiDaos['tag']['list']>().mockResolvedValue([
-        { tagId: 'tag00001', name: 'Travel', _count: { PhotoTag: 2 } },
-      ]),
-      create: vi.fn<ApiDaos['tag']['create']>().mockResolvedValue({ tagId: 'tag00001', name: 'Travel' }),
-      update: vi.fn<ApiDaos['tag']['update']>().mockResolvedValue({ tagId: 'tag00001', name: 'Travel' }),
-      delete: vi.fn<ApiDaos['tag']['delete']>().mockResolvedValue({ tagId: 'tag00001', name: 'Travel' }),
+      list: vi
+        .fn<ApiDaos['tag']['list']>()
+        .mockResolvedValue([{ tagId: 'tag00001', name: 'Travel', _count: { PhotoTag: 2 } }]),
+      create: vi
+        .fn<ApiDaos['tag']['create']>()
+        .mockResolvedValue({ tagId: 'tag00001', name: 'Travel' }),
+      update: vi
+        .fn<ApiDaos['tag']['update']>()
+        .mockResolvedValue({ tagId: 'tag00001', name: 'Travel' }),
+      delete: vi
+        .fn<ApiDaos['tag']['delete']>()
+        .mockResolvedValue({ tagId: 'tag00001', name: 'Travel' }),
     },
   };
   const database: Database = {
@@ -134,9 +158,12 @@ function createTestDatabase() {
     library: {
       exclusive: async (work) => work(),
       assertSources: vi.fn<Library['assertSources']>().mockResolvedValue(),
-      configureSources: vi.fn<Library['configureSources']>().mockImplementation(async (_sources, values) => {
-        for (const [key, value] of Object.entries(values)) await daos.setting.setValue(key, value);
-      }),
+      configureSources: vi
+        .fn<Library['configureSources']>()
+        .mockImplementation(async (_sources, values) => {
+          for (const [key, value] of Object.entries(values))
+            await daos.setting.setValue(key, value);
+        }),
       reconcile: vi.fn<Library['reconcile']>().mockResolvedValue(),
       pending: vi.fn<Library['pending']>().mockResolvedValue([]),
       referenced: vi.fn<Library['referenced']>().mockResolvedValue(false),
@@ -174,38 +201,56 @@ describe('API', () => {
   it('patches attributes atomically, deduplicates targets and preserves unrelated tags', async () => {
     const transaction = vi.spyOn(database, 'transaction');
     const response = await server.inject({
-      method: 'PATCH', url: '/api/v1/photos/attributes',
-      payload: { photoIds: ['photo002', 'photo001', 'photo001'], rating: 5, tags: { operation: 'add', tagIds: ['tag00001', 'tag00001'] } },
+      method: 'PATCH',
+      url: '/api/v1/photos/attributes',
+      payload: {
+        photoIds: ['photo002', 'photo001', 'photo001'],
+        rating: 5,
+        tags: { operation: 'add', tagIds: ['tag00001', 'tag00001'] },
+      },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ count: 2 });
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(database.daos.photo.lockByPhotoIds).toHaveBeenCalledWith(['photo001', 'photo002']);
     expect(database.daos.photo.updateAttributes).toHaveBeenCalledWith(['photo001', 'photo002'], 5);
-    expect(database.daos.photo.addTags).toHaveBeenCalledWith(['photo001', 'photo002'], ['tag00001']);
+    expect(database.daos.photo.addTags).toHaveBeenCalledWith(
+      ['photo001', 'photo002'],
+      ['tag00001'],
+    );
     expect(database.daos.photo.removeTags).not.toHaveBeenCalled();
   });
 
   it('replaces all memberships in one transaction after validating references', async () => {
     const transaction = vi.spyOn(database, 'transaction');
     const response = await server.inject({
-      method: 'PATCH', url: '/api/v1/photos/attributes',
-      payload: { photoIds: ['photo001', 'photo002'], tags: { operation: 'replace', tagIds: ['tag00002'] } },
+      method: 'PATCH',
+      url: '/api/v1/photos/attributes',
+      payload: {
+        photoIds: ['photo001', 'photo002'],
+        tags: { operation: 'replace', tagIds: ['tag00002'] },
+      },
     });
     expect(response.statusCode).toBe(200);
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(database.daos.photo.removeTags).toHaveBeenCalledWith(['photo001', 'photo002']);
-    expect(database.daos.photo.addTags).toHaveBeenCalledWith(['photo001', 'photo002'], ['tag00002']);
-    expect(vi.mocked(database.daos.tag.lockByTagIds).mock.invocationCallOrder[0])
-      .toBeLessThan(vi.mocked(database.daos.photo.removeTags).mock.invocationCallOrder[0]);
-    expect(vi.mocked(database.daos.photo.removeTags).mock.invocationCallOrder[0])
-      .toBeLessThan(vi.mocked(database.daos.photo.addTags).mock.invocationCallOrder[0]);
+    expect(database.daos.photo.addTags).toHaveBeenCalledWith(
+      ['photo001', 'photo002'],
+      ['tag00002'],
+    );
+    expect(vi.mocked(database.daos.tag.lockByTagIds).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(database.daos.photo.removeTags).mock.invocationCallOrder[0],
+    );
+    expect(vi.mocked(database.daos.photo.removeTags).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(database.daos.photo.addTags).mock.invocationCallOrder[0],
+    );
   });
 
   it('does not erase existing tags when a replacement tag is missing', async () => {
     vi.mocked(database.daos.tag.lockByTagIds).mockResolvedValue([]);
     const response = await server.inject({
-      method: 'PATCH', url: '/api/v1/photos/attributes',
+      method: 'PATCH',
+      url: '/api/v1/photos/attributes',
       payload: { photoIds: ['photo001'], tags: { operation: 'replace', tagIds: ['tag00002'] } },
     });
     expect(response.statusCode).toBe(404);
@@ -215,7 +260,9 @@ describe('API', () => {
 
   it('clears rating without clearing tags and returns the current single-photo attributes', async () => {
     const response = await server.inject({
-      method: 'PATCH', url: '/api/v1/photos/photo001/attributes', payload: { rating: null },
+      method: 'PATCH',
+      url: '/api/v1/photos/photo001/attributes',
+      payload: { rating: null },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ photoId: 'photo001', rating: null, tags: [] });
@@ -228,7 +275,8 @@ describe('API', () => {
     [{ operation: 'clear' }, undefined],
   ])('applies the explicit tag operation %j without changing rating', async (tags, ids) => {
     const response = await server.inject({
-      method: 'PATCH', url: '/api/v1/photos/attributes',
+      method: 'PATCH',
+      url: '/api/v1/photos/attributes',
       payload: { photoIds: ['photo001'], tags },
     });
     expect(response.statusCode).toBe(200);
@@ -236,28 +284,41 @@ describe('API', () => {
     expect(database.daos.photo.removeTags).toHaveBeenCalledWith(['photo001'], ids);
   });
 
-  it.each(['photo', 'tag'])('rejects a batch containing a missing %s before writing', async (missing) => {
-    if (missing === 'photo') vi.mocked(database.daos.photo.lockByPhotoIds).mockResolvedValue([]);
-    else vi.mocked(database.daos.tag.lockByTagIds).mockResolvedValue([]);
-    const response = await server.inject({
-      method: 'PATCH', url: '/api/v1/photos/attributes',
-      payload: { photoIds: ['photo001'], rating: 4, tags: { operation: 'add', tagIds: ['tag00001'] } },
-    });
-    expect(response.statusCode).toBe(404);
-    expect(database.daos.photo.updateAttributes).not.toHaveBeenCalled();
-    expect(database.daos.photo.addTags).not.toHaveBeenCalled();
-  });
+  it.each(['photo', 'tag'])(
+    'rejects a batch containing a missing %s before writing',
+    async (missing) => {
+      if (missing === 'photo') vi.mocked(database.daos.photo.lockByPhotoIds).mockResolvedValue([]);
+      else vi.mocked(database.daos.tag.lockByTagIds).mockResolvedValue([]);
+      const response = await server.inject({
+        method: 'PATCH',
+        url: '/api/v1/photos/attributes',
+        payload: {
+          photoIds: ['photo001'],
+          rating: 4,
+          tags: { operation: 'add', tagIds: ['tag00001'] },
+        },
+      });
+      expect(response.statusCode).toBe(404);
+      expect(database.daos.photo.updateAttributes).not.toHaveBeenCalled();
+      expect(database.daos.photo.addTags).not.toHaveBeenCalled();
+    },
+  );
 
   it('shares rating and all-tag filters between list, count and timeline in an album', async () => {
     const query = 'rating=unrated&rating=5&tagIds=tag00001&tagIds=tag00002&tagMatch=all';
     expect((await server.inject(`/api/v1/albums/album001/photos?${query}`)).statusCode).toBe(200);
-    expect((await server.inject(`/api/v1/albums/album001/photos/timeline?${query}`)).statusCode).toBe(200);
+    expect(
+      (await server.inject(`/api/v1/albums/album001/photos/timeline?${query}`)).statusCode,
+    ).toBe(200);
     const filters = [
       { OR: [{ rating: 5 }, { rating: null }] },
       { PhotoTag: { some: { tagId: 'tag00001' } } },
       { PhotoTag: { some: { tagId: 'tag00002' } } },
     ];
-    expect(database.daos.photo.listByAlbumId).toHaveBeenCalledWith('album001', expect.objectContaining({ where: { AND: filters } }));
+    expect(database.daos.photo.listByAlbumId).toHaveBeenCalledWith(
+      'album001',
+      expect.objectContaining({ where: { AND: filters } }),
+    );
     const scoped = { AND: [...filters, { AlbumPhoto: { some: { albumId: 'album001' } } }] };
     expect(database.daos.photo.count).toHaveBeenCalledWith(scoped);
     expect(database.daos.photo.listDates).toHaveBeenCalledWith('birthTime', scoped);
@@ -273,16 +334,31 @@ describe('API', () => {
   });
 
   it('creates normalized tags, scopes counts to an album and deletes only the tag', async () => {
-    const created = await server.inject({ method: 'POST', url: '/api/v1/tags', payload: { name: '  TRAVEL  ' } });
+    const created = await server.inject({
+      method: 'POST',
+      url: '/api/v1/tags',
+      payload: { name: '  TRAVEL  ' },
+    });
     expect(created.statusCode).toBe(201);
-    expect(database.daos.tag.create).toHaveBeenCalledWith(expect.stringMatching(/^[\w-]{8}$/), 'TRAVEL', 'travel');
+    expect(database.daos.tag.create).toHaveBeenCalledWith(
+      expect.stringMatching(/^[\w-]{8}$/),
+      'TRAVEL',
+      'travel',
+    );
     const listed = await server.inject('/api/v1/tags?albumId=album001&search=Tra');
     expect(listed.json()).toMatchObject({ tags: [{ tagId: 'tag00001', photosCount: 2 }] });
-    expect(database.daos.tag.list).toHaveBeenCalledWith({
-      normalizedName: { contains: 'tra' },
-      PhotoTag: { some: { Photo: { AlbumPhoto: { some: { albumId: 'album001' } } } } },
-    }, 0, 50, 'album001');
-    expect((await server.inject({ method: 'DELETE', url: '/api/v1/tags/tag00001' })).statusCode).toBe(200);
+    expect(database.daos.tag.list).toHaveBeenCalledWith(
+      {
+        normalizedName: { contains: 'tra' },
+        PhotoTag: { some: { Photo: { AlbumPhoto: { some: { albumId: 'album001' } } } } },
+      },
+      0,
+      50,
+      'album001',
+    );
+    expect(
+      (await server.inject({ method: 'DELETE', url: '/api/v1/tags/tag00001' })).statusCode,
+    ).toBe(200);
     expect(database.daos.photo.deleteByPhotoIds).not.toHaveBeenCalled();
   });
 
@@ -355,7 +431,11 @@ describe('API', () => {
       await rm(root, { recursive: true, force: true });
     });
 
-    function multipart(files: number, albumIds?: string, targetDir: string | null = storageDirectory) {
+    function multipart(
+      files: number,
+      albumIds?: string,
+      targetDir: string | null = storageDirectory,
+    ) {
       const parts = Array.from(
         { length: files },
         () =>
@@ -383,13 +463,17 @@ describe('API', () => {
       const response = await server.inject('/api/v1/photos/tasks?type=scan&skip=20&take=10');
       expect(response.statusCode).toBe(200);
       expect(response.json()).toMatchObject({
-        total: 21, skip: 20, take: 10,
+        total: 21,
+        skip: 20,
+        take: 10,
         tasks: [{ taskId: task.taskId, type: 'scan', createdAt: task.createdAt.toISOString() }],
       });
       expect(response.json().tasks[0]).not.toHaveProperty('id');
       expect(options.daos.queueTask.count).toHaveBeenCalledWith({ type: 'scan' });
       expect(options.daos.queueTask.list).toHaveBeenCalledWith({
-        where: { type: 'scan' }, skip: 20, take: 10,
+        where: { type: 'scan' },
+        skip: 20,
+        take: 10,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       });
       for (const query of ['take=101', 'skip=-1', 'type=unknown']) {
@@ -415,9 +499,13 @@ describe('API', () => {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
       expect((await server.inject('/api/v1/photos/tasks/activity')).json()).toEqual({
-        tasks: [], finished: [], completionCursor: expect.any(String),
+        tasks: [],
+        finished: [],
+        completionCursor: expect.any(String),
       });
-      vi.mocked(options.daos.queueTask.list).mockRejectedValueOnce(new Error('Database unavailable'));
+      vi.mocked(options.daos.queueTask.list).mockRejectedValueOnce(
+        new Error('Database unavailable'),
+      );
       expect((await server.inject('/api/v1/photos/tasks/activity')).statusCode).toBe(500);
     });
 
@@ -427,17 +515,24 @@ describe('API', () => {
         { ...task, taskId: 'done0001', status: 'completed' },
         { ...task, taskId: 'done0002', status: 'failed' },
       ]);
-      const response = await server.inject(`/api/v1/photos/tasks/activity?since=${encodeURIComponent(since)}`);
+      const response = await server.inject(
+        `/api/v1/photos/tasks/activity?since=${encodeURIComponent(since)}`,
+      );
       expect(response.statusCode).toBe(200);
       expect(response.json()).toMatchObject({
         finished: [{ taskId: 'done0001' }, { taskId: 'done0002', status: 'failed' }],
         completionCursor: since,
       });
       expect(options.daos.queueTask.list).toHaveBeenNthCalledWith(1, {
-        where: { status: { in: ['completed', 'partial', 'failed'] }, updatedAt: { gte: task.updatedAt } },
+        where: {
+          status: { in: ['completed', 'partial', 'failed'] },
+          updatedAt: { gte: task.updatedAt },
+        },
         orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
       });
-      expect((await server.inject('/api/v1/photos/tasks/activity?since=invalid')).statusCode).toBe(400);
+      expect((await server.inject('/api/v1/photos/tasks/activity?since=invalid')).statusCode).toBe(
+        400,
+      );
     });
 
     it('loads task details by ID without requiring a type and reports missing records', async () => {
@@ -619,14 +714,7 @@ describe('API', () => {
       },
     );
 
-    it.each([
-      null,
-      'relative',
-      '/outside',
-      'root-path',
-      'school-other',
-      'school-missing',
-    ])(
+    it.each([null, 'relative', '/outside', 'root-path', 'school-other', 'school-missing'])(
       'rejects missing or unselected upload targets and removes staging: %s',
       async (targetDir) => {
         await mkdir(join(storageDirectory, 'school'));
@@ -706,23 +794,31 @@ describe('API', () => {
       expect(response.body).not.toContain('outside.webp');
     });
 
-    it.each([['md', 'webp'], ['xl', 'avif']])(
-      'serves the stored %s preview as %s without requiring other tiers',
-      async (type, format) => {
-        await mkdir(join(root, 'thumbnails'));
-        await writeFile(join(root, 'thumbnails', `preview.${format}`), 'encoded preview');
-        vi.mocked(options.daos.thumbnail.findByPhotoIdAndType).mockResolvedValue({
-          id: 1, photoId: 'photo001', type, format, size: 15, width: 180, height: 120,
-          filePath: `preview.${format}`, createdAt: new Date(), updatedAt: new Date(),
-        });
-        const response = await server.inject(
-          `/api/v1/photos/photo001/thumbnails?type=${type}&v=0123456789abcdef`,
-        );
-        expect(response.statusCode).toBe(200);
-        expect(response.headers['content-type']).toBe(`image/${format}`);
-        expect(response.body).toBe('encoded preview');
-      },
-    );
+    it.each([
+      ['md', 'webp'],
+      ['xl', 'avif'],
+    ])('serves the stored %s preview as %s without requiring other tiers', async (type, format) => {
+      await mkdir(join(root, 'thumbnails'));
+      await writeFile(join(root, 'thumbnails', `preview.${format}`), 'encoded preview');
+      vi.mocked(options.daos.thumbnail.findByPhotoIdAndType).mockResolvedValue({
+        id: 1,
+        photoId: 'photo001',
+        type,
+        format,
+        size: 15,
+        width: 180,
+        height: 120,
+        filePath: `preview.${format}`,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const response = await server.inject(
+        `/api/v1/photos/photo001/thumbnails?type=${type}&v=0123456789abcdef`,
+      );
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-type']).toBe(`image/${format}`);
+      expect(response.body).toBe('encoded preview');
+    });
   });
 
   afterEach(async () => {
@@ -771,11 +867,12 @@ describe('API', () => {
   it.each([null, 'invalid', [123], ['/etc'], ['other-root'], ['relative'], ['missing-root']])(
     'rejects invalid photoDirs without partially saving settings: %j',
     async (photoDirs) => {
-      const selected = photoDirs === 'other-root'
-        ? [`${storageDirectory}-other`]
-        : photoDirs === 'missing-root'
-          ? [photoPath('missing')]
-          : photoDirs;
+      const selected =
+        photoDirs === 'other-root'
+          ? [`${storageDirectory}-other`]
+          : photoDirs === 'missing-root'
+            ? [photoPath('missing')]
+            : photoDirs;
       const response = await server.inject({
         method: 'PUT',
         url: '/api/v1/settings',
@@ -838,12 +935,21 @@ describe('API', () => {
   });
 
   it('reports source-save cleanup failures without pretending the index transaction rolled back', async () => {
-    await mkdir(join(storageDirectory, '.day-r', 'thumbnails', 'blocked.avif'), { recursive: true });
-    vi.mocked(database.library.pending).mockResolvedValue([{
-      id: 1, kind: 'thumbnail', filePath: 'blocked.avif', createdAt: new Date(),
-    }]);
+    await mkdir(join(storageDirectory, '.day-r', 'thumbnails', 'blocked.avif'), {
+      recursive: true,
+    });
+    vi.mocked(database.library.pending).mockResolvedValue([
+      {
+        id: 1,
+        kind: 'thumbnail',
+        filePath: 'blocked.avif',
+        createdAt: new Date(),
+      },
+    ]);
     const response = await server.inject({
-      method: 'PUT', url: '/api/v1/settings', payload: { photoDirs: [] },
+      method: 'PUT',
+      url: '/api/v1/settings',
+      payload: { photoDirs: [] },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ settings: { photoDirs: [] }, cleanupPending: 1 });
@@ -889,65 +995,108 @@ describe('API', () => {
     expect(database.daos.photo.listDates).toHaveBeenCalledExactlyOnceWith('birthTime', undefined);
   });
 
-  it.each(['', '/albums/album001'])('shares all photo filters across list, total and timeline in %s', async (scope) => {
-    const filters = new URLSearchParams({
-      birthFrom: '2026-01-01', birthTo: '2026-01-01',
-      orientation: 'portrait', cameraMake: 'Canon', cameraModel: 'EOS',
-      isoMin: '100', isoMax: '800',
-    });
-    filters.append('orientation', 'landscape');
-    filters.append('cameraMake', 'Nikon');
-    filters.append('cameraModel', 'Z 6');
-    const conditions = [
-      { birthTime: { gte: new Date('2025-12-31T16:00:00Z'), lt: new Date('2026-01-01T16:00:00Z') } },
-      { OR: [{ ratio: { gt: 1 } }, { ratio: { lt: 1 } }] },
-      { Exif: { is: { cameraMake: { in: ['Canon', 'Nikon'] } } } },
-      { Exif: { is: { cameraModel: { in: ['EOS', 'Z 6'] } } } },
-      { Exif: { is: { iso: { gte: 100, lte: 800 } } } },
-    ];
-    vi.mocked(database.daos.photo.count).mockResolvedValue(27);
-    const response = await server.inject(`/api/v1${scope}/photos?${filters}&skip=10`);
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({ total: 27, skip: 10 });
-    const options = {
-      where: { AND: conditions }, skip: 10, take: 50,
-      orderBy: [{ birthTime: 'desc' }, { photoId: 'desc' }],
-    };
-    expect(scope ? database.daos.photo.listByAlbumId : database.daos.photo.list)
-      .toHaveBeenCalledWith(...(scope ? ['album001', options] : [options]));
-    const where = { AND: scope ? [{ AlbumPhoto: { some: { albumId: 'album001' } } }, ...conditions] : conditions };
-    expect(database.daos.photo.count).toHaveBeenCalledWith(where);
-    expect((await server.inject(`/api/v1${scope}/photos/timeline?${filters}`)).statusCode).toBe(200);
-    expect(database.daos.photo.listDates).toHaveBeenCalledWith('birthTime', where);
-  });
+  it.each(['', '/albums/album001'])(
+    'shares all photo filters across list, total and timeline in %s',
+    async (scope) => {
+      const filters = new URLSearchParams({
+        birthFrom: '2026-01-01',
+        birthTo: '2026-01-01',
+        orientation: 'portrait',
+        cameraMake: 'Canon',
+        cameraModel: 'EOS',
+        isoMin: '100',
+        isoMax: '800',
+      });
+      filters.append('orientation', 'landscape');
+      filters.append('cameraMake', 'Nikon');
+      filters.append('cameraModel', 'Z 6');
+      const conditions = [
+        {
+          birthTime: {
+            gte: new Date('2025-12-31T16:00:00Z'),
+            lt: new Date('2026-01-01T16:00:00Z'),
+          },
+        },
+        { OR: [{ ratio: { gt: 1 } }, { ratio: { lt: 1 } }] },
+        { Exif: { is: { cameraMake: { in: ['Canon', 'Nikon'] } } } },
+        { Exif: { is: { cameraModel: { in: ['EOS', 'Z 6'] } } } },
+        { Exif: { is: { iso: { gte: 100, lte: 800 } } } },
+      ];
+      vi.mocked(database.daos.photo.count).mockResolvedValue(27);
+      const response = await server.inject(`/api/v1${scope}/photos?${filters}&skip=10`);
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ total: 27, skip: 10 });
+      const options = {
+        where: { AND: conditions },
+        skip: 10,
+        take: 50,
+        orderBy: [{ birthTime: 'desc' }, { photoId: 'desc' }],
+      };
+      expect(
+        scope ? database.daos.photo.listByAlbumId : database.daos.photo.list,
+      ).toHaveBeenCalledWith(...(scope ? ['album001', options] : [options]));
+      const where = {
+        AND: scope
+          ? [{ AlbumPhoto: { some: { albumId: 'album001' } } }, ...conditions]
+          : conditions,
+      };
+      expect(database.daos.photo.count).toHaveBeenCalledWith(where);
+      expect((await server.inject(`/api/v1${scope}/photos/timeline?${filters}`)).statusCode).toBe(
+        200,
+      );
+      expect(database.daos.photo.listDates).toHaveBeenCalledWith('birthTime', where);
+    },
+  );
 
   it('matches single camera values literally and rejects removed or invalid filters', async () => {
     await server.inject('/api/v1/photos?cameraModel=100%25_a%2Cb&orientation=square');
-    expect(database.daos.photo.count).toHaveBeenCalledWith({ AND: [
-      { OR: [{ ratio: { equals: 1 } }] },
-      { Exif: { is: { cameraModel: { in: ['100%_a,b'] } } } },
-    ] });
+    expect(database.daos.photo.count).toHaveBeenCalledWith({
+      AND: [
+        { OR: [{ ratio: { equals: 1 } }] },
+        { Exif: { is: { cameraModel: { in: ['100%_a,b'] } } } },
+      ],
+    });
     expect((await server.inject('/api/v1/photos?isoMin=800&isoMax=100')).statusCode).toBe(400);
-    expect((await server.inject('/api/v1/albums/album001/photos/timeline?birthFrom=bad')).statusCode).toBe(400);
-    for (const field of ['addedFrom', 'addedTo', 'modifiedFrom', 'modifiedTo', 'exif', 'gps', 'shotTime', 'filePath', 'inAlbum']) {
+    expect(
+      (await server.inject('/api/v1/albums/album001/photos/timeline?birthFrom=bad')).statusCode,
+    ).toBe(400);
+    for (const field of [
+      'addedFrom',
+      'addedTo',
+      'modifiedFrom',
+      'modifiedTo',
+      'exif',
+      'gps',
+      'shotTime',
+      'filePath',
+      'inAlbum',
+    ]) {
       for (const path of ['/photos', '/albums/album001/photos/timeline']) {
         expect((await server.inject(`/api/v1${path}?${field}=yes`)).statusCode).toBe(400);
       }
     }
   });
 
-  it.each(['', '/albums/album001'])('lists camera options in the gallery scope %s', async (scope) => {
-    const response = await server.inject(`/api/v1${scope}/photos/filter-options`);
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({
-      cameras: [{ make: 'Canon', models: ['EOS'] }, { make: 'Nikon', models: ['Z 6'] }],
-    });
-    expect(database.daos.photo.listCameraOptions).toHaveBeenCalledWith(
-      scope ? { AlbumPhoto: { some: { albumId: 'album001' } } } : undefined,
-    );
-    vi.mocked(database.daos.album.findByAlbumId).mockResolvedValue(null);
-    expect((await server.inject('/api/v1/albums/missing1/photos/filter-options')).statusCode).toBe(404);
-  });
+  it.each(['', '/albums/album001'])(
+    'lists camera options in the gallery scope %s',
+    async (scope) => {
+      const response = await server.inject(`/api/v1${scope}/photos/filter-options`);
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        cameras: [
+          { make: 'Canon', models: ['EOS'] },
+          { make: 'Nikon', models: ['Z 6'] },
+        ],
+      });
+      expect(database.daos.photo.listCameraOptions).toHaveBeenCalledWith(
+        scope ? { AlbumPhoto: { some: { albumId: 'album001' } } } : undefined,
+      );
+      vi.mocked(database.daos.album.findByAlbumId).mockResolvedValue(null);
+      expect(
+        (await server.inject('/api/v1/albums/missing1/photos/filter-options')).statusCode,
+      ).toBe(404);
+    },
+  );
 
   it('uses the requested album and date-added sort for the timeline', async () => {
     vi.mocked(database.daos.photo.listDates).mockResolvedValue([
@@ -969,9 +1118,7 @@ describe('API', () => {
     );
     const group = photoListDtoSchema.parse(page.json()).groups[0];
     expect(group.title).toBe('2026-02');
-    expect(group.photos[0].createdAt).toBe(
-      '2026-02-01T00:00:00.000Z',
-    );
+    expect(group.photos[0].createdAt).toBe('2026-02-01T00:00:00.000Z');
     expect((await server.inject(`${url}&skip=1`)).statusCode).toBe(400);
   });
 
@@ -1019,18 +1166,28 @@ describe('API', () => {
   });
 
   it('includes safe preview metadata in photo lists and album covers', async () => {
-    vi.mocked(database.daos.album.list).mockResolvedValue([{
-      ...album, coverId: photo.photoId, Photo: photo,
-      createdAt: photo.birthTime, _count: { AlbumPhoto: 1 },
-    }]);
+    vi.mocked(database.daos.album.list).mockResolvedValue([
+      {
+        ...album,
+        coverId: photo.photoId,
+        Photo: photo,
+        createdAt: photo.birthTime,
+        _count: { AlbumPhoto: 1 },
+      },
+    ]);
     const photos = await server.inject('/api/v1/photos');
     const albums = await server.inject('/api/v1/albums');
     const listed = photoListDtoSchema.parse(photos.json()).groups[0].photos[0];
     const cover = albumListDtoSchema.parse(albums.json()).groups[0].albums[0].cover;
     expect(cover).toEqual(listed);
-    expect(listed.thumbnails).toEqual([expect.objectContaining({
-      type: 'sm', width: 200, height: 100, format: 'webp',
-    })]);
+    expect(listed.thumbnails).toEqual([
+      expect.objectContaining({
+        type: 'sm',
+        width: 200,
+        height: 100,
+        format: 'webp',
+      }),
+    ]);
     expect(photos.body + albums.body).not.toContain('/private/');
     expect(photos.body + albums.body).not.toContain('filePath');
   });
@@ -1038,15 +1195,22 @@ describe('API', () => {
   it('changes cache versions when rescan replaces a legacy preview', async () => {
     const before = photoListDtoSchema.parse((await server.inject('/api/v1/photos')).json())
       .groups[0].photos[0].thumbnails[0];
-    vi.mocked(database.daos.photo.list).mockResolvedValue([{
-      ...photo,
-      Thumbnail: [{
-        ...photo.Thumbnail[0], format: 'avif', width: 180, height: 120,
-        filePath: 'content-hash/sm-0123456789abcdef.avif',
-      }],
-    }]);
-    const after = photoListDtoSchema.parse((await server.inject('/api/v1/photos')).json())
-      .groups[0].photos[0].thumbnails[0];
+    vi.mocked(database.daos.photo.list).mockResolvedValue([
+      {
+        ...photo,
+        Thumbnail: [
+          {
+            ...photo.Thumbnail[0],
+            format: 'avif',
+            width: 180,
+            height: 120,
+            filePath: 'content-hash/sm-0123456789abcdef.avif',
+          },
+        ],
+      },
+    ]);
+    const after = photoListDtoSchema.parse((await server.inject('/api/v1/photos')).json()).groups[0]
+      .photos[0].thumbnails[0];
     expect(after.version).not.toBe(before.version);
     expect(after).toMatchObject({ type: 'sm', width: 180, height: 120, format: 'avif' });
   });
@@ -1175,23 +1339,32 @@ describe('API', () => {
   });
 
   it('lists the whole library with only the current page membership for the album picker', async () => {
-    vi.mocked(database.daos.photo.list).mockResolvedValue([photo, { ...photo, photoId: 'photo002' }]);
+    vi.mocked(database.daos.photo.list).mockResolvedValue([
+      photo,
+      { ...photo, photoId: 'photo002' },
+    ]);
     const response = await server.inject(
       '/api/v1/albums/album001/photo-picker?timeline=month&skip=10&take=10',
     );
     expect(response.statusCode).toBe(200);
     const result = albumPhotoPickerDtoSchema.parse(response.json());
     expect(result).toMatchObject({
-      total: 2, skip: 10, take: 10, memberPhotoIds: ['photo001'],
+      total: 2,
+      skip: 10,
+      take: 10,
+      memberPhotoIds: ['photo001'],
       groups: [{ title: '2026-01', photos: [{ photoId: 'photo001' }, { photoId: 'photo002' }] }],
     });
     expect(database.daos.photo.list).toHaveBeenCalledExactlyOnceWith({
-      orderBy: [{ birthTime: 'desc' }, { photoId: 'desc' }], skip: 10, take: 10,
+      orderBy: [{ birthTime: 'desc' }, { photoId: 'desc' }],
+      skip: 10,
+      take: 10,
     });
     expect(database.daos.photo.count).toHaveBeenCalledWith(undefined);
-    expect(database.daos.album.findPhotoIds).toHaveBeenCalledExactlyOnceWith(
-      'album001', ['photo001', 'photo002'],
-    );
+    expect(database.daos.album.findPhotoIds).toHaveBeenCalledExactlyOnceWith('album001', [
+      'photo001',
+      'photo002',
+    ]);
     expect(database.daos.photo.listByAlbumId).not.toHaveBeenCalled();
     expect(response.body).not.toContain('/private/');
   });
@@ -1209,8 +1382,12 @@ describe('API', () => {
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({ added: 1, removed: 1 });
       expect(transaction).toHaveBeenCalledOnce();
-      expect(database.daos.album.addPhotos).toHaveBeenCalledExactlyOnceWith('album001', ['photo001']);
-      expect(database.daos.album.removePhotos).toHaveBeenCalledExactlyOnceWith('album001', ['photo002']);
+      expect(database.daos.album.addPhotos).toHaveBeenCalledExactlyOnceWith('album001', [
+        'photo001',
+      ]);
+      expect(database.daos.album.removePhotos).toHaveBeenCalledExactlyOnceWith('album001', [
+        'photo002',
+      ]);
       expect(vi.mocked(database.daos.album.setCover).mock.calls).toEqual(
         coverId === 'photo002' ? [['album001', null]] : [],
       );
@@ -1226,7 +1403,9 @@ describe('API', () => {
     { addPhotoIds: [], removePhotoIds: ['photo002'], added: 0, removed: 1 },
   ])('supports one-sided album membership edits: %j', async ({ added, removed, ...payload }) => {
     const response = await server.inject({
-      method: 'PATCH', url: '/api/v1/albums/album001/photos', payload,
+      method: 'PATCH',
+      url: '/api/v1/albums/album001/photos',
+      payload,
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ added, removed });
@@ -1235,9 +1414,12 @@ describe('API', () => {
   });
 
   it('reports a failed membership transaction instead of partial success', async () => {
-    vi.mocked(database.daos.album.removePhotos).mockRejectedValue(new Error('Private database error'));
+    vi.mocked(database.daos.album.removePhotos).mockRejectedValue(
+      new Error('Private database error'),
+    );
     const response = await server.inject({
-      method: 'PATCH', url: '/api/v1/albums/album001/photos',
+      method: 'PATCH',
+      url: '/api/v1/albums/album001/photos',
       payload: { addPhotoIds: ['photo001'], removePhotoIds: ['photo002'] },
     });
     expect(response.statusCode).toBe(500);
@@ -1248,14 +1430,16 @@ describe('API', () => {
 
   it('rejects unknown albums and invalid membership differences before writing', async () => {
     const invalid = await server.inject({
-      method: 'PATCH', url: '/api/v1/albums/album001/photos',
+      method: 'PATCH',
+      url: '/api/v1/albums/album001/photos',
       payload: { addPhotoIds: ['photo001'], removePhotoIds: ['photo001'] },
     });
     expect(invalid.statusCode).toBe(400);
     vi.mocked(database.daos.album.findByAlbumId).mockResolvedValue(null);
     const picker = await server.inject('/api/v1/albums/album001/photo-picker');
     const save = await server.inject({
-      method: 'PATCH', url: '/api/v1/albums/album001/photos',
+      method: 'PATCH',
+      url: '/api/v1/albums/album001/photos',
       payload: { addPhotoIds: ['photo001'], removePhotoIds: [] },
     });
     expect(picker.statusCode).toBe(404);

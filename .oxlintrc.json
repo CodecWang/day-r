@@ -1,10 +1,31 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc"],
+  "jsPlugins": ["@nx/oxlint/boundaries-plugin"],
   "categories": {
     "correctness": "error"
   },
-  "rules": {},
+  "rules": {
+    "@nx/enforce-module-boundaries": [
+      "error",
+      {
+        "depConstraints": [
+          {
+            "sourceTag": "platform:web",
+            "onlyDependOnLibsWithTags": ["platform:web", "platform:shared"]
+          },
+          {
+            "sourceTag": "platform:server",
+            "onlyDependOnLibsWithTags": ["platform:server", "platform:shared"]
+          },
+          {
+            "sourceTag": "platform:shared",
+            "onlyDependOnLibsWithTags": ["platform:shared"]
+          }
+        ]
+      }
+    ]
+  },
   "env": {
     "builtin": true
   }

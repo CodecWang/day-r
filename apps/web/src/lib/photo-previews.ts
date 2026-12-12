@@ -8,11 +8,13 @@ export function selectPreview(
   fit: 'cover' | 'contain',
 ) {
   const sorted = [...thumbnails].sort((a, b) => a.width * a.height - b.width * b.height);
-  return sorted.find((thumbnail) => {
-    const scale = (fit === 'cover' ? Math.max : Math.min)(
-      width / thumbnail.width,
-      height / thumbnail.height,
-    );
-    return scale * dpr <= 1;
-  }) ?? sorted.at(-1);
+  return (
+    sorted.find((thumbnail) => {
+      const scale = (fit === 'cover' ? Math.max : Math.min)(
+        width / thumbnail.width,
+        height / thumbnail.height,
+      );
+      return scale * dpr <= 1;
+    }) ?? sorted.at(-1)
+  );
 }

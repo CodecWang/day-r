@@ -1,7 +1,9 @@
-import { access, lstat, opendir, realpath } from 'node:fs/promises';
 import { constants } from 'node:fs';
+import { access, lstat, opendir, realpath } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
+
 import { resolveWithin } from '@day-r/queue';
+
 import type { WorkerRepository } from './repository.ts';
 
 const imageExtensions = new Set([
@@ -53,7 +55,11 @@ export async function collectImages(directories: string[], excludedDirectories: 
   return { roots, files };
 }
 
-export async function missingFiles(roots: string[], repository: WorkerRepository, confirmEmpty = false) {
+export async function missingFiles(
+  roots: string[],
+  repository: WorkerRepository,
+  confirmEmpty = false,
+) {
   const missing: string[] = [];
   for (const root of roots) {
     await access(root, constants.R_OK | constants.X_OK);
@@ -74,7 +80,9 @@ export async function missingFiles(roots: string[], repository: WorkerRepository
       }
     }
     if (records.length > 0 && absent.length === records.length && !confirmEmpty)
-      throw new Error('All indexed files in a source are missing; verify the mount and rescan with confirmEmpty');
+      throw new Error(
+        'All indexed files in a source are missing; verify the mount and rescan with confirmEmpty',
+      );
     await access(root, constants.R_OK | constants.X_OK);
     missing.push(...absent);
   }

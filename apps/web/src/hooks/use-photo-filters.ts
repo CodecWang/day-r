@@ -1,30 +1,30 @@
 'use client';
 
 import { useState } from 'react';
-import { photoFiltersSchema, type PhotoFilters, type PhotoFilterOptionsDto } from '@day-r/dto';
+
 import { useAppStore } from '@/lib/store';
+import { photoFiltersSchema, type PhotoFilters, type PhotoFilterOptionsDto } from '@day-r/dto';
 
 export type FilterDraft = {
   [K in keyof PhotoFilters]?: NonNullable<PhotoFilters[K]> extends string[] ? string[] : string;
 } & { ratingComparison?: 'gte' | 'eq' | 'lte' };
 
 export function modelsForCameraMakes(cameras: PhotoFilterOptionsDto['cameras'], makes: string[]) {
-  return [...new Set(cameras.filter((camera) => makes.includes(camera.make))
-    .flatMap((camera) => camera.models))].sort();
+  return [
+    ...new Set(
+      cameras.filter((camera) => makes.includes(camera.make)).flatMap((camera) => camera.models),
+    ),
+  ].sort();
 }
 
 export const filterGroups = [
   {
     name: 'dates',
-    fields: [
-      { label: 'birthTime', keys: ['birthFrom', 'birthTo'], type: 'date' },
-    ],
+    fields: [{ label: 'birthTime', keys: ['birthFrom', 'birthTo'], type: 'date' }],
   },
   {
     name: 'image',
-    fields: [
-      { label: 'orientation', keys: ['orientation'], type: 'multiple' },
-    ],
+    fields: [{ label: 'orientation', keys: ['orientation'], type: 'multiple' }],
   },
   {
     name: 'camera',
@@ -48,7 +48,9 @@ export function countPhotoFilters(draft: FilterDraft) {
 }
 
 export function isPhotoFilterGroupActive(draft: FilterDraft, group: (typeof filterGroups)[number]) {
-  return group.fields.some((field) => field.keys.some((key) => key !== 'ratingComparison' && draft[key]?.length));
+  return group.fields.some((field) =>
+    field.keys.some((key) => key !== 'ratingComparison' && draft[key]?.length),
+  );
 }
 
 export function parsePhotoFilters(draft: FilterDraft) {
@@ -60,8 +62,11 @@ export function parsePhotoFilters(draft: FilterDraft) {
     const threshold = result.data.rating[0];
     if (threshold !== 'unrated') {
       result.data.rating = (['1', '2', '3', '4', '5'] as const).filter((rating) =>
-        ratingComparison === 'gte' ? rating >= threshold
-          : ratingComparison === 'lte' ? rating <= threshold : rating === threshold,
+        ratingComparison === 'gte'
+          ? rating >= threshold
+          : ratingComparison === 'lte'
+            ? rating <= threshold
+            : rating === threshold,
       );
     }
   }
@@ -87,8 +92,7 @@ export function usePhotoFilters() {
     errors: parsed.success ? [] : parsed.error.issues.map((issue) => String(issue.path[0])),
     resetGroup: (group: (typeof filterGroups)[number]) => {
       const next = { ...draft };
-      for (const field of group.fields)
-        for (const key of field.keys) delete next[key];
+      for (const field of group.fields) for (const key of field.keys) delete next[key];
       change(next);
     },
     reset: () => change({}),

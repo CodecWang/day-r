@@ -1,14 +1,16 @@
 'use client';
 
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Slider } from 'radix-ui';
 import { useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
-import { morphTransition } from './ui/morph-origin';
 import { useFormatter, useTranslations } from 'next-intl';
-import type { PhotoTimelineEntry } from '@day-r/dto';
+import { Slider } from 'radix-ui';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+
 import { PHOTO_SCROLL_INSET, timelineEntryAtOffset } from '@/lib/photo-timeline';
 import { cn } from '@/lib/utils';
+import type { PhotoTimelineEntry } from '@day-r/dto';
+
+import { morphTransition } from './ui/morph-origin';
 
 function useVisiblePhotoOffset(gallery: RefObject<HTMLDivElement | null>, total: number) {
   const [offset, setOffset] = useState(0);

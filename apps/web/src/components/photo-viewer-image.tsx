@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
-import Image from 'next/image';
-import * as m from 'motion/react-m';
 import { useReducedMotion } from 'motion/react';
+import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
+import Image from 'next/image';
+import { useState } from 'react';
+
 import type { DecodedPhoto } from '@/hooks/use-viewer-image';
 
 export type ImageBounds = { x: number; y: number; width: number; height: number };

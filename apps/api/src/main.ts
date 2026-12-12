@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // @nx-target-name: serve
-import { createDaos, PrismaClient } from '@day-r/db';
-import { createIngestionQueue, storageEnvSchema } from '@day-r/queue';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import Fastify from 'fastify';
 import { z } from 'zod';
+
+import { createDaos, PrismaClient } from '@day-r/db';
+import { createIngestionQueue, storageEnvSchema } from '@day-r/queue';
+
 import { app } from './app/app.ts';
 import { createDatabase } from './app/database.ts';
 

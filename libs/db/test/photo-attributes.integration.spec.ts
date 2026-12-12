@@ -1,5 +1,6 @@
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
 import { createDaos, PrismaClient } from '../src/index.js';
 
 // Opt in only with a disposable database containing the reviewed SQL migration.

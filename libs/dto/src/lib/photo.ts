@@ -1,10 +1,14 @@
 import { z } from 'zod';
+
 import { idListSchema, idSchema, paginationDtoSchema, paginationSchema } from './common.js';
 import { tagDtoSchema } from './tag.js';
 
 export const ratingSchema = z.number().int().min(1).max(5).nullable();
 export const ratingFilterSchema = z.enum(['unrated', '1', '2', '3', '4', '5']);
-const tagIdsSchema = z.array(idSchema).min(1).max(100)
+const tagIdsSchema = z
+  .array(idSchema)
+  .min(1)
+  .max(100)
   .transform((ids) => [...new Set(ids)].sort());
 export const tagChangesSchema = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('add'), tagIds: tagIdsSchema }),
@@ -21,9 +25,11 @@ const hasAttributeChanges = (value: z.infer<typeof attributeFields>) =>
 export const photoAttributesBodySchema = attributeFields.refine(hasAttributeChanges, {
   message: 'At least one attribute must be supplied',
 });
-export const photoAttributesBatchBodySchema = attributeFields.extend({
-  photoIds: idListSchema.transform((ids) => [...new Set(ids)].sort()),
-}).refine(hasAttributeChanges, { message: 'At least one attribute must be supplied' });
+export const photoAttributesBatchBodySchema = attributeFields
+  .extend({
+    photoIds: idListSchema.transform((ids) => [...new Set(ids)].sort()),
+  })
+  .refine(hasAttributeChanges, { message: 'At least one attribute must be supplied' });
 export const photoAttributesDtoSchema = z.strictObject({
   photoId: idSchema,
   rating: ratingSchema,
@@ -32,17 +38,21 @@ export const photoAttributesDtoSchema = z.strictObject({
 
 export const photoParamsSchema = z.strictObject({ photoId: idSchema });
 function multiple<T extends z.ZodType<string>>(item: T) {
-  return z.preprocess(
-    (value) => typeof value === 'string' ? [value] : value,
-    z.array(item).transform((values) => [...new Set(values)].sort()),
-  ).optional();
+  return z
+    .preprocess(
+      (value) => (typeof value === 'string' ? [value] : value),
+      z.array(item).transform((values) => [...new Set(values)].sort()),
+    )
+    .optional();
 }
 const cameraName = z.string().min(1).max(50);
 export const photoFilterOptionsDtoSchema = z.strictObject({
-  cameras: z.array(z.strictObject({
-    make: cameraName,
-    models: z.array(cameraName),
-  })),
+  cameras: z.array(
+    z.strictObject({
+      make: cameraName,
+      models: z.array(cameraName),
+    }),
+  ),
 });
 const filterFields = z.strictObject({
   birthFrom: z.iso.date().optional(),
@@ -62,7 +72,11 @@ function validateFilterRanges(value: z.infer<typeof filterFields>, ctx: z.Refine
     ctx.addIssue({ code: 'custom', path: ['tagIds'], message: 'Cannot combine tags and untagged' });
   }
   if (value.tagMatch && !value.tagIds?.length) {
-    ctx.addIssue({ code: 'custom', path: ['tagMatch'], message: 'Select tags before a match mode' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['tagMatch'],
+      message: 'Select tags before a match mode',
+    });
   }
   for (const [from, to] of [
     ['birthFrom', 'birthTo'],

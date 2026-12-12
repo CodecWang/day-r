@@ -1,4 +1,5 @@
 import { z } from 'zod';
+
 import { idListSchema, idSchema, paginationDtoSchema, paginationSchema } from './common.js';
 import { photoDtoSchema, photoListDtoSchema } from './photo.js';
 
@@ -24,13 +25,18 @@ export const albumPhotosBodySchema = z.strictObject({ photoIds: idListSchema });
 export const albumPhotoPickerDtoSchema = photoListDtoSchema.extend({
   memberPhotoIds: z.array(idSchema).max(100),
 });
-export const albumPhotosPatchBodySchema = z.strictObject({
-  addPhotoIds: z.array(idSchema).max(1000),
-  removePhotoIds: z.array(idSchema).max(1000),
-}).refine(({ addPhotoIds, removePhotoIds }) => {
-  const ids = [...addPhotoIds, ...removePhotoIds];
-  return ids.length > 0 && ids.length <= 1000 && new Set(ids).size === ids.length;
-}, { message: 'Provide 1-1000 distinct photo IDs across additions and removals' });
+export const albumPhotosPatchBodySchema = z
+  .strictObject({
+    addPhotoIds: z.array(idSchema).max(1000),
+    removePhotoIds: z.array(idSchema).max(1000),
+  })
+  .refine(
+    ({ addPhotoIds, removePhotoIds }) => {
+      const ids = [...addPhotoIds, ...removePhotoIds];
+      return ids.length > 0 && ids.length <= 1000 && new Set(ids).size === ids.length;
+    },
+    { message: 'Provide 1-1000 distinct photo IDs across additions and removals' },
+  );
 export const albumPhotosPatchResultSchema = z.strictObject({
   added: z.number().int().nonnegative(),
   removed: z.number().int().nonnegative(),

@@ -1,5 +1,7 @@
-import { settingsDtoSchema, settingsUpdateBodySchema, settingsSaveResultSchema } from '@day-r/dto';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+
+import { settingsDtoSchema, settingsUpdateBodySchema, settingsSaveResultSchema } from '@day-r/dto';
+
 import { errorResponses } from '../http-errors.ts';
 import type { SettingService } from '../services/setting.ts';
 

@@ -11,14 +11,17 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { Library } from '@day-r/db';
+import type { JobContext } from '@day-r/queue';
+
 import { collectImages } from './files.ts';
 import { createImageProcessor, type WorkerLogger } from './image.ts';
-import type { JobContext } from '@day-r/queue';
 import { createProcessor } from './processor.ts';
 import type { WorkerRepository } from './repository.ts';
-import type { Library } from '@day-r/db';
 
 describe('image ingestion', () => {
   let directory: string;
@@ -51,11 +54,16 @@ describe('image ingestion', () => {
         pending: vi.fn<Library['pending']>().mockImplementation(async () => [...pending]),
         referenced: vi.fn<Library['referenced']>().mockResolvedValue(false),
         completeDeletion: vi.fn<Library['completeDeletion']>().mockImplementation(async (id) => {
-          pending.splice(pending.findIndex((entry) => entry.id === id), 1);
+          pending.splice(
+            pending.findIndex((entry) => entry.id === id),
+            1,
+          );
         }),
-        scheduleUploadDeletion: vi.fn<Library['scheduleUploadDeletion']>().mockImplementation(async (taskId) => {
-          pending.push({ id: 1, kind: 'upload', filePath: taskId, createdAt: new Date() });
-        }),
+        scheduleUploadDeletion: vi
+          .fn<Library['scheduleUploadDeletion']>()
+          .mockImplementation(async (taskId) => {
+            pending.push({ id: 1, kind: 'upload', filePath: taskId, createdAt: new Date() });
+          }),
         rememberPreviews: vi.fn<Library['rememberPreviews']>().mockResolvedValue(),
         rememberThumbnails: vi.fn<Library['rememberThumbnails']>().mockResolvedValue(),
       },
@@ -128,17 +136,23 @@ describe('image ingestion', () => {
       const source = join(directory, 'replaced.jpg');
       const media = join(directory, 'media');
       await sharp({ create: { width: 1530, height: 2040, channels: 3, background: '#008000' } })
-        .jpeg().toFile(source);
+        .jpeg()
+        .toFile(source);
       const resized = await sharp({
         create: { width: 959, height: 1279, channels: 3, background: '#ff0000' },
-      }).jpeg().toBuffer();
+      })
+        .jpeg()
+        .toBuffer();
       const prepare = createImageProcessor(media, logger);
       const before = await prepare(source);
       expect(before.thumbnails.map(({ type }) => type)).toEqual(['sm', 'md', 'lg', 'xl']);
       await rm(join(media, 'thumbnails'), { recursive: true });
       await writeFile(join(directory, 'replacement.jpg'), resized);
       await rename(join(directory, 'replacement.jpg'), source);
-      expect(await sharp(await readFile(source)).metadata()).toMatchObject({ width: 959, height: 1279 });
+      expect(await sharp(await readFile(source)).metadata()).toMatchObject({
+        width: 959,
+        height: 1279,
+      });
       const after = await prepare(source);
       expect(after.hash).not.toBe(before.hash);
       expect(after.thumbnails.map(({ type, width, height }) => ({ type, width, height }))).toEqual([
@@ -166,15 +180,30 @@ describe('image ingestion', () => {
     const source = join(directory, 'native.png');
     const pixels = Buffer.alloc(size * 30 * 3);
     for (let index = 0; index < pixels.length; index++) pixels[index] = (index * 17) % 251;
-    await sharp(pixels, { raw: { width: size, height: 30, channels: 3 } }).png().toFile(source);
+    await sharp(pixels, { raw: { width: size, height: 30, channels: 3 } })
+      .png()
+      .toFile(source);
     const result = await createImageProcessor(join(directory, 'media'), logger)(source);
     expect(result.thumbnails.map((thumbnail) => thumbnail.width)).toEqual(expected);
     for (const [index, thumbnail] of result.thumbnails.entries()) {
-      const expectedBytes = await sharp(source).rotate()
-        .resize({ width: thumbnail.width, height: thumbnail.width, fit: 'inside', withoutEnlargement: true })
-        .avif({ quality: index === result.thumbnails.length - 1 ? 65 : 60, effort: 4, chromaSubsampling: '4:4:4', bitdepth: 8 })
+      const expectedBytes = await sharp(source)
+        .rotate()
+        .resize({
+          width: thumbnail.width,
+          height: thumbnail.width,
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .avif({
+          quality: index === result.thumbnails.length - 1 ? 65 : 60,
+          effort: 4,
+          chromaSubsampling: '4:4:4',
+          bitdepth: 8,
+        })
         .toBuffer();
-      expect(await readFile(join(directory, 'media', 'thumbnails', thumbnail.filePath))).toEqual(expectedBytes);
+      expect(await readFile(join(directory, 'media', 'thumbnails', thumbnail.filePath))).toEqual(
+        expectedBytes,
+      );
     }
   });
 
@@ -187,17 +216,32 @@ describe('image ingestion', () => {
     const repo = repository();
     vi.mocked(repo.saveImage).mockImplementation(async () => {
       expect(await readFile(old, 'utf8')).toBe('legacy preview');
-      vi.mocked(repo.library.pending).mockResolvedValue([{
-        id: 1, kind: 'thumbnail', filePath: 'old.webp', createdAt: new Date(),
-      }]);
+      vi.mocked(repo.library.pending).mockResolvedValue([
+        {
+          id: 1,
+          kind: 'thumbnail',
+          filePath: 'old.webp',
+          createdAt: new Date(),
+        },
+      ]);
       return { photoId: 'photo001', created: false, obsoleteThumbnails: ['old.webp'] };
     });
-    const run = createProcessor(repo, {
-      appDataRoot: media, storageDirs: [directory],
-    }, logger);
-    await run({ type: 'scan', taskId: 'task0001', photoDirs: [directory] }, {
-      attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>().mockResolvedValue(undefined),
-    });
+    const run = createProcessor(
+      repo,
+      {
+        appDataRoot: media,
+        storageDirs: [directory],
+      },
+      logger,
+    );
+    await run(
+      { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+      {
+        attempt: 1,
+        maxAttempts: 1,
+        progress: vi.fn<JobContext['progress']>().mockResolvedValue(undefined),
+      },
+    );
     await expect(readFile(old)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
@@ -282,12 +326,22 @@ describe('image ingestion', () => {
     const missing = join(directory, 'missing.png');
     const repo = repository();
     vi.mocked(repo.filesWithin).mockResolvedValue([{ filePath: source }, { filePath: missing }]);
-    const process = createProcessor(repo, {
-      appDataRoot: join(directory, 'media'), storageDirs: [directory],
-    }, logger);
-    await process({ type: 'scan', taskId: 'task0001', photoDirs: [directory] }, {
-      attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
-    });
+    const process = createProcessor(
+      repo,
+      {
+        appDataRoot: join(directory, 'media'),
+        storageDirs: [directory],
+      },
+      logger,
+    );
+    await process(
+      { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+      {
+        attempt: 1,
+        maxAttempts: 1,
+        progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
+      },
+    );
     expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith([directory], [missing]);
     expect(await readFile(source)).not.toHaveLength(0);
   });
@@ -296,16 +350,32 @@ describe('image ingestion', () => {
     const repo = repository();
     const missing = join(directory, 'missing.jpg');
     vi.mocked(repo.filesWithin).mockResolvedValue([{ filePath: missing }]);
-    const process = createProcessor(repo, {
-      appDataRoot: join(directory, 'media'), storageDirs: [directory],
-    }, logger);
-    const context = { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>().mockResolvedValue() };
-    await expect(process({ type: 'scan', taskId: 'task0001', photoDirs: [directory] }, context))
-      .rejects.toThrow('confirmEmpty');
+    const process = createProcessor(
+      repo,
+      {
+        appDataRoot: join(directory, 'media'),
+        storageDirs: [directory],
+      },
+      logger,
+    );
+    const context = {
+      attempt: 1,
+      maxAttempts: 1,
+      progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
+    };
+    await expect(
+      process({ type: 'scan', taskId: 'task0001', photoDirs: [directory] }, context),
+    ).rejects.toThrow('confirmEmpty');
     expect(repo.library.reconcile).not.toHaveBeenCalled();
-    await process({
-      type: 'scan', taskId: 'task0002', photoDirs: [directory], confirmEmpty: true,
-    }, context);
+    await process(
+      {
+        type: 'scan',
+        taskId: 'task0002',
+        photoDirs: [directory],
+        confirmEmpty: true,
+      },
+      context,
+    );
     expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith([directory], [missing]);
   });
 
@@ -316,12 +386,22 @@ describe('image ingestion', () => {
     await writeFile(join(replaced, 'keep.txt'), 'user data');
     const repo = repository();
     vi.mocked(repo.filesWithin).mockResolvedValue([{ filePath: source }, { filePath: replaced }]);
-    const process = createProcessor(repo, {
-      appDataRoot: join(directory, 'media'), storageDirs: [directory],
-    }, logger);
-    await process({ type: 'scan', taskId: 'task0001', photoDirs: [directory] }, {
-      attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
-    });
+    const process = createProcessor(
+      repo,
+      {
+        appDataRoot: join(directory, 'media'),
+        storageDirs: [directory],
+      },
+      logger,
+    );
+    await process(
+      { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+      {
+        attempt: 1,
+        maxAttempts: 1,
+        progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
+      },
+    );
     expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith([directory], [replaced]);
     expect(await readFile(join(replaced, 'keep.txt'), 'utf8')).toBe('user data');
   });
@@ -333,12 +413,24 @@ describe('image ingestion', () => {
       .mockResolvedValueOnce()
       .mockResolvedValueOnce()
       .mockRejectedValueOnce(new Error('Content source changed'));
-    const process = createProcessor(repo, {
-      appDataRoot: join(directory, 'media'), storageDirs: [directory],
-    }, logger);
-    await expect(process({ type: 'scan', taskId: 'task0001', photoDirs: [directory] }, {
-      attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
-    })).rejects.toThrow('Content source changed');
+    const process = createProcessor(
+      repo,
+      {
+        appDataRoot: join(directory, 'media'),
+        storageDirs: [directory],
+      },
+      logger,
+    );
+    await expect(
+      process(
+        { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+        {
+          attempt: 1,
+          maxAttempts: 1,
+          progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
+        },
+      ),
+    ).rejects.toThrow('Content source changed');
     expect(repo.saveImage).not.toHaveBeenCalled();
     expect(repo.library.reconcile).not.toHaveBeenCalled();
   });
@@ -348,13 +440,23 @@ describe('image ingestion', () => {
     const repo = repository();
     const media = join(directory, 'media');
     await mkdir(join(media, 'thumbnails', 'blocked.avif'), { recursive: true });
-    vi.mocked(repo.library.pending).mockResolvedValue([{
-      id: 1, kind: 'thumbnail', filePath: 'blocked.avif', createdAt: new Date(),
-    }]);
+    vi.mocked(repo.library.pending).mockResolvedValue([
+      {
+        id: 1,
+        kind: 'thumbnail',
+        filePath: 'blocked.avif',
+        createdAt: new Date(),
+      },
+    ]);
     const process = createProcessor(repo, { appDataRoot: media, storageDirs: [directory] }, logger);
-    const result = await process({ type: 'scan', taskId: 'task0001', photoDirs: [directory] }, {
-      attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
-    });
+    const result = await process(
+      { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+      {
+        attempt: 1,
+        maxAttempts: 1,
+        progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
+      },
+    );
     expect(result).toMatchObject({ success: 1, failed: 0 });
     expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', { status: 'partial' });
     expect(logger.warn).toHaveBeenCalled();

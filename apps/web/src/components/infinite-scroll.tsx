@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+
 import { ErrorNotice, Loading } from './feedback';
 
 type PaginationQuery = Pick<

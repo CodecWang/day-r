@@ -1,9 +1,11 @@
 import './global.css';
+import { Metadata } from 'next';
+
 import { Providers } from '@/components/providers';
 import { Shell } from '@/components/shell';
 import { defaultLocale } from '@/i18n/config';
 
-export const metadata = {
+export const metadata: Metadata = {
   title: 'DayR',
   description: 'Your everyday photo library',
 };

@@ -1,19 +1,20 @@
 'use client';
 
-import { flushSync } from 'react-dom';
-import { useId, useRef, useState } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { ImagePlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { api, mergePhotoPages, nextPageOffset } from '@/lib/api';
+import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+
 import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
-import { PhotoList } from './photo-list';
+import { api, mergePhotoPages, nextPageOffset } from '@/lib/api';
+
 import { EmptyState, ErrorNotice, Loading } from './feedback';
-import { InfiniteScroll } from './infinite-scroll';
-import { UploadButton } from './tasks';
 import { IconButton } from './icon-button';
+import { InfiniteScroll } from './infinite-scroll';
+import { PhotoList } from './photo-list';
+import { UploadButton } from './tasks';
 import { Button } from './ui/button';
-import type { MorphOrigin } from './ui/morph-origin';
 import {
   Dialog,
   DialogContent,
@@ -22,6 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from './ui/dialog';
+import type { MorphOrigin } from './ui/morph-origin';
 
 export function AddPhotosDialog({
   albumId,
@@ -193,7 +195,10 @@ function AlbumPhotoPicker({
                 );
               }}
               onSelectGroup={(photos, allSelected) =>
-                setPhotoSelection(photos.map((photo) => photo.photoId), !allSelected)
+                setPhotoSelection(
+                  photos.map((photo) => photo.photoId),
+                  !allSelected,
+                )
               }
             />
             <InfiniteScroll query={query} />

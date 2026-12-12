@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
+
 import { photoDirectoriesSchema } from '@day-r/dto';
 import {
   containsPath,
@@ -8,6 +9,7 @@ import {
   resolveUploadDirectory,
   type StorageConfig,
 } from '@day-r/queue';
+
 import { BadRequestError } from '../http-errors.ts';
 
 export function createStorageService(config: StorageConfig) {

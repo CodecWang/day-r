@@ -1,8 +1,9 @@
 'use client';
 
 import { Suspense } from 'react';
-import { PhotoGallery } from '@/components/photo-gallery';
+
 import { Loading } from '@/components/feedback';
+import { PhotoGallery } from '@/components/photo-gallery';
 
 export default function PhotosPage() {
   return (

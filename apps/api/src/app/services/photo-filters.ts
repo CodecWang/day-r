@@ -16,7 +16,9 @@ export function photoFilterWhere(
   const and: Prisma.PhotoWhereInput[] = [];
   if (filters.rating?.length) {
     and.push({
-      OR: filters.rating.map((rating) => ({ rating: rating === 'unrated' ? null : Number(rating) })),
+      OR: filters.rating.map((rating) => ({
+        rating: rating === 'unrated' ? null : Number(rating),
+      })),
     });
   }
   if (filters.untagged) and.push({ PhotoTag: { none: {} } });

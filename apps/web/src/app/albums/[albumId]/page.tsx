@@ -1,14 +1,15 @@
 'use client';
 
-import { Suspense, use } from 'react';
-import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { api } from '@/lib/api';
-import { PhotoGallery } from '@/components/photo-gallery';
+import { useRouter } from 'next/navigation';
+import { Suspense, use } from 'react';
+
 import { AlbumActions } from '@/components/album-actions';
 import { ErrorNotice, Loading } from '@/components/feedback';
 import { PageHeader } from '@/components/page-header';
+import { PhotoGallery } from '@/components/photo-gallery';
+import { api } from '@/lib/api';
 
 export default function AlbumPage({ params }: { params: Promise<{ albumId: string }> }) {
   const { albumId } = use(params);

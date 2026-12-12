@@ -1,6 +1,8 @@
-import { idSchema } from '@day-r/dto';
 import { isAbsolute } from 'node:path';
+
 import { z } from 'zod';
+
+import { idSchema } from '@day-r/dto';
 
 const absolutePath = z.string().min(1).refine(isAbsolute, 'An absolute path is required');
 export const ingestionJobSchema = z.discriminatedUnion('type', [

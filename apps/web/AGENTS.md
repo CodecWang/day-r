@@ -25,3 +25,10 @@ Before creating or modifying UI components, styles, layouts, or interactions:
   Respect documented exceptions and known implementation gaps.
 - Validate affected themes, responsive layouts, accessibility states, and
   animations, including the project-specific checks in the component guidelines.
+
+## Tailwind CSS
+
+- Use the canonical utility names recommended by the project's Tailwind CSS
+  version. For example, use `wrap-break-word` instead of `break-words`.
+- When Tailwind reports a `suggestCanonicalClasses` diagnostic, use the
+  suggested canonical class when it preserves the intended styling.

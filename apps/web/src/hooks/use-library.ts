@@ -5,6 +5,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
+
 import { api, nextPageOffset, PAGE_SIZE } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 import { tagNameSchema, type PhotoFilters, type TagDto } from '@day-r/dto';
@@ -28,14 +29,19 @@ export function usePhotos(albumId?: string, start = 0, filters: PhotoFilters = {
       api.photos(
         {
           ...filters,
-          timeline, orderBy, order, skip: pageParam,
-          take: start > 0 && pageParam === Math.max(0, start - PAGE_SIZE) ? PAGE_SIZE * 3 : PAGE_SIZE,
+          timeline,
+          orderBy,
+          order,
+          skip: pageParam,
+          take:
+            start > 0 && pageParam === Math.max(0, start - PAGE_SIZE) ? PAGE_SIZE * 3 : PAGE_SIZE,
         },
         albumId,
         signal,
       ),
     getNextPageParam: nextPageOffset,
-    getPreviousPageParam: (first) => first.skip > 0 ? Math.max(0, first.skip - PAGE_SIZE) : undefined,
+    getPreviousPageParam: (first) =>
+      first.skip > 0 ? Math.max(0, first.skip - PAGE_SIZE) : undefined,
   });
 }
 

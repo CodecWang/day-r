@@ -1,7 +1,9 @@
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { cleanupResources, type CleanupStore } from './cleanup.js';
 
 describe('synchronous resource cleanup', () => {
@@ -17,14 +19,20 @@ describe('synchronous resource cleanup', () => {
     vi.clearAllMocks();
   });
 
-  function store(entries: { id: number; kind: string; filePath: string }[], protectedPaths: string[] = []) {
+  function store(
+    entries: { id: number; kind: string; filePath: string }[],
+    protectedPaths: string[] = [],
+  ) {
     const records = [...entries];
     const result: CleanupStore = {
       exclusive: async (work) => work(),
       pending: async () => [...records],
       referenced: async (_kind, path) => protectedPaths.includes(path),
       completeDeletion: async (id) => {
-        records.splice(records.findIndex((entry) => entry.id === id), 1);
+        records.splice(
+          records.findIndex((entry) => entry.id === id),
+          1,
+        );
       },
     };
     return result;
@@ -35,15 +43,22 @@ describe('synchronous resource cleanup', () => {
     await writeFile(join(directory, 'thumbnails', 'live.avif'), 'live');
     await mkdir(join(directory, 'uploads', 'task0001'));
     await writeFile(join(directory, 'uploads', 'task0001', 'original.jpg'), 'only copy');
-    const repository = store([
-      { id: 1, kind: 'thumbnail', filePath: 'old.avif' },
-      { id: 2, kind: 'thumbnail', filePath: 'live.avif' },
-      { id: 3, kind: 'upload', filePath: 'task0001' },
-    ], ['live.avif', 'task0001']);
+    const repository = store(
+      [
+        { id: 1, kind: 'thumbnail', filePath: 'old.avif' },
+        { id: 2, kind: 'thumbnail', filePath: 'live.avif' },
+        { id: 3, kind: 'upload', filePath: 'task0001' },
+      ],
+      ['live.avif', 'task0001'],
+    );
     expect(await cleanupResources(repository, directory, warn)).toBe(1);
-    await expect(readFile(join(directory, 'thumbnails', 'old.avif'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(readFile(join(directory, 'thumbnails', 'old.avif'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
     expect(await readFile(join(directory, 'thumbnails', 'live.avif'), 'utf8')).toBe('live');
-    expect(await readFile(join(directory, 'uploads', 'task0001', 'original.jpg'), 'utf8')).toBe('only copy');
+    expect(await readFile(join(directory, 'uploads', 'task0001', 'original.jpg'), 'utf8')).toBe(
+      'only copy',
+    );
     expect(await repository.pending()).toEqual([{ id: 3, kind: 'upload', filePath: 'task0001' }]);
   });
 

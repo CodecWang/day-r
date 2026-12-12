@@ -1,6 +1,7 @@
-import { defineConfig } from 'vitest/config';
-import react from '@vitejs/plugin-react';
 import { join } from 'node:path';
+
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
 
 export default defineConfig(() => ({
   root: import.meta.dirname,
@@ -12,7 +13,7 @@ export default defineConfig(() => ({
   },
   plugins: [react()],
   test: {
-    name: '@day-r/web',
+    name: 'web',
     watch: false,
     globals: true,
     environment: 'jsdom',

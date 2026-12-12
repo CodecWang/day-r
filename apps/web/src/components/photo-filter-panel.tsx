@@ -201,7 +201,7 @@ function FilterFields({ state, id, options, albumId }: {
                                 <ToggleGroupItem
                                   key={option.value}
                                   value={option.value}
-                                  className={cn(field.label !== 'orientation' && 'h-auto min-h-9 max-w-full whitespace-normal break-words')}
+                                  className={cn(field.label !== 'orientation' && 'h-auto min-h-9 max-w-full whitespace-normal wrap-break-word')}
                                 >
                                   {option.label}
                                 </ToggleGroupItem>

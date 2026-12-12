@@ -1,12 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
 import { PAGE_SIZE } from '@/lib/api';
 import { photoScrollTop, PHOTO_SCROLL_INSET } from '@/lib/photo-timeline';
-import { usePhotos } from './use-library';
 import type { PhotoFilters } from '@day-r/dto';
 
-export function usePhotoNavigation(albumId: string | undefined, scope: string, filters: PhotoFilters = {}) {
+import { usePhotos } from './use-library';
+
+export function usePhotoNavigation(
+  albumId: string | undefined,
+  scope: string,
+  filters: PhotoFilters = {},
+) {
   const gallery = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLDivElement>(null);
   const [windowStart, setWindowStart] = useState({ scope, offset: 0 });

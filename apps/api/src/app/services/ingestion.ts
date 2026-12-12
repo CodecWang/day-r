@@ -1,9 +1,22 @@
 import { randomBytes } from 'node:crypto';
-import { resolve } from 'node:path';
 import { open, realpath, rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
 import type { createDaos } from '@day-r/db';
-import { photoDirectoriesSchema, taskDtoSchema, type TaskAccepted, type TaskDto, type TaskListQuery } from '@day-r/dto';
-import { getAppDataPaths, resolveWithin, type IngestionJob, type IngestionQueue } from '@day-r/queue';
+import {
+  photoDirectoriesSchema,
+  taskDtoSchema,
+  type TaskAccepted,
+  type TaskDto,
+  type TaskListQuery,
+} from '@day-r/dto';
+import {
+  getAppDataPaths,
+  resolveWithin,
+  type IngestionJob,
+  type IngestionQueue,
+} from '@day-r/queue';
+
 import type { Database } from '../database.ts';
 import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../http-errors.ts';
 import type { StorageService } from './storage.ts';
@@ -21,7 +34,9 @@ export function createIngestionService(
 ) {
   const paths = getAppDataPaths(dataRoot);
   const tasks = options.daos.queueTask;
-  function serializeTask(task: NonNullable<Awaited<ReturnType<typeof tasks.findByTaskId>>>): TaskDto {
+  function serializeTask(
+    task: NonNullable<Awaited<ReturnType<typeof tasks.findByTaskId>>>,
+  ): TaskDto {
     return taskDtoSchema.parse({
       taskId: task.taskId,
       type: task.type,

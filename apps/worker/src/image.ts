@@ -2,11 +2,14 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, constants } from 'node:fs';
 import { copyFile, lstat, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+
 import { encode } from 'blurhash';
 import exifr from 'exifr';
 import sharp, { type Metadata, type Sharp } from 'sharp';
-import { getAppDataPaths } from '@day-r/queue';
 import { z } from 'zod';
+
+import { getAppDataPaths } from '@day-r/queue';
+
 import type { ImportedImage } from './repository.ts';
 
 export interface WorkerLogger {

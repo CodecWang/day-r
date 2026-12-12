@@ -1,3 +1,5 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+
 import {
   albumCoverBodySchema,
   albumCreateBodySchema,
@@ -18,7 +20,7 @@ import {
   photoTimelineDtoSchema,
   photoTimelineQuerySchema,
 } from '@day-r/dto';
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+
 import { errorResponses } from '../http-errors.ts';
 import type { AlbumService } from '../services/album.ts';
 import type { PhotoService } from '../services/photo.ts';

@@ -1,14 +1,16 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { api, mergeAlbumPages } from '@/lib/api';
-import {
-  invalidateLibraryQueries,
-  useAlbums,
-  useLibraryMutation,
-} from '@/hooks/use-library';
 import { useQueryClient } from '@tanstack/react-query';
+import { FolderPlus, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useRef, useState } from 'react';
+
+import { invalidateLibraryQueries, useAlbums, useLibraryMutation } from '@/hooks/use-library';
+import { api, mergeAlbumPages } from '@/lib/api';
+
+import { ErrorNotice, Loading } from './feedback';
+import { IconButton } from './icon-button';
+import { InfiniteScroll } from './infinite-scroll';
 import { Button } from './ui/button';
 import {
   Dialog,
@@ -20,10 +22,6 @@ import {
 } from './ui/dialog';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
-import { ErrorNotice, Loading } from './feedback';
-import { InfiniteScroll } from './infinite-scroll';
-import { FolderPlus, Plus } from 'lucide-react';
-import { IconButton } from './icon-button';
 import type { MorphOrigin } from './ui/morph-origin';
 
 export function AlbumTitleDialog({

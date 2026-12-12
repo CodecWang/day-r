@@ -1,9 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
 import { Star } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { useEffect, useRef, useState } from 'react';
+
+import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
+import { api } from '@/lib/api';
 import type {
   PhotoAttributesBody,
   PhotoAttributesDto,
@@ -11,8 +14,7 @@ import type {
   Rating,
   TagChanges,
 } from '@day-r/dto';
-import { api } from '@/lib/api';
-import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
+
 import { ErrorNotice, Loading } from './feedback';
 import { TagPicker } from './tag-picker';
 import { Button } from './ui/button';

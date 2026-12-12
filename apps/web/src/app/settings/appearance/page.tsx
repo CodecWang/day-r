@@ -1,16 +1,18 @@
 'use client';
 
-import { useTheme } from 'next-themes';
-import { useAppStore } from '@/lib/store';
-import { hasLocale, useLocale, useTranslations } from 'next-intl';
-import { locales, localeNames } from '@/i18n/config';
-import { SelectField } from '@/components/form-controls';
 import { Images, LayoutGrid, Settings2 } from 'lucide-react';
+import { hasLocale, useLocale, useTranslations } from 'next-intl';
+import { useTheme } from 'next-themes';
+
+import { SelectField } from '@/components/form-controls';
+import { locales, localeNames } from '@/i18n/config';
+import { useAppStore } from '@/lib/store';
 
 function MaterialSettings() {
   const t = useTranslations();
   const material = useAppStore((state) => state.material);
   const setPreferences = useAppStore((state) => state.setPreferences);
+
   return (
     <fieldset className="flex flex-col gap-3" aria-describedby="material-hint">
       <legend className="text-sm font-medium">{t('material')}</legend>
@@ -59,6 +61,7 @@ export default function AppearancePage() {
   const locale = useLocale();
   const { theme, setTheme } = useTheme();
   const setPreferences = useAppStore((state) => state.setPreferences);
+
   return (
     <section aria-labelledby="preferences-title" className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">

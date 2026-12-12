@@ -1,5 +1,6 @@
 import { lstat, realpath, rm } from 'node:fs/promises';
 import { relative, sep } from 'node:path';
+
 import { getAppDataPaths, resolveWithin } from './storage.js';
 
 export interface CleanupStore {

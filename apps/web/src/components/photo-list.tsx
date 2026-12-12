@@ -1,13 +1,15 @@
 'use client';
 
 import { Check } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
 import PhotoAlbum from 'react-photo-album';
-import type { PhotoDto, PhotoGroupDto } from '@day-r/dto';
-import { useFormatter, useTranslations } from 'next-intl';
+
 import { thumbnailUrl } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
+import type { PhotoDto, PhotoGroupDto } from '@day-r/dto';
+
 import { PhotoImage } from './photo-image';
 
 function PhotoTile({
@@ -153,7 +155,8 @@ export function PhotoList({
                 disabled={disabled}
                 className={cn(
                   'flex size-4 shrink-0 items-center justify-center rounded-full border border-primary shadow-xs data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground',
-                  !selecting && !allSelected &&
+                  !selecting &&
+                    !allSelected &&
                     'sm:absolute sm:opacity-0 sm:group-hover/header:static sm:group-hover/header:opacity-100 sm:focus-visible:static sm:focus-visible:opacity-100',
                 )}
                 onCheckedChange={() => onSelectGroup(group.photos, allSelected)}

@@ -1,8 +1,9 @@
 import { settingsDtoSchema, storagePathContains, type SettingsDto } from '@day-r/dto';
-import type { Database } from '../database.ts';
-import type { StorageService } from './storage.ts';
-import { BadRequestError } from '../http-errors.ts';
 import { cleanupResources } from '@day-r/queue';
+
+import type { Database } from '../database.ts';
+import { BadRequestError } from '../http-errors.ts';
+import type { StorageService } from './storage.ts';
 
 export function createSettingService(
   database: Database,

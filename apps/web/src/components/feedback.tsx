@@ -2,6 +2,7 @@
 
 import { LoaderCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+
 import { Button } from './ui/button';
 
 export function Loading() {

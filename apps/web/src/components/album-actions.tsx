@@ -1,15 +1,16 @@
 'use client';
 
-import { useRef, useState } from 'react';
 import { Ellipsis, ImageOff, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import type { AlbumDto } from '@day-r/dto';
-import { api } from '@/lib/api';
+import { useRef, useState } from 'react';
+
 import { useLibraryMutation } from '@/hooks/use-library';
+import { api } from '@/lib/api';
+import type { AlbumDto } from '@day-r/dto';
+
 import { AlbumTitleDialog, ConfirmDialog } from './album-dialogs';
 import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
-import type { MorphOrigin } from './ui/morph-origin';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
+import type { MorphOrigin } from './ui/morph-origin';
 
 export function AlbumActions({
   album,

@@ -1,16 +1,18 @@
 'use client';
 
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
-import type { TaskDto } from '@day-r/dto';
-import { useTranslations } from 'next-intl';
 import { CircleAlert, CircleCheck, CircleX, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
-import { TaskSummary, useTaskActivity } from './tasks';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+
 import { cn } from '@/lib/utils';
+import type { TaskDto } from '@day-r/dto';
+
 import { EmptyState, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
+import { TaskSummary, useTaskActivity } from './tasks';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import {
@@ -33,7 +35,7 @@ function TaskLinkCard({ task }: { task: TaskDto }) {
           <DialogClose asChild>
             <Link
               href={`/settings/tasks/${task.taskId}`}
-              className="break-words after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring"
+              className="wrap-break-word after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring"
             >
               {t(task.type === 'scan' ? 'scan' : 'upload')} · {task.taskId}
             </Link>

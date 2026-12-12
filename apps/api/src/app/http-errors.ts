@@ -1,8 +1,9 @@
+import type { FastifyInstance } from 'fastify';
+import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
+
 import { Prisma } from '@day-r/db';
 import { errorResponseSchema } from '@day-r/dto';
 import { StorageAccessError } from '@day-r/queue';
-import type { FastifyInstance } from 'fastify';
-import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 
 export const errorResponses = {
   400: errorResponseSchema,

@@ -1,10 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { useTranslations } from 'next-intl';
-import { IconButton } from './icon-button';
 import * as m from 'motion/react-m';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+
+import { IconButton } from './icon-button';
 
 export function PageHeader({
   title,
