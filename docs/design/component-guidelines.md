@@ -33,7 +33,8 @@ An expanded toolbar panel is a dialog surface, not a pill-shaped action bar.
 The floating Shell bar overlays page content. Keep only device safe-area padding
 at the bottom of `main`, without extra spacing to avoid the bar.
 
-Keep photo-selection actions in the sticky `ActionToolbar`, not in conditional
+Place the selection button in the upper-left corner of each photo thumbnail.
+Keep bulk photo-selection actions in the sticky `ActionToolbar`, not in conditional
 rows above the photo list. In albums, show "Set as cover" only for a single
 selected photo. On small screens, keep add-to-album and clear-selection actions
 visible and collect select-all, cover, remove, and delete in the toolbar's
@@ -93,7 +94,10 @@ for document scrolling with manually calculated toolbar transforms.
   `ActionToolbar` can still establish its own local origin.
 - Shared morph bodies scroll internally on short screens and preserve content
   proportions. Keep both `layout` and `layoutRoot` on fixed morph frames and
-  the Shell bar; respect reduced motion without replacing modal semantics.
+  the Shell bar. Keep position correction for the toolbar body during the morph,
+  but skip layout snapshots during ordinary content updates so document scroll
+  changes do not animate the fixed content. Respect reduced motion without
+  replacing modal semantics.
 
 ## Confirmed Functional Exceptions
 
@@ -175,6 +179,52 @@ for document scrolling with manually calculated toolbar transforms.
 - Preserve the current cover unless it is removed, in which case clear it.
   An album without a cover may use the first added photo. Refresh library views
   after the picker closes successfully.
+
+## Context Side Panels
+
+- Filters and viewer details share `ResponsiveSidePanel`. At 1024px and above,
+  use a non-modal, full-height 320px right sidebar with an animated width.
+  The content, title and toolbar make room together without scaling.
+  Below 640px, use a full-screen modal Sheet; at 640–1023px, use a 384px drawer.
+  Keep a fixed title and internal close control, independent content scrolling,
+  safe-area padding, and focus restoration to the toolbar trigger.
+- Viewer details retain their flat metadata list and viewer-local dark material,
+  including when portaled into a mobile Sheet. Keep the image and navigation
+  inside the resized preview area. Escape closes details before closing the
+  viewer; nested dialogs dismiss independently.
+
+## Photo Filters
+
+- Library and album galleries share a toolbar filter toggle and context side panel.
+  Keep the time rail at the photo content's right edge throughout the transition.
+  Filtering does not morph or hide the toolbar. Hide the filter toggle in
+  selection mode at every viewport width; clear selection to access it again.
+- Keep only collapsible capture date, image, and camera sections. Date range
+  endpoints share a row; use the gallery's Shanghai calendar and include both
+  end dates. Keep ISO ranges, but no import/modified dates, metadata-presence,
+  file-path or album-membership filters in the UI or API.
+- Preserve sorting and date grouping as a separate toolbar dialog with its
+  existing toolbar morph. Use multiple-selection ToggleGroups for orientation,
+  camera make and model. Direction buttons use their natural content width.
+  List actual camera brands from the full current library or album, independently
+  of active filters; no text search. Only show model choices after selecting
+  brands, using the union of those brands' models. When brands change, clear
+  only selected models no longer belonging to any selected brand.
+  An empty selection
+  is unrestricted; values within one field are ORed and different fields ANDed.
+  Send repeated query parameters and match complete camera values, not substrings.
+- Apply controls immediately. Validate ranges
+  visibly; invalid edits retain the last valid results. Filter the server-side
+  list, total and time index together. Never filter only loaded photos.
+- Show matching photo totals. Show the count of changed filter groups inline
+  beside the toolbar filter icon, like the task pill's count, not in a corner badge.
+  Multiple changed fields in one group count once. Show a group's reset action
+  beside its collapsible trigger only while that group is changed, including
+  while collapsed. Provide a global reset as well; resetting
+  filters does not reset sorting, grouping or photo appearance.
+- Filters belong to the current gallery view, survive closing the sidebar, and
+  reset when leaving it. Clear photo selection on filter changes. Use a dedicated
+  no-matches state, distinct from an empty library or a failed request.
 
 ## Incremental Lists
 

@@ -2,6 +2,7 @@ import {
   batchResultSchema,
   photoDeleteBodySchema,
   photoDetailDtoSchema,
+  photoFilterOptionsDtoSchema,
   photoListDtoSchema,
   photoListQuerySchema,
   photoParamsSchema,
@@ -16,6 +17,12 @@ export const photoRoutes: FastifyPluginAsyncZod<{ service: PhotoService }> = asy
   api,
   { service },
 ) => {
+  api.get(
+    '/filter-options',
+    { schema: { response: { 200: photoFilterOptionsDtoSchema, ...errorResponses } } },
+    () => service.filterOptions(),
+  );
+
   api.get(
     '/timeline',
     {

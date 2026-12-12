@@ -13,6 +13,7 @@ import {
   albumUpdateBodySchema,
   batchResultSchema,
   photoListDtoSchema,
+  photoFilterOptionsDtoSchema,
   photoListQuerySchema,
   photoTimelineDtoSchema,
   photoTimelineQuerySchema,
@@ -104,6 +105,17 @@ export const albumRoutes: FastifyPluginAsyncZod<{
       },
     },
     (request) => photoService.list(request.query, request.params.albumId),
+  );
+
+  api.get(
+    '/:albumId/photos/filter-options',
+    {
+      schema: {
+        params: albumParamsSchema,
+        response: { 200: photoFilterOptionsDtoSchema, ...errorResponses },
+      },
+    },
+    (request) => photoService.filterOptions(request.params.albumId),
   );
 
   api.get(

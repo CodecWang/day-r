@@ -7,6 +7,8 @@ import { taskPercentage } from '../src/lib/task-state';
 import { timelineEntryAtOffset } from '../src/lib/photo-timeline';
 import { getApiOrigin, getWebPort } from '../src/lib/server-config.mjs';
 import { GET as proxyGet, POST as proxyPost } from '../src/app/api/v1/[...path]/route';
+import { countPhotoFilters, filterGroups, modelsForCameraMakes, parsePhotoFilters, usePhotoFilters } from '../src/hooks/use-photo-filters';
+import { act, renderHook } from '@testing-library/react';
 
 const photo = (photoId: string): PhotoDto => ({
   photoId,
@@ -14,6 +16,84 @@ const photo = (photoId: string): PhotoDto => ({
   ratio: 1.5,
   birthTime: '2026-01-01T00:00:00.000Z',
   thumbnails: [],
+});
+
+describe('photo filter requests', () => {
+  it('offers only models of selected brands and deduplicates shared model names', () => {
+    const cameras = [
+      { make: 'A', models: ['Shared', 'A1'] },
+      { make: 'B', models: ['Shared', 'B1'] },
+      { make: 'C', models: [] },
+    ];
+    expect(modelsForCameraMakes(cameras, [])).toEqual([]);
+    expect(modelsForCameraMakes(cameras, ['A', 'B'])).toEqual(['A1', 'B1', 'Shared']);
+    expect(modelsForCameraMakes(cameras, ['B'])).toEqual(['B1', 'Shared']);
+    expect(modelsForCameraMakes(cameras, ['C'])).toEqual([]);
+  });
+
+  it('applies multiple selections immediately and keeps the last valid range on invalid input', () => {
+    const { result, unmount } = renderHook(() => usePhotoFilters());
+    try {
+      useAppStore.getState().selectPhotos(['photo001'], 'library');
+      act(() => result.current.change({ cameraMake: ['Canon', 'Nikon'] }));
+      expect(result.current.filters).toEqual({ cameraMake: ['Canon', 'Nikon'] });
+      expect(useAppStore.getState().selected).toEqual([]);
+      act(() => result.current.reset());
+      expect(result.current.filters).toEqual({});
+      act(() => result.current.change({ isoMin: '100', isoMax: '800' }));
+      act(() => result.current.change({ isoMin: '100', isoMax: '80' }));
+      expect(result.current.filters).toEqual({ isoMin: 100, isoMax: 800 });
+      expect(result.current.errors).toContain('isoMax');
+      act(() => result.current.change({ cameraMake: ['Nikon'] }));
+      useAppStore.getState().selectPhotos(['photo001'], 'library');
+      act(() => result.current.change({ cameraMake: [] }));
+      expect(result.current.filters).toEqual({});
+      expect(useAppStore.getState().selected).toEqual([]);
+    } finally {
+      unmount();
+    }
+  });
+  it('counts changed groups once regardless of their changed fields', () => {
+    const draft = { birthFrom: '2026-01-01', birthTo: '2026-02-01', isoMin: '100', isoMax: '800', cameraMake: ['Canon', 'Nikon'], cameraModel: ['EOS'], orientation: ['portrait', 'square'] };
+    expect(countPhotoFilters(draft)).toBe(3);
+    expect(parsePhotoFilters(draft)).toMatchObject({
+      success: true, data: { birthFrom: draft.birthFrom, birthTo: draft.birthTo, isoMin: 100, isoMax: 800, orientation: ['portrait', 'square'] },
+    });
+    expect(parsePhotoFilters({ isoMin: '800', isoMax: '100' }).success).toBe(false);
+  });
+  it('resets an entire group, including invalid edits, without changing other groups', () => {
+    const { result, unmount } = renderHook(() => usePhotoFilters());
+    try {
+      act(() => result.current.change({ orientation: ['portrait'], cameraMake: ['Canon'], cameraModel: ['EOS'], isoMin: '800', isoMax: '100' }));
+      expect(result.current.count).toBe(2);
+      act(() => result.current.resetGroup(filterGroups[2]));
+      expect(result.current.count).toBe(1);
+      expect(result.current.errors).toEqual([]);
+      expect(result.current.filters).toEqual({ orientation: ['portrait'] });
+      expect(result.current.draft.cameraMake).toBeUndefined();
+      expect(result.current.draft.cameraModel).toBeUndefined();
+    } finally {
+      unmount();
+    }
+  });
+
+  it('serializes filters identically for album photos and timeline without undefined values', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ groups: [], total: 0, take: 10, skip: 0 })))
+      .mockResolvedValueOnce(new Response('[]'));
+    vi.stubGlobal('fetch', fetch);
+    const filters = { cameraModel: ['a & b,100%', 'EOS'], cameraMake: [], isoMin: 100, birthFrom: undefined };
+    await api.photos({ ...filters, orderBy: 'birthTime', order: 'desc', timeline: 'none', take: 10, skip: 0 }, 'album001');
+    await api.photoTimeline({ ...filters, orderBy: 'birthTime', order: 'desc' }, 'album001');
+    for (const [path] of fetch.mock.calls) {
+      const url = new URL(String(path), 'http://localhost');
+      expect(url.pathname).toContain('/albums/album001/photos');
+      expect(url.searchParams.getAll('cameraModel')).toEqual(filters.cameraModel);
+      expect(url.searchParams.has('cameraMake')).toBe(false);
+      expect(url.searchParams.get('isoMin')).toBe('100');
+      expect(url.searchParams.has('birthFrom')).toBe(false);
+    }
+  });
 });
 
 describe('continuous photo timeline', () => {

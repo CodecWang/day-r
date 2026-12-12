@@ -7,6 +7,7 @@ export type MorphOrigin = 'toolbar' | 'shell' | 'tasks';
 interface MorphAnchor {
   layoutId: string;
   setExpanded: (expanded: boolean) => void;
+  getElement?: () => HTMLElement | null;
 }
 
 export const ToolbarAnchorContext = createContext<MorphAnchor | null>(null);

@@ -1,6 +1,7 @@
 import type {
   BatchResult,
   PhotoDetailDto,
+  PhotoFilterOptionsDto,
   PhotoListDto,
   PhotoListQuery,
   PhotoTimelineEntry,
@@ -10,6 +11,7 @@ import type { Database } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
 import { photoPreview } from './photo-preview.ts';
+import { photoFilterWhere } from './photo-filters.ts';
 
 export function createPhotoService(database: Database) {
   async function checkAlbum(albumId?: string) {
@@ -19,8 +21,15 @@ export function createPhotoService(database: Database) {
   }
 
   return {
+    async filterOptions(albumId?: string): Promise<PhotoFilterOptionsDto> {
+      await checkAlbum(albumId);
+      return database.daos.photo.listCameraOptions(photoFilterWhere({}, albumId));
+    },
+
     async list(query: PhotoListQuery, albumId?: string): Promise<PhotoListDto> {
+      const where = photoFilterWhere(query);
       const options = {
+        ...(where && { where }),
         orderBy: [{ [query.orderBy]: query.order }, { photoId: query.order }],
         skip: query.skip,
         take: query.take,
@@ -31,9 +40,7 @@ export function createPhotoService(database: Database) {
         albumId === undefined
           ? database.daos.photo.list(options)
           : database.daos.photo.listByAlbumId(albumId, options),
-        database.daos.photo.count(
-          albumId === undefined ? undefined : { AlbumPhoto: { some: { albumId } } },
-        ),
+        database.daos.photo.count(photoFilterWhere(query, albumId)),
       ]);
 
       const groups = groupByDate(
@@ -53,7 +60,7 @@ export function createPhotoService(database: Database) {
 
     async timeline(query: PhotoTimelineQuery, albumId?: string): Promise<PhotoTimelineEntry[]> {
       await checkAlbum(albumId);
-      const dates = await database.daos.photo.listDates(query.orderBy, albumId);
+      const dates = await database.daos.photo.listDates(query.orderBy, photoFilterWhere(query, albumId));
       let offset = 0;
       return groupByDate(dates, (date) => date, 'month', query.order).map(
         ({ title: month, items }) => {

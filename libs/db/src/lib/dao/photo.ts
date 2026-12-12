@@ -9,14 +9,32 @@ export type PhotoListOptions = Pick<
   'where' | 'orderBy' | 'cursor' | 'skip' | 'take'
 >;
 
-export function createPhotoDao(client: Pick<DaoClient, 'photo'>) {
+export function createPhotoDao(client: Pick<DaoClient, 'photo' | 'exif'>) {
   return {
+    async listCameraOptions(where?: Prisma.PhotoWhereInput) {
+      const cameras = await client.exif.groupBy({
+        by: ['cameraMake', 'cameraModel'],
+        where: { Photo: where },
+      });
+      const byMake = new Map<string, Set<string>>();
+      for (const { cameraMake, cameraModel } of cameras) {
+        if (!cameraMake?.trim()) continue;
+        const models = byMake.get(cameraMake) ?? new Set<string>();
+        if (cameraModel?.trim()) models.add(cameraModel);
+        byMake.set(cameraMake, models);
+      }
+      return {
+        cameras: [...byMake.keys()].sort().map((make) => ({
+          make, models: [...byMake.get(make)!].sort(),
+        })),
+      };
+    },
+
     count(where?: Prisma.PhotoWhereInput) {
       return client.photo.count({ where });
     },
 
-    async listDates(field: 'birthTime' | 'createdAt', albumId?: string) {
-      const where = albumId === undefined ? undefined : { AlbumPhoto: { some: { albumId } } };
+    async listDates(field: 'birthTime' | 'createdAt', where?: Prisma.PhotoWhereInput) {
       return field === 'birthTime'
         ? (await client.photo.findMany({ where, select: { birthTime: true } })).map(
             ({ birthTime }) => birthTime,

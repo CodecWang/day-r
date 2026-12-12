@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { cn } from '@/lib/utils';
@@ -8,14 +8,19 @@ import { morphTransition, ToolbarAnchorContext } from './morph-origin';
 
 export function ActionToolbar({ className, children, ...props }: React.ComponentProps<'div'>) {
   const layoutId = useId();
+  const toolbar = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
-  const anchor = useMemo(() => ({ layoutId, setExpanded }), [layoutId]);
+  const anchor = useMemo(
+    () => ({ layoutId, setExpanded, getElement: () => toolbar.current }),
+    [layoutId],
+  );
   return (
     <ToolbarAnchorContext value={anchor}>
       <div
         data-slot="action-toolbar"
         data-expanded={expanded}
+        ref={toolbar}
         className={cn(
           'relative isolate flex items-center rounded-full border border-transparent p-1',
           className,

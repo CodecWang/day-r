@@ -5,12 +5,33 @@ import {
   albumPhotosPatchBodySchema,
   albumUpdateBodySchema,
   photoListQuerySchema,
+  photoTimelineQuerySchema,
   settingsUpdateBodySchema,
   storagePathContains,
   thumbnailQuerySchema,
 } from '../index.js';
 
 describe('request DTOs', () => {
+  it('validates the same filter ranges for paginated photos and timeline queries', () => {
+    const filters = {
+      birthFrom: '2026-01-01', birthTo: '2026-01-01',
+      isoMin: '100', isoMax: '800', cameraMake: 'Canon',
+      orientation: ['portrait', 'landscape', 'portrait'], cameraModel: ['EOS', 'Z 6'],
+    };
+    for (const schema of [photoListQuerySchema, photoTimelineQuerySchema]) {
+      expect(schema.parse(filters)).toMatchObject({
+        ...filters, cameraMake: ['Canon'], isoMin: 100, isoMax: 800,
+        orientation: ['landscape', 'portrait'],
+      });
+      for (const invalid of [
+        { birthFrom: '2026-02-30' }, { addedFrom: '2026-02-01', addedTo: '2026-01-01' },
+        { modifiedTo: 'yesterday' }, { isoMin: 800, isoMax: 100 }, { isoMin: '' },
+        { isoMax: '32768' }, { exif: 'false' }, { orientation: 'panorama' },
+        { cameraModel: '' }, { cameraMake: ['Canon', 'x'.repeat(51)] }, { orientation: ['portrait', 'panorama'] },
+        { gps: 'yes' }, { shotTime: 'yes' }, { inAlbum: 'yes' }, { filePath: '/photos' },
+      ]) expect(schema.safeParse(invalid).success).toBe(false);
+    }
+  });
   it('accepts versioned four-tier URLs while rejecting unsupported preview parameters', () => {
     expect(thumbnailQuerySchema.parse({ type: 'xl', v: '0123456789abcdef' })).toEqual({
       type: 'xl', v: '0123456789abcdef',

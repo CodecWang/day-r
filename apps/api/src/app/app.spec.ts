@@ -59,6 +59,9 @@ function createTestDatabase() {
       findPhotoIds: vi.fn<ApiDaos['album']['findPhotoIds']>().mockResolvedValue([{ photoId: photo.photoId }]),
     },
     photo: {
+      listCameraOptions: vi.fn<ApiDaos['photo']['listCameraOptions']>().mockResolvedValue({
+        cameras: [{ make: 'Canon', models: ['EOS'] }, { make: 'Nikon', models: ['Z 6'] }],
+      }),
       count: vi.fn<ApiDaos['photo']['count']>().mockResolvedValue(2),
       listDates: vi.fn<ApiDaos['photo']['listDates']>().mockResolvedValue([]),
       findByHash: vi.fn<ApiDaos['photo']['findByHash']>(),
@@ -753,6 +756,66 @@ describe('API', () => {
     expect(database.daos.photo.listDates).toHaveBeenCalledExactlyOnceWith('birthTime', undefined);
   });
 
+  it.each(['', '/albums/album001'])('shares all photo filters across list, total and timeline in %s', async (scope) => {
+    const filters = new URLSearchParams({
+      birthFrom: '2026-01-01', birthTo: '2026-01-01',
+      orientation: 'portrait', cameraMake: 'Canon', cameraModel: 'EOS',
+      isoMin: '100', isoMax: '800',
+    });
+    filters.append('orientation', 'landscape');
+    filters.append('cameraMake', 'Nikon');
+    filters.append('cameraModel', 'Z 6');
+    const conditions = [
+      { birthTime: { gte: new Date('2025-12-31T16:00:00Z'), lt: new Date('2026-01-01T16:00:00Z') } },
+      { OR: [{ ratio: { gt: 1 } }, { ratio: { lt: 1 } }] },
+      { Exif: { is: { cameraMake: { in: ['Canon', 'Nikon'] } } } },
+      { Exif: { is: { cameraModel: { in: ['EOS', 'Z 6'] } } } },
+      { Exif: { is: { iso: { gte: 100, lte: 800 } } } },
+    ];
+    vi.mocked(database.daos.photo.count).mockResolvedValue(27);
+    const response = await server.inject(`/api/v1${scope}/photos?${filters}&skip=10`);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ total: 27, skip: 10 });
+    const options = {
+      where: { AND: conditions }, skip: 10, take: 50,
+      orderBy: [{ birthTime: 'desc' }, { photoId: 'desc' }],
+    };
+    expect(scope ? database.daos.photo.listByAlbumId : database.daos.photo.list)
+      .toHaveBeenCalledWith(...(scope ? ['album001', options] : [options]));
+    const where = { AND: scope ? [{ AlbumPhoto: { some: { albumId: 'album001' } } }, ...conditions] : conditions };
+    expect(database.daos.photo.count).toHaveBeenCalledWith(where);
+    expect((await server.inject(`/api/v1${scope}/photos/timeline?${filters}`)).statusCode).toBe(200);
+    expect(database.daos.photo.listDates).toHaveBeenCalledWith('birthTime', where);
+  });
+
+  it('matches single camera values literally and rejects removed or invalid filters', async () => {
+    await server.inject('/api/v1/photos?cameraModel=100%25_a%2Cb&orientation=square');
+    expect(database.daos.photo.count).toHaveBeenCalledWith({ AND: [
+      { OR: [{ ratio: { equals: 1 } }] },
+      { Exif: { is: { cameraModel: { in: ['100%_a,b'] } } } },
+    ] });
+    expect((await server.inject('/api/v1/photos?isoMin=800&isoMax=100')).statusCode).toBe(400);
+    expect((await server.inject('/api/v1/albums/album001/photos/timeline?birthFrom=bad')).statusCode).toBe(400);
+    for (const field of ['addedFrom', 'addedTo', 'modifiedFrom', 'modifiedTo', 'exif', 'gps', 'shotTime', 'filePath', 'inAlbum']) {
+      for (const path of ['/photos', '/albums/album001/photos/timeline']) {
+        expect((await server.inject(`/api/v1${path}?${field}=yes`)).statusCode).toBe(400);
+      }
+    }
+  });
+
+  it.each(['', '/albums/album001'])('lists camera options in the gallery scope %s', async (scope) => {
+    const response = await server.inject(`/api/v1${scope}/photos/filter-options`);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      cameras: [{ make: 'Canon', models: ['EOS'] }, { make: 'Nikon', models: ['Z 6'] }],
+    });
+    expect(database.daos.photo.listCameraOptions).toHaveBeenCalledWith(
+      scope ? { AlbumPhoto: { some: { albumId: 'album001' } } } : undefined,
+    );
+    vi.mocked(database.daos.album.findByAlbumId).mockResolvedValue(null);
+    expect((await server.inject('/api/v1/albums/missing1/photos/filter-options')).statusCode).toBe(404);
+  });
+
   it('uses the requested album and date-added sort for the timeline', async () => {
     vi.mocked(database.daos.photo.listDates).mockResolvedValue([
       photo.createdAt,
@@ -765,7 +828,9 @@ describe('API', () => {
       { month: '2025-05', offset: 0 },
       { month: '2026-02', offset: 1 },
     ]);
-    expect(database.daos.photo.listDates).toHaveBeenCalledExactlyOnceWith('createdAt', 'album001');
+    expect(database.daos.photo.listDates).toHaveBeenCalledExactlyOnceWith('createdAt', {
+      AlbumPhoto: { some: { albumId: 'album001' } },
+    });
     const page = await server.inject(
       '/api/v1/albums/album001/photos?orderBy=createdAt&timeline=month&skip=1',
     );

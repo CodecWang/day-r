@@ -1,0 +1,50 @@
+import type { Prisma } from '@day-r/db';
+import type { PhotoFilters } from '@day-r/dto';
+
+// Dates follow the same Shanghai calendar as the gallery's date groups.
+function dateRange(from?: string, to?: string) {
+  return {
+    ...(from && { gte: new Date(`${from}T00:00:00+08:00`) }),
+    ...(to && { lt: new Date(new Date(`${to}T00:00:00+08:00`).getTime() + 86400000) }),
+  };
+}
+
+export function photoFilterWhere(
+  filters: PhotoFilters,
+  albumId?: string,
+): Prisma.PhotoWhereInput | undefined {
+  const and: Prisma.PhotoWhereInput[] = [];
+  if (albumId !== undefined) and.push({ AlbumPhoto: { some: { albumId } } });
+  if (filters.birthFrom || filters.birthTo) {
+    and.push({ birthTime: dateRange(filters.birthFrom, filters.birthTo) });
+  }
+  if (filters.orientation?.length) {
+    and.push({
+      OR: filters.orientation.map((orientation) => ({
+        ratio:
+          orientation === 'landscape'
+            ? { gt: 1 }
+            : orientation === 'portrait'
+              ? { lt: 1 }
+              : { equals: 1 },
+      })),
+    });
+  }
+  if (filters.cameraMake?.length)
+    and.push({ Exif: { is: { cameraMake: { in: filters.cameraMake } } } });
+  if (filters.cameraModel?.length)
+    and.push({ Exif: { is: { cameraModel: { in: filters.cameraModel } } } });
+  if (filters.isoMin !== undefined || filters.isoMax !== undefined) {
+    and.push({
+      Exif: {
+        is: {
+          iso: {
+            ...(filters.isoMin !== undefined && { gte: filters.isoMin }),
+            ...(filters.isoMax !== undefined && { lte: filters.isoMax }),
+          },
+        },
+      },
+    });
+  }
+  return and.length > 1 ? { AND: and } : and[0];
+}

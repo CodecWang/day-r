@@ -1,0 +1,78 @@
+'use client';
+
+import { useState } from 'react';
+import { photoFiltersSchema, type PhotoFilters, type PhotoFilterOptionsDto } from '@day-r/dto';
+import { useAppStore } from '@/lib/store';
+
+export type FilterDraft = {
+  [K in keyof PhotoFilters]?: NonNullable<PhotoFilters[K]> extends string[] ? string[] : string;
+};
+
+export function modelsForCameraMakes(cameras: PhotoFilterOptionsDto['cameras'], makes: string[]) {
+  return [...new Set(cameras.filter((camera) => makes.includes(camera.make))
+    .flatMap((camera) => camera.models))].sort();
+}
+
+export const filterGroups = [
+  {
+    name: 'dates',
+    fields: [
+      { label: 'birthTime', keys: ['birthFrom', 'birthTo'], type: 'date' },
+    ],
+  },
+  {
+    name: 'image',
+    fields: [
+      { label: 'orientation', keys: ['orientation'], type: 'multiple' },
+    ],
+  },
+  {
+    name: 'camera',
+    fields: [
+      { label: 'cameraMake', keys: ['cameraMake'], type: 'multiple' },
+      { label: 'cameraModel', keys: ['cameraModel'], type: 'multiple' },
+      { label: 'iso', keys: ['isoMin', 'isoMax'], type: 'number' },
+    ],
+  },
+] as const;
+
+export function countPhotoFilters(draft: FilterDraft) {
+  return filterGroups.filter((group) => isPhotoFilterGroupActive(draft, group)).length;
+}
+
+export function isPhotoFilterGroupActive(draft: FilterDraft, group: (typeof filterGroups)[number]) {
+  return group.fields.some((field) => field.keys.some((key) => draft[key]?.length));
+}
+
+export function parsePhotoFilters(draft: FilterDraft) {
+  return photoFiltersSchema.safeParse(
+    Object.fromEntries(Object.entries(draft).filter(([, value]) => value?.length)),
+  );
+}
+
+export function usePhotoFilters() {
+  const [draft, setDraft] = useState<FilterDraft>({});
+  const [filters, setFilters] = useState<PhotoFilters>({});
+  const parsed = parsePhotoFilters(draft);
+  const change = (next: FilterDraft) => {
+    setDraft(next);
+    useAppStore.getState().clearSelection();
+    const result = parsePhotoFilters(next);
+    if (!result.success) return;
+    setFilters(result.data);
+  };
+  return {
+    draft,
+    filters,
+    change,
+    count: countPhotoFilters(draft),
+    errors: parsed.success ? [] : parsed.error.issues.map((issue) => String(issue.path[0])),
+    resetGroup: (group: (typeof filterGroups)[number]) => {
+      const next = { ...draft };
+      for (const field of group.fields)
+        for (const key of field.keys) delete next[key];
+      change(next);
+    },
+    reset: () => change({}),
+  };
+}

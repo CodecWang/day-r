@@ -80,7 +80,7 @@ function PhotoTile({
         aria-pressed={selected}
         disabled={disabled}
         className={cn(
-          'absolute right-2 top-2 z-10 flex size-4 items-center justify-center rounded-full border border-white/80 bg-black/20 text-white transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100',
+          'absolute top-2 left-2 z-10 flex size-4 items-center justify-center rounded-full border border-white/80 bg-black/20 text-white transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100',
           (selecting || selected) && 'sm:opacity-100',
           selected && 'border-primary bg-primary text-primary-foreground',
         )}

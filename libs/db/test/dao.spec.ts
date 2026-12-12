@@ -46,6 +46,29 @@ afterAll(async () => {
 });
 
 describe('DAO', () => {
+  it('groups camera values in the requested scope and excludes empty values', async () => {
+    const groupBy = vi.spyOn(client.exif, 'groupBy').mockResolvedValue([
+      { cameraMake: 'Nikon', cameraModel: 'Z 6' },
+      { cameraMake: 'Canon', cameraModel: 'EOS' },
+      { cameraMake: 'Canon', cameraModel: 'EOS R' },
+      { cameraMake: 'Canon', cameraModel: '' },
+      { cameraMake: 'Only brand', cameraModel: null },
+      { cameraMake: null, cameraModel: 'Unknown brand model' },
+      { cameraMake: '  ', cameraModel: null },
+    ]);
+    const where = { AlbumPhoto: { some: { albumId: 'album001' } } };
+    expect(await createPhotoDao(client).listCameraOptions(where)).toEqual({
+      cameras: [
+        { make: 'Canon', models: ['EOS', 'EOS R'] },
+        { make: 'Nikon', models: ['Z 6'] },
+        { make: 'Only brand', models: [] },
+      ],
+    });
+    expect(groupBy).toHaveBeenCalledExactlyOnceWith({
+      by: ['cameraMake', 'cameraModel'], where: { Photo: where },
+    });
+  });
+
   it('reads membership only for the requested album and page of photo IDs', async () => {
     const findMany = vi.spyOn(client.albumPhoto, 'findMany').mockResolvedValue([]);
     await createAlbumDao(client).findPhotoIds('album001', ['photo001', 'photo002']);
@@ -134,7 +157,9 @@ describe('DAO', () => {
   it('projects only the timeline date for photos in the requested album', async () => {
     const findMany = vi.spyOn(client.photo, 'findMany').mockResolvedValue([]);
 
-    await createPhotoDao(client).listDates('createdAt', 'album001');
+    await createPhotoDao(client).listDates('createdAt', {
+      AlbumPhoto: { some: { albumId: 'album001' } },
+    });
 
     expect(findMany).toHaveBeenCalledExactlyOnceWith({
       where: { AlbumPhoto: { some: { albumId: 'album001' } } },

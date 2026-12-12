@@ -7,7 +7,7 @@ import {
   LayoutDashboard,
   RotateCcw,
   SlidersHorizontal,
-  ListFilter,
+  ArrowDownWideNarrow,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { galleryDefaults, useAppStore } from '@/lib/store';
@@ -90,7 +90,7 @@ export function PhotoLayoutDialog() {
           <SlidersHorizontal />
         </IconButton>
       </DialogTrigger>
-      <DialogContent morphFrom="toolbar" className="gap-0 p-0">
+      <DialogContent morphFrom="toolbar" alignToolbar className="gap-0 p-0">
         <div className="space-y-7 p-6">
           <DialogHeader>
             <DialogTitle>{t('layout')}</DialogTitle>
@@ -158,61 +158,70 @@ export function PhotoLayoutDialog() {
   );
 }
 
-export function PhotoFilterDialog() {
+export function PhotoSortDialog() {
   const t = useTranslations();
-  const { timeline, orderBy, order, setPreferences } = useAppStore();
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <IconButton label={t('filter')}>
-          <ListFilter />
+        <IconButton label={t('sortAndGroup')}>
+          <ArrowDownWideNarrow />
         </IconButton>
       </DialogTrigger>
-      <DialogContent morphFrom="toolbar" className="content-start gap-8">
+      <DialogContent morphFrom="toolbar" alignToolbar className="content-start gap-8">
         <DialogHeader>
-          <DialogTitle>{t('filter')}</DialogTitle>
+          <DialogTitle>{t('sortAndGroup')}</DialogTitle>
           <DialogDescription>{t('layoutHint')}</DialogDescription>
         </DialogHeader>
-        <SelectField
-          label={t('orderBy')}
-          value={orderBy}
-          options={(['birthTime', 'createdAt'] as const).map((value) => ({
-            value,
-            label: t(value),
-          }))}
-          onValueChange={(value) => {
-            if (value === 'birthTime' || value === 'createdAt') setPreferences({ orderBy: value });
-          }}
-        />
-        <SelectField
-          label={t('order')}
-          value={order}
-          options={(['desc', 'asc'] as const).map((value) => ({ value, label: t(value) }))}
-          onValueChange={(value) => {
-            if (value === 'desc' || value === 'asc') setPreferences({ order: value });
-          }}
-        />
-        <SelectField
-          label={t('timeline')}
-          value={timeline}
-          options={(['none', 'day', 'month', 'year'] as const).map((value) => ({
-            value,
-            label: t(value === 'none' ? 'all' : value),
-          }))}
-          onValueChange={(value) => {
-            if (value === 'none' || value === 'day' || value === 'month' || value === 'year')
-              setPreferences({ timeline: value });
-          }}
-        />
-        <Button
-          variant="outline"
-          className="rounded-full"
-          onClick={() => setPreferences({ timeline: 'none', orderBy: 'birthTime', order: 'desc' })}
-        >
-          <RotateCcw />
-          {t('resetLayout')}
-        </Button>
+        <PhotoSortControls />
       </DialogContent>
     </Dialog>
+  );
+}
+
+function PhotoSortControls() {
+  const t = useTranslations();
+  const { timeline, orderBy, order, setPreferences } = useAppStore();
+  return (
+    <div className="flex flex-col gap-4">
+      <SelectField
+        label={t('orderBy')}
+        value={orderBy}
+        options={(['birthTime', 'createdAt'] as const).map((value) => ({
+          value,
+          label: t(value),
+        }))}
+        onValueChange={(value) => {
+          if (value === 'birthTime' || value === 'createdAt') setPreferences({ orderBy: value });
+        }}
+      />
+      <SelectField
+        label={t('order')}
+        value={order}
+        options={(['desc', 'asc'] as const).map((value) => ({ value, label: t(value) }))}
+        onValueChange={(value) => {
+          if (value === 'desc' || value === 'asc') setPreferences({ order: value });
+        }}
+      />
+      <SelectField
+        label={t('timeline')}
+        value={timeline}
+        options={(['none', 'day', 'month', 'year'] as const).map((value) => ({
+          value,
+          label: t(value === 'none' ? 'all' : value),
+        }))}
+        onValueChange={(value) => {
+          if (value === 'none' || value === 'day' || value === 'month' || value === 'year')
+            setPreferences({ timeline: value });
+        }}
+      />
+      <Button
+        variant="outline"
+        className="rounded-full"
+        onClick={() => setPreferences({ timeline: 'none', orderBy: 'birthTime', order: 'desc' })}
+      >
+        <RotateCcw />
+        {t('resetLayout')}
+      </Button>
+    </div>
   );
 }

@@ -4,7 +4,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { XIcon } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { AnimatePresence, useReducedMotion } from 'motion/react';
+import { AnimatePresence, useMotionValue, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 
 import { Button } from '@/components/ui/button';
@@ -85,6 +85,7 @@ function DialogContent({
   overlayClassName,
   onMorphExitComplete,
   morphFrameClassName,
+  alignToolbar = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -94,6 +95,7 @@ function DialogContent({
   overlayClassName?: string;
   onMorphExitComplete?: () => void;
   morphFrameClassName?: string;
+  alignToolbar?: boolean;
 }) {
   const t = useTranslations();
   const toolbarAnchor = React.useContext(ToolbarAnchorContext);
@@ -105,12 +107,25 @@ function DialogContent({
   const bottomOrigin = morphFrom === 'shell' || morphFrom === 'tasks';
   const open = React.useContext(DialogOpenContext);
   const reducedMotion = useReducedMotion();
+  const toolbarRight = useMotionValue(16);
   const isMorphPanel = !!anchor;
   React.useLayoutEffect(() => {
     if (!anchor || !open) return;
     anchor.setExpanded(true);
     return () => anchor.setExpanded(false);
   }, [anchor, open]);
+  React.useLayoutEffect(() => {
+    const getToolbar = anchor?.getElement;
+    if (!alignToolbar || morphFrom !== 'toolbar' || !open || !getToolbar) return;
+    let frame = 0;
+    const update = () => {
+      const bounds = getToolbar()?.getBoundingClientRect();
+      if (bounds) toolbarRight.set(Math.max(8, window.innerWidth - bounds.right));
+      frame = requestAnimationFrame(update);
+    };
+    update();
+    return () => cancelAnimationFrame(frame);
+  }, [alignToolbar, anchor, morphFrom, open, toolbarRight]);
   const closeButton = showCloseButton && (
     <DialogPrimitive.Close
       data-slot="dialog-close"
@@ -182,9 +197,13 @@ function DialogContent({
                   'fixed z-50 outline-none',
                   bottomOrigin
                     ? 'bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 w-[32rem] max-w-[calc(100%-2rem)] -translate-x-1/2'
-                    : 'top-2 right-3 w-80 max-w-[calc(100%-1.5rem)] sm:right-4',
+                    : cn(
+                        'top-2 w-80 max-w-[calc(100%-1.5rem)]',
+                        !alignToolbar && 'right-3 sm:right-4',
+                      ),
                   morphFrameClassName,
                 )}
+                style={alignToolbar ? { right: toolbarRight } : undefined}
               >
                 <m.div
                   data-toolbar-panel={morphFrom === 'toolbar' ? '' : undefined}
@@ -207,7 +226,9 @@ function DialogContent({
                   <ToolbarAnchorContext value={null}>
                     <ShellAnchorContext value={null}>
                       <TaskAnchorContext value={null}>
-                        <MorphPanelBody>{children}</MorphPanelBody>
+                        <MorphPanelBody toolbarPanel={morphFrom === 'toolbar'}>
+                          {children}
+                        </MorphPanelBody>
                       </TaskAnchorContext>
                     </ShellAnchorContext>
                   </ToolbarAnchorContext>
@@ -247,12 +268,20 @@ function DialogContent({
   );
 }
 
-function MorphPanelBody({ children }: { children: React.ReactNode }) {
+function MorphPanelBody({
+  children,
+  toolbarPanel,
+}: {
+  children: React.ReactNode;
+  toolbarPanel: boolean;
+}) {
   const reducedMotion = useReducedMotion();
+  // Keep projection for the morph without snapshotting unrelated gallery reflows.
   return (
     <m.div
       data-slot="toolbar-panel-body"
       layout="position"
+      layoutDependency={toolbarPanel ? true : undefined}
       className="grid min-h-0 content-start gap-[inherit] overflow-y-auto overscroll-contain [scrollbar-width:thin]"
       variants={{
         open: {

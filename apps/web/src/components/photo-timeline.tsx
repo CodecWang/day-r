@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Slider } from 'radix-ui';
+import { useReducedMotion } from 'motion/react';
+import * as m from 'motion/react-m';
+import { morphTransition } from './ui/morph-origin';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { PhotoTimelineEntry } from '@day-r/dto';
 import { PHOTO_SCROLL_INSET, timelineEntryAtOffset } from '@/lib/photo-timeline';
@@ -162,6 +165,7 @@ export function PhotoTimeline({
   pendingOffset,
   orderLabel,
   onJump,
+  sidebarOpen = false,
 }: {
   entries: PhotoTimelineEntry[];
   total: number;
@@ -169,8 +173,10 @@ export function PhotoTimeline({
   pendingOffset?: number;
   orderLabel: string;
   onJump: (offset: number) => void;
+  sidebarOpen?: boolean;
 }) {
   const t = useTranslations();
+  const reducedMotion = useReducedMotion();
   const format = useFormatter();
   const current = useVisiblePhotoOffset(gallery, total);
   const scrolling = useFastScrolling();
@@ -216,9 +222,12 @@ export function PhotoTimeline({
   };
 
   return (
-    <aside
+    <m.aside
       data-slot="photo-timeline"
       data-visible={revealed}
+      initial={false}
+      animate={{ right: sidebarOpen ? 320 : 0 }}
+      transition={reducedMotion ? { duration: 0 } : morphTransition}
       className={cn(
         'fixed inset-y-20 right-0 z-20 w-16 transition-opacity duration-200 motion-reduce:transition-none',
         revealed ? 'opacity-100' : 'opacity-0',
@@ -311,6 +320,6 @@ export function PhotoTimeline({
           {label(active)}
         </span>
       </Slider.Root>
-    </aside>
+    </m.aside>
   );
 }

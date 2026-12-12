@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -8,6 +8,7 @@ import {
   Ellipsis,
   ImageIcon,
   ImageMinus,
+  ListFilter,
   SquareDashed,
   SquareDashedMousePointer,
   Trash2,
@@ -38,8 +39,12 @@ import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
 import { UploadButton, UploadProvider, useUploadController } from './tasks';
 import { IconButton } from './icon-button';
 import { PageHeader } from './page-header';
-import { PhotoFilterDialog, PhotoLayoutDialog, TimelineToggle } from './photo-controls';
+import { PhotoLayoutDialog, PhotoSortDialog, TimelineToggle } from './photo-controls';
 import { PhotoTimeline, useGalleryOverflow } from './photo-timeline';
+import { PhotoFilterPanel } from './photo-filter-panel';
+import { useSidePanelDesktop } from './responsive-side-panel';
+import { usePhotoFilters } from '@/hooks/use-photo-filters';
+import { cn } from '@/lib/utils';
 
 export function PhotoGallery({
   albumId,
@@ -52,7 +57,12 @@ export function PhotoGallery({
 }) {
   return (
     <UploadProvider albumId={albumId}>
-      <PhotoGalleryContent albumId={albumId} title={title} actions={actions} />
+      <PhotoGalleryContent
+        key={albumId ?? 'library'}
+        albumId={albumId}
+        title={title}
+        actions={actions}
+      />
     </UploadProvider>
   );
 }
@@ -69,17 +79,31 @@ function PhotoGalleryContent({
   const t = useTranslations();
   const upload = useUploadController();
   const state = useAppStore();
-  const timeline = usePhotoTimeline(albumId);
-  const listScope = JSON.stringify([albumId, state.orderBy, state.order, state.timeline]);
+  const filter = usePhotoFilters();
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterDesktop = useSidePanelDesktop();
+  const filterId = useId();
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const timeline = usePhotoTimeline(albumId, filter.filters);
+  const listScope = JSON.stringify([
+    albumId,
+    state.orderBy,
+    state.order,
+    state.timeline,
+    filter.filters,
+  ]);
   const entries = timeline.data ?? [];
   const { gallery, previous, query, offsets, pendingJump, jumpTo, retryPrevious, total } =
-    usePhotoNavigation(albumId, listScope);
+    usePhotoNavigation(albumId, listScope, filter.filters);
   const groups = mergePhotoPages(query.data?.pages.map((page) => page.groups) ?? []);
   const photos = groups.flatMap((group) => group.photos);
   const scope = albumId ?? 'library';
   const selected = state.selectionScope === scope ? state.selected : [];
   const overflows = useGalleryOverflow(gallery);
-  const showTimeline = entries.length > 0 && total !== undefined && total > 1 &&
+  const showTimeline =
+    entries.length > 0 &&
+    total !== undefined &&
+    total > 1 &&
     (overflows || query.hasNextPage || query.hasPreviousPage || pendingJump !== undefined);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [dropError, setDropError] = useState<Error | null>(null);
@@ -87,10 +111,15 @@ function PhotoGalleryContent({
   const [selectionDialog, setSelectionDialog] = useState<'remove' | 'delete' | null>(null);
   const [openingSource, setOpeningSource] = useState<ImageOrigin | null>(null);
   const [hiddenPhoto, setHiddenPhoto] = useState<string | null>(null);
-  const getSource = useCallback((id: string, scroll = false) => {
-    const tile = gallery.current?.querySelector<HTMLElement>(`[data-photo-id="${CSS.escape(id)}"]`);
-    return tile ? readImageOrigin(tile, id, scroll) : null;
-  }, [gallery]);
+  const getSource = useCallback(
+    (id: string, scroll = false) => {
+      const tile = gallery.current?.querySelector<HTMLElement>(
+        `[data-photo-id="${CSS.escape(id)}"]`,
+      );
+      return tile ? readImageOrigin(tile, id, scroll) : null;
+    },
+    [gallery],
+  );
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -105,7 +134,9 @@ function PhotoGalleryContent({
 
     event.preventDefault();
     const canDrop =
-      !viewerId && !upload.isPending && !document.querySelector('[data-slot="dialog-content"]');
+      !viewerId &&
+      !upload.isPending &&
+      !document.querySelector('[data-slot="dialog-content"], [data-slot="sheet-content"]');
     if (event.type === 'drop') {
       setDraggingFiles(false);
       if (!canDrop) return;
@@ -148,220 +179,296 @@ function PhotoGalleryContent({
       scope,
     );
   const selecting = selected.length > 0;
+  const filterButton = (
+    <IconButton
+      ref={filterTrigger}
+      label={filter.count ? t('photoFilters.active', { count: filter.count }) : t('filter')}
+      variant={filterOpen ? 'secondary' : 'ghost'}
+      className={cn(filter.count > 0 && 'w-auto gap-2 px-3')}
+      aria-pressed={filterOpen}
+      aria-expanded={filterOpen}
+      aria-controls={filterOpen ? filterId : undefined}
+      onClick={() => setFilterOpen((value) => !value)}
+    >
+      <ListFilter />
+      {filter.count > 0 && (
+        <span className="text-xs tabular-nums" aria-hidden="true">
+          {filter.count}
+        </span>
+      )}
+    </IconButton>
+  );
 
   return (
     <>
-      <PageHeader
-        title={title ?? t('photos')}
-        backHref={albumId ? '/albums' : undefined}
-        center={!selecting && <TimelineToggle />}
-      >
-        {selecting ? (
-          <ActionToolbar className="gap-1">
-            <IconButton
-              label={t('selectAll')}
-              className={albumId ? 'hidden sm:inline-flex' : undefined}
-              disabled={photos.length > 1000}
-              onClick={selectAll}
-            >
-              <SquareDashedMousePointer />
-            </IconButton>
-            <IconButton label={t('clear')} onClick={clear}>
-              <span className="relative size-4" aria-hidden="true">
-                <SquareDashed className="size-4" />
-                <X className="absolute -bottom-0.5 -right-0.5 size-3 bg-background" />
-              </span>
-            </IconButton>
-            <span className="whitespace-nowrap px-1 text-xs tabular-nums text-muted-foreground sm:px-2 sm:text-sm">
-              {t('selectedCount', { count: selected.length })}
-            </span>
-            <hr
-              aria-hidden="true"
-              className="mx-1 h-5 w-px shrink-0 border-0 bg-muted-foreground"
-            />
-            {selected.length > 0 && (
-              <>
-                <AddToAlbumDialog photoIds={selected} onDone={clear} iconOnly />
-                <div className={albumId ? 'hidden items-center gap-1 sm:flex' : 'contents'}>
-                  {albumId && selected.length === 1 && (
-                    <IconButton
-                      label={t('cover')}
-                      disabled={cover.isPending}
-                      onClick={() => cover.mutate({ albumId, photoId: selected[0] })}
-                    >
-                      <ImageIcon />
-                    </IconButton>
-                  )}
-                  {albumId && (
-                    <ConfirmDialog
-                      label={t('removeFromAlbum')}
-                      description={t('removeHint')}
-                      icon={<ImageMinus />}
-                      iconOnly
-                      disabled={selected.length > 1000}
-                      action={() => api.albumPhotos(albumId, selected, 'DELETE')}
-                      onDone={clear}
-                    />
-                  )}
-                  <ConfirmDialog
-                    label={t('delete')}
-                    description={t('deletePhotosHint')}
-                    icon={<Trash2 />}
-                    iconOnly
-                    disabled={selected.length > 1000}
-                    action={() => api.deletePhotos(selected)}
-                    onDone={clear}
-                  />
+      <div className="flex items-start">
+        <div className="min-w-0 flex-1 self-stretch">
+          <PageHeader
+            title={title ?? t('photos')}
+            backHref={albumId ? '/albums' : undefined}
+            center={
+              !selecting && (
+                <div className={filterOpen && filterDesktop ? 'hidden xl:block' : undefined}>
+                  <TimelineToggle />
                 </div>
-                {albumId && (
+              )
+            }
+          >
+            {selecting ? (
+              <ActionToolbar className="gap-1">
+                <IconButton
+                  label={t('selectAll')}
+                  className={albumId ? 'hidden sm:inline-flex' : undefined}
+                  disabled={photos.length > 1000}
+                  onClick={selectAll}
+                >
+                  <SquareDashedMousePointer />
+                </IconButton>
+                <IconButton label={t('clear')} onClick={clear}>
+                  <span className="relative size-4" aria-hidden="true">
+                    <SquareDashed className="size-4" />
+                    <X className="absolute -bottom-0.5 -right-0.5 size-3 bg-background" />
+                  </span>
+                </IconButton>
+                <span className="whitespace-nowrap px-1 text-xs tabular-nums text-muted-foreground sm:px-2 sm:text-sm">
+                  {t('selectedCount', { count: selected.length })}
+                </span>
+                <hr
+                  aria-hidden="true"
+                  className="mx-1 h-5 w-px shrink-0 border-0 bg-muted-foreground"
+                />
+                {selected.length > 0 && (
                   <>
-                    <DropdownMenu modal={false}>
-                      <DropdownMenuTrigger asChild>
+                    <AddToAlbumDialog photoIds={selected} onDone={clear} iconOnly />
+                    <div className={albumId ? 'hidden items-center gap-1 sm:flex' : 'contents'}>
+                      {albumId && selected.length === 1 && (
                         <IconButton
-                          ref={selectionMenuTrigger}
-                          label={t('more')}
-                          className="sm:hidden"
+                          label={t('cover')}
+                          disabled={cover.isPending}
+                          onClick={() => cover.mutate({ albumId, photoId: selected[0] })}
                         >
-                          <Ellipsis />
+                          <ImageIcon />
                         </IconButton>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        onCloseAutoFocus={(event) => {
-                          if (selectionDialog) event.preventDefault();
-                        }}
-                      >
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem disabled={photos.length > 1000} onSelect={selectAll}>
-                            <SquareDashedMousePointer />
-                            {t('selectAll')}
-                          </DropdownMenuItem>
-                          {selected.length === 1 && (
-                            <DropdownMenuItem
-                              disabled={cover.isPending}
-                              onSelect={() => cover.mutate({ albumId, photoId: selected[0] })}
-                            >
-                              <ImageIcon />
-                              {t('cover')}
-                            </DropdownMenuItem>
-                          )}
-                          <DropdownMenuItem
-                            disabled={selected.length > 1000}
-                            onSelect={() => setSelectionDialog('remove')}
-                          >
-                            <ImageMinus />
-                            {t('removeFromAlbum')}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            disabled={selected.length > 1000}
-                            onSelect={() => setSelectionDialog('delete')}
-                          >
-                            <Trash2 />
-                            {t('delete')}
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                    {selectionDialog && (
+                      )}
+                      {albumId && (
+                        <ConfirmDialog
+                          label={t('removeFromAlbum')}
+                          description={t('removeHint')}
+                          icon={<ImageMinus />}
+                          iconOnly
+                          disabled={selected.length > 1000}
+                          action={() => api.albumPhotos(albumId, selected, 'DELETE')}
+                          onDone={clear}
+                        />
+                      )}
                       <ConfirmDialog
-                        label={t(selectionDialog === 'remove' ? 'removeFromAlbum' : 'delete')}
-                        description={t(
-                          selectionDialog === 'remove' ? 'removeHint' : 'deletePhotosHint',
-                        )}
-                        defaultOpen
-                        hideTrigger
-                        action={() =>
-                          selectionDialog === 'remove'
-                            ? api.albumPhotos(albumId, selected, 'DELETE')
-                            : api.deletePhotos(selected)
-                        }
-                        onClose={() => {
-                          setSelectionDialog(null);
-                          selectionMenuTrigger.current?.focus();
-                        }}
+                        label={t('delete')}
+                        description={t('deletePhotosHint')}
+                        icon={<Trash2 />}
+                        iconOnly
+                        disabled={selected.length > 1000}
+                        action={() => api.deletePhotos(selected)}
                         onDone={clear}
                       />
+                    </div>
+                    {albumId && (
+                      <>
+                        <DropdownMenu modal={false}>
+                          <DropdownMenuTrigger asChild>
+                            <IconButton
+                              ref={selectionMenuTrigger}
+                              label={t('more')}
+                              className="sm:hidden"
+                            >
+                              <Ellipsis />
+                            </IconButton>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            onCloseAutoFocus={(event) => {
+                              if (selectionDialog) event.preventDefault();
+                            }}
+                          >
+                            <DropdownMenuGroup>
+                              <DropdownMenuItem
+                                disabled={photos.length > 1000}
+                                onSelect={selectAll}
+                              >
+                                <SquareDashedMousePointer />
+                                {t('selectAll')}
+                              </DropdownMenuItem>
+                              {selected.length === 1 && (
+                                <DropdownMenuItem
+                                  disabled={cover.isPending}
+                                  onSelect={() => cover.mutate({ albumId, photoId: selected[0] })}
+                                >
+                                  <ImageIcon />
+                                  {t('cover')}
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem
+                                disabled={selected.length > 1000}
+                                onSelect={() => setSelectionDialog('remove')}
+                              >
+                                <ImageMinus />
+                                {t('removeFromAlbum')}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                variant="destructive"
+                                disabled={selected.length > 1000}
+                                onSelect={() => setSelectionDialog('delete')}
+                              >
+                                <Trash2 />
+                                {t('delete')}
+                              </DropdownMenuItem>
+                            </DropdownMenuGroup>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                        {selectionDialog && (
+                          <ConfirmDialog
+                            label={t(selectionDialog === 'remove' ? 'removeFromAlbum' : 'delete')}
+                            description={t(
+                              selectionDialog === 'remove' ? 'removeHint' : 'deletePhotosHint',
+                            )}
+                            defaultOpen
+                            hideTrigger
+                            action={() =>
+                              selectionDialog === 'remove'
+                                ? api.albumPhotos(albumId, selected, 'DELETE')
+                                : api.deletePhotos(selected)
+                            }
+                            onClose={() => {
+                              setSelectionDialog(null);
+                              selectionMenuTrigger.current?.focus();
+                            }}
+                            onDone={clear}
+                          />
+                        )}
+                      </>
                     )}
                   </>
                 )}
-              </>
-            )}
-          </ActionToolbar>
-        ) : (
-          <ActionToolbar>
-            {albumId ? (
-              <AddPhotosDialog albumId={albumId} albumTitle={title ?? t('albums')} compact />
+              </ActionToolbar>
             ) : (
-              <UploadButton compact />
+              <ActionToolbar>
+                {albumId ? (
+                  <AddPhotosDialog albumId={albumId} albumTitle={title ?? t('albums')} compact />
+                ) : (
+                  <UploadButton compact />
+                )}
+                <PhotoLayoutDialog />
+                <PhotoSortDialog />
+                {filterButton}
+                {actions}
+              </ActionToolbar>
             )}
-            <PhotoLayoutDialog />
-            <PhotoFilterDialog />
-            {actions}
-          </ActionToolbar>
-        )}
-      </PageHeader>
-      <div
-        ref={gallery}
-        data-slot="photo-gallery"
-        tabIndex={-1}
-        className="px-1 sm:px-0 [overflow-anchor:none]"
-      >
-        <div className="px-4">
-          <ErrorNotice error={dropError} />
-          <ErrorNotice error={cover.error} />
-          {query.data && <ErrorNotice error={timeline.error} retry={() => void timeline.refetch()} />}
-          <ErrorNotice
-            error={query.isFetchNextPageError || query.isFetchPreviousPageError ? null : query.error}
-            retry={() => void query.refetch()}
-          />
-          {query.isPending && <Loading />}
-          {!query.isPending && !query.isError && !photos.length && (
-            <EmptyState title={t('emptyPhotos')} description={t('emptyPhotosHint')}>
-              {albumId && (
-                <AddPhotosDialog
-                  albumId={albumId}
-                  albumTitle={title ?? t('albums')}
-                  morphFrom="shell"
-                />
+          </PageHeader>
+          {filter.count > 0 && !filterOpen && (
+            <output
+              aria-live="polite"
+              className="block px-4 pb-2 text-sm tabular-nums text-muted-foreground"
+            >
+              {filter.errors.length
+                ? t('photoFilters.invalidHint')
+                : query.isError
+                  ? t('error')
+                  : query.isPending
+                    ? t('loading')
+                    : t('photoFilters.matches', { count: total ?? 0 })}
+            </output>
+          )}
+          <div
+            ref={gallery}
+            data-slot="photo-gallery"
+            tabIndex={-1}
+            className="min-w-0 flex-1 px-1 sm:px-0 [overflow-anchor:none]"
+          >
+            <div className="px-4">
+              <ErrorNotice error={dropError} />
+              <ErrorNotice error={cover.error} />
+              {query.data && (
+                <ErrorNotice error={timeline.error} retry={() => void timeline.refetch()} />
               )}
-              {!albumId && <UploadButton />}
-              <Button variant="outline" className="rounded-full" asChild>
-                <Link href="/settings">{t('settings')}</Link>
-              </Button>
-            </EmptyState>
-          )}
+              <ErrorNotice
+                error={
+                  query.isFetchNextPageError || query.isFetchPreviousPageError ? null : query.error
+                }
+                retry={() => void query.refetch()}
+              />
+              {query.isPending && <Loading />}
+              {!query.isPending && !query.isError && !photos.length && (
+                <EmptyState
+                  title={t(filter.count ? 'photoFilters.empty' : 'emptyPhotos')}
+                  description={t(filter.count ? 'photoFilters.emptyHint' : 'emptyPhotosHint')}
+                >
+                  {filter.count > 0 ? (
+                    <Button variant="outline" className="rounded-full" onClick={filter.reset}>
+                      {t('photoFilters.resetAll')}
+                    </Button>
+                  ) : (
+                    <>
+                      {albumId && (
+                        <AddPhotosDialog
+                          albumId={albumId}
+                          albumTitle={title ?? t('albums')}
+                          morphFrom="shell"
+                        />
+                      )}
+                      {!albumId && <UploadButton />}
+                      <Button variant="outline" className="rounded-full" asChild>
+                        <Link href="/settings">{t('settings')}</Link>
+                      </Button>
+                    </>
+                  )}
+                </EmptyState>
+              )}
+            </div>
+            <div ref={previous} data-slot="previous-photos" className="relative min-h-px">
+              {query.isFetchingPreviousPage && (
+                <div className="absolute inset-x-0 top-0 z-10 bg-background/90">
+                  <Loading />
+                </div>
+              )}
+              <ErrorNotice
+                error={query.isFetchPreviousPageError ? query.error : null}
+                retry={retryPrevious}
+              />
+            </div>
+            <PhotoList
+              groups={groups}
+              offsets={offsets}
+              selected={selected}
+              selecting={selecting}
+              hiddenPhoto={hiddenPhoto}
+              onSelect={(photo) => state.togglePhoto(photo.photoId, scope)}
+              onOpen={(photo) => {
+                setOpeningSource(getSource(photo.photoId));
+                setViewer(photo.photoId);
+              }}
+              onSelectGroup={(photos, allSelected) => {
+                const ids = new Set(selected);
+                for (const photo of photos) {
+                  if (allSelected) ids.delete(photo.photoId);
+                  else ids.add(photo.photoId);
+                }
+                state.selectPhotos([...ids], scope);
+              }}
+            />
+            <InfiniteScroll query={query} />
+          </div>
         </div>
-        <div ref={previous} data-slot="previous-photos" className="relative min-h-px">
-          {query.isFetchingPreviousPage && (
-            <div className="absolute inset-x-0 top-0 z-10 bg-background/90"><Loading /></div>
-          )}
-          <ErrorNotice
-            error={query.isFetchPreviousPageError ? query.error : null}
-            retry={retryPrevious}
-          />
-        </div>
-        <PhotoList
-          groups={groups}
-          offsets={offsets}
-          selected={selected}
-          selecting={selecting}
-          hiddenPhoto={hiddenPhoto}
-          onSelect={(photo) => state.togglePhoto(photo.photoId, scope)}
-          onOpen={(photo) => {
-            setOpeningSource(getSource(photo.photoId));
-            setViewer(photo.photoId);
-          }}
-          onSelectGroup={(photos, allSelected) => {
-            const ids = new Set(selected);
-            for (const photo of photos) {
-              if (allSelected) ids.delete(photo.photoId);
-              else ids.add(photo.photoId);
-            }
-            state.selectPhotos([...ids], scope);
-          }}
+        <PhotoFilterPanel
+          albumId={albumId}
+          open={filterOpen}
+          desktop={filterDesktop}
+          id={filterId}
+          trigger={filterTrigger}
+          onClose={() => setFilterOpen(false)}
+          state={filter}
+          total={total}
+          busy={query.isFetching}
+          failed={query.isError}
         />
-        <InfiniteScroll query={query} />
       </div>
       {showTimeline && (
         <PhotoTimeline
@@ -372,6 +479,7 @@ function PhotoGalleryContent({
           pendingOffset={pendingJump}
           orderLabel={t(state.orderBy)}
           onJump={jumpTo}
+          sidebarOpen={filterOpen && filterDesktop}
         />
       )}
       {draggingFiles && (

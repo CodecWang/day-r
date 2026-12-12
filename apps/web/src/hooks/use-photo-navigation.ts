@@ -4,8 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { PAGE_SIZE } from '@/lib/api';
 import { photoScrollTop, PHOTO_SCROLL_INSET } from '@/lib/photo-timeline';
 import { usePhotos } from './use-library';
+import type { PhotoFilters } from '@day-r/dto';
 
-export function usePhotoNavigation(albumId: string | undefined, scope: string) {
+export function usePhotoNavigation(albumId: string | undefined, scope: string, filters: PhotoFilters = {}) {
   const gallery = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLDivElement>(null);
   const [windowStart, setWindowStart] = useState({ scope, offset: 0 });
@@ -19,7 +20,7 @@ export function usePhotoNavigation(albumId: string | undefined, scope: string) {
     setPendingJump(undefined);
     setTotal(undefined);
   }
-  const query = usePhotos(albumId, windowStart.scope === scope ? windowStart.offset : 0);
+  const query = usePhotos(albumId, windowStart.scope === scope ? windowStart.offset : 0, filters);
   const nextTotal = query.data?.pages[0].total;
   if (nextTotal !== undefined && nextTotal !== total) setTotal(nextTotal);
   const firstSkip = query.data?.pages[0].skip ?? 0;

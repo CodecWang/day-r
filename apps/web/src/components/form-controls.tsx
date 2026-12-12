@@ -3,7 +3,7 @@
 import { useId } from 'react';
 import { cn } from '@/lib/utils';
 import { Label } from './ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
 export function SelectField({
   label,
@@ -32,11 +32,13 @@ export function SelectField({
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper" className="rounded-xl">
+          <SelectGroup>
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}
             </SelectItem>
           ))}
+          </SelectGroup>
         </SelectContent>
       </Select>
     </div>

@@ -100,7 +100,38 @@
   "allPhotos": "全部",
   "layout": "照片布局",
   "layoutHint": "更改即时生效，并保存在当前设备。",
-  "filter": "排序和分组",
+  "filter": "筛选照片",
+  "sortAndGroup": "排序和分组",
+  "photoFilters": {
+    "hint": "更改即时生效。选项可多选，未选则不限。日期使用北京时间（UTC+8）。",
+    "active": "筛选照片（{count} 组条件）",
+    "matches": "匹配 {count, number} 张照片",
+    "resetAll": "重置全部筛选",
+    "resetGroup": "重置{name}分组",
+    "noOptions": "当前范围暂无相机信息。",
+    "from": "起始",
+    "to": "截止",
+    "invalidRange": "请输入有效范围，起始不得晚于截止；ISO 须为 1–32767。",
+    "invalidHint": "请修正无效范围；当前结果仍使用上次有效条件。",
+    "empty": "没有匹配的照片",
+    "emptyHint": "尝试调整或重置筛选条件。",
+    "groups": {
+      "dates": "时间",
+      "image": "画面",
+      "camera": "拍摄设备"
+    },
+    "fields": {
+      "orientation": "画面方向",
+      "cameraMake": "相机品牌",
+      "cameraModel": "相机型号",
+      "iso": "ISO"
+    },
+    "options": {
+      "landscape": "横图",
+      "portrait": "竖图",
+      "square": "方图"
+    }
+  },
   "justified": "等高",
   "grid": "适应",
   "square": "方形",

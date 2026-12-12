@@ -7,17 +7,27 @@ import {
 } from '@tanstack/react-query';
 import { api, nextPageOffset, PAGE_SIZE } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
+import type { PhotoFilters } from '@day-r/dto';
 
-export function usePhotos(albumId?: string, start = 0) {
+export function usePhotoFilterOptions(albumId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ['photos', 'filter-options', albumId ?? null],
+    queryFn: ({ signal }) => api.photoFilterOptions(albumId, signal),
+    enabled,
+  });
+}
+
+export function usePhotos(albumId?: string, start = 0, filters: PhotoFilters = {}) {
   const timeline = useAppStore((state) => state.timeline);
   const orderBy = useAppStore((state) => state.orderBy);
   const order = useAppStore((state) => state.order);
   return useInfiniteQuery({
-    queryKey: ['photos', albumId ?? null, { timeline, orderBy, order, start }],
+    queryKey: ['photos', albumId ?? null, { timeline, orderBy, order, start, filters }],
     initialPageParam: Math.max(0, start - PAGE_SIZE),
     queryFn: ({ pageParam, signal }) =>
       api.photos(
         {
+          ...filters,
           timeline, orderBy, order, skip: pageParam,
           take: start > 0 && pageParam === Math.max(0, start - PAGE_SIZE) ? PAGE_SIZE * 3 : PAGE_SIZE,
         },
@@ -29,12 +39,12 @@ export function usePhotos(albumId?: string, start = 0) {
   });
 }
 
-export function usePhotoTimeline(albumId?: string) {
+export function usePhotoTimeline(albumId?: string, filters: PhotoFilters = {}) {
   const orderBy = useAppStore((state) => state.orderBy);
   const order = useAppStore((state) => state.order);
   return useQuery({
-    queryKey: ['photos', 'timeline', albumId ?? null, { orderBy, order }],
-    queryFn: ({ signal }) => api.photoTimeline({ orderBy, order }, albumId, signal),
+    queryKey: ['photos', 'timeline', albumId ?? null, { orderBy, order, filters }],
+    queryFn: ({ signal }) => api.photoTimeline({ ...filters, orderBy, order }, albumId, signal),
   });
 }
 

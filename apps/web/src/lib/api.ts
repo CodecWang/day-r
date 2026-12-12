@@ -6,6 +6,7 @@ import {
   type AlbumPhotosPatchBody,
   batchResultSchema,
   photoDetailDtoSchema,
+  photoFilterOptionsDtoSchema,
   photoListDtoSchema,
   photoTimelineDtoSchema,
   settingsDtoSchema,
@@ -76,6 +77,13 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+const queryString = (query: object) => new URLSearchParams(
+  Object.entries(query)
+    .filter(([, value]) => value !== undefined)
+    .flatMap(([key, value]) =>
+      (Array.isArray(value) ? value : [value]).map((item) => [key, String(item)])),
+);
+
 export const PAGE_SIZE = 10;
 
 export const thumbnailUrl = (id: string, thumbnail: Pick<ThumbnailDto, 'type' | 'version'>) =>
@@ -85,11 +93,15 @@ export const thumbnailUrl = (id: string, thumbnail: Pick<ThumbnailDto, 'type' | 
   })}`;
 
 export const api = {
+  photoFilterOptions: (albumId?: string, signal?: AbortSignal) =>
+    request(
+      `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos/filter-options`,
+      photoFilterOptionsDtoSchema,
+      { signal },
+    ),
   photos: (query: PhotoListQuery, albumId?: string, signal?: AbortSignal) =>
     request(
-      `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos?${new URLSearchParams(
-        Object.entries(query).map(([key, value]) => [key, String(value)]),
-      )}`,
+      `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos?${queryString(query)}`,
       photoListDtoSchema,
       { signal },
     ),
@@ -97,7 +109,7 @@ export const api = {
     request(`/photos/${encodeURIComponent(id)}`, photoDetailDtoSchema, { signal }),
   photoTimeline: (query: PhotoTimelineQuery, albumId?: string, signal?: AbortSignal) =>
     request(
-      `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos/timeline?${new URLSearchParams(query)}`,
+      `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos/timeline?${queryString(query)}`,
       photoTimelineDtoSchema,
       { signal },
     ),

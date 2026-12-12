@@ -100,7 +100,38 @@
   "allPhotos": "All",
   "layout": "Photo layout",
   "layoutHint": "Changes apply immediately and are saved on this device.",
-  "filter": "Sort and group",
+  "filter": "Filter photos",
+  "sortAndGroup": "Sort and group",
+  "photoFilters": {
+    "hint": "Changes apply immediately. Select multiple options or leave empty for any. Dates use Shanghai time (UTC+8).",
+    "active": "Filter photos ({count} active groups)",
+    "matches": "{count, plural, one {# matching photo} other {# matching photos}}",
+    "resetAll": "Reset all filters",
+    "resetGroup": "Reset {name} filters",
+    "noOptions": "No camera values in this view.",
+    "from": "From",
+    "to": "To",
+    "invalidRange": "Enter a valid range with start no later than end. ISO must be 1–32767.",
+    "invalidHint": "Fix the invalid range; results still use the last valid filters.",
+    "empty": "No matching photos",
+    "emptyHint": "Try changing or resetting the filters.",
+    "groups": {
+      "dates": "Dates",
+      "image": "Image",
+      "camera": "Camera"
+    },
+    "fields": {
+      "orientation": "Orientation",
+      "cameraMake": "Camera make",
+      "cameraModel": "Camera model",
+      "iso": "ISO"
+    },
+    "options": {
+      "landscape": "Landscape",
+      "portrait": "Portrait",
+      "square": "Square"
+    }
+  },
   "justified": "Justified",
   "grid": "Fit",
   "square": "Square",
