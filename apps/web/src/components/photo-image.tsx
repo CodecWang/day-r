@@ -26,7 +26,7 @@ export function PhotoImage({
   thumbnails: ThumbnailDto[];
 }) {
   const t = useTranslations();
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const bounds = usePreviewBounds(container);
   const imageFit = fit ?? (large ? 'contain' : 'cover');
@@ -90,7 +90,7 @@ export function PhotoImage({
       console.warn('Invalid photo BlurHash', id, validity.errorReason);
       return;
     }
-    const context = canvas.current?.getContext('2d');
+    const context = canvasRef.current?.getContext('2d');
     if (!context) return;
     const image = context.createImageData(32, 32);
     image.data.set(decode(hash, 32, 32));
@@ -104,7 +104,7 @@ export function PhotoImage({
     >
       {hash && !painted && (
         <canvas
-          ref={canvas}
+          ref={canvasRef}
           width={32}
           height={32}
           className="absolute inset-0 h-full w-full"

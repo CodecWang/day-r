@@ -33,10 +33,10 @@ export function AlbumActions({
 }) {
   const t = useTranslations();
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const closeDialog = () => {
     setDialog(null);
-    trigger.current?.focus();
+    triggerRef.current?.focus();
   };
   const pin = useLibraryMutation((pinned: boolean) => api.updateAlbum(album.albumId, { pinned }));
   const cover = useLibraryMutation(() => api.cover(album.albumId, null));
@@ -45,7 +45,7 @@ export function AlbumActions({
     <div className="relative">
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <IconButton ref={trigger} label={t('more')} className={className}>
+          <IconButton ref={triggerRef} label={t('more')} className={className}>
             <Ellipsis />
           </IconButton>
         </DropdownMenuTrigger>
@@ -89,6 +89,7 @@ export function AlbumActions({
           defaultOpen
           hideTrigger
           morphFrom={morphFrom}
+          alignToolbar={morphFrom === 'toolbar'}
           onClose={closeDialog}
         />
       )}
@@ -99,6 +100,7 @@ export function AlbumActions({
           defaultOpen
           hideTrigger
           morphFrom={morphFrom}
+          alignToolbar={morphFrom === 'toolbar'}
           refreshAfterClose={morphFrom === 'shell'}
           action={() => api.deleteAlbum(album.albumId)}
           onClose={closeDialog}

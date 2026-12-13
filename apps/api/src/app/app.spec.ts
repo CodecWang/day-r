@@ -339,6 +339,7 @@ describe('API', () => {
       url: '/api/v1/tags',
       payload: { name: '  TRAVEL  ' },
     });
+
     expect(created.statusCode).toBe(201);
     expect(database.daos.tag.create).toHaveBeenCalledWith(
       expect.stringMatching(/^[\w-]{8}$/),
@@ -361,6 +362,77 @@ describe('API', () => {
     ).toBe(200);
     expect(database.daos.photo.deleteByPhotoIds).not.toHaveBeenCalled();
   });
+
+  it('resolves exact tag names case-insensitively through the normalized-name index', async () => {
+    const listed = await server.inject('/api/v1/tags?tagNames=TRAVEL&tagNames=Caf%C3%A9');
+    expect(listed.statusCode).toBe(200);
+    expect(database.daos.tag.list).toHaveBeenLastCalledWith(
+      { normalizedName: { in: ['travel', 'café'] } },
+      0,
+      50,
+      undefined,
+    );
+    expect(database.daos.tag.count).toHaveBeenLastCalledWith({
+      normalizedName: { in: ['travel', 'café'] },
+    });
+  });
+
+  it('excludes selected tags before recommendation pagination without losing album scope', async () => {
+    const response = await server.inject(
+      '/api/v1/tags?take=5&albumId=album001&excludeTagIds=tag00001&excludeTagIds=tag00002',
+    );
+    const where = {
+      tagId: { notIn: ['tag00001', 'tag00002'] },
+      PhotoTag: { some: { Photo: { AlbumPhoto: { some: { albumId: 'album001' } } } } },
+    };
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ take: 5, skip: 0 });
+    expect(database.daos.tag.list).toHaveBeenCalledExactlyOnceWith(where, 0, 5, 'album001');
+    expect(database.daos.tag.count).toHaveBeenCalledExactlyOnceWith(where);
+  });
+
+  it('normalizes renamed tags and reports duplicate names without database details', async () => {
+    vi.mocked(database.daos.tag.update).mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Internal database detail', {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+      }),
+    );
+    const response = await server.inject({
+      method: 'PATCH',
+      url: '/api/v1/tags/tag00001',
+      payload: { name: '  CAFE\u0301  ' },
+    });
+
+    expect(database.daos.tag.update).toHaveBeenCalledWith('tag00001', 'CAFÉ', 'café');
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({
+      error: { code: 'TAG_NAME_CONFLICT', message: 'A tag with this name already exists' },
+    });
+    expect(response.body).not.toContain('Internal database detail');
+  });
+
+  it.each([
+    ['P2025', 404, 'NOT_FOUND'],
+    ['P2003', 409, 'CONFLICT'],
+  ] as const)(
+    'does not treat a tag rename %s failure as a duplicate name',
+    async (code, status, errorCode) => {
+      vi.mocked(database.daos.tag.update).mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Internal database detail', {
+          code,
+          clientVersion: '7.10.1',
+        }),
+      );
+      const response = await server.inject({
+        method: 'PATCH',
+        url: '/api/v1/tags/tag00001',
+        payload: { name: 'Travel' },
+      });
+      expect(response.statusCode).toBe(status);
+      expect(response.json().error.code).toBe(errorCode);
+    },
+  );
 
   describe('ingestion API failures', () => {
     let server: FastifyInstance;

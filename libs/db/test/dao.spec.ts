@@ -8,6 +8,7 @@ import {
   createExifDao,
   createPhotoDao,
   createSettingDao,
+  createTagDao,
   PrismaClient,
   type AlbumListOptions,
   type DaoClient,
@@ -61,6 +62,41 @@ afterAll(async () => {
 });
 
 describe('DAO', () => {
+  it('reads assigned photo tags in association-time order with stable same-second ties', async () => {
+    const findUnique = vi.spyOn(client.photo, 'findUnique').mockResolvedValue(null);
+    await createPhotoDao(client).findByPhotoId('photo001');
+    expect(findUnique).toHaveBeenCalledExactlyOnceWith({
+      where: { photoId: 'photo001' },
+      include: expect.objectContaining({
+        PhotoTag: {
+          select: { Tag: { select: { tagId: true, name: true } } },
+          orderBy: [{ createdAt: 'asc' }, { tagId: 'asc' }],
+        },
+      }),
+    });
+  });
+
+  it('orders paginated tags by library usage with stable ties while keeping album counts scoped', async () => {
+    const findMany = vi.spyOn(client.tag, 'findMany').mockResolvedValue([]);
+    const where = { tagId: { notIn: ['tag00001'] } };
+    await createTagDao(client).list(where, 10, 5, 'album001');
+    expect(findMany).toHaveBeenCalledExactlyOnceWith({
+      where,
+      skip: 10,
+      take: 5,
+      orderBy: [{ PhotoTag: { _count: 'desc' } }, { normalizedName: 'asc' }, { tagId: 'asc' }],
+      select: {
+        tagId: true,
+        name: true,
+        _count: {
+          select: {
+            PhotoTag: { where: { Photo: { AlbumPhoto: { some: { albumId: 'album001' } } } } },
+          },
+        },
+      },
+    });
+  });
+
   it('groups camera values in the requested scope and excludes empty values', async () => {
     const groupBy = vi.spyOn(client.exif, 'groupBy').mockResolvedValue([
       { cameraMake: 'Nikon', cameraModel: 'Z 6' },

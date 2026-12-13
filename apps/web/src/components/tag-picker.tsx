@@ -2,7 +2,7 @@
 
 import { Plus, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useSelectedTags, useTagCreation, useTags } from '@/hooks/use-library';
 import type { TagDto } from '@day-r/dto';
@@ -44,26 +44,41 @@ export function TagPicker({
   const [search, setSearch] = useState('');
   const [inputVisible, setInputVisible] = useState(!collapsible);
   const [open, setOpen] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const suppressOpenOnFocusRef = useRef(false);
+  const focusInputWithoutOpeningPopover = useCallback(() => {
+    suppressOpenOnFocusRef.current = true;
+    inputRef.current?.focus();
+    suppressOpenOnFocusRef.current = false;
+  }, []);
+  const finishSelection = () => {
+    setSearch('');
+    setOpen(false);
+    focusInputWithoutOpeningPopover();
+  };
+  const focusAfterCreateRef = useRef(false);
   useEffect(() => {
-    if (collapsible && inputVisible) input.current?.focus();
+    if (collapsible && inputVisible) inputRef.current?.focus();
   }, [collapsible, inputVisible]);
   const showOptions = !searchable || open;
-  const options = useTags(search, albumId, showOptions);
+  const suggestionsOnly = searchable && !search.trim();
+  const options = useTags(search, albumId, showOptions, {
+    suggestionsOnly,
+    excludeTagIds: suggestionsOnly && value.length > 0 ? value : undefined,
+  });
   const selected = useSelectedTags(selectedTags || !searchable ? [] : value);
   const matches = useMemo(
     () => options.data?.pages.flatMap((page) => page.tags) ?? [],
     [options.data],
   );
   const resolved = selectedTags ?? selected.data?.tags ?? [];
-  const tags = [
-    ...new Map(
-      (searchable ? [...resolved, ...matches] : [...matches, ...resolved]).map((tag) => [
-        tag.tagId,
-        tag,
-      ]),
-    ).values(),
-  ];
+  const tagsById = new Map(
+    (searchable ? [...resolved, ...matches] : [...matches, ...resolved]).map((tag) => [
+      tag.tagId,
+      tag,
+    ]),
+  );
+  const tags = [...tagsById.values()];
   const {
     name,
     exact,
@@ -71,7 +86,14 @@ export function TagPicker({
   } = useTagCreation(search, tags, (tag) => {
     onChange([...new Set([...value, tag.tagId])]);
     setSearch('');
+    setOpen(false);
+    focusAfterCreateRef.current = true;
   });
+  useEffect(() => {
+    if (!create.isSuccess || !focusAfterCreateRef.current) return;
+    focusAfterCreateRef.current = false;
+    focusInputWithoutOpeningPopover();
+  }, [create.isSuccess, focusInputWithoutOpeningPopover]);
   useEffect(() => {
     onPendingChange?.(create.isPending);
   }, [create.isPending, onPendingChange]);
@@ -82,7 +104,10 @@ export function TagPicker({
     if (valid.length !== value.length) onSelectionReconciled(valid);
   }, [matches, onSelectionReconciled, options.isSuccess, searchable, value]);
   const busy = disabled || create.isPending;
-  const chosen = tags.filter((tag) => value.includes(tag.tagId));
+  const chosen = value.flatMap((tagId) => {
+    const tag = tagsById.get(tagId);
+    return tag ? [tag] : [];
+  });
   const candidates = [...new Map(matches.map((tag) => [tag.tagId, tag])).values()].filter(
     (tag) => !value.includes(tag.tagId),
   );
@@ -99,7 +124,10 @@ export function TagPicker({
             key={tag.tagId}
             name={tag.name}
             disabled={busy || value.length >= maxSelected}
-            onSelect={() => onChange([...value, tag.tagId])}
+            onSelect={() => {
+              onChange([...value, tag.tagId]);
+              finishSelection();
+            }}
           />
         ))}
       {options.isSuccess && !(searchable ? candidates : matches).length && (
@@ -154,7 +182,7 @@ export function TagPicker({
               onClick={() => {
                 setInputVisible(true);
                 setOpen(true);
-                input.current?.focus();
+                inputRef.current?.focus();
               }}
             >
               <Plus />
@@ -164,11 +192,15 @@ export function TagPicker({
       )}
       {searchable && inputVisible && (
         <TagSearch
-          inputRef={input}
+          inputRef={inputRef}
+          suppressOpenOnFocusRef={suppressOpenOnFocusRef}
           open={open}
           onOpenChange={setOpen}
           value={search}
           disabled={busy}
+          error={
+            allowCreate && search.length > 0 && !name.success ? t('invalidTagName') : undefined
+          }
           onChange={(value) => {
             setSearch(value);
             create.reset();

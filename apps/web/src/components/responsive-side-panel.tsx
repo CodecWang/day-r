@@ -61,7 +61,7 @@ export function ResponsiveSidePanel({
   slot: string;
 }) {
   const t = useTranslations();
-  const panel = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const reducedMotion = useReducedMotion();
   const restoreFocus = useCallback(() => {
     const button = trigger.current;
@@ -75,7 +75,7 @@ export function ResponsiveSidePanel({
     target?.focus({ preventScroll: true });
   }, [trigger]);
   useEffect(() => {
-    if (open && desktop) panel.current?.focus({ preventScroll: true });
+    if (open && desktop) panelRef.current?.focus({ preventScroll: true });
   }, [open, desktop]);
   useEffect(() => {
     if (!open || !desktop || inactive) return;
@@ -84,7 +84,7 @@ export function ResponsiveSidePanel({
       if (
         event.key === 'Escape' &&
         event.target instanceof Node &&
-        panel.current?.contains(event.target)
+        panelRef.current?.contains(event.target)
       ) {
         event.preventDefault();
         event.stopPropagation();
@@ -142,7 +142,7 @@ export function ResponsiveSidePanel({
           {open && (
             <m.aside
               key="panel"
-              ref={panel}
+              ref={panelRef}
               id={id}
               data-slot={slot}
               aria-label={title}

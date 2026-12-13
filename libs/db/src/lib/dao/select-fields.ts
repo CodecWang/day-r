@@ -29,5 +29,8 @@ export const photoDetailsInclude = {
   Exif: true,
   Thumbnail: true,
   PhotoFile: true,
-  PhotoTag: { select: { Tag: { select: tagSelect } }, orderBy: { tagId: 'asc' } },
+  PhotoTag: {
+    select: { Tag: { select: tagSelect } },
+    orderBy: [{ createdAt: 'asc' }, { tagId: 'asc' }],
+  },
 } as const satisfies Prisma.PhotoInclude;

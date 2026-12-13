@@ -61,18 +61,18 @@ export function PhotoViewer({
   const [showDetails, setShowDetails] = useState(false);
   const detailsDesktop = useSidePanelDesktop();
   const detailsId = useId();
-  const detailsTrigger = useRef<HTMLButtonElement>(null);
+  const detailsTriggerRef = useRef<HTMLButtonElement>(null);
   const [present, safeToRemove] = usePresence();
   const reduced = useReducedMotion();
   const client = useQueryClient();
-  const requested = useRef(id);
+  const requestedRef = useRef(id);
   const [frame, setFrame] = useState<ViewerFrame | null>(() =>
     origin?.thumbnail ? { id, base: origin.thumbnail, direction: 0, origin } : null,
   );
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const [bounds, setBounds] = useState<ImageBounds | null>(null);
   const [closingOrigin, setClosingOrigin] = useState<ImageOrigin | null | undefined>();
-  const closeRequested = useRef(false);
+  const closeRequestedRef = useRef(false);
   const [transitioning, setTransitioning] = useState(false);
   const finishClose = () => {
     onDisplayChange(null);
@@ -109,32 +109,32 @@ export function PhotoViewer({
   const previous = requestedIndex > 0 ? ids[requestedIndex - 1] : undefined;
   const next = requestedIndex >= 0 ? ids[requestedIndex + 1] : undefined;
   const close = () => {
-    if (!present || closeRequested.current) return;
-    closeRequested.current = true;
+    if (!present || closeRequestedRef.current) return;
+    closeRequestedRef.current = true;
     onClose();
   };
   const dismiss = () => {
     if (showDetails) {
       setShowDetails(false);
-      detailsTrigger.current?.focus({ preventScroll: true });
+      detailsTriggerRef.current?.focus({ preventScroll: true });
     } else close();
   };
   const navigate = (direction: number) => {
     if (!present) return;
-    const position = ids.indexOf(requested.current);
+    const position = ids.indexOf(requestedRef.current);
     const target = position >= 0 ? ids[position + direction] : undefined;
     if (target) {
-      requested.current = target;
+      requestedRef.current = target;
       onNavigate(target);
     }
   };
 
   useEffect(() => {
-    requested.current = id;
+    requestedRef.current = id;
   }, [id]);
 
   useEffect(() => {
-    if (present) closeRequested.current = false;
+    if (present) closeRequestedRef.current = false;
   }, [present]);
 
   if (present && closingOrigin !== undefined) setClosingOrigin(undefined);
@@ -332,7 +332,7 @@ export function PhotoViewer({
                       alignToolbar={detailsDesktop}
                     />
                     <IconButton
-                      ref={detailsTrigger}
+                      ref={detailsTriggerRef}
                       label={t(showDetails ? 'hideDetails' : 'details')}
                       variant={showDetails ? 'secondary' : 'ghost'}
                       aria-pressed={showDetails}
@@ -396,7 +396,7 @@ export function PhotoViewer({
               open={showDetails && present}
               desktop={detailsDesktop}
               onClose={() => setShowDetails(false)}
-              trigger={detailsTrigger}
+              trigger={detailsTriggerRef}
               id={detailsId}
               title={t('details')}
               inactive={!present}

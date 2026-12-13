@@ -185,9 +185,9 @@ export function PhotoTimeline({
   const [hover, setHover] = useState<number>();
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState<number>();
-  const pointer = useRef<{ id: number; offset: number } | null>(null);
+  const pointerRef = useRef<{ id: number; offset: number } | null>(null);
   const [height, setHeight] = useState(0);
-  const rail = useRef<HTMLSpanElement>(null);
+  const railRef = useRef<HTMLSpanElement>(null);
   const max = total - 1;
   const clamp = (offset: number) => Math.max(0, Math.min(max, offset));
   const value = clamp(draft ?? pendingOffset ?? current);
@@ -201,7 +201,7 @@ export function PhotoTimeline({
     });
 
   useEffect(() => {
-    const element = rail.current;
+    const element = railRef.current;
     if (!element) return;
     const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height));
     observer.observe(element);
@@ -219,7 +219,7 @@ export function PhotoTimeline({
   }
 
   const resetPointer = () => {
-    pointer.current = null;
+    pointerRef.current = null;
     setDraft(undefined);
   };
 
@@ -236,7 +236,7 @@ export function PhotoTimeline({
       )}
     >
       <Slider.Root
-        ref={rail}
+        ref={railRef}
         className="relative flex h-full w-full touch-none cursor-ns-resize select-none flex-col items-end pr-1.5"
         orientation="vertical"
         inverted
@@ -244,8 +244,8 @@ export function PhotoTimeline({
         step={0.001}
         value={[value]}
         onValueChange={([next]) => {
-          if (pointer.current) {
-            pointer.current.offset = next;
+          if (pointerRef.current) {
+            pointerRef.current.offset = next;
             setDraft(next);
           }
         }}
@@ -272,11 +272,11 @@ export function PhotoTimeline({
             event.preventDefault();
             return;
           }
-          pointer.current = { id: event.pointerId, offset: value };
+          pointerRef.current = { id: event.pointerId, offset: value };
           setDraft(value);
         }}
         onPointerUp={(event) => {
-          if (pointer.current?.id === event.pointerId) onJump(clamp(pointer.current.offset));
+          if (pointerRef.current?.id === event.pointerId) onJump(clamp(pointerRef.current.offset));
           if (event.pointerType !== 'mouse') setHover(undefined);
         }}
         onPointerMove={(event) => {

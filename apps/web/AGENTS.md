@@ -8,6 +8,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## React Naming
+
+- Give variables initialized by React's `useRef` a `Ref` suffix, for both DOM
+  refs (for example, `triggerRef`) and refs holding mutable values (for example,
+  `previousPathRef`). Name values read from `.current` without the suffix.
+
 ## Design System
 
 Before creating or modifying UI components, styles, layouts, or interactions:

@@ -19,7 +19,7 @@ export function createTagDao(client: Pick<DaoClient, 'tag' | '$queryRaw'>) {
         where,
         skip,
         take,
-        orderBy: [{ normalizedName: 'asc' }, { tagId: 'asc' }],
+        orderBy: [{ PhotoTag: { _count: 'desc' } }, { normalizedName: 'asc' }, { tagId: 'asc' }],
         select: {
           ...tagSelect,
           _count: {

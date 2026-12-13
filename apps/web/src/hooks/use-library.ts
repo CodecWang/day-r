@@ -8,7 +8,7 @@ import {
 
 import { api, nextPageOffset, PAGE_SIZE } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
-import { tagNameSchema, type PhotoFilters, type TagDto } from '@day-r/dto';
+import { tagNameSchema, type PhotoFilters, type TagDto, type TagListQuery } from '@day-r/dto';
 
 export function usePhotoFilterOptions(albumId: string | undefined, enabled: boolean) {
   return useQuery({
@@ -72,14 +72,25 @@ export function invalidateLibraryQueries(client: QueryClient) {
   );
 }
 
-export function useTags(search = '', albumId?: string, enabled = true) {
+export function useTags(
+  search = '',
+  albumId?: string,
+  enabled = true,
+  {
+    suggestionsOnly = false,
+    excludeTagIds,
+  }: Pick<TagListQuery, 'excludeTagIds'> & { suggestionsOnly?: boolean } = {},
+) {
   return useInfiniteQuery({
     enabled,
-    queryKey: ['tags', 'list', albumId ?? null, search],
+    queryKey: ['tags', 'list', albumId ?? null, search, { suggestionsOnly, excludeTagIds }],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) =>
-      api.tags({ search, albumId, skip: pageParam, take: 50 }, signal),
-    getNextPageParam: nextPageOffset,
+      api.tags(
+        { search, albumId, excludeTagIds, skip: pageParam, take: suggestionsOnly ? 5 : 50 },
+        signal,
+      ),
+    getNextPageParam: suggestionsOnly ? () => undefined : nextPageOffset,
   });
 }
 
@@ -88,6 +99,14 @@ export function useSelectedTags(tagIds: string[]) {
     queryKey: ['tags', 'selected', tagIds],
     queryFn: ({ signal }) => api.tags({ tagIds, skip: 0, take: 100 }, signal),
     enabled: tagIds.length > 0,
+  });
+}
+
+export function useTagsByNames(tagNames: string[], enabled = true) {
+  return useQuery({
+    queryKey: ['tags', 'names', tagNames],
+    queryFn: ({ signal }) => api.tags({ tagNames, skip: 0, take: 100 }, signal),
+    enabled: enabled && tagNames.length > 0,
   });
 }
 

@@ -29,6 +29,10 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const isTaskDetail = pathname.startsWith('/settings/tasks/');
   const groups = [
     {
+      label: 'settingsPersonal',
+      items: [{ title: 'interfacePreferences', href: '/settings/appearance', icon: Palette }],
+    },
+    {
       label: 'settingsLibrary',
       items: [
         { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
@@ -36,10 +40,6 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
         { title: 'tagManagement', href: '/settings/tags', icon: Tags },
         { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
       ],
-    },
-    {
-      label: 'settingsPersonal',
-      items: [{ title: 'interfacePreferences', href: '/settings/appearance', icon: Palette }],
     },
   ] as const;
 

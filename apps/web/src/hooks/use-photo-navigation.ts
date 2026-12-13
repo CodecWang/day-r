@@ -13,14 +13,14 @@ export function usePhotoNavigation(
   scope: string,
   filters: PhotoFilters = {},
 ) {
-  const gallery = useRef<HTMLDivElement>(null);
-  const previous = useRef<HTMLDivElement>(null);
+  const galleryRef = useRef<HTMLDivElement>(null);
+  const previousRef = useRef<HTMLDivElement>(null);
   const [windowStart, setWindowStart] = useState({ scope, offset: 0 });
   const [pendingJump, setPendingJump] = useState<number>();
   const [total, setTotal] = useState<number>();
-  const anchor = useRef<{ id: string; top: number; skip: number; scope: string } | null>(null);
-  const browsingBackward = useRef(false);
-  const correctedScroll = useRef<number | null>(null);
+  const anchorRef = useRef<{ id: string; top: number; skip: number; scope: string } | null>(null);
+  const browsingBackwardRef = useRef(false);
+  const correctedScrollRef = useRef<number | null>(null);
   if (windowStart.scope !== scope) {
     setWindowStart({ scope, offset: 0 });
     setPendingJump(undefined);
@@ -40,9 +40,9 @@ export function usePhotoNavigation(
   );
 
   const jumpTo = (offset: number) => {
-    anchor.current = null;
-    browsingBackward.current = false;
-    const top = gallery.current && photoScrollTop(gallery.current, offset);
+    anchorRef.current = null;
+    browsingBackwardRef.current = false;
+    const top = galleryRef.current && photoScrollTop(galleryRef.current, offset);
     if (top !== null && top !== undefined) {
       setPendingJump(undefined);
       window.scrollTo({ top, behavior: 'instant' });
@@ -53,16 +53,16 @@ export function usePhotoNavigation(
   };
 
   useLayoutEffect(() => {
-    const element = gallery.current;
+    const element = galleryRef.current;
     if (
       !element ||
-      !anchor.current ||
-      anchor.current.scope !== scope ||
-      anchor.current.skip === firstSkip
+      !anchorRef.current ||
+      anchorRef.current.scope !== scope ||
+      anchorRef.current.skip === firstSkip
     )
       return;
     const restore = () => {
-      const snapshot = anchor.current;
+      const snapshot = anchorRef.current;
       if (!snapshot || snapshot.scope !== scope || snapshot.skip === firstSkip) return;
       const tile = element.querySelector<HTMLElement>(
         `[data-photo-id="${CSS.escape(snapshot.id)}"]`,
@@ -74,7 +74,7 @@ export function usePhotoNavigation(
       const before = window.scrollY;
       window.scrollBy({ top: delta, behavior: 'instant' });
       snapshot.top += window.scrollY - before;
-      correctedScroll.current = window.scrollY;
+      correctedScrollRef.current = window.scrollY;
     };
     const resize = new ResizeObserver(restore);
     const mutations = new MutationObserver(restore);
@@ -93,7 +93,7 @@ export function usePhotoNavigation(
   }, [firstSkip, scope]);
 
   useEffect(() => {
-    const element = gallery.current;
+    const element = galleryRef.current;
     if (pendingJump === undefined || !element || !query.data) return;
     let frame = 0;
     const place = () => {
@@ -119,12 +119,12 @@ export function usePhotoNavigation(
 
   const fetchPrevious = useCallback(() => {
     if (!hasPreviousPage || isFetching || pendingJump !== undefined) return;
-    browsingBackward.current = false;
+    browsingBackwardRef.current = false;
     const tile = Array.from(
-      gallery.current?.querySelectorAll<HTMLElement>('[data-photo-offset]') ?? [],
+      galleryRef.current?.querySelectorAll<HTMLElement>('[data-photo-offset]') ?? [],
     ).find((element) => element.getBoundingClientRect().bottom > PHOTO_SCROLL_INSET);
     if (tile?.dataset.photoId) {
-      anchor.current = {
+      anchorRef.current = {
         id: tile.dataset.photoId,
         top: tile.getBoundingClientRect().top + window.scrollY,
         skip: firstSkip,
@@ -135,7 +135,7 @@ export function usePhotoNavigation(
   }, [hasPreviousPage, isFetching, fetchPreviousPage, pendingJump, firstSkip, scope]);
 
   useEffect(() => {
-    const element = previous.current;
+    const element = previousRef.current;
     if (
       !element ||
       !query.hasPreviousPage ||
@@ -147,32 +147,32 @@ export function usePhotoNavigation(
     let lastY = window.scrollY;
     const loadNearTop = () => {
       const rect = element.getBoundingClientRect();
-      if (browsingBackward.current && rect.bottom >= -300 && rect.top <= window.innerHeight) {
+      if (browsingBackwardRef.current && rect.bottom >= -300 && rect.top <= window.innerHeight) {
         fetchPrevious();
       }
     };
     const onScroll = () => {
       if (
-        correctedScroll.current !== null &&
-        Math.abs(correctedScroll.current - window.scrollY) <= 2
+        correctedScrollRef.current !== null &&
+        Math.abs(correctedScrollRef.current - window.scrollY) <= 2
       ) {
-        correctedScroll.current = null;
+        correctedScrollRef.current = null;
         lastY = window.scrollY;
         return;
       }
-      if (window.scrollY < lastY - 2) browsingBackward.current = true;
+      if (window.scrollY < lastY - 2) browsingBackwardRef.current = true;
       lastY = window.scrollY;
       loadNearTop();
     };
     const onWheel = (event: WheelEvent) => {
       if (event.deltaY < 0) {
-        browsingBackward.current = true;
+        browsingBackwardRef.current = true;
         loadNearTop();
       }
     };
     const observer = new IntersectionObserver(
       (entries) => {
-        if (browsingBackward.current && entries.some((entry) => entry.isIntersecting))
+        if (browsingBackwardRef.current && entries.some((entry) => entry.isIntersecting))
           fetchPrevious();
       },
       { rootMargin: '300px 0px 0px' },
@@ -195,8 +195,8 @@ export function usePhotoNavigation(
   ]);
 
   return {
-    gallery,
-    previous,
+    gallery: galleryRef,
+    previous: previousRef,
     query,
     offsets,
     pendingJump,

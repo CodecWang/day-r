@@ -5,6 +5,7 @@ import { hasLocale, useLocale, useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 
 import { SelectField } from '@/components/form-controls';
+import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field';
 import { locales, localeNames } from '@/i18n/config';
 import { useAppStore } from '@/lib/store';
 
@@ -14,16 +15,14 @@ function MaterialSettings() {
   const setPreferences = useAppStore((state) => state.setPreferences);
 
   return (
-    <fieldset className="flex flex-col gap-3" aria-describedby="material-hint">
-      <legend className="text-sm font-medium">{t('material')}</legend>
-      <p id="material-hint" className="text-sm text-muted-foreground">
-        {t('materialHint')}
-      </p>
-      <div className="grid grid-cols-2 gap-3">
+    <FieldSet className="min-w-0 gap-3" aria-describedby="material-hint">
+      <FieldLegend variant="label">{t('material')}</FieldLegend>
+      <FieldDescription id="material-hint">{t('materialHint')}</FieldDescription>
+      <FieldGroup className="flex-row gap-3">
         {(['glass', 'solid'] as const).map((value) => (
           <label
             key={value}
-            className="min-w-0 cursor-pointer rounded-2xl border p-2 transition-colors has-checked:border-primary has-focus-visible:ring-2 has-focus-visible:ring-ring"
+            className="min-w-0 max-w-58 flex-1 cursor-pointer rounded-2xl border p-2 transition-colors has-checked:border-primary has-focus-visible:ring-2 has-focus-visible:ring-ring"
           >
             <div
               data-material={value}
@@ -51,8 +50,8 @@ function MaterialSettings() {
             </span>
           </label>
         ))}
-      </div>
-    </fieldset>
+      </FieldGroup>
+    </FieldSet>
   );
 }
 

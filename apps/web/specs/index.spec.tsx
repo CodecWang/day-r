@@ -412,6 +412,26 @@ describe('API contracts', () => {
     await expect(api.settings()).rejects.toBeInstanceOf(ApiError);
   });
 
+  it('preserves structured error codes for localized tag rename feedback', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: { code: 'TAG_NAME_CONFLICT', message: 'A tag with this name already exists' },
+          }),
+          { status: 409 },
+        ),
+      ),
+    );
+    await expect(api.renameTag('tag00001', 'Travel')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 409,
+      code: 'TAG_NAME_CONFLICT',
+      message: 'A tag with this name already exists',
+    });
+  });
+
   it('encodes absolute paths while browsing storage directories and validates their response', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
       new Response(

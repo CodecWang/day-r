@@ -13,15 +13,35 @@ const photo = (index: number, ratio = 1.5) => ({
   blurHash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
   birthTime: date,
   thumbnails: [
-    { type: 'md', size: 100, width: Math.round(ratio * 240), height: 240, format: 'webp', version: '1111111111111111' },
-    { type: 'lg', size: 400, width: Math.round(ratio * 240) * 4, height: 960, format: 'webp', version: '2222222222222222' },
+    {
+      type: 'md',
+      size: 100,
+      width: Math.round(ratio * 240),
+      height: 240,
+      format: 'webp',
+      version: '1111111111111111',
+    },
+    {
+      type: 'lg',
+      size: 400,
+      width: Math.round(ratio * 240) * 4,
+      height: 960,
+      format: 'webp',
+      version: '2222222222222222',
+    },
   ],
 });
 
-async function mockApi(page: Page, count: number | ((take: number) => number) = 2, ratios?: readonly number[], sourcePaths = ['/photos']) {
-  const createPhotos = (count: number) => Array.from({ length: count }, (_, index) => ({
-    ...photo(index + 1, ratios?.length ? ratios[index % ratios.length] : 1.5),
-  }));
+async function mockApi(
+  page: Page,
+  count: number | ((take: number) => number) = 2,
+  ratios?: readonly number[],
+  sourcePaths = ['/photos'],
+) {
+  const createPhotos = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...photo(index + 1, ratios?.length ? ratios[index % ratios.length] : 1.5),
+    }));
   let generated = typeof count === 'number';
   let photos = createPhotos(typeof count === 'number' ? count : 0);
   const tags = [
@@ -43,15 +63,33 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
     },
   ];
   const membership = new Set(photos.map((item) => item.photoId));
-  const pagination = { pageSize: 0, membership };
+  const pagination = {
+    pageSize: 0,
+    membership,
+    addTag: (tagId: string, name: string) => {
+      tags.push({ tagId, name });
+    },
+    setPhotoTags: (photoId: string, tagIds: string[]) => {
+      attributes.set(photoId, { rating: null, tagIds });
+    },
+  };
   let settings = { photoDirs: sourcePaths };
   let polls = 0;
   let imported = false;
-  let task: {
-    taskId: string; type: 'scan' | 'upload'; status: 'running' | 'completed';
-    total: number; processed: number; success: number; failed: number; skipped: number;
-    createdAt: string; updatedAt: string;
-  } | undefined;
+  let task:
+    | {
+        taskId: string;
+        type: 'scan' | 'upload';
+        status: 'running' | 'completed';
+        total: number;
+        processed: number;
+        success: number;
+        failed: number;
+        skipped: number;
+        createdAt: string;
+        updatedAt: string;
+      }
+    | undefined;
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -65,20 +103,40 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
         const previous = getAttributes(id);
         attributes.set(id, {
           rating: 'rating' in body ? body.rating : previous.rating,
-          tagIds: !body.tags ? previous.tagIds : body.tags.operation === 'clear' ? []
-            : body.tags.operation === 'replace' ? [...body.tags.tagIds]
-            : body.tags.operation === 'add' ? [...new Set<string>([...previous.tagIds, ...body.tags.tagIds])]
-              : previous.tagIds.filter((tagId) => !body.tags.tagIds.includes(tagId)),
+          tagIds: !body.tags
+            ? previous.tagIds
+            : body.tags.operation === 'clear'
+              ? []
+              : body.tags.operation === 'replace'
+                ? [...body.tags.tagIds]
+                : body.tags.operation === 'add'
+                  ? [...new Set<string>([...previous.tagIds, ...body.tags.tagIds])]
+                  : previous.tagIds.filter((tagId) => !body.tags.tagIds.includes(tagId)),
         });
       }
-      return respond(path === '/photos/attributes' ? { count: ids.length } : { photoId: ids[0], ...detailAttributes(ids[0]) });
+      return respond(
+        path === '/photos/attributes'
+          ? { count: ids.length }
+          : { photoId: ids[0], ...detailAttributes(ids[0]) },
+      );
     }
     if (path === '/tags' || path.startsWith('/tags/')) {
       if (method === 'POST' || method === 'PATCH') {
         const name = String(request.postDataJSON().name).trim();
-        const id = method === 'PATCH' ? path.split('/')[2] : `tag${String(tags.length + 1).padStart(5, '0')}`;
+        const id =
+          method === 'PATCH'
+            ? path.split('/')[2]
+            : `tag${String(tags.length + 1).padStart(5, '0')}`;
         if (tags.some((tag) => tag.tagId !== id && tag.name.toLowerCase() === name.toLowerCase()))
-          return respond({ error: { code: 'CONFLICT', message: 'Tag already exists' } }, 409);
+          return respond(
+            {
+              error: {
+                code: method === 'PATCH' ? 'TAG_NAME_CONFLICT' : 'CONFLICT',
+                message: 'A tag with this name already exists',
+              },
+            },
+            409,
+          );
         const tag = { tagId: id, name };
         const index = tags.findIndex((item) => item.tagId === id);
         if (index >= 0) tags[index] = tag;
@@ -89,19 +147,38 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
         const id = path.split('/')[2];
         const index = tags.findIndex((tag) => tag.tagId === id);
         if (index >= 0) tags.splice(index, 1);
-        for (const [photoId, value] of attributes) attributes.set(photoId, { ...value, tagIds: value.tagIds.filter((tagId) => tagId !== id) });
+        for (const [photoId, value] of attributes)
+          attributes.set(photoId, {
+            ...value,
+            tagIds: value.tagIds.filter((tagId) => tagId !== id),
+          });
         return respond({ count: 1 });
       }
       const ids = url.searchParams.getAll('tagIds');
+      const excludedIds = url.searchParams.getAll('excludeTagIds');
+      const names = url.searchParams
+        .getAll('tagNames')
+        .map((name) => name.trim().normalize('NFC').toLowerCase());
       const search = url.searchParams.get('search') ?? '';
       const skip = Number(url.searchParams.get('skip') ?? 0);
       const take = Number(url.searchParams.get('take') ?? 50);
-      const filtered = tags.filter((tag) => (!ids.length || ids.includes(tag.tagId)) && tag.name.includes(search));
+      const filtered = tags.filter(
+        (tag) =>
+          (!ids.length || ids.includes(tag.tagId)) &&
+          !excludedIds.includes(tag.tagId) &&
+          (!names.length || names.includes(tag.name.trim().normalize('NFC').toLowerCase())) &&
+          tag.name.includes(search),
+      );
       return respond({
         tags: filtered.slice(skip, skip + take).map((tag) => ({
-          ...tag, photosCount: photos.filter((item) => getAttributes(item.photoId).tagIds.includes(tag.tagId)).length,
+          ...tag,
+          photosCount: photos.filter((item) =>
+            getAttributes(item.photoId).tagIds.includes(tag.tagId),
+          ).length,
         })),
-        total: filtered.length, skip, take,
+        total: filtered.length,
+        skip,
+        take,
       });
     }
     if (path.includes('/thumbnails')) {
@@ -117,16 +194,26 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
     if (path === '/photos/upload' || path === '/photos/scan') {
       polls = 0;
       task = {
-        taskId: 'task0001', type: path.endsWith('/scan') ? 'scan' : 'upload',
-        status: 'running', total: 1, processed: 0, success: 0, failed: 0, skipped: 0,
-        createdAt: date, updatedAt: date,
+        taskId: 'task0001',
+        type: path.endsWith('/scan') ? 'scan' : 'upload',
+        status: 'running',
+        total: 1,
+        processed: 0,
+        success: 0,
+        failed: 0,
+        skipped: 0,
+        createdAt: date,
+        updatedAt: date,
       };
       return respond({ taskId: 'task0001', jobId: 'job00001' }, 202);
     }
     if (/^(\/albums\/[^/]+)?\/photos\/timeline$/.test(path)) return respond([]);
     if (/^(\/albums\/[^/]+)?\/photos\/filter-options$/.test(path)) {
       return respond({
-        cameras: [{ make: 'Canon', models: ['EOS'] }, { make: 'Nikon', models: ['Z 6'] }],
+        cameras: [
+          { make: 'Canon', models: ['EOS'] },
+          { make: 'Nikon', models: ['Z 6'] },
+        ],
       });
     }
     if (path === '/photos/tasks/activity') {
@@ -148,8 +235,16 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
     }
     if (path === '/photos/tasks/task0001' && task) return respond(task);
     if (path === '/photos/tasks') {
-      const tasks = task && (!url.searchParams.get('type') || task.type === url.searchParams.get('type')) ? [task] : [];
-      return respond({ total: tasks.length, skip: Number(url.searchParams.get('skip') || 0), take: Number(url.searchParams.get('take') || 20), tasks });
+      const tasks =
+        task && (!url.searchParams.get('type') || task.type === url.searchParams.get('type'))
+          ? [task]
+          : [];
+      return respond({
+        total: tasks.length,
+        skip: Number(url.searchParams.get('skip') || 0),
+        take: Number(url.searchParams.get('take') || 20),
+        tasks,
+      });
     }
     if (/^\/photos\/(scan|upload)\/task0001$/.test(path)) {
       polls += 1;
@@ -190,10 +285,13 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
         '/family & friends': [],
       };
       const children = tree[directory];
-      if (!children) return respond({ error: { code: 'NOT_FOUND', message: 'Directory not found' } }, 404);
+      if (!children)
+        return respond({ error: { code: 'NOT_FOUND', message: 'Directory not found' } }, 404);
       return respond({
         path: directory,
-        parent: ['/photos', '/family & friends'].includes(directory) ? null : directory.slice(0, directory.lastIndexOf('/')),
+        parent: ['/photos', '/family & friends'].includes(directory)
+          ? null
+          : directory.slice(0, directory.lastIndexOf('/')),
         directories: children.map((name) => ({ name, path: `${directory}/${name}` })),
       });
     }
@@ -249,7 +347,8 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
     }
     if (path.endsWith('/photos') && path.startsWith('/albums/') && method !== 'GET') {
       if (method === 'PATCH') {
-        const { addPhotoIds, removePhotoIds }: { addPhotoIds: string[]; removePhotoIds: string[] } = request.postDataJSON();
+        const { addPhotoIds, removePhotoIds }: { addPhotoIds: string[]; removePhotoIds: string[] } =
+          request.postDataJSON();
         const added = addPhotoIds.filter((id) => !membership.has(id)).length;
         const removed = removePhotoIds.filter((id) => membership.has(id)).length;
         addPhotoIds.forEach((id) => membership.add(id));
@@ -276,7 +375,9 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
         generated = true;
       }
       const filtered = (
-        path.startsWith('/albums/') && !picker ? photos.filter((item) => membership.has(item.photoId)) : photos
+        path.startsWith('/albums/') && !picker
+          ? photos.filter((item) => membership.has(item.photoId))
+          : photos
       ).filter((item) => {
         const orientations = url.searchParams.getAll('orientation');
         const makes = url.searchParams.getAll('cameraMake');
@@ -285,14 +386,25 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
         const rating = url.searchParams.getAll('rating');
         const tagIds = url.searchParams.getAll('tagIds');
         const attrs = getAttributes(item.photoId);
-        return (!rating.length || rating.includes(attrs.rating === null ? 'unrated' : String(attrs.rating))) &&
+        return (
+          (!rating.length ||
+            rating.includes(attrs.rating === null ? 'unrated' : String(attrs.rating))) &&
           (!url.searchParams.has('untagged') || !attrs.tagIds.length) &&
-          (!tagIds.length || (url.searchParams.get('tagMatch') === 'all'
-            ? tagIds.every((id) => attrs.tagIds.includes(id)) : tagIds.some((id) => attrs.tagIds.includes(id)))) &&
-          (!orientations.length || orientations.some((orientation) =>
-          orientation === 'portrait' ? item.ratio < 1 : orientation === 'landscape' ? item.ratio > 1 : item.ratio === 1)) &&
+          (!tagIds.length ||
+            (url.searchParams.get('tagMatch') === 'all'
+              ? tagIds.every((id) => attrs.tagIds.includes(id))
+              : tagIds.some((id) => attrs.tagIds.includes(id)))) &&
+          (!orientations.length ||
+            orientations.some((orientation) =>
+              orientation === 'portrait'
+                ? item.ratio < 1
+                : orientation === 'landscape'
+                  ? item.ratio > 1
+                  : item.ratio === 1,
+            )) &&
           (!makes.length || makes.includes(canon ? 'Canon' : 'Nikon')) &&
-          (!models.length || models.includes(canon ? 'EOS' : 'Z 6'));
+          (!models.length || models.includes(canon ? 'EOS' : 'Z 6'))
+        );
       });
       const items = filtered.slice(skip, skip + take);
       const timeline = url.searchParams.get('timeline');
@@ -300,7 +412,11 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
         total: filtered.length,
         skip,
         take,
-        ...(picker && { memberPhotoIds: items.filter((item) => membership.has(item.photoId)).map((item) => item.photoId) }),
+        ...(picker && {
+          memberPhotoIds: items
+            .filter((item) => membership.has(item.photoId))
+            .map((item) => item.photoId),
+        }),
         groups: items.length
           ? [
               {
@@ -347,11 +463,13 @@ async function mockApi(page: Page, count: number | ((take: number) => number) = 
 async function loadAllPhotoPages(page: Page, count: number) {
   const photos = page.getByRole('button', { name: /^照片 p/ });
   await expect(photos.first()).toBeVisible();
-  await expect.poll(async () => {
-    const loaded = await photos.count();
-    if (loaded < count) await photos.last().scrollIntoViewIfNeeded();
-    return loaded;
-  }).toBe(count);
+  await expect
+    .poll(async () => {
+      const loaded = await photos.count();
+      if (loaded < count) await photos.last().scrollIntoViewIfNeeded();
+      return loaded;
+    })
+    .toBe(count);
 }
 
 async function dispatchFileDrag(
@@ -370,7 +488,11 @@ async function dispatchFileDrag(
       const dataTransfer = new DataTransfer();
       dataTransfer.items.add(new File([bytes], payload.name, { type: payload.mimeType }));
       const event = new DragEvent(payload.type, {
-        bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer,
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        dataTransfer,
       });
       element.dispatchEvent(event);
       return event.defaultPrevented;
@@ -379,13 +501,16 @@ async function dispatchFileDrag(
   );
 }
 
-test('photo attributes: edits details, preserves the viewer after filtering out, and isolates keyboard navigation', async ({ page }, testInfo) => {
+test('photo attributes: edits details, preserves the viewer after filtering out, and isolates keyboard navigation', async ({
+  page,
+}, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   await page.goto('/photos');
   await page.evaluate(async () => {
     await fetch('/api/v1/photos/attributes', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ photoIds: ['p0000001', 'p0000002'], rating: 1 }),
     });
   });
@@ -429,7 +554,10 @@ test('photo attributes: edits details, preserves the viewer after filtering out,
   expect(chip!.y + chip!.height).toBeLessThanOrEqual(input!.y);
   await page.keyboard.press('Escape');
   await expect(available).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath('photo-attributes-details.png'), animations: 'disabled' });
+  await page.screenshot({
+    path: testInfo.outputPath('photo-attributes-details.png'),
+    animations: 'disabled',
+  });
   await details.getByRole('button', { name: '移除标签 旅行' }).click();
   await expect(details.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(0);
   await expect(details.getByRole('button', { name: '移除标签 纪念' })).toBeVisible();
@@ -443,9 +571,14 @@ test('photo attributes: edits details, preserves the viewer after filtering out,
 
 for (const path of ['/photos', '/albums/album001']) {
   for (const width of [390, 1280]) {
-    test(`photo attributes: bulk editing through More in ${path} at ${width}px`, async ({ page }) => {
+    test(`photo attributes: bulk editing through More in ${path} at ${width}px`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height: 800 });
-      await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light', reducedMotion: 'reduce' });
+      await page.emulateMedia({
+        colorScheme: width === 390 ? 'dark' : 'light',
+        reducedMotion: 'reduce',
+      });
       await mockApi(page);
       await page.goto(path);
       const select = async () => {
@@ -462,16 +595,20 @@ for (const path of ['/photos', '/albums/album001']) {
       await expect(rating.getByRole('button', { name: /清除评分|未评分/ })).toHaveCount(0);
       await rating.getByRole('radio', { name: '3 星', exact: true }).click();
       await rating.getByRole('radio', { name: '2 星', exact: true }).click();
-      await expect(rating.getByRole('radio', { name: '2 星', exact: true })).toHaveAttribute('aria-checked', 'true');
+      await expect(rating.getByRole('radio', { name: '2 星', exact: true })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
       await rating.getByRole('radio', { name: '2 星', exact: true }).click();
       await expect(rating.locator('[aria-checked="true"]')).toHaveCount(0);
       await expect(rating.getByRole('button', { name: '应用' })).toBeEnabled();
-      const clearRequest = page.waitForRequest((request) =>
-        request.url().endsWith('/photos/attributes') && request.method() === 'PATCH',
+      const clearRequest = page.waitForRequest(
+        (request) => request.url().endsWith('/photos/attributes') && request.method() === 'PATCH',
       );
       await rating.getByRole('button', { name: '应用' }).click();
       expect((await clearRequest).postDataJSON()).toEqual({
-        photoIds: ['p0000001', 'p0000002'], rating: null,
+        photoIds: ['p0000001', 'p0000002'],
+        rating: null,
       });
       await expect(rating).toHaveCount(0);
       await select();
@@ -541,7 +678,9 @@ for (const path of ['/photos', '/albums/album001']) {
   }
 }
 
-test('photo attributes: combines rating and any/all tag filters and resets one group', async ({ page }, testInfo) => {
+test('photo attributes: combines rating and any/all tag filters and resets one group', async ({
+  page,
+}, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   await page.goto('/photos');
@@ -551,7 +690,8 @@ test('photo attributes: combines rating and any/all tag filters and resets one g
       ['p0000002', 5, ['tag00001']],
     ] as const) {
       await fetch(`/api/v1/photos/${photoId}/attributes`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rating, tags: { operation: 'add', tagIds } }),
       });
     }
@@ -570,9 +710,15 @@ test('photo attributes: combines rating and any/all tag filters and resets one g
   await expect(filters.getByRole('radio', { name: '匹配全部' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
   await filters.getByRole('button', { name: '风景', exact: true }).click();
-  await expect(filters.getByRole('radio', { name: '匹配全部' })).toHaveAttribute('aria-checked', 'true');
+  await expect(filters.getByRole('radio', { name: '匹配全部' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
-  await page.screenshot({ path: testInfo.outputPath('photo-attributes-filters.png'), animations: 'disabled' });
+  await page.screenshot({
+    path: testInfo.outputPath('photo-attributes-filters.png'),
+    animations: 'disabled',
+  });
   await filters.getByRole('radio', { name: '5 星', exact: true }).click();
   await expect(page.getByText('没有匹配的照片', { exact: true })).toBeVisible();
   await filters.getByRole('button', { name: '重置整理分组' }).click();
@@ -592,7 +738,9 @@ test('photo attributes: combines rating and any/all tag filters and resets one g
 
 for (const path of ['/photos', '/albums/album001']) {
   for (const width of [390, 1280]) {
-    test(`photo attributes: keeps filter tags visible and ordered after reverse selection in ${path} at ${width}px`, async ({ page }) => {
+    test(`photo attributes: keeps filter tags visible and ordered after reverse selection in ${path} at ${width}px`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height: 800 });
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await mockApi(page);
@@ -604,7 +752,10 @@ for (const path of ['/photos', '/albums/album001']) {
       });
       await page.goto(path);
       await page.getByRole('button', { name: '筛选照片', exact: true }).click();
-      const filters = page.getByRole(width < 1024 ? 'dialog' : 'complementary', { name: '筛选照片', exact: true });
+      const filters = page.getByRole(width < 1024 ? 'dialog' : 'complementary', {
+        name: '筛选照片',
+        exact: true,
+      });
       const choices = filters.getByRole('toolbar', { name: '标签', exact: true });
       const expectChoices = async () => {
         await expect(filters.getByText('加载中…', { exact: true })).toHaveCount(0);
@@ -616,7 +767,10 @@ for (const path of ['/photos', '/albums/album001']) {
       await choices.getByRole('button', { name: '风景', exact: true }).click();
       await expectChoices();
       expect(selectedTagLookups).toEqual([]);
-      await expect(choices.getByRole('button', { name: '风景', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(choices.getByRole('button', { name: '风景', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
       await choices.getByRole('button', { name: '旅行', exact: true }).click();
       await expectChoices();
       await expect(choices.locator('[aria-pressed="true"]')).toHaveCount(2);
@@ -636,14 +790,19 @@ for (const path of ['/photos', '/albums/album001']) {
   }
 }
 
-test('photo attributes: searches and creates tags in the settings dropdown, then manages them in the list', async ({ page }) => {
+test('photo attributes: searches and creates tags in the settings dropdown, then manages their names', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await mockApi(page);
   let createFailed = false;
   await page.route('**/api/v1/tags', (route) => {
     if (route.request().method() === 'POST' && !createFailed) {
       createFailed = true;
-      return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Try creating again' } } });
+      return route.fulfill({
+        status: 503,
+        json: { error: { code: 'UNAVAILABLE', message: 'Try creating again' } },
+      });
     }
     return route.fallback();
   });
@@ -664,18 +823,32 @@ test('photo attributes: searches and creates tags in the settings dropdown, then
   await page.keyboard.press('Escape');
   await expect(available).toHaveCount(0);
   await expect(search).toBeFocused();
+  await search.fill('   ');
+  await expect(available.getByRole('alert')).toHaveText('标签名称需为 1–64 个字符，不能只有空白。');
+  await expect(search).toHaveAttribute('aria-invalid', 'true');
+  await expect(available.getByRole('button', { name: /创建标签/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(available).toHaveCount(0);
+  await expect(settings.getByRole('alert')).toHaveText('标签名称需为 1–64 个字符，不能只有空白。');
   await search.fill('旅');
+  await expect(search).toHaveAttribute('aria-invalid', 'false');
   await expect(available.getByRole('button', { name: '风景', exact: true })).toHaveCount(0);
   await available.getByRole('button', { name: '旅行', exact: true }).click();
   await expect(available).toHaveCount(0);
   await expect(search).toHaveValue('旅行');
-  await expect(page.getByRole('button', { name: '重命名标签 旅行' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '重命名标签 风景' })).toHaveCount(0);
+  await settings.getByText('旅行', { exact: true }).hover();
+  await expect(page.getByRole('button', { name: '重命名标签「旅行」' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '重命名标签「风景」' })).toHaveCount(0);
   await search.click();
   await expect(available.getByRole('button', { name: '旅行', exact: true })).toBeVisible();
-  await expect(available.getByRole('button', { name: '创建标签“旅行”' })).toHaveCount(0);
+  await expect(available.getByRole('button', { name: '创建标签「旅行」' })).toHaveCount(0);
   await search.fill('家庭');
-  const create = available.getByRole('button', { name: '创建标签“家庭”' });
+  const create = available.getByRole('button', { name: '创建标签「家庭」' });
+  const emptyMessage = available.getByText('没有找到标签', { exact: true });
+  await expect(emptyMessage).toBeVisible();
+  const emptyBounds = (await emptyMessage.boundingBox())!;
+  const createBounds = (await create.boundingBox())!;
+  expect(createBounds.y - emptyBounds.y - emptyBounds.height).toBeGreaterThanOrEqual(12);
   await create.click();
   await expect(available.getByRole('alert')).toContainText('Try creating again');
   await expect(search).toHaveValue('家庭');
@@ -686,20 +859,431 @@ test('photo attributes: searches and creates tags in the settings dropdown, then
   await create.click();
   await expect(search).toHaveValue('');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: '重命名标签 家庭' }).click();
+  await settings.getByText('家庭', { exact: true }).hover();
+  await page.getByRole('button', { name: '重命名标签「家庭」' }).click();
   const rename = page.getByRole('dialog', { name: '重命名标签', exact: true });
+  await rename.getByRole('textbox').fill('   ');
+  await expect(rename.getByRole('alert')).toHaveText('标签名称需为 1–64 个字符，不能只有空白。');
+  await expect(rename.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
+  await rename.getByRole('textbox').fill(' 风景 ');
+  await rename.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(rename.getByRole('alert')).toHaveText('该标签名称已存在，请换一个名称。');
+  await expect(rename.getByRole('textbox')).toHaveValue(' 风景 ');
+  await expect(rename.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
   await rename.getByRole('textbox').fill('家人');
+  await expect(rename.getByRole('alert')).toHaveCount(0);
+  await expect(rename.getByRole('textbox')).toHaveAttribute('aria-invalid', 'false');
   await rename.getByRole('button', { name: '保存', exact: true }).click();
   await expect(rename).toHaveCount(0);
-  await page.getByRole('button', { name: '删除标签 家人' }).click();
+  await settings.getByText('家人', { exact: true }).hover();
+  await page.getByRole('button', { name: '删除标签「家人」' }).click();
   const deletion = page.getByRole('dialog', { name: '删除标签', exact: true });
-  await expect(deletion).toContainText('删除标签“家人”，并从整个图库的 0 张照片中移除此标签？');
+  await expect(deletion).toContainText('删除标签「家人」，并从图库的 0 张照片中移除此标签？');
   await deletion.getByRole('button', { name: '删除标签', exact: true }).click();
   await expect(deletion).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '删除标签 家人' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '删除标签「家人」' })).toHaveCount(0);
 });
 
-test('photo attributes: failed inline saves are retryable and phone tag input isolates keyboard navigation', async ({ page }) => {
+test('managed tag links show matching photos and preserve the filter through viewer navigation', async ({
+  page,
+}) => {
+  const fixture = await mockApi(page, 4);
+  fixture.setPhotoTags('p0000001', ['tag00001']);
+  fixture.setPhotoTags('p0000002', ['tag00002']);
+  fixture.setPhotoTags('p0000003', ['tag00001']);
+  await page.goto('/settings/tags');
+
+  await page.getByRole('link', { name: /旅行/ }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe('旅行');
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '照片 p0000003', exact: true })).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings\/tags$/);
+  await page.getByRole('link', { name: /旅行/ }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe('旅行');
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await expect.poll(() => {
+    const params = new URL(page.url()).searchParams;
+    return [params.get('tags'), params.get('photo')];
+  }).toEqual(['旅行', 'p0000001']);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe('旅行');
+
+  await page.getByRole('button', { name: /筛选照片/ }).click();
+  const filters = page.getByRole('complementary', { name: '筛选照片', exact: true });
+  const tags = filters.getByRole('toolbar', { name: '标签', exact: true });
+  await expect(tags.getByRole('button', { name: '旅行', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await tags.getByRole('button', { name: '旅行', exact: true }).click();
+  await expect(page).toHaveURL('/photos');
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(4);
+});
+
+test('gallery writes comma-separated names in the tags parameter', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const fixture = await mockApi(page, 3);
+  fixture.setPhotoTags('p0000001', ['tag00001']);
+  fixture.setPhotoTags('p0000002', ['tag00002']);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  const filters = page.getByRole('complementary', { name: '筛选照片', exact: true });
+  await filters.getByRole('button', { name: '旅行', exact: true }).click();
+  await filters.getByRole('button', { name: '风景', exact: true }).click();
+
+  const filteredNames = '旅行,风景';
+  const photos = page.getByRole('button', { name: /^照片 p/ });
+  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe(filteredNames);
+  await page.reload();
+  await expect(photos).toHaveCount(2);
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await expect.poll(() => {
+    const params = new URL(page.url()).searchParams;
+    return [params.get('tags'), params.get('photo')];
+  }).toEqual([filteredNames, 'p0000001']);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe(filteredNames);
+});
+
+test('tag-name links escape commas and backslashes and missing names never show the full gallery', async ({
+  page,
+}) => {
+  const fixture = await mockApi(page, 1);
+  fixture.addTag('tag00003', 'Travel, Places \\ 2026');
+  fixture.setPhotoTags('p0000001', ['tag00003']);
+  await page.goto('/settings/tags');
+  await page.getByRole('link', { name: /Travel, Places/ }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe(
+    'Travel\\, Places \\\\ 2026',
+  );
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
+
+  await page.goto('/photos?tags=Renamed');
+  await expect(page.getByText('此标签不存在或已重命名。')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(0);
+});
+
+for (const [width, theme, material] of [
+  [1280, 'light', 'glass'],
+  [320, 'dark', 'solid'],
+] as const) {
+  test(`photo attributes: compact managed tags keep long names and actions reachable at ${width}px`, async ({
+    page,
+    browserName,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' });
+    await page.addInitScript(
+      ({ theme, material }) => {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem(
+          'day-r-preferences',
+          JSON.stringify({ state: { material }, version: 0 }),
+        );
+      },
+      { theme, material },
+    );
+    await mockApi(page);
+    const tags = [
+      { tagId: 'tag00001', name: '旅行', photosCount: 12 },
+      { tagId: 'tag00002', name: '风景', photosCount: 0 },
+      { tagId: 'tag00003', name: 'W'.repeat(64), photosCount: 12345 },
+    ];
+    await page.route('**/api/v1/tags?**', (route) =>
+      route.fulfill({ json: { tags, total: tags.length, take: 50, skip: 0 } }),
+    );
+    await page.goto('/settings/tags');
+    const settings = page.getByRole('region', { name: '标签管理' });
+    const chips = settings.locator('li');
+    await expect(chips).toHaveCount(3);
+    await expect(chips.first()).toContainText('12 张照片');
+    const heading = settings.getByRole('heading', { name: '标签管理', exact: true });
+    const listBounds = (await settings.getByRole('list').boundingBox())!;
+    const chipPositions = () =>
+      chips.evaluateAll((elements) =>
+        elements.map((element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return { x, y, width, height };
+        }),
+      );
+    const restingPositions = await chipPositions();
+    if (width === 1280) {
+      expect(restingPositions[0].y).toBe(restingPositions[1].y);
+      expect(restingPositions[0].width).toBeLessThan(140);
+    }
+    for (const tag of tags) {
+      const chip = chips.filter({ has: page.getByText(tag.name, { exact: true }) });
+      const link = chip.getByRole('link');
+      const actions = chip.locator('[data-tag-actions]');
+      const edit = chip.getByRole('button', { name: `重命名标签「${tag.name}」`, exact: true });
+      const remove = chip.getByRole('button', { name: `删除标签「${tag.name}」`, exact: true });
+      if (width === 1280) {
+        await expect(actions).toHaveCSS('opacity', '0');
+        await link.hover();
+      }
+      await expect(actions).toHaveCSS('opacity', '1');
+      await expect(actions).toHaveCSS('width', width === 1280 ? '56px' : '80px');
+      await expect(edit).toBeInViewport({ ratio: 1 });
+      await expect(remove).toBeInViewport({ ratio: 1 });
+      const linkBounds = (await link.boundingBox())!;
+      const editBounds = (await edit.boundingBox())!;
+      const removeBounds = (await remove.boundingBox())!;
+      expect(editBounds.x).toBeGreaterThanOrEqual(linkBounds.x + linkBounds.width);
+      expect(removeBounds.x).toBeGreaterThanOrEqual(editBounds.x + editBounds.width);
+      expect(removeBounds.x + removeBounds.width).toBeLessThanOrEqual(listBounds.x + listBounds.width);
+      if (width === 1280) {
+        await remove.hover();
+        await expect(actions).toHaveCSS('opacity', '1');
+        const positions = await chipPositions();
+        for (let index = 0; index < positions.length; index++) {
+          for (const other of positions.slice(index + 1)) {
+            const current = positions[index];
+            expect(
+              current.x + current.width <= other.x ||
+              other.x + other.width <= current.x ||
+              current.y + current.height <= other.y ||
+              other.y + other.height <= current.y,
+            ).toBe(true);
+          }
+        }
+        await heading.hover();
+        await expect(actions).toHaveCSS('opacity', '0');
+        await expect(actions).toHaveCSS('width', '0px');
+      } else {
+        for (const bounds of [editBounds, removeBounds]) {
+          expect(bounds.width).toBeGreaterThanOrEqual(36);
+          expect(bounds.height).toBeGreaterThanOrEqual(36);
+        }
+      }
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+    if (width === 320) return;
+    const chip = chips.first();
+    const actions = chip.locator('[data-tag-actions]');
+    const edit = chip.getByRole('button', { name: '重命名标签「旅行」', exact: true });
+    const remove = chip.getByRole('button', { name: '删除标签「旅行」', exact: true });
+    const trigger = chip.getByRole('link');
+    await trigger.hover();
+    await expect(actions).toHaveCSS('opacity', '1');
+    await page.keyboard.press('Escape');
+    await expect(actions).toHaveCSS('opacity', '0');
+    await expect(actions).toHaveCSS('width', '0px');
+    await heading.hover();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+
+    await page.keyboard.press('Tab');
+    await trigger.focus();
+    await expect(actions).toHaveCSS('opacity', '1');
+    await expect(actions).toHaveCSS('transition-duration', '0s');
+    const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+    await page.keyboard.press(tab);
+    await expect(edit).toBeFocused();
+    await page.keyboard.press(tab);
+    await expect(remove).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(actions).toHaveCSS('opacity', '0');
+    await expect(actions).toHaveCSS('width', '0px');
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press(tab);
+    await expect(edit).toBeFocused();
+    await page.keyboard.press('Enter');
+    const rename = page.getByRole('dialog', { name: '重命名标签', exact: true });
+    await rename.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(rename).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  });
+}
+
+test('tag actions stay open when expansion wraps a row-end tag', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  await page.goto('/settings/tags');
+  const list = page.getByRole('region', { name: '标签管理' }).getByRole('list');
+  const chips = list.getByRole('listitem');
+  await expect(chips).toHaveCount(2);
+  await list.evaluate((element) => {
+    const items = Array.from(element.children);
+    element.style.width = `${items.reduce((sum, item) => sum + item.getBoundingClientRect().width, 0) + 16}px`;
+  });
+  const actions = chips.last().locator('[data-tag-actions]');
+  await chips.last().getByRole('link').hover();
+  await expect(actions).toHaveCSS('width', '56px');
+  const top = (await chips.first().boundingBox())!;
+  const wrapped = (await chips.last().boundingBox())!;
+  expect(wrapped.y).toBeGreaterThanOrEqual(top.y + top.height);
+  await chips.last().getByRole('button', { name: '重命名标签「风景」' }).hover();
+  await expect(actions).toHaveCSS('opacity', '1');
+});
+
+test.describe('touch tag management', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 800 } });
+
+  test('keeps both actions and the photo link directly tappable', async ({ page }) => {
+    const fixture = await mockApi(page);
+    fixture.setPhotoTags('p0000001', ['tag00001']);
+    await page.goto('/settings/tags');
+    const tag = page.getByRole('listitem').filter({ hasText: '旅行' });
+    const edit = tag.getByRole('button', { name: '重命名标签「旅行」', exact: true });
+    const remove = tag.getByRole('button', { name: '删除标签「旅行」', exact: true });
+    await expect(edit).toBeVisible();
+    await expect(remove).toBeVisible();
+    await edit.tap();
+    const rename = page.getByRole('dialog', { name: '重命名标签', exact: true });
+    await rename.getByRole('button', { name: '取消', exact: true }).tap();
+    await expect(rename).toHaveCount(0);
+    await remove.tap();
+    const deletion = page.getByRole('dialog', { name: '删除标签', exact: true });
+    await deletion.getByRole('button', { name: '取消', exact: true }).tap();
+    await expect(deletion).toHaveCount(0);
+    await tag.getByRole('link').tap();
+    await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe('旅行');
+    await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
+  });
+});
+
+test('bulk tag chips preserve selection order independently of candidate and lookup order', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  for (const id of ['p0000001', 'p0000002']) {
+    await page.getByRole('button', { name: `照片 ${id}`, exact: true }).focus();
+    await page.keyboard.press('Space');
+  }
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: '编辑标签', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '编辑标签', exact: true });
+  const available = page.getByRole('dialog', { name: '可用标签', exact: true });
+  const search = dialog.getByPlaceholder('搜索标签');
+  const chips = dialog.getByRole('button', { name: /^移除标签 / });
+  await search.click();
+  await search.fill('风');
+  await available.getByRole('button', { name: '风景', exact: true }).click();
+  await expect(available).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await search.click();
+  await available.getByRole('button', { name: '旅行', exact: true }).click();
+  await expect(available).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(chips).toHaveText(['风景', '旅行']);
+  await dialog.getByRole('button', { name: '移除标签 风景', exact: true }).click();
+  await expect(chips).toHaveText(['旅行']);
+  await search.click();
+  await available.getByRole('button', { name: '风景', exact: true }).click();
+  await expect(available).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(chips).toHaveText(['旅行', '风景']);
+  await search.fill('新标签');
+  await available.getByRole('button', { name: '创建并选择「新标签」', exact: true }).click();
+  await expect(available).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(chips).toHaveText(['旅行', '风景', '新标签']);
+});
+
+test('tag recommendations cap empty searches at five, replenish selections, and keep full search and filters', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockApi(page);
+  const tags = Array.from({ length: 58 }, (_, index) => ({
+    tagId: `tag${String(index + 1).padStart(5, '0')}`,
+    name: index === 0 ? '旅行' : index === 1 ? '风景' : `标签 ${index + 1}`,
+    photosCount: 580 - index * 10,
+  }));
+  const requests: { take: number; skip: number; excluded: string[]; search: string }[] = [];
+  await page.route('**/api/v1/tags?**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const search = params.get('search') ?? '';
+    const excluded = params.getAll('excludeTagIds');
+    const ids = params.getAll('tagIds');
+    const take = Number(params.get('take'));
+    const skip = Number(params.get('skip'));
+    requests.push({ take, skip, excluded, search });
+    const matches = tags.filter(
+      (tag) =>
+        tag.name.includes(search) &&
+        !excluded.includes(tag.tagId) &&
+        (!ids.length || ids.includes(tag.tagId)),
+    );
+    return route.fulfill({
+      json: { tags: matches.slice(skip, skip + take), total: matches.length, take, skip },
+    });
+  });
+
+  await page.goto('/settings/tags');
+  const settings = page.getByRole('region', { name: '标签管理' });
+  await expect(settings.locator('li').first()).toBeVisible();
+  await settings.locator('li').last().scrollIntoViewIfNeeded();
+  await expect(settings.locator('li')).toHaveCount(58);
+  const search = settings.getByPlaceholder('搜索标签');
+  const available = page.getByRole('dialog', { name: '可用标签', exact: true });
+  const expectFullSearch = async () => {
+    await expect(available.getByRole('button', { name: '标签 3', exact: true })).toBeVisible();
+    const sentinel = available.locator('[data-slot="infinite-scroll"]');
+    if (await sentinel.count()) await sentinel.scrollIntoViewIfNeeded();
+    await expect(available.getByRole('button', { name: /^标签 / })).toHaveText(
+      tags.slice(2).map((tag) => tag.name),
+    );
+  };
+  await search.focus();
+  await expect(available.getByRole('button')).toHaveText(tags.slice(0, 5).map((tag) => tag.name));
+  await expect(available.locator('[data-slot="infinite-scroll"]')).toHaveCount(0);
+  await search.fill('标签');
+  await expectFullSearch();
+
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '照片信息', exact: true }).click();
+  const details = page.locator('[data-slot="photo-attributes"]');
+  await details.getByRole('button', { name: '添加标签', exact: true }).click();
+  await expect(available.getByRole('button')).toHaveText(tags.slice(0, 5).map((tag) => tag.name));
+  await available.getByRole('button', { name: '旅行', exact: true }).click();
+  await expect(details.getByRole('button', { name: '移除标签 旅行', exact: true })).toBeVisible();
+  await expect(available.getByRole('button')).toHaveText(tags.slice(1, 6).map((tag) => tag.name));
+  await expect(available.locator('[data-slot="infinite-scroll"]')).toHaveCount(0);
+  expect(requests).toContainEqual({ take: 5, skip: 0, excluded: ['tag00001'], search: '' });
+  expect(
+    requests.filter((request) => request.take === 5).every((request) => request.skip === 0),
+  ).toBe(true);
+  await details.getByPlaceholder('搜索标签').fill('标签');
+  await expectFullSearch();
+  expect(requests).toContainEqual({ take: 50, skip: 50, excluded: [], search: '标签' });
+
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  const filters = page.getByRole('complementary', { name: '筛选照片', exact: true });
+  await expect(filters.getByRole('textbox', { name: '搜索标签' })).toHaveCount(0);
+  await expect(
+    filters.getByRole('toolbar', { name: '标签', exact: true }).getByRole('button').first(),
+  ).toBeVisible();
+  await filters
+    .getByRole('toolbar', { name: '标签', exact: true })
+    .getByRole('button')
+    .last()
+    .scrollIntoViewIfNeeded();
+  await expect(
+    filters.getByRole('toolbar', { name: '标签', exact: true }).getByRole('button'),
+  ).toHaveText(tags.map((tag) => tag.name));
+});
+
+test('photo attributes: failed inline saves are retryable and phone tag input isolates keyboard navigation', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 760 });
   await mockApi(page);
   let failed = false;
@@ -707,18 +1291,26 @@ test('photo attributes: failed inline saves are retryable and phone tag input is
   await page.route('**/api/v1/photos/p0000001/attributes', async (route) => {
     if (!failed) {
       failed = true;
-      return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Try saving again' } } });
+      return route.fulfill({
+        status: 503,
+        json: { error: { code: 'UNAVAILABLE', message: 'Try saving again' } },
+      });
     }
     if (route.request().postDataJSON().tags && !tagFailed) {
       tagFailed = true;
-      return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Try tagging again' } } });
+      return route.fulfill({
+        status: 503,
+        json: { error: { code: 'UNAVAILABLE', message: 'Try tagging again' } },
+      });
     }
     return route.fallback();
   });
   await page.goto('/photos');
   const openPhoto = page.getByRole('button', { name: '照片 p0000001', exact: true });
   await openPhoto.click();
-  const viewer = page.locator('[role="dialog"]').filter({ has: page.locator('[data-viewer-backdrop]') });
+  const viewer = page
+    .locator('[role="dialog"]')
+    .filter({ has: page.locator('[data-viewer-backdrop]') });
   await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
   const details = page.locator('[data-slot="photo-attributes"]');
   await details.locator('[aria-label="3 星"]').click();
@@ -728,11 +1320,17 @@ test('photo attributes: failed inline saves are retryable and phone tag input is
   await expect(details.locator('[aria-label="3 星"]')).toHaveAttribute('aria-checked', 'true');
   await expect(details.getByRole('button', { name: /清除评分|未评分/ })).toHaveCount(0);
   await details.getByRole('radio', { name: '2 星', exact: true }).click();
-  await expect(details.getByRole('radio', { name: '2 星', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(details.getByRole('radio', { name: '2 星', exact: true })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
   await details.getByRole('radio', { name: '2 星', exact: true }).click();
   await expect(details.locator('[aria-checked="true"]')).toHaveCount(0);
   await details.getByRole('button', { name: '添加标签', exact: true }).click();
   const available = page.getByRole('dialog', { name: '可用标签', exact: true });
+  await details.getByRole('textbox', { name: '搜索标签' }).fill('   ');
+  await expect(available.getByRole('alert')).toHaveText('标签名称需为 1–64 个字符，不能只有空白。');
+  await expect(available.getByRole('button', { name: /创建并选择/ })).toHaveCount(0);
   await details.getByRole('textbox', { name: '搜索标签' }).fill('旅');
   await page.keyboard.press('ArrowRight');
   await expect(page).toHaveURL(/photo=p0000001/);
@@ -753,21 +1351,27 @@ test('photo attributes: failed inline saves are retryable and phone tag input is
 });
 
 for (const width of [390, 1280]) {
-  test(`photo attributes: single selection edits existing tags immediately at ${width}px`, async ({ page }, testInfo) => {
+  test(`photo attributes: single selection edits existing tags immediately at ${width}px`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await mockApi(page);
     await page.goto('/photos');
     await page.evaluate(async () => {
       await fetch('/api/v1/photos/p0000001/attributes', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tags: { operation: 'add', tagIds: ['tag00001'] } }),
       });
     });
     let failed = true;
     await page.route('**/api/v1/photos/p0000001', (route) => {
       if (failed) {
-        return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Try loading again' } } });
+        return route.fulfill({
+          status: 503,
+          json: { error: { code: 'UNAVAILABLE', message: 'Try loading again' } },
+        });
       }
       return route.fallback();
     });
@@ -789,11 +1393,16 @@ for (const width of [390, 1280]) {
     const bounds = await available.boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: testInfo.outputPath('single-photo-tags.png'), animations: 'disabled' });
+    await page.screenshot({
+      path: testInfo.outputPath('single-photo-tags.png'),
+      animations: 'disabled',
+    });
     await available.getByRole('button', { name: '风景', exact: true }).click();
     await expect(editor.getByRole('button', { name: '移除标签 风景' })).toBeVisible();
     let releaseCreation = () => {};
-    const creationGate = new Promise<void>((resolve) => { releaseCreation = resolve; });
+    const creationGate = new Promise<void>((resolve) => {
+      releaseCreation = resolve;
+    });
     await page.route('**/api/v1/tags', async (route) => {
       if (route.request().method() === 'POST') await creationGate;
       return route.fallback();
@@ -814,9 +1423,11 @@ for (const width of [390, 1280]) {
     await expect(editor).toHaveCount(0);
     await expect(page.getByText('已选择：1', { exact: true })).toHaveCount(0);
     const tags = await page.evaluate(async () =>
-      Promise.all(['p0000001', 'p0000002'].map(async (id) =>
-        (await (await fetch(`/api/v1/photos/${id}`)).json()).tags,
-      )),
+      Promise.all(
+        ['p0000001', 'p0000002'].map(
+          async (id) => (await (await fetch(`/api/v1/photos/${id}`)).json()).tags,
+        ),
+      ),
     );
     expect(tags).toEqual([[{ tagId: 'tag00002', name: '风景' }], []]);
   });
@@ -826,44 +1437,65 @@ for (const path of ['/photos', '/albums/album001']) {
   for (const width of [390, 1280]) {
     test(`photo attributes: star comparisons in ${path} at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
-      await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light', reducedMotion: 'reduce' });
+      await page.emulateMedia({
+        colorScheme: width === 390 ? 'dark' : 'light',
+        reducedMotion: 'reduce',
+      });
       await mockApi(page, 6);
       await page.goto(path);
       await page.evaluate(async () => {
         for (let rating = 1; rating <= 5; rating++) {
           await fetch(`/api/v1/photos/p000000${rating + 1}/attributes`, {
-            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ rating }),
           });
         }
       });
       await page.getByRole('button', { name: '筛选照片', exact: true }).click();
-      const filters = page.getByRole(width < 1024 ? 'dialog' : 'complementary', { name: '筛选照片', exact: true });
+      const filters = page.getByRole(width < 1024 ? 'dialog' : 'complementary', {
+        name: '筛选照片',
+        exact: true,
+      });
       const photos = page.getByRole('button', { name: /^照片 p/, includeHidden: true });
       await expect(filters.getByRole('button', { name: '未评分', exact: true })).toHaveCount(0);
       await filters.getByRole('radio', { name: '3 星', exact: true }).click();
       await expect(photos).toHaveCount(3);
-      await expect(page.getByRole('button', { name: '照片 p0000001', exact: true, includeHidden: true })).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: '照片 p0000001', exact: true, includeHidden: true }),
+      ).toHaveCount(0);
       await filters.getByRole('button', { name: '星级大于等于（点击切换）', exact: true }).click();
       await expect(photos).toHaveCount(1);
-      await expect(page.getByRole('button', { name: '照片 p0000004', exact: true, includeHidden: true })).toHaveCount(1);
+      await expect(
+        page.getByRole('button', { name: '照片 p0000004', exact: true, includeHidden: true }),
+      ).toHaveCount(1);
       await filters.getByRole('button', { name: '星级等于（点击切换）', exact: true }).click();
       await expect(photos).toHaveCount(3);
-      await expect(page.getByRole('button', { name: '照片 p0000002', exact: true, includeHidden: true })).toHaveCount(1);
-      await expect(page.getByRole('button', { name: '照片 p0000006', exact: true, includeHidden: true })).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: '照片 p0000002', exact: true, includeHidden: true }),
+      ).toHaveCount(1);
+      await expect(
+        page.getByRole('button', { name: '照片 p0000006', exact: true, includeHidden: true }),
+      ).toHaveCount(0);
       await filters.getByRole('button', { name: '星级小于等于（点击切换）', exact: true }).click();
       await expect(photos).toHaveCount(3);
-      await expect(page.getByRole('button', { name: '照片 p0000006', exact: true, includeHidden: true })).toHaveCount(1);
+      await expect(
+        page.getByRole('button', { name: '照片 p0000006', exact: true, includeHidden: true }),
+      ).toHaveCount(1);
       await filters.getByRole('radio', { name: '3 星', exact: true }).click();
       await expect(photos).toHaveCount(6);
       await filters.getByRole('radio', { name: '5 星', exact: true }).click();
-      const lastStar = await filters.getByRole('radio', { name: '5 星', exact: true }).boundingBox();
+      const lastStar = await filters
+        .getByRole('radio', { name: '5 星', exact: true })
+        .boundingBox();
       expect(lastStar!.x + lastStar!.width).toBeLessThanOrEqual(width);
       await expect(photos).toHaveCount(1);
       await filters.getByRole('button', { name: '重置整理分组' }).click();
       await expect(photos).toHaveCount(6);
       await expect(filters.locator('[aria-checked="true"]')).toHaveCount(0);
-      await expect(filters.getByRole('button', { name: '星级大于等于（点击切换）', exact: true })).toBeVisible();
+      await expect(
+        filters.getByRole('button', { name: '星级大于等于（点击切换）', exact: true }),
+      ).toBeVisible();
     });
   }
 }
@@ -902,102 +1534,112 @@ async function mockTimeline(page: Page) {
   return offsets;
 }
 
-touchTest('photo timeline previews a drag and jumps directly to an unloaded month', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 700 });
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  const offsets = await mockTimeline(page);
-  await page.goto('/photos');
-  const slider = page.getByRole('slider', { name: /照片时间轴/ });
-  await expect(slider).toHaveAttribute('aria-valuetext', '2026年1月');
-  const rail = slider.locator('xpath=ancestor::aside');
-  await expect(rail).toHaveCSS('opacity', '0');
-  const gallery = page.locator('[data-slot="photo-gallery"]');
-  const galleryWidth = (await gallery.boundingBox())!.width;
-  expect(await gallery.evaluate((element) => getComputedStyle(element).paddingRight)).toBe('4px');
-  const bounds = (await rail.boundingBox())!;
-  expect(bounds.width).toBe(64);
-  expect(bounds.x + bounds.width).toBe(await page.evaluate(() => document.documentElement.clientWidth));
-  const x = bounds.x + 4;
-  const dateLabel = rail.locator('[data-slot="photo-timeline-label"]');
-  const labelRight = () => dateLabel.evaluate((element) => element.getBoundingClientRect().right);
-  const restingLabelRight = await labelRight();
-  await page.mouse.move(x, bounds.y + bounds.height * 0.4);
-  await expect(rail).toHaveCSS('opacity', '1');
-  expect((await rail.boundingBox())!.width).toBe(bounds.width);
-  expect(Math.abs(await labelRight() - restingLabelRight)).toBeLessThan(1);
-  const track = (await rail.locator('[data-slot="photo-timeline-track"]').boundingBox())!;
-  expect(track.x - await labelRight()).toBeGreaterThan(6);
-  expect(track.x - await labelRight()).toBeLessThan(20);
-  expect((await gallery.boundingBox())!.width).toBe(galleryWidth);
-  await expect(rail.getByText('2024', { exact: true })).toBeVisible();
-  await expect(rail.getByText('2024年6月')).toBeVisible();
-  await page.mouse.down();
-  await page.mouse.move(x, bounds.y + bounds.height * 0.45);
-  const firstPosition = Number(await slider.getAttribute('aria-valuenow'));
-  await page.mouse.move(x, bounds.y + bounds.height * 0.6);
-  await expect.poll(async () => Number(await slider.getAttribute('aria-valuenow')))
-    .toBeGreaterThan(firstPosition + 5);
-  await expect(slider).toHaveAttribute('aria-valuetext', '2024年6月');
-  await page.mouse.move(x, bounds.y + bounds.height * 0.9);
-  await expect(rail.getByText('2021年8月')).toBeVisible();
-  expect(offsets).not.toContain(40);
-  await page.mouse.up();
+touchTest(
+  'photo timeline previews a drag and jumps directly to an unloaded month',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    const offsets = await mockTimeline(page);
+    await page.goto('/photos');
+    const slider = page.getByRole('slider', { name: /照片时间轴/ });
+    await expect(slider).toHaveAttribute('aria-valuetext', '2026年1月');
+    const rail = slider.locator('xpath=ancestor::aside');
+    await expect(rail).toHaveCSS('opacity', '0');
+    const gallery = page.locator('[data-slot="photo-gallery"]');
+    const galleryWidth = (await gallery.boundingBox())!.width;
+    expect(await gallery.evaluate((element) => getComputedStyle(element).paddingRight)).toBe('4px');
+    const bounds = (await rail.boundingBox())!;
+    expect(bounds.width).toBe(64);
+    expect(bounds.x + bounds.width).toBe(
+      await page.evaluate(() => document.documentElement.clientWidth),
+    );
+    const x = bounds.x + 4;
+    const dateLabel = rail.locator('[data-slot="photo-timeline-label"]');
+    const labelRight = () => dateLabel.evaluate((element) => element.getBoundingClientRect().right);
+    const restingLabelRight = await labelRight();
+    await page.mouse.move(x, bounds.y + bounds.height * 0.4);
+    await expect(rail).toHaveCSS('opacity', '1');
+    expect((await rail.boundingBox())!.width).toBe(bounds.width);
+    expect(Math.abs((await labelRight()) - restingLabelRight)).toBeLessThan(1);
+    const track = (await rail.locator('[data-slot="photo-timeline-track"]').boundingBox())!;
+    expect(track.x - (await labelRight())).toBeGreaterThan(6);
+    expect(track.x - (await labelRight())).toBeLessThan(20);
+    expect((await gallery.boundingBox())!.width).toBe(galleryWidth);
+    await expect(rail.getByText('2024', { exact: true })).toBeVisible();
+    await expect(rail.getByText('2024年6月')).toBeVisible();
+    await page.mouse.down();
+    await page.mouse.move(x, bounds.y + bounds.height * 0.45);
+    const firstPosition = Number(await slider.getAttribute('aria-valuenow'));
+    await page.mouse.move(x, bounds.y + bounds.height * 0.6);
+    await expect
+      .poll(async () => Number(await slider.getAttribute('aria-valuenow')))
+      .toBeGreaterThan(firstPosition + 5);
+    await expect(slider).toHaveAttribute('aria-valuetext', '2024年6月');
+    await page.mouse.move(x, bounds.y + bounds.height * 0.9);
+    await expect(rail.getByText('2021年8月')).toBeVisible();
+    expect(offsets).not.toContain(40);
+    await page.mouse.up();
 
-  await expect(page.getByRole('button', { name: '照片 p0000054' })).toBeInViewport();
-  await expect(page.getByRole('button', { name: '照片 p0000001' })).toHaveCount(0);
-  await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
-  expect(offsets).toContain(40);
-  expect(offsets).not.toContain(30);
-  await expect(page.getByText(/从 .* 开始浏览|返回列表开头/)).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await expect(page.getByRole('button', { name: '照片 p0000054' })).toBeInViewport();
+    await expect(page.getByRole('button', { name: '照片 p0000001' })).toHaveCount(0);
+    await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
+    expect(offsets).toContain(40);
+    expect(offsets).not.toContain(30);
+    await expect(page.getByText(/从 .* 开始浏览|返回列表开头/)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
-  await page.mouse.move(150, 100);
-  await expect(rail).toHaveCSS('opacity', '0');
-  await page.evaluate(async () => {
-    const scrolled = new Promise<void>((resolve) => {
-      window.addEventListener('scroll', () => resolve(), { once: true });
+    await page.mouse.move(150, 100);
+    await expect(rail).toHaveCSS('opacity', '0');
+    await page.evaluate(async () => {
+      const scrolled = new Promise<void>((resolve) => {
+        window.addEventListener('scroll', () => resolve(), { once: true });
+      });
+      window.scrollBy({ top: -72, behavior: 'instant' });
+      await scrolled;
     });
-    window.scrollBy({ top: -72, behavior: 'instant' });
-    await scrolled;
-  });
-  await expect(rail).toHaveAttribute('data-visible', 'false');
-  await page.mouse.wheel(0, -900);
-  await expect(rail).toHaveAttribute('data-visible', 'true');
-  expect(Math.abs(await labelRight() - restingLabelRight)).toBeLessThan(1);
-  await expect(rail).toHaveCSS('opacity', '0');
-  expect((await rail.boundingBox())!.width).toBe(bounds.width);
-  expect(Math.abs(await labelRight() - restingLabelRight)).toBeLessThan(1);
+    await expect(rail).toHaveAttribute('data-visible', 'false');
+    await page.mouse.wheel(0, -900);
+    await expect(rail).toHaveAttribute('data-visible', 'true');
+    expect(Math.abs((await labelRight()) - restingLabelRight)).toBeLessThan(1);
+    await expect(rail).toHaveCSS('opacity', '0');
+    expect((await rail.boundingBox())!.width).toBe(bounds.width);
+    expect(Math.abs((await labelRight()) - restingLabelRight)).toBeLessThan(1);
 
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-  await expect(page.locator('[data-photo-id="p0000031"]')).toBeAttached();
-  await page.locator('[data-photo-id="p0000041"]').scrollIntoViewIfNeeded();
-  await expect(slider).toHaveAttribute('aria-valuetext', '2024年6月');
-  await page.locator('[data-photo-id="p0000060"]').scrollIntoViewIfNeeded();
-  await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(page.locator('[data-photo-id="p0000031"]')).toBeAttached();
+    await page.locator('[data-photo-id="p0000041"]').scrollIntoViewIfNeeded();
+    await expect(slider).toHaveAttribute('aria-valuetext', '2024年6月');
+    await page.locator('[data-photo-id="p0000060"]').scrollIntoViewIfNeeded();
+    await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
 
-  await slider.press('Home');
-  await expect(page.getByRole('button', { name: '照片 p0000001' })).toBeVisible();
-  await expect(slider).toHaveAttribute('aria-valuetext', '2026年1月');
+    await slider.press('Home');
+    await expect(page.getByRole('button', { name: '照片 p0000001' })).toBeVisible();
+    await expect(slider).toHaveAttribute('aria-valuetext', '2026年1月');
 
-  await page.locator('[data-photo-id="p0000010"]').scrollIntoViewIfNeeded();
-  await page.locator('[data-photo-id="p0000020"]').scrollIntoViewIfNeeded();
-  await page
-    .locator('[data-photo-id="p0000021"]')
-    .evaluate((tile) => tile.scrollIntoView({ block: 'start' }));
-  await expect(slider).toHaveAttribute('aria-valuetext', '2024年6月');
+    await page.locator('[data-photo-id="p0000010"]').scrollIntoViewIfNeeded();
+    await page.locator('[data-photo-id="p0000020"]').scrollIntoViewIfNeeded();
+    await page
+      .locator('[data-photo-id="p0000021"]')
+      .evaluate((tile) => tile.scrollIntoView({ block: 'start' }));
+    await expect(slider).toHaveAttribute('aria-valuetext', '2024年6月');
 
-  await page.touchscreen.tap(x, bounds.y);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(slider).toHaveAttribute('aria-valuetext', '2026年1月');
-  await expect(page.getByRole('button', { name: '照片 p0000001' })).toBeInViewport();
-});
+    await page.touchscreen.tap(x, bounds.y);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(slider).toHaveAttribute('aria-valuetext', '2026年1月');
+    await expect(page.getByRole('button', { name: '照片 p0000001' })).toBeInViewport();
+  },
+);
 
-test('photo timeline keeps the visible photo anchored when loading earlier pages', async ({ page }) => {
+test('photo timeline keeps the visible photo anchored when loading earlier pages', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 700 });
   await page.emulateMedia({ colorScheme: 'light' });
   await mockTimeline(page);
   let releasePrevious: (() => void) | undefined;
-  const previousResponse = new Promise<void>((resolve) => { releasePrevious = resolve; });
+  const previousResponse = new Promise<void>((resolve) => {
+    releasePrevious = resolve;
+  });
   let holdPrevious = false;
   let attempts = 0;
   let failPrevious = false;
@@ -1007,7 +1649,8 @@ test('photo timeline keeps the visible photo anchored when loading earlier pages
       attempts++;
       if (failPrevious) {
         return route.fulfill({
-          status: 400, json: { error: { code: 'BAD_REQUEST', message: 'Previous page unavailable' } },
+          status: 400,
+          json: { error: { code: 'BAD_REQUEST', message: 'Previous page unavailable' } },
         });
       }
       await previousResponse;
@@ -1018,18 +1661,26 @@ test('photo timeline keeps the visible photo anchored when loading earlier pages
   const rail = page.locator('[data-slot="photo-timeline"]');
   const slider = rail.getByRole('slider');
   await expect(rail).toHaveCSS('opacity', '0');
-  expect(await page.locator('[data-slot="photo-gallery"]')
-    .evaluate((element) => getComputedStyle(element).paddingRight)).toBe('0px');
+  expect(
+    await page
+      .locator('[data-slot="photo-gallery"]')
+      .evaluate((element) => getComputedStyle(element).paddingRight),
+  ).toBe('0px');
   const bounds = (await rail.boundingBox())!;
   expect(bounds.width).toBe(64);
-  expect(bounds.x + bounds.width).toBe(await page.evaluate(() => document.documentElement.clientWidth));
+  expect(bounds.x + bounds.width).toBe(
+    await page.evaluate(() => document.documentElement.clientWidth),
+  );
   const dateLabel = rail.locator('[data-slot="photo-timeline-label"]');
   const labelRight = await dateLabel.evaluate((element) => element.getBoundingClientRect().right);
   await page.mouse.move(bounds.x + 4, bounds.y + bounds.height * 0.9);
   await expect(rail).toHaveCSS('opacity', '1');
   expect((await rail.boundingBox())!.width).toBe(bounds.width);
-  expect(Math.abs(await dateLabel.evaluate((element) => element.getBoundingClientRect().right) - labelRight))
-    .toBeLessThan(1);
+  expect(
+    Math.abs(
+      (await dateLabel.evaluate((element) => element.getBoundingClientRect().right)) - labelRight,
+    ),
+  ).toBeLessThan(1);
   await page.mouse.click(bounds.x + 4, bounds.y + bounds.height * 0.9);
   await expect(page.locator('[data-photo-id="p0000054"]')).toBeInViewport();
   await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
@@ -1052,34 +1703,45 @@ test('photo timeline keeps the visible photo anchored when loading earlier pages
   await expect(page.locator('[data-slot="previous-photos"]').getByRole('status')).toBeVisible();
   releasePrevious?.();
   await expect(page.locator('[data-photo-id="p0000031"]')).toBeAttached();
-  await expect.poll(() => page.evaluate(async (before) => {
-    let largestShift = 0;
-    for (let frame = 0; frame < 5; frame++) {
-      await new Promise(requestAnimationFrame);
-      const tile = document.querySelector('[data-photo-id="p0000041"]');
-      largestShift = Math.max(largestShift, tile ? Math.abs(tile.getBoundingClientRect().top - before) : Infinity);
-    }
-    return largestShift;
-  }, before)).toBeLessThan(2);
+  await expect
+    .poll(() =>
+      page.evaluate(async (before) => {
+        let largestShift = 0;
+        for (let frame = 0; frame < 5; frame++) {
+          await new Promise(requestAnimationFrame);
+          const tile = document.querySelector('[data-photo-id="p0000041"]');
+          largestShift = Math.max(
+            largestShift,
+            tile ? Math.abs(tile.getBoundingClientRect().top - before) : Infinity,
+          );
+        }
+        return largestShift;
+      }, before),
+    )
+    .toBeLessThan(2);
   await page.mouse.wheel(0, 3000);
   await expect(page.locator('[data-photo-id="p0000060"]')).toBeInViewport();
   await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
   await expect(rail).toHaveCSS('opacity', '0');
-  expect(Math.abs(await dateLabel.evaluate((element) => element.getBoundingClientRect().right) - labelRight))
-    .toBeLessThan(1);
+  expect(
+    Math.abs(
+      (await dateLabel.evaluate((element) => element.getBoundingClientRect().right)) - labelRight,
+    ),
+  ).toBeLessThan(1);
 });
 
 test('paginates albums using the response total and merges boundary groups', async ({ page }) => {
   await mockApi(page);
-  const createAlbums = (count: number) => Array.from({ length: count }, (_, index) => ({
-    albumId: `a${String(index + 1).padStart(7, '0')}`,
-    title: `Album ${String(index + 1).padStart(3, '0')}`,
-    coverId: null,
-    pinned: false,
-    createdAt: date,
-    photosCount: 0,
-    cover: null,
-  }));
+  const createAlbums = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      albumId: `a${String(index + 1).padStart(7, '0')}`,
+      title: `Album ${String(index + 1).padStart(3, '0')}`,
+      coverId: null,
+      pinned: false,
+      createdAt: date,
+      photosCount: 0,
+      cover: null,
+    }));
   let albums = createAlbums(0);
   await page.route('**/api/v1/albums?**', (route) => {
     const url = new URL(route.request().url());
@@ -1088,7 +1750,9 @@ test('paginates albums using the response total and merges boundary groups', asy
     if (!albums.length) albums = createAlbums(take + 1);
     return route.fulfill({
       json: {
-        total: albums.length, skip, take,
+        total: albums.length,
+        skip,
+        take,
         groups: [{ title: '2026', albums: albums.slice(skip, skip + take) }],
       },
     });
@@ -1115,7 +1779,9 @@ test('paginates albums using the response total and merges boundary groups', asy
 test('paginates without duplicating timeline groups and changes grouping', async ({ page }) => {
   const pagination = await mockApi(page, (take) => take + 1);
   let releaseNextPage: (() => void) | undefined;
-  const nextPage = new Promise<void>((resolve) => { releaseNextPage = resolve; });
+  const nextPage = new Promise<void>((resolve) => {
+    releaseNextPage = resolve;
+  });
   let requests = 0;
   await page.route('**/api/v1/photos?**', async (route) => {
     const params = new URL(route.request().url()).searchParams;
@@ -1130,7 +1796,9 @@ test('paginates without duplicating timeline groups and changes grouping', async
   await expect(page.getByRole('button', { name: /^照片 p/ }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(pagination.pageSize);
   try {
-    await page.getByRole('button', { name: `照片 ${photo(pagination.pageSize).photoId}`, exact: true }).scrollIntoViewIfNeeded();
+    await page
+      .getByRole('button', { name: `照片 ${photo(pagination.pageSize).photoId}`, exact: true })
+      .scrollIntoViewIfNeeded();
     const loading = page.locator('[data-slot="infinite-scroll"]').getByRole('status');
     await expect(loading).toContainText('加载中');
     await page.mouse.wheel(0, 200);
@@ -1149,19 +1817,27 @@ test('paginates without duplicating timeline groups and changes grouping', async
 test('automatically fills a tall viewport until all photo pages are loaded', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 6000 });
   await page.addInitScript(() => {
-    localStorage.setItem('day-r-preferences', JSON.stringify({
-      state: { arrangement: 'grid', photoSize: 100 }, version: 0,
-    }));
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({
+        state: { arrangement: 'grid', photoSize: 100 },
+        version: 0,
+      }),
+    );
   });
   const pagination = await mockApi(page, (take) => take * 2 + 1);
   await page.goto('/photos');
   await expect(page.getByRole('button', { name: /^照片 p/ }).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(pagination.pageSize * 2 + 1);
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(
+    pagination.pageSize * 2 + 1,
+  );
   await expect(page.locator('[data-slot="infinite-scroll"]')).toHaveCount(0);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
-test('keeps loaded photos after a next-page error and waits for an explicit retry', async ({ page }) => {
+test('keeps loaded photos after a next-page error and waits for an explicit retry', async ({
+  page,
+}) => {
   const fixture = await mockApi(page, (take) => take + 1);
   let attempts = 0;
   await page.route('**/api/v1/photos?**', async (route) => {
@@ -1194,21 +1870,29 @@ test('keeps loaded photos after a next-page error and waits for an explicit retr
   expect(attempts).toBe(2);
 });
 
-test('keeps loaded-photo selection in the toolbar and adapts upload to viewport width', async ({ page }) => {
+test('keeps loaded-photo selection in the toolbar and adapts upload to viewport width', async ({
+  page,
+}) => {
   const pagination = await mockApi(page, (take) => take);
   await page.goto('/photos');
   const toolbar = page.locator('[data-slot="action-toolbar"]');
-  const uploadLabel = toolbar.getByRole('button', { name: '上传照片', exact: true }).locator('span');
+  const uploadLabel = toolbar
+    .getByRole('button', { name: '上传照片', exact: true })
+    .locator('span');
   await expect(uploadLabel).toBeVisible();
   await expect(uploadLabel).toHaveText('上传');
-  await expect(toolbar.getByRole('button', { name: '上传照片', exact: true }))
-    .toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(toolbar.getByRole('button', { name: '上传照片', exact: true })).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
   await toolbar.getByRole('button', { name: '上传照片', exact: true }).hover();
   await expect(page.getByRole('tooltip', { name: '上传照片', exact: true })).toBeVisible();
   await expect(toolbar.getByRole('button')).toHaveCount(4);
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(pagination.pageSize);
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
-  await expect(toolbar.getByRole('button', { name: /^筛选照片/, includeHidden: true })).toHaveCount(0);
+  await expect(toolbar.getByRole('button', { name: /^筛选照片/, includeHidden: true })).toHaveCount(
+    0,
+  );
   await toolbar.getByRole('button', { name: '取消选择', exact: true }).click();
   await expect(toolbar.getByRole('button', { name: '筛选照片', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 320, height: 640 });
@@ -1223,15 +1907,19 @@ test('keeps loaded-photo selection in the toolbar and adapts upload to viewport 
   expect(buttonBounds.y - tileBounds.y).toBeCloseTo(8, 0);
   await selectPhoto.click();
   await expect(toolbar.getByText('已选择：1', { exact: true })).toBeVisible();
-  await expect(toolbar.getByRole('button', { name: /^筛选照片/, includeHidden: true })).toHaveCount(0);
+  await expect(toolbar.getByRole('button', { name: /^筛选照片/, includeHidden: true })).toHaveCount(
+    0,
+  );
   await expect(page.getByRole('button', { name: '设为封面', exact: true })).toHaveCount(0);
   await toolbar.getByRole('button', { name: '选择已加载照片', exact: true }).click();
   await expect(toolbar.getByText(`已选择：${pagination.pageSize}`, { exact: true })).toBeVisible();
   await expect(toolbar.locator('hr')).toBeVisible();
-  expect(await page.getByText(`已选择：${pagination.pageSize}`, { exact: true }).evaluate((element) => {
-    const toolbar = element.closest('[data-slot="action-toolbar"]')!;
-    return getComputedStyle(element).color !== getComputedStyle(toolbar).color;
-  })).toBe(true);
+  expect(
+    await page.getByText(`已选择：${pagination.pageSize}`, { exact: true }).evaluate((element) => {
+      const toolbar = element.closest('[data-slot="action-toolbar"]')!;
+      return getComputedStyle(element).color !== getComputedStyle(toolbar).color;
+    }),
+  ).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await toolbar.getByRole('button', { name: '取消选择', exact: true }).click();
   await expect(toolbar.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
@@ -1239,12 +1927,18 @@ test('keeps loaded-photo selection in the toolbar and adapts upload to viewport 
 });
 
 for (const material of ['glass', 'solid']) {
-  test(`keeps the ${material} toolbar surface attached when timeline loading collapses a scrolled page`, async ({ page }) => {
+  test(`keeps the ${material} toolbar surface attached when timeline loading collapses a scrolled page`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.addInitScript((material) => {
-      localStorage.setItem('day-r-preferences', JSON.stringify({
-        state: { material }, version: 0,
-      }));
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({
+          state: { material },
+          version: 0,
+        }),
+      );
     }, material);
     await mockApi(page, 60);
     let pending: { timeline: string; response: Promise<void> } | undefined;
@@ -1258,17 +1952,26 @@ for (const material of ['glass', 'solid']) {
     await page.goto('/photos');
     const photos = page.getByRole('button', { name: /^照片 p/ });
     const surface = page.locator('[data-slot="toolbar-surface"]');
-    for (const [timeline, label] of [['day', '日'], ['month', '月'], ['year', '年'], ['none', '全部']]) {
+    for (const [timeline, label] of [
+      ['day', '日'],
+      ['month', '月'],
+      ['year', '年'],
+      ['none', '全部'],
+    ]) {
       await expect(photos.first()).toBeVisible();
-      await expect.poll(() => page.evaluate(() =>
-        document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThan(250);
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
+        .toBeGreaterThan(250);
       await page.evaluate(() => window.scrollTo(0, 200));
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
       await expect(surface).toHaveCSS('transform', 'none');
       let release = () => {};
       if (timeline !== 'none') {
         pending = {
-          timeline, response: new Promise<void>((resolve) => { release = resolve; }),
+          timeline,
+          response: new Promise<void>((resolve) => {
+            release = resolve;
+          }),
         };
       }
       const samples = page.evaluate(async () => {
@@ -1276,11 +1979,17 @@ for (const material of ['glass', 'solid']) {
         const start = performance.now();
         while (performance.now() - start < 800) {
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-          const toolbar = document.querySelector('[data-slot="action-toolbar"]')!.getBoundingClientRect();
-          const surface = document.querySelector('[data-slot="toolbar-surface"]')!.getBoundingClientRect();
+          const toolbar = document
+            .querySelector('[data-slot="action-toolbar"]')!
+            .getBoundingClientRect();
+          const surface = document
+            .querySelector('[data-slot="toolbar-surface"]')!
+            .getBoundingClientRect();
           frames.push({
-            x: surface.x - toolbar.x, y: surface.y - toolbar.y,
-            width: surface.width - toolbar.width, height: surface.height - toolbar.height,
+            x: surface.x - toolbar.x,
+            y: surface.y - toolbar.y,
+            width: surface.width - toolbar.width,
+            height: surface.height - toolbar.height,
           });
         }
         return frames;
@@ -1297,25 +2006,38 @@ for (const material of ['glass', 'solid']) {
       }
       const frames = await samples;
       expect(frames.length).toBeGreaterThan(5);
-      expect(frames.filter((frame) =>
-        Math.abs(frame.x - 1) > 1 || Math.abs(frame.y - 1) > 1 ||
-        Math.abs(frame.width + 2) > 1 || Math.abs(frame.height + 2) > 1,
-      )).toEqual([]);
+      expect(
+        frames.filter(
+          (frame) =>
+            Math.abs(frame.x - 1) > 1 ||
+            Math.abs(frame.y - 1) > 1 ||
+            Math.abs(frame.width + 2) > 1 ||
+            Math.abs(frame.height + 2) > 1,
+        ),
+      ).toEqual([]);
     }
   });
 }
 
-test('keeps photo layout dialog content still when switching layouts clamps page scroll', async ({ page }) => {
+test('keeps photo layout dialog content still when switching layouts clamps page scroll', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1000, height: 450 });
   await page.addInitScript(() => {
-    localStorage.setItem('day-r-preferences', JSON.stringify({
-      state: { arrangement: 'rows', photoSize: 250 }, version: 0,
-    }));
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({
+        state: { arrangement: 'rows', photoSize: 250 },
+        version: 0,
+      }),
+    );
   });
   await mockApi(page, 10);
   await page.goto('/photos');
   await expect(page.locator('[data-photo-id]')).toHaveCount(10);
-  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }),
+  );
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
   await page.getByRole('button', { name: '照片布局', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '照片布局' });
@@ -1343,16 +2065,20 @@ test('keeps photo layout dialog content still when switching layouts clamps page
   expect(maxShift).toBeLessThanOrEqual(1);
 });
 
-test('keeps album selection actions in the toolbar without shifting its background when scrolled', async ({ page }) => {
+test('keeps album selection actions in the toolbar without shifting its background when scrolled', async ({
+  page,
+}) => {
   await mockApi(page, 60);
   await page.goto('/albums/album001');
   await loadAllPhotoPages(page, 60);
   await page.evaluate(() => window.scrollTo(0, 600));
   const visibleIds = await page.locator('[data-photo-id]').evaluateAll((tiles) =>
-    tiles.filter((tile) => {
-      const box = tile.getBoundingClientRect();
-      return box.top > 80 && box.bottom < window.innerHeight;
-    }).map((tile) => tile.getAttribute('data-photo-id')!),
+    tiles
+      .filter((tile) => {
+        const box = tile.getBoundingClientRect();
+        return box.top > 80 && box.bottom < window.innerHeight;
+      })
+      .map((tile) => tile.getAttribute('data-photo-id')!),
   );
   expect(visibleIds.length).toBeGreaterThanOrEqual(2);
   const toolbar = page.locator('[data-slot="action-toolbar"]');
@@ -1395,11 +2121,15 @@ test('keeps album selection actions in the toolbar without shifting its backgrou
   }
 });
 
-test('keeps album selection actions reachable at 320px and disables cover while saving', async ({ page }) => {
+test('keeps album selection actions reachable at 320px and disables cover while saving', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await mockApi(page);
   let releaseCover: (() => void) | undefined;
-  const coverResponse = new Promise<void>((resolve) => { releaseCover = resolve; });
+  const coverResponse = new Promise<void>((resolve) => {
+    releaseCover = resolve;
+  });
   await page.route('**/albums/album001/cover', async (route) => {
     await coverResponse;
     await route.fallback();
@@ -1412,7 +2142,9 @@ test('keeps album selection actions reachable at 320px and disables cover while 
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  expect((await page.getByRole('link', { name: '返回', exact: true }).boundingBox())!.x).toBeGreaterThanOrEqual(0);
+  expect(
+    (await page.getByRole('link', { name: '返回', exact: true }).boundingBox())!.x,
+  ).toBeGreaterThanOrEqual(0);
   for (const label of ['移出相册', '删除']) {
     await more.focus();
     await page.keyboard.press('Enter');
@@ -1435,8 +2167,8 @@ test('keeps album selection actions reachable at 320px and disables cover while 
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
   try {
     await more.click();
-    const saving = page.waitForRequest((request) =>
-      request.method() === 'PUT' && request.url().endsWith('/albums/album001/cover'),
+    const saving = page.waitForRequest(
+      (request) => request.method() === 'PUT' && request.url().endsWith('/albums/album001/cover'),
     );
     await page.getByRole('menuitem', { name: '设为封面', exact: true }).click();
     expect((await saving).postDataJSON()).toEqual({ photoId: 'p0000001' });
@@ -1451,8 +2183,8 @@ test('keeps album selection actions reachable at 320px and disables cover while 
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
   await more.click();
   await page.getByRole('menuitem', { name: '移出相册', exact: true }).click();
-  const removed = page.waitForRequest((request) =>
-    request.method() === 'DELETE' && request.url().endsWith('/albums/album001/photos'),
+  const removed = page.waitForRequest(
+    (request) => request.method() === 'DELETE' && request.url().endsWith('/albums/album001/photos'),
   );
   const confirmation = page.getByRole('dialog', { name: '移出相册', exact: true });
   await confirmation.getByRole('button', { name: '移出相册', exact: true }).click();
@@ -1514,7 +2246,9 @@ test('opens a linkable viewer, navigates with arrows and closes with Escape', as
   await expect(dialog).toHaveCount(0);
 });
 
-test('resizes the viewer with its details sidebar and dismisses only the active layer', async ({ page }) => {
+test('resizes the viewer with its details sidebar and dismisses only the active layer', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   await page.goto('/photos');
@@ -1541,15 +2275,29 @@ test('resizes the viewer with its details sidebar and dismisses only the active 
   expect((await samples).some((width) => width > 961 && width < 1279)).toBe(true);
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(trigger).toHaveAttribute('aria-pressed', 'true');
-  expect(await toolbar.evaluate((element) => element.getBoundingClientRect().right)).toBeCloseTo(originalRight - 320, 0);
-  await expect.poll(() => viewer.locator('header').evaluate((element) => element.getBoundingClientRect().right)).toBeCloseTo(960, 0);
+  expect(await toolbar.evaluate((element) => element.getBoundingClientRect().right)).toBeCloseTo(
+    originalRight - 320,
+    0,
+  );
+  await expect
+    .poll(() =>
+      viewer.locator('header').evaluate((element) => element.getBoundingClientRect().right),
+    )
+    .toBeCloseTo(960, 0);
   const image = viewer.locator('[data-viewer-image="p0000001"]');
-  await expect.poll(() => image.evaluate((element) => {
-    const bounds = element.getBoundingClientRect();
-    return Math.abs(bounds.x + bounds.width / 2 - 480);
-  })).toBeLessThan(1);
+  await expect
+    .poll(() =>
+      image.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return Math.abs(bounds.x + bounds.width / 2 - 480);
+      }),
+    )
+    .toBeLessThan(1);
   const imageBounds = await image.boundingBox();
-  const ratio = await image.locator('img').first().evaluate((element: HTMLImageElement) => element.naturalWidth / element.naturalHeight);
+  const ratio = await image
+    .locator('img')
+    .first()
+    .evaluate((element: HTMLImageElement) => element.naturalWidth / element.naturalHeight);
   expect(imageBounds!.width / imageBounds!.height).toBeCloseTo(ratio, 2);
   expect(imageBounds!.width).toBeLessThanOrEqual(961);
   expect(imageBounds!.height).toBeLessThanOrEqual(801);
@@ -1571,7 +2319,9 @@ test('resizes the viewer with its details sidebar and dismisses only the active 
   await viewer.getByRole('button', { name: '加入相册', exact: true }).click();
   const picker = page.getByRole('dialog', { name: '加入相册', exact: true });
   await expect(picker.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
-  await expect.poll(() => picker.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await expect
+    .poll(() => picker.evaluate((element) => element.contains(document.activeElement)))
+    .toBe(true);
   await page.keyboard.press('Escape');
   await expect(picker).toHaveCount(0);
   await expect(panel).toBeVisible();
@@ -1587,13 +2337,17 @@ test('resizes the viewer with its details sidebar and dismisses only the active 
   await expect(page.getByRole('button', { name: '照片 p0000002', exact: true })).toBeFocused();
 });
 
-test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally dark', async ({ page }) => {
+test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally dark', async ({
+  page,
+}) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 360 });
   await mockApi(page);
   await page.goto('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
-  const viewer = page.locator('[role="dialog"]').filter({ has: page.locator('[data-viewer-backdrop]') });
+  const viewer = page
+    .locator('[role="dialog"]')
+    .filter({ has: page.locator('[data-viewer-backdrop]') });
   const trigger = viewer.locator('button[aria-pressed][aria-expanded]');
   const material = await viewer.locator('[data-slot="toolbar-surface"]').evaluate((element) => {
     const style = getComputedStyle(element);
@@ -1609,15 +2363,21 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
     await expect(panel).toHaveCSS('height', '360px');
     await expect(panel).toHaveCSS('background-color', material.background);
     await expect(panel).toHaveCSS('backdrop-filter', material.backdrop);
-    await expect.poll(() => panel.evaluate((element) => element.getBoundingClientRect().x)).toBeCloseTo(width - expectedWidth, 0);
+    await expect
+      .poll(() => panel.evaluate((element) => element.getBoundingClientRect().x))
+      .toBeCloseTo(width - expectedWidth, 0);
     await expect(panel.getByRole('heading', { name: '照片信息', exact: true })).toBeVisible();
     await expect(panel.getByText('Test Camera', { exact: true })).toBeVisible();
     expect(await panel.evaluate((element) => !!element.closest('.dark'))).toBe(true);
     await expect(page.locator('html')).not.toHaveClass(/dark/);
     const close = panel.getByRole('button', { name: '关闭', exact: true });
     const before = await close.boundingBox();
-    await panel.locator('.overflow-y-auto').evaluate((element) => { element.scrollTop = element.scrollHeight; });
-    expect(await panel.locator('.overflow-y-auto').evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await panel.locator('.overflow-y-auto').evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    expect(
+      await panel.locator('.overflow-y-auto').evaluate((element) => element.scrollTop),
+    ).toBeGreaterThan(0);
     await expect(close).toBeInViewport();
     expect((await close.boundingBox())!.y).toBeCloseTo(before!.y, 0);
   }
@@ -1692,14 +2452,20 @@ test('creates an album and manages membership and covers', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Journey', exact: true })).toHaveCount(0);
 });
 
-test('album photo picker keeps monthly cross-page edits separate from gallery preferences', async ({ page }) => {
+test('album photo picker keeps monthly cross-page edits separate from gallery preferences', async ({
+  page,
+}) => {
   const { membership } = await mockApi(page, 35);
   membership.delete(photo(1).photoId);
   membership.delete(photo(31).photoId);
   await page.addInitScript(() => {
-    localStorage.setItem('day-r-preferences', JSON.stringify({
-      state: { timeline: 'day', order: 'asc', arrangement: 'grid', photoSize: 220 }, version: 0,
-    }));
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({
+        state: { timeline: 'day', order: 'asc', arrangement: 'grid', photoSize: 220 },
+        version: 0,
+      }),
+    );
   });
   let payload: unknown;
   await page.route('**/api/v1/albums/album001/photos', async (route) => {
@@ -1710,7 +2476,8 @@ test('album photo picker keeps monthly cross-page edits separate from gallery pr
   await page.getByRole('button', { name: '添加照片', exact: true }).click();
   const picker = page.getByRole('dialog', { name: '添加照片到「Weekend」', exact: true });
   await expect(picker).toHaveAttribute('data-morph-origin', 'toolbar');
-  const select = (index: number) => picker.getByRole('button', { name: `选择 ${photo(index).photoId}`, exact: true });
+  const select = (index: number) =>
+    picker.getByRole('button', { name: `选择 ${photo(index).photoId}`, exact: true });
   await expect(select(1)).toHaveAttribute('aria-pressed', 'false');
   await expect(select(2)).toHaveAttribute('aria-pressed', 'true');
   await expect(picker.getByRole('heading', { name: /2026.*1月/ })).toHaveCount(1);
@@ -1719,35 +2486,47 @@ test('album photo picker keeps monthly cross-page edits separate from gallery pr
   await select(2).click();
   await expect(picker.getByRole('button', { name: '保存更改', exact: true })).toBeDisabled();
   await select(1).click();
-  await expect.poll(async () => {
-    const loaded = await picker.getByRole('button', { name: /^照片 p/ }).count();
-    if (loaded < 35) {
-      await picker.locator('[data-slot="photo-picker-scroll"]').evaluate((element) => {
-        element.scrollTop = element.scrollHeight;
-      });
-    }
-    return loaded;
-  }).toBe(35);
+  await expect
+    .poll(async () => {
+      const loaded = await picker.getByRole('button', { name: /^照片 p/ }).count();
+      if (loaded < 35) {
+        await picker.locator('[data-slot="photo-picker-scroll"]').evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+        });
+      }
+      return loaded;
+    })
+    .toBe(35);
   await select(31).click();
   await expect(select(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(picker.getByRole('status')).toHaveText('将添加 2 张 · 移除 0 张');
   await picker.getByRole('button', { name: '保存更改', exact: true }).click();
   await expect(picker).toHaveCount(0);
-  expect(payload).toEqual({ addPhotoIds: [photo(1).photoId, photo(31).photoId], removePhotoIds: [] });
+  expect(payload).toEqual({
+    addPhotoIds: [photo(1).photoId, photo(31).photoId],
+    removePhotoIds: [],
+  });
   expect(membership.size).toBe(35);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('day-r-preferences')!).state))
-    .toMatchObject({ timeline: 'day', order: 'asc', arrangement: 'grid', photoSize: 220 });
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('day-r-preferences')!).state),
+  ).toMatchObject({ timeline: 'day', order: 'asc', arrangement: 'grid', photoSize: 220 });
 });
 
-test('album photo picker toggles loaded groups and confirms bulk removal without editing unseen photos', async ({ page }) => {
+test('album photo picker toggles loaded groups and confirms bulk removal without editing unseen photos', async ({
+  page,
+}) => {
   const { membership } = await mockApi(page, 15);
   membership.delete(photo(1).photoId);
   membership.delete(photo(2).photoId);
   await page.setViewportSize({ width: 640, height: 800 });
   await page.addInitScript(() => {
-    localStorage.setItem('day-r-preferences', JSON.stringify({
-      state: { arrangement: 'grid', photoSize: 220 }, version: 0,
-    }));
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({
+        state: { arrangement: 'grid', photoSize: 220 },
+        version: 0,
+      }),
+    );
   });
   let payload: unknown;
   await page.route('**/api/v1/albums/album001/photos', async (route) => {
@@ -1769,7 +2548,10 @@ test('album photo picker toggles loaded groups and confirms bulk removal without
     element.scrollTop = element.scrollHeight;
   });
   await expect(picker.getByRole('button', { name: /^照片 p/ })).toHaveCount(15);
-  await expect(picker.getByRole('button', { name: '选择 p0000015', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(picker.getByRole('button', { name: '选择 p0000015', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(picker.getByRole('status')).toHaveText('将添加 0 张 · 移除 8 张');
   await picker.getByRole('button', { name: '保存更改', exact: true }).click();
   const confirmation = page.getByRole('dialog', { name: '确认从相册移除照片？', exact: true });
@@ -1781,10 +2563,14 @@ test('album photo picker toggles loaded groups and confirms bulk removal without
     addPhotoIds: [],
     removePhotoIds: Array.from({ length: 8 }, (_, index) => photo(index + 3).photoId),
   });
-  expect([...membership]).toEqual(Array.from({ length: 5 }, (_, index) => photo(index + 11).photoId));
+  expect([...membership]).toEqual(
+    Array.from({ length: 5 }, (_, index) => photo(index + 11).photoId),
+  );
 });
 
-test('album photo picker retries initial and next-page failures without losing membership edits', async ({ page }) => {
+test('album photo picker retries initial and next-page failures without losing membership edits', async ({
+  page,
+}) => {
   await mockApi(page, 15);
   let firstPageFails = true;
   let nextPageFails = true;
@@ -1793,7 +2579,12 @@ test('album photo picker retries initial and next-page failures without losing m
     if (skip === 0 ? firstPageFails : nextPageFails) {
       return route.fulfill({
         status: 503,
-        json: { error: { code: 'UNAVAILABLE', message: skip === 0 ? 'Picker first page failed' : 'Picker next page failed' } },
+        json: {
+          error: {
+            code: 'UNAVAILABLE',
+            message: skip === 0 ? 'Picker first page failed' : 'Picker next page failed',
+          },
+        },
       });
     }
     return route.fallback();
@@ -1818,14 +2609,21 @@ test('album photo picker retries initial and next-page failures without losing m
   await picker.getByRole('button', { name: '重试', exact: true }).click();
   await expect(picker.getByRole('button', { name: /^照片 p/ })).toHaveCount(15);
   await expect(first).toHaveAttribute('aria-pressed', 'false');
-  await expect(picker.getByRole('button', { name: '选择 p0000015', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(picker.getByRole('button', { name: '选择 p0000015', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await picker.getByRole('button', { name: '取消', exact: true }).click();
-  await page.getByRole('dialog', { name: '放弃更改', exact: true })
-    .getByRole('button', { name: '放弃更改', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: '放弃更改', exact: true })
+    .getByRole('button', { name: '放弃更改', exact: true })
+    .click();
   await expect(picker).toHaveCount(0);
 });
 
-test('album photo picker confirms removals only on save and retains edits after failure', async ({ page }) => {
+test('album photo picker confirms removals only on save and retains edits after failure', async ({
+  page,
+}) => {
   const { membership } = await mockApi(page, 3);
   membership.delete(photo(3).photoId);
   let saves = 0;
@@ -1834,9 +2632,11 @@ test('album photo picker confirms removals only on save and retains edits after 
     if (route.request().method() !== 'PATCH') return route.fallback();
     saves += 1;
     payload = route.request().postDataJSON();
-    if (saves === 1) return route.fulfill({
-      status: 500, json: { error: { code: 'INTERNAL_SERVER_ERROR', message: 'Save failed; retry' } },
-    });
+    if (saves === 1)
+      return route.fulfill({
+        status: 500,
+        json: { error: { code: 'INTERNAL_SERVER_ERROR', message: 'Save failed; retry' } },
+      });
     return route.fallback();
   });
   await page.goto('/albums/album001');
@@ -1859,8 +2659,14 @@ test('album photo picker confirms removals only on save and retains edits after 
   await save.click();
   await confirmation.getByRole('button', { name: '确认并保存', exact: true }).click();
   await expect(picker).toContainText('Save failed; retry');
-  await expect(picker.getByRole('button', { name: '选择 p0000001', exact: true })).toHaveAttribute('aria-pressed', 'false');
-  await expect(picker.getByRole('button', { name: '选择 p0000003', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(picker.getByRole('button', { name: '选择 p0000001', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await expect(picker.getByRole('button', { name: '选择 p0000003', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   expect(membership.has(photo(1).photoId)).toBe(true);
   await save.click();
   await confirmation.getByRole('button', { name: '确认并保存', exact: true }).click();
@@ -1877,15 +2683,23 @@ for (const [width, theme, material, reducedMotion] of [
   [1280, 'light', 'glass', 'no-preference'],
   [320, 'dark', 'solid', 'reduce'],
 ] as const) {
-  test(`album photo picker supports empty albums and discard at ${width}px ${theme} ${material}`, async ({ page }, testInfo) => {
+  test(`album photo picker supports empty albums and discard at ${width}px ${theme} ${material}`, async ({
+    page,
+  }, testInfo) => {
     const { membership } = await mockApi(page, 3);
     membership.clear();
     await page.setViewportSize({ width, height: 812 });
     await page.emulateMedia({ reducedMotion });
-    await page.addInitScript(({ theme, material }) => {
-      localStorage.setItem('theme', theme);
-      localStorage.setItem('day-r-preferences', JSON.stringify({ state: { material }, version: 0 }));
-    }, { theme, material });
+    await page.addInitScript(
+      ({ theme, material }) => {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem(
+          'day-r-preferences',
+          JSON.stringify({ state: { material }, version: 0 }),
+        );
+      },
+      { theme, material },
+    );
     await page.goto('/albums/album001');
     const trigger = page.getByRole('button', { name: '添加照片', exact: true }).last();
     const shell = page.locator('[data-slot="shell-bar"]');
@@ -1902,24 +2716,37 @@ for (const [width, theme, material, reducedMotion] of [
     await expect(shellContent).toHaveJSProperty('inert', true);
     const panelBox = (await picker.locator('[data-shell-panel]').boundingBox())!;
     expect(Math.abs(panelBox.x + panelBox.width / 2 - width / 2)).toBeLessThanOrEqual(2);
-    expect(Math.abs(panelBox.y + panelBox.height - shellBox.y - shellBox.height)).toBeLessThanOrEqual(2);
-    expect(opening.filter((frame) =>
-      Math.abs(frame.panelCenterX - width / 2) > 2 ||
-      Math.abs(frame.textScale - 1) > 0.05 || frame.closeOutside ||
-      Math.abs(frame.closeScale - 1) > 0.05,
-    )).toEqual([]);
+    expect(
+      Math.abs(panelBox.y + panelBox.height - shellBox.y - shellBox.height),
+    ).toBeLessThanOrEqual(2);
+    expect(
+      opening.filter(
+        (frame) =>
+          Math.abs(frame.panelCenterX - width / 2) > 2 ||
+          Math.abs(frame.textScale - 1) > 0.05 ||
+          frame.closeOutside ||
+          Math.abs(frame.closeScale - 1) > 0.05,
+      ),
+    ).toEqual([]);
     await picker.getByRole('button', { name: '照片 p0000001', exact: true }).click();
     await expect(picker.getByRole('button', { name: '保存更改', exact: true })).toBeInViewport();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
     const box = await picker.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: testInfo.outputPath('album-photo-picker.png'), animations: 'disabled' });
+    await page.screenshot({
+      path: testInfo.outputPath('album-photo-picker.png'),
+      animations: 'disabled',
+    });
     await page.keyboard.press('Escape');
     const discard = page.getByRole('dialog', { name: '放弃更改', exact: true });
     await expect(discard).not.toHaveAttribute('data-morph-origin');
     await discard.getByRole('button', { name: '取消', exact: true }).click();
-    await expect(picker.getByRole('button', { name: '选择 p0000001', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      picker.getByRole('button', { name: '选择 p0000001', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
     await picker.getByRole('button', { name: '重置更改', exact: true }).click();
     await expect(picker.getByRole('button', { name: '保存更改', exact: true })).toBeDisabled();
     await picker.getByRole('button', { name: '照片 p0000001', exact: true }).click();
@@ -1932,7 +2759,9 @@ for (const [width, theme, material, reducedMotion] of [
     await expect(shellContent).toHaveCSS('opacity', '1');
     expect(membership.size).toBe(0);
     await trigger.click();
-    await expect(picker.getByRole('button', { name: '选择 p0000001', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await expect(
+      picker.getByRole('button', { name: '选择 p0000001', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'false');
     await expect(picker.getByRole('button', { name: '保存更改', exact: true })).toBeDisabled();
     await picker.getByRole('button', { name: '照片 p0000001', exact: true }).click();
     await picker.getByRole('button', { name: '保存更改', exact: true }).click();
@@ -1943,15 +2772,21 @@ for (const [width, theme, material, reducedMotion] of [
 
 for (const origin of ['toolbar', 'shell'] as const) {
   for (const arrangement of ['rows', 'masonry', 'grid', 'square'] as const) {
-    test(`resizes an open album picker in both directions: ${origin} ${arrangement}`, async ({ page }) => {
+    test(`resizes an open album picker in both directions: ${origin} ${arrangement}`, async ({
+      page,
+    }) => {
       const { membership } = await mockApi(page, 12, [2, 0.6, 1.5]);
       if (origin === 'shell') membership.clear();
       else membership.delete(photo(2).photoId);
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.addInitScript((arrangement) => {
-        localStorage.setItem('day-r-preferences', JSON.stringify({
-          state: { arrangement, photoSize: 160 }, version: 0,
-        }));
+        localStorage.setItem(
+          'day-r-preferences',
+          JSON.stringify({
+            state: { arrangement, photoSize: 160 },
+            version: 0,
+          }),
+        );
       }, arrangement);
       await page.goto('/albums/album001');
       await page.getByRole('button', { name: '添加照片', exact: true }).last().click();
@@ -1965,21 +2800,32 @@ for (const origin of ['toolbar', 'shell'] as const) {
         { width: 375, height: 667 },
       ]) {
         await page.setViewportSize(viewport);
-        await expect.poll(() => picker.evaluate((element) => {
-          const panel = element.querySelector('[data-shell-panel], [data-toolbar-panel]')!;
-          const body = element.querySelector('[data-slot="toolbar-panel-body"]')!;
-          const scroll = element.querySelector('[data-slot="photo-picker-scroll"]')!;
-          const bounds = panel.getBoundingClientRect();
-          return Math.max(
-            0, -bounds.left, bounds.right - window.innerWidth,
-            body.scrollWidth - body.clientWidth,
-            scroll.scrollWidth - scroll.clientWidth,
-          );
-        })).toBeLessThanOrEqual(1);
-        await expect(picker.getByRole('button', { name: '保存更改', exact: true })).toBeInViewport({ ratio: 1 });
-        await expect(picker.getByRole('button', { name: '上传照片', exact: true })).toBeInViewport({ ratio: 1 });
-        await expect(picker.getByRole('button', { name: '选择 p0000002', exact: true }))
-          .toHaveAttribute('aria-pressed', 'true');
+        await expect
+          .poll(() =>
+            picker.evaluate((element) => {
+              const panel = element.querySelector('[data-shell-panel], [data-toolbar-panel]')!;
+              const body = element.querySelector('[data-slot="toolbar-panel-body"]')!;
+              const scroll = element.querySelector('[data-slot="photo-picker-scroll"]')!;
+              const bounds = panel.getBoundingClientRect();
+              return Math.max(
+                0,
+                -bounds.left,
+                bounds.right - window.innerWidth,
+                body.scrollWidth - body.clientWidth,
+                scroll.scrollWidth - scroll.clientWidth,
+              );
+            }),
+          )
+          .toBeLessThanOrEqual(1);
+        await expect(picker.getByRole('button', { name: '保存更改', exact: true })).toBeInViewport({
+          ratio: 1,
+        });
+        await expect(picker.getByRole('button', { name: '上传照片', exact: true })).toBeInViewport({
+          ratio: 1,
+        });
+        await expect(
+          picker.getByRole('button', { name: '选择 p0000002', exact: true }),
+        ).toHaveAttribute('aria-pressed', 'true');
       }
     });
   }
@@ -1989,14 +2835,20 @@ for (const appearance of [
   { width: 1280, theme: 'light', material: 'glass', empty: false, origin: 'toolbar' },
   { width: 320, theme: 'dark', material: 'solid', empty: true, origin: 'shell' },
 ] as const) {
-  test(`album add photos contains local upload without losing selection: ${appearance.width}`, async ({ page }, testInfo) => {
+  test(`album add photos contains local upload without losing selection: ${appearance.width}`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width: appearance.width, height: 812 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(({ theme, material }) => {
       localStorage.setItem('theme', theme);
-      localStorage.setItem('day-r-preferences', JSON.stringify({
-        state: { material, arrangement: 'grid', photoSize: 160 }, version: 0,
-      }));
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({
+          state: { material, arrangement: 'grid', photoSize: 160 },
+          version: 0,
+        }),
+      );
     }, appearance);
     const { membership } = await mockApi(page, 3);
     if (appearance.empty) membership.clear();
@@ -2004,10 +2856,11 @@ for (const appearance of [
     let uploads = 0;
     await page.route('**/api/v1/photos/upload', async (route) => {
       uploads += 1;
-      if (uploads === 1) return route.fulfill({
-        status: 400,
-        json: { error: { code: 'BAD_REQUEST', message: 'Destination is not writable' } },
-      });
+      if (uploads === 1)
+        return route.fulfill({
+          status: 400,
+          json: { error: { code: 'BAD_REQUEST', message: 'Destination is not writable' } },
+        });
       return route.fallback();
     });
     await page.goto('/albums/album001');
@@ -2031,7 +2884,9 @@ for (const appearance of [
     await expect(picker).toHaveCount(0);
     await (await cancelledChooser).setFiles([]);
     await expect(picker).toBeVisible();
-    await expect(picker.getByRole('button', { name: '选择 p0000002', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      picker.getByRole('button', { name: '选择 p0000002', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
     const file = { name: 'test.avif', mimeType: 'image/avif', buffer: smallAvif };
     const chooser = page.waitForEvent('filechooser');
     await uploadButton.click();
@@ -2044,7 +2899,9 @@ for (const appearance of [
     await expect(upload).toHaveCount(0);
     await expect(picker).toBeVisible();
     await expect(picker.locator(':focus')).toBeVisible();
-    await expect(picker.getByRole('button', { name: '选择 p0000002', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      picker.getByRole('button', { name: '选择 p0000002', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
     const retryChooser = page.waitForEvent('filechooser');
     await uploadButton.click();
     await (await retryChooser).setFiles(file);
@@ -2056,8 +2913,8 @@ for (const appearance of [
     await upload.getByRole('button', { name: '上传 1 张照片', exact: true }).click();
     await expect(upload.getByRole('alert')).toContainText('Destination is not writable');
     await expect(upload.getByRole('combobox', { name: '上传目标目录' })).toHaveText('/photos');
-    const submitted = page.waitForRequest((request) =>
-      request.method() === 'POST' && request.url().endsWith('/photos/upload'),
+    const submitted = page.waitForRequest(
+      (request) => request.method() === 'POST' && request.url().endsWith('/photos/upload'),
     );
     await upload.getByRole('button', { name: '上传 1 张照片', exact: true }).click();
     const request = await submitted;
@@ -2072,13 +2929,22 @@ for (const appearance of [
     await expect(upload).toHaveCount(0);
     await expect(picker).toBeVisible();
     await expect(picker.locator(':focus')).toBeVisible();
-    await expect(picker.getByRole('button', { name: '选择 p0000002', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      picker.getByRole('button', { name: '选择 p0000002', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
     await expect(picker.getByRole('button', { name: '保存更改', exact: true })).toBeInViewport();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(appearance.width);
-    await page.screenshot({ path: testInfo.outputPath('album-add-with-upload.png'), animations: 'disabled' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      appearance.width,
+    );
+    await page.screenshot({
+      path: testInfo.outputPath('album-add-with-upload.png'),
+      animations: 'disabled',
+    });
     await picker.getByRole('button', { name: '取消', exact: true }).click();
-    await page.getByRole('dialog', { name: '放弃更改', exact: true })
-      .getByRole('button', { name: '放弃更改', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: '放弃更改', exact: true })
+      .getByRole('button', { name: '放弃更改', exact: true })
+      .click();
     await expect(picker).toHaveCount(0);
     expect(uploads).toBe(2);
     expect(membership.has(photo(2).photoId)).toBe(false);
@@ -2120,9 +2986,11 @@ test('morphs album-list rename and delete dialogs from the shell', async ({ page
       contentSelector: '[data-slot="shell-content"]',
     },
   );
-  expect(closing.some((frame) =>
-    frame.panelHeight > sourceHeight + 5 && frame.panelHeight < panelHeight - 5,
-  )).toBe(true);
+  expect(
+    closing.some(
+      (frame) => frame.panelHeight > sourceHeight + 5 && frame.panelHeight < panelHeight - 5,
+    ),
+  ).toBe(true);
   await expect(page.getByRole('link', { name: /Weekend/ })).toHaveCount(0);
   await expect(shell).toHaveAttribute('data-expanded', 'false');
   await expect(content).toHaveJSProperty('inert', false);
@@ -2130,7 +2998,15 @@ test('morphs album-list rename and delete dialogs from the shell', async ({ page
 
 async function sampleViewer(page: Page, action: () => Promise<unknown>) {
   const samples = page.evaluate(async () => {
-    const frames: { id: string; x: number; y: number; width: number; height: number; clip: string; layers: number }[] = [];
+    const frames: {
+      id: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      clip: string;
+      layers: number;
+    }[] = [];
     const start = performance.now();
     while (performance.now() - start < 750) {
       const layers = document.querySelectorAll('[data-viewer-image]');
@@ -2156,68 +3032,100 @@ async function sampleViewer(page: Page, action: () => Promise<unknown>) {
   return samples;
 }
 
-singleDensityTest('morphs from a decoded thumbnail, upgrades resolution and closes to the current photo', async ({ page }, testInfo) => {
-  await mockApi(page, 12, [2, 0.6, 1.5]);
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  await page.route('**/thumbnails?type=lg*', async (route) => {
-    await gate;
-    await route.fallback();
-  });
+singleDensityTest(
+  'morphs from a decoded thumbnail, upgrades resolution and closes to the current photo',
+  async ({ page }, testInfo) => {
+    await mockApi(page, 12, [2, 0.6, 1.5]);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/thumbnails?type=lg*', async (route) => {
+      await gate;
+      await route.fallback();
+    });
 
-  try {
-    await page.goto('/photos');
-    const source = page.locator('[data-photo-id="p0000001"]');
-    await expect.poll(() => source.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0 && getComputedStyle(image).opacity === '1')).toBe(true);
-    const thumbnailWidth = await source.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth);
-    const sourceBounds = await source.boundingBox();
-    const opening = await sampleViewer(page, () => source.getByRole('button', { name: /^照片 p/ }).click());
-    const dialog = page.getByRole('dialog');
-    const frame = dialog.locator('[data-viewer-image="p0000001"]');
-    await expect(frame).toHaveAttribute('data-resolution', 'md');
-    const full = await frame.locator('img').first().boundingBox();
-    expect(sourceBounds).not.toBeNull();
-    expect(full).not.toBeNull();
-    expect(opening.some(({ width }) => width > sourceBounds!.width + 5 && width < full!.width - 5)).toBe(true);
-    expect(opening.every(({ width, height }) => Math.abs(width / height - 2) < 0.01)).toBe(true);
-    expect(opening[0].width).toBeLessThan(full!.width * 0.7);
+    try {
+      await page.goto('/photos');
+      const source = page.locator('[data-photo-id="p0000001"]');
+      await expect
+        .poll(() =>
+          source
+            .locator('img')
+            .evaluate(
+              (image: HTMLImageElement) =>
+                image.complete && image.naturalWidth > 0 && getComputedStyle(image).opacity === '1',
+            ),
+        )
+        .toBe(true);
+      const thumbnailWidth = await source
+        .locator('img')
+        .evaluate((image: HTMLImageElement) => image.naturalWidth);
+      const sourceBounds = await source.boundingBox();
+      const opening = await sampleViewer(page, () =>
+        source.getByRole('button', { name: /^照片 p/ }).click(),
+      );
+      const dialog = page.getByRole('dialog');
+      const frame = dialog.locator('[data-viewer-image="p0000001"]');
+      await expect(frame).toHaveAttribute('data-resolution', 'md');
+      const full = await frame.locator('img').first().boundingBox();
+      expect(sourceBounds).not.toBeNull();
+      expect(full).not.toBeNull();
+      expect(
+        opening.some(({ width }) => width > sourceBounds!.width + 5 && width < full!.width - 5),
+      ).toBe(true);
+      expect(opening.every(({ width, height }) => Math.abs(width / height - 2) < 0.01)).toBe(true);
+      expect(opening[0].width).toBeLessThan(full!.width * 0.7);
 
-    release();
-    await expect(frame).toHaveAttribute('data-resolution', 'lg');
-    const large = frame.locator('img[src*="type=lg"]');
-    await expect.poll(() => large.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(thumbnailWidth * 4);
-    const upgraded = await large.boundingBox();
-    expect(upgraded!.width).toBeCloseTo(full!.width, 0);
-    expect(upgraded!.height).toBeCloseTo(full!.height, 0);
-    await page.screenshot({ path: testInfo.outputPath('viewer-large.png') });
+      release();
+      await expect(frame).toHaveAttribute('data-resolution', 'lg');
+      const large = frame.locator('img[src*="type=lg"]');
+      await expect
+        .poll(() => large.evaluate((image: HTMLImageElement) => image.naturalWidth))
+        .toBe(thumbnailWidth * 4);
+      const upgraded = await large.boundingBox();
+      expect(upgraded!.width).toBeCloseTo(full!.width, 0);
+      expect(upgraded!.height).toBeCloseTo(full!.height, 0);
+      await page.screenshot({ path: testInfo.outputPath('viewer-large.png') });
 
-    await page.keyboard.press('ArrowRight');
-    const current = dialog.locator('[data-viewer-image="p0000002"]');
-    await expect(current).toHaveAttribute('data-resolution', 'lg');
-    await expect(dialog.locator('[data-viewer-image]')).toHaveCount(1);
-    await page.screenshot({ path: testInfo.outputPath('viewer-portrait.png') });
-    const destination = page.locator('[data-photo-id="p0000002"]');
-    const destinationBounds = await destination.boundingBox();
-    const closing = await sampleViewer(page, () => dialog.getByRole('button', { name: '关闭', exact: true }).click());
-    await expect(dialog).toHaveCount(0);
-    expect(closing.some(({ height }) => height > destinationBounds!.height + 5 && height < 650)).toBe(true);
-    const last = closing.at(-1)!;
-    expect(Math.abs(last.x - destinationBounds!.x)).toBeLessThan(3);
-    expect(Math.abs(last.y - destinationBounds!.y)).toBeLessThan(3);
-    expect(Math.abs(last.height - destinationBounds!.height)).toBeLessThan(3);
-    await expect(destination.getByRole('button', { name: /^照片 p/ })).toBeFocused();
-    await expect(destination).not.toHaveClass(/opacity-0/);
-  } finally {
-    release();
-  }
-});
+      await page.keyboard.press('ArrowRight');
+      const current = dialog.locator('[data-viewer-image="p0000002"]');
+      await expect(current).toHaveAttribute('data-resolution', 'lg');
+      await expect(dialog.locator('[data-viewer-image]')).toHaveCount(1);
+      await page.screenshot({ path: testInfo.outputPath('viewer-portrait.png') });
+      const destination = page.locator('[data-photo-id="p0000002"]');
+      const destinationBounds = await destination.boundingBox();
+      const closing = await sampleViewer(page, () =>
+        dialog.getByRole('button', { name: '关闭', exact: true }).click(),
+      );
+      await expect(dialog).toHaveCount(0);
+      expect(
+        closing.some(({ height }) => height > destinationBounds!.height + 5 && height < 650),
+      ).toBe(true);
+      const last = closing.at(-1)!;
+      expect(Math.abs(last.x - destinationBounds!.x)).toBeLessThan(3);
+      expect(Math.abs(last.y - destinationBounds!.y)).toBeLessThan(3);
+      expect(Math.abs(last.height - destinationBounds!.height)).toBeLessThan(3);
+      await expect(destination.getByRole('button', { name: /^照片 p/ })).toBeFocused();
+      await expect(destination).not.toHaveClass(/opacity-0/);
+    } finally {
+      release();
+    }
+  },
+);
 
-test('retains the current image on slow or failed navigation and ignores stale decodes', async ({ page }) => {
+test('retains the current image on slow or failed navigation and ignores stale decodes', async ({
+  page,
+}) => {
   await mockApi(page, 6);
   let releaseNext!: () => void;
   let releaseStale!: () => void;
-  const nextGate = new Promise<void>((resolve) => { releaseNext = resolve; });
-  const staleGate = new Promise<void>((resolve) => { releaseStale = resolve; });
+  const nextGate = new Promise<void>((resolve) => {
+    releaseNext = resolve;
+  });
+  const staleGate = new Promise<void>((resolve) => {
+    releaseStale = resolve;
+  });
   let fail = true;
   await page.route('**/photos/p0000002/thumbnails?type=lg*', async (route) => {
     await nextGate;
@@ -2236,34 +3144,58 @@ test('retains the current image on slow or failed navigation and ignores stale d
     await page.goto('/photos');
     await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.locator('[data-viewer-image="p0000001"]')).toHaveAttribute('data-resolution', 'lg');
+    await expect(dialog.locator('[data-viewer-image="p0000001"]')).toHaveAttribute(
+      'data-resolution',
+      'lg',
+    );
     await page.keyboard.press('ArrowRight');
     await expect(page).toHaveURL(/photo=p0000002/);
-    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-viewer-image', 'p0000001');
+    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute(
+      'data-viewer-image',
+      'p0000001',
+    );
     await expect(dialog.getByText('加载中…')).toBeVisible();
     await expect(dialog.getByRole('button', { name: '删除', exact: true })).toBeDisabled();
     releaseNext();
     const error = dialog.getByRole('alert').filter({ hasText: '图片加载失败' });
     await expect(error).toBeVisible();
-    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-viewer-image', 'p0000001');
+    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute(
+      'data-viewer-image',
+      'p0000001',
+    );
     fail = false;
     await error.getByRole('button', { name: '重试' }).click();
-    await expect(dialog.locator('[data-viewer-image="p0000002"]')).toHaveAttribute('data-resolution', 'lg');
+    await expect(dialog.locator('[data-viewer-image="p0000002"]')).toHaveAttribute(
+      'data-resolution',
+      'lg',
+    );
     const samples = await sampleViewer(page, async () => {
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('ArrowRight');
     });
     await expect(page).toHaveURL(/photo=p0000004/);
-    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-viewer-image', 'p0000004');
+    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute(
+      'data-viewer-image',
+      'p0000004',
+    );
     expect(Math.max(...samples.map(({ layers }) => layers))).toBeLessThanOrEqual(2);
     releaseStale();
-    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-viewer-image', 'p0000004');
+    await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute(
+      'data-viewer-image',
+      'p0000004',
+    );
     await page.goBack();
     await expect(dialog).toHaveCount(0);
     await page.goForward();
-    await expect(dialog.locator('[data-viewer-image="p0000004"]')).toHaveAttribute('data-resolution', 'lg');
+    await expect(dialog.locator('[data-viewer-image="p0000004"]')).toHaveAttribute(
+      'data-resolution',
+      'lg',
+    );
     await page.reload();
-    await expect(dialog.locator('[data-viewer-image="p0000004"]')).toHaveAttribute('data-resolution', 'lg');
+    await expect(dialog.locator('[data-viewer-image="p0000004"]')).toHaveAttribute(
+      'data-resolution',
+      'lg',
+    );
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
   } finally {
@@ -2272,10 +3204,14 @@ test('retains the current image on slow or failed navigation and ignores stale d
   }
 });
 
-test('handles direct-link decode failures, missing close targets and narrow viewports', async ({ page }) => {
+test('handles direct-link decode failures, missing close targets and narrow viewports', async ({
+  page,
+}) => {
   await mockApi(page);
   const broken = '**/photos/p0000001/thumbnails?type=lg*';
-  await page.route(broken, (route) => route.fulfill({ contentType: 'image/jpeg', body: 'not an image' }));
+  await page.route(broken, (route) =>
+    route.fulfill({ contentType: 'image/jpeg', body: 'not an image' }),
+  );
   await page.goto('/photos?photo=p0000001');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('alert').filter({ hasText: '图片加载失败' })).toBeVisible();
@@ -2287,7 +3223,10 @@ test('handles direct-link decode failures, missing close targets and narrow view
   await page.getByRole('button', { name: '照片 p0000002', exact: true }).click();
   await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
   await dialog.getByRole('button', { name: '删除', exact: true }).click();
-  await page.getByRole('dialog', { name: '删除', exact: true }).getByRole('button', { name: '删除', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: '删除', exact: true })
+    .getByRole('button', { name: '删除', exact: true })
+    .click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('[data-photo-id="p0000002"]')).toHaveCount(0);
 
@@ -2295,15 +3234,25 @@ test('handles direct-link decode failures, missing close targets and narrow view
   await page.goto('/photos?photo=p0000001');
   const image = dialog.locator('[data-viewer-image]');
   await expect(image).toHaveAttribute('data-resolution', 'lg');
-  await expect.poll(async () => {
-    const bounds = await image.boundingBox();
-    return !!bounds && bounds.x >= -1 && bounds.y >= -1 && bounds.x + bounds.width <= 391 && bounds.y + bounds.height <= 845;
-  }).toBe(true);
+  await expect
+    .poll(async () => {
+      const bounds = await image.boundingBox();
+      return (
+        !!bounds &&
+        bounds.x >= -1 &&
+        bounds.y >= -1 &&
+        bounds.x + bounds.width <= 391 &&
+        bounds.y + bounds.height <= 845
+      );
+    })
+    .toBe(true);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
 
-test('reverses an interrupted close and does not dismiss twice before history updates', async ({ page }) => {
+test('reverses an interrupted close and does not dismiss twice before history updates', async ({
+  page,
+}) => {
   await mockApi(page);
   await page.goto('/albums');
   await page.goto('/photos');
@@ -2312,8 +3261,12 @@ test('reverses an interrupted close and does not dismiss twice before history up
   await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
   await page.evaluate(() => {
     const viewer = document.querySelector('[role="dialog"]')!;
-    viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    viewer.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    viewer.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
   });
   await expect(page).toHaveURL(/\/photos$/);
   await expect(dialog).toHaveCount(0);
@@ -2325,13 +3278,17 @@ test('reverses an interrupted close and does not dismiss twice before history up
   await expect(dialog).toHaveCount(1);
   await page.goForward();
   await expect(page).toHaveURL(/photo=p0000001/);
-  await expect.poll(async () => (await dialog.locator('[data-viewer-image]').boundingBox())?.width ?? 0).toBeGreaterThan(1000);
+  await expect
+    .poll(async () => (await dialog.locator('[data-viewer-image]').boundingBox())?.width ?? 0)
+    .toBeGreaterThan(1000);
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/\/photos$/);
   await expect(dialog).toHaveCount(0);
 });
 
-test('preserves image proportions across all layouts and handles offscreen and reduced-motion closes', async ({ page }) => {
+test('preserves image proportions across all layouts and handles offscreen and reduced-motion closes', async ({
+  page,
+}) => {
   test.setTimeout(60_000);
   await mockApi(page, 60, [2, 0.6, 1]);
   await page.goto('/photos');
@@ -2342,15 +3299,29 @@ test('preserves image proportions across all layouts and handles offscreen and r
     await page.keyboard.press('Escape');
     await expect(picker).toHaveCount(0);
     const source = page.locator('[data-photo-id="p0000002"]');
-    await expect.poll(() => source.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0 && getComputedStyle(image).opacity === '1')).toBe(true);
+    await expect
+      .poll(() =>
+        source
+          .locator('img')
+          .evaluate(
+            (image: HTMLImageElement) =>
+              image.complete && image.naturalWidth > 0 && getComputedStyle(image).opacity === '1',
+          ),
+      )
+      .toBe(true);
     if (layout === '方形') await expect(source.locator('img')).toHaveCSS('object-fit', 'cover');
-    const samples = await sampleViewer(page, () => source.getByRole('button', { name: /^照片 p/ }).click());
+    const samples = await sampleViewer(page, () =>
+      source.getByRole('button', { name: /^照片 p/ }).click(),
+    );
     const dialog = page.getByRole('dialog');
     await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
     expect(samples.length).toBeGreaterThan(10);
     expect(samples.every(({ width, height }) => Math.abs(width / height - 0.6) < 0.01)).toBe(true);
     if (layout === '方形') {
-      expect(samples.some(({ clip }) => Number.parseFloat(clip.slice('inset('.length)) > 1), samples.map(({ clip }) => clip).join('; ')).toBe(true);
+      expect(
+        samples.some(({ clip }) => Number.parseFloat(clip.slice('inset('.length)) > 1),
+        samples.map(({ clip }) => clip).join('; '),
+      ).toBe(true);
     }
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
@@ -2358,7 +3329,13 @@ test('preserves image proportions across all layouts and handles offscreen and r
 
   const last = page.locator('[data-photo-id="p0000060"]');
   await last.scrollIntoViewIfNeeded();
-  await expect.poll(() => last.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+  await expect
+    .poll(() =>
+      last
+        .locator('img')
+        .evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0),
+    )
+    .toBe(true);
   await last.getByRole('button', { name: /^照片 p/ }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
@@ -2378,7 +3355,9 @@ test('preserves image proportions across all layouts and handles offscreen and r
   await expect(dialog).toHaveCount(0);
 });
 
-test('settings sidebar collapses to accessible icons and stays collapsed across categories', async ({ page }, testInfo) => {
+test('settings sidebar collapses to accessible icons and stays collapsed across categories', async ({
+  page,
+}, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   await page.goto('/settings');
@@ -2402,8 +3381,13 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
   await expect(page).toHaveURL(/\/settings\/sources$/);
   await expect(sources).toHaveAttribute('aria-current', 'page');
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('settings-collapsed.png'), animations: 'disabled' });
+  await expect(
+    page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('settings-collapsed.png'),
+    animations: 'disabled',
+  });
   await navigation.getByRole('link', { name: '任务中心', exact: true }).click();
   await expect(page.locator('[data-task-type]')).toHaveCount(2);
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
@@ -2425,7 +3409,9 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
 });
 
 for (const width of [375, 320]) {
-  test(`settings use category and detail pages on ${width}px mobile screens`, async ({ page }, testInfo) => {
+  test(`settings use category and detail pages on ${width}px mobile screens`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width, height: 812 });
     await mockApi(page);
     await page.goto('/settings');
@@ -2434,16 +3420,28 @@ for (const width of [375, 320]) {
     await expect(page.getByRole('combobox')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '收起设置侧栏', exact: true })).toHaveCount(0);
     await expect(navigation.locator('[aria-current]')).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath('settings-index.png'), animations: 'disabled' });
+    await page.screenshot({
+      path: testInfo.outputPath('settings-index.png'),
+      animations: 'disabled',
+    });
     await navigation.getByRole('link', { name: '内容源', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/sources$/);
     await expect(navigation).toHaveCount(0);
-    await expect(page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true }),
+    ).toBeVisible();
     await page.reload();
-    await expect(page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true }),
+    ).toBeVisible();
     await expect(navigation).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: testInfo.outputPath('settings-sources.png'), animations: 'disabled' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.screenshot({
+      path: testInfo.outputPath('settings-sources.png'),
+      animations: 'disabled',
+    });
     await page.getByRole('link', { name: '返回', exact: true }).click();
     await expect(page).toHaveURL(/\/settings$/);
     await navigation.getByRole('link', { name: '任务中心', exact: true }).click();
@@ -2451,7 +3449,9 @@ for (const width of [375, 320]) {
     await expect(navigation).toHaveCount(0);
     await page.getByRole('button', { name: '扫描目录', exact: true }).click();
     await expect(page.getByRole('heading', { name: '暂无任务记录', exact: true })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
     await page.getByRole('link', { name: '返回', exact: true }).click();
     await navigation.getByRole('link', { name: '界面与偏好', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/appearance$/);
@@ -2459,8 +3459,13 @@ for (const width of [375, 320]) {
     await page.getByRole('combobox', { name: '主题', exact: true }).click();
     await page.getByRole('option', { name: '深色', exact: true }).click();
     await page.getByRole('radio', { name: '纯色', exact: true }).check();
-    await page.screenshot({ path: testInfo.outputPath('settings-preferences.png'), animations: 'disabled' });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path: testInfo.outputPath('settings-preferences.png'),
+      animations: 'disabled',
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
     await page.goBack();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(navigation).toBeVisible();
@@ -2468,12 +3473,17 @@ for (const width of [375, 320]) {
     await expect(page.getByRole('radio', { name: '纯色', exact: true })).toBeChecked();
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(navigation).toBeVisible();
-    await expect(navigation.getByRole('link', { name: '界面与偏好', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(navigation.getByRole('link', { name: '界面与偏好', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 }
 
 for (const width of [1280, 375]) {
-  test(`settings overview shows totals, zero counts, and recoverable errors at ${width}px`, async ({ page }, testInfo) => {
+  test(`settings overview shows totals, zero counts, and recoverable errors at ${width}px`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width, height: 812 });
     await mockApi(page);
     let totals = { photos: 1234, albums: 125 };
@@ -2494,19 +3504,36 @@ for (const width of [1280, 375]) {
             total: totals[resource],
             skip: Number(url.searchParams.get('skip')),
             take: Number(url.searchParams.get('take')),
-            groups: totals[resource] === 0 ? [] : resource === 'photos'
-              ? [{ title: '', photos: [photo(1)] }]
-              : [{ title: '', albums: [{
-                  albumId: 'album001', title: 'Weekend', coverId: null,
-                  pinned: false, createdAt: date, photosCount: 1, cover: null,
-                }] }],
+            groups:
+              totals[resource] === 0
+                ? []
+                : resource === 'photos'
+                  ? [{ title: '', photos: [photo(1)] }]
+                  : [
+                      {
+                        title: '',
+                        albums: [
+                          {
+                            albumId: 'album001',
+                            title: 'Weekend',
+                            coverId: null,
+                            pinned: false,
+                            createdAt: date,
+                            photosCount: 1,
+                            cover: null,
+                          },
+                        ],
+                      },
+                    ],
           },
         });
       });
     }
     await page.goto('/settings');
-    await page.getByRole('navigation', { name: '设置分类', exact: true })
-      .getByRole('link', { name: '概览', exact: true }).click();
+    await page
+      .getByRole('navigation', { name: '设置分类', exact: true })
+      .getByRole('link', { name: '概览', exact: true })
+      .click();
     await expect(page).toHaveURL(/\/settings\/overview$/);
     const photos = page.locator('[data-slot="card"]').filter({
       has: page.getByRole('heading', { name: '照片', exact: true }),
@@ -2523,8 +3550,13 @@ for (const width of [1280, 375]) {
       expect(url.searchParams.get('take')).toBe('1');
       expect(url.searchParams.get('skip')).toBe('0');
     }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: testInfo.outputPath('settings-overview.png'), animations: 'disabled' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.screenshot({
+      path: testInfo.outputPath('settings-overview.png'),
+      animations: 'disabled',
+    });
 
     totals = { photos: 0, albums: 0 };
     await page.reload();
@@ -2542,7 +3574,9 @@ for (const width of [1280, 375]) {
   });
 }
 
-test('manages content sources with bounded browsing, individual scans and removal to an empty list', async ({ page }) => {
+test('manages content sources with bounded browsing, individual scans and removal to an empty list', async ({
+  page,
+}) => {
   await mockApi(page, 2, undefined, ['/photos/2025']);
   const deletions: string[] = [];
   page.on('request', (request) => {
@@ -2564,37 +3598,42 @@ test('manages content sources with bounded browsing, individual scans and remova
   await picker.getByRole('button', { name: '上一级目录', exact: true }).click();
   await expect(picker.getByText('/photos', { exact: true })).toBeVisible();
   await picker.getByRole('button', { name: 'school', exact: true }).click();
-  const saved = page.waitForRequest((request) =>
-    request.method() === 'PUT' && request.url().endsWith('/settings'));
+  const saved = page.waitForRequest(
+    (request) => request.method() === 'PUT' && request.url().endsWith('/settings'),
+  );
   await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
   expect((await saved).postDataJSON()).toEqual({ photoDirs: ['/photos/2025', '/photos/school'] });
   await expect(picker).toHaveCount(0);
   await expect(add).toBeFocused();
   await page.reload();
   await expect(sources.getByText('/photos/school', { exact: true })).toBeVisible();
-  const scan = page.waitForRequest((request) =>
-    request.method() === 'POST' && request.url().endsWith('/photos/scan'));
+  const scan = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/photos/scan'),
+  );
   await page.getByRole('button', { name: '扫描内容源 /photos/school', exact: true }).click();
   expect((await scan).postDataJSON()).toEqual({ photoDirs: ['/photos/school'] });
   await page.getByRole('link', { name: '任务中心', exact: true }).click();
   await page.getByRole('button', { name: '扫描目录', exact: true }).click();
   await expect(page.getByRole('link', { name: /扫描目录 · task0001 · 已完成/ })).toBeVisible();
   await page.getByRole('link', { name: '内容源', exact: true }).click();
-  const scanAll = page.waitForRequest((request) =>
-    request.method() === 'POST' && request.url().endsWith('/photos/scan'));
+  const scanAll = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/photos/scan'),
+  );
   await page.getByRole('button', { name: '扫描全部内容源', exact: true }).click();
   expect((await scanAll).postData()).toBeNull();
   await page.getByRole('button', { name: '移除内容源 /photos/2025', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: '移除内容源', exact: true });
-  await expect(confirm).toContainText('原图不会删除');
+  await expect(confirm).toContainText('不会删除原始文件');
   await confirm.getByRole('button', { name: '取消', exact: true }).click();
   await expect(sources.getByText('/photos/2025', { exact: true })).toBeVisible();
   for (const [path, remaining] of [
-    ['/photos/2025', ['/photos/school']], ['/photos/school', []],
+    ['/photos/2025', ['/photos/school']],
+    ['/photos/school', []],
   ] as const) {
     await page.getByRole('button', { name: `移除内容源 ${path}`, exact: true }).click();
-    const saved = page.waitForRequest((request) =>
-      request.method() === 'PUT' && request.url().endsWith('/settings'));
+    const saved = page.waitForRequest(
+      (request) => request.method() === 'PUT' && request.url().endsWith('/settings'),
+    );
     await confirm.getByRole('button', { name: '移除内容源', exact: true }).click();
     expect((await saved).postDataJSON()).toEqual({ photoDirs: remaining });
     await expect(confirm).toHaveCount(0);
@@ -2606,7 +3645,9 @@ test('manages content sources with bounded browsing, individual scans and remova
   expect(deletions).toEqual([]);
 });
 
-test('removing a source invalidates the photo index and exposes retryable cleanup warnings', async ({ page }) => {
+test('removing a source invalidates the photo index and exposes retryable cleanup warnings', async ({
+  page,
+}) => {
   await mockApi(page, 1);
   let removed = false;
   let cleanupPending = 1;
@@ -2619,18 +3660,22 @@ test('removing a source invalidates the photo index and exposes retryable cleanu
     }
     return route.fulfill({ json: { photoDirs: removed ? [] : ['/photos'] } });
   });
-  await page.route('**/api/v1/photos?**', (route) => route.fulfill({
-    json: {
-      groups: removed ? [] : [{ title: '', photos: [photo(1)] }],
-      total: removed ? 0 : 1, skip: 0, take: 10,
-    },
-  }));
+  await page.route('**/api/v1/photos?**', (route) =>
+    route.fulfill({
+      json: {
+        groups: removed ? [] : [{ title: '', photos: [photo(1)] }],
+        total: removed ? 0 : 1,
+        skip: 0,
+        take: 10,
+      },
+    }),
+  );
   await page.goto('/photos');
   await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
   await page.goto('/settings/sources');
   await page.getByRole('button', { name: '移除内容源 /photos', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '移除内容源', exact: true });
-  await expect(dialog).toContainText('原图不会删除');
+  await expect(dialog).toContainText('不会删除原始文件');
   await dialog.getByRole('button', { name: '移除内容源', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const warning = page.getByRole('alert').filter({ hasText: '资源未能回收' });
@@ -2645,7 +3690,9 @@ test('removing a source invalidates the photo index and exposes retryable cleanu
   await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toHaveCount(0);
 });
 
-test('content source children remain browsable but cannot be added beneath an existing parent', async ({ page }) => {
+test('content source children remain browsable but cannot be added beneath an existing parent', async ({
+  page,
+}) => {
   await mockApi(page);
   const writes: string[] = [];
   page.on('request', (request) => {
@@ -2658,15 +3705,21 @@ test('content source children remain browsable but cannot be added beneath an ex
   await expect(picker.getByRole('button', { name: '已添加', exact: true })).toBeDisabled();
   await picker.getByRole('button', { name: 'school', exact: true }).click();
   await expect(picker.getByRole('button', { name: '已被覆盖', exact: true })).toBeDisabled();
-  await expect(picker.getByRole('status').filter({ hasText: '此目录已被内容源' })).toContainText('此目录已被内容源 /photos 覆盖');
+  await expect(picker.getByRole('status').filter({ hasText: '此目录已被内容源' })).toContainText(
+    '此目录已被内容源 /photos 覆盖',
+  );
   await picker.getByRole('button', { name: 'trip', exact: true }).click();
   await expect(picker.getByText('/photos/school/trip', { exact: true })).toBeVisible();
   await expect(picker.getByRole('button', { name: '已被覆盖', exact: true })).toBeDisabled();
-  await expect(picker.getByRole('status').filter({ hasText: '此目录已被内容源' })).toContainText('/photos');
+  await expect(picker.getByRole('status').filter({ hasText: '此目录已被内容源' })).toContainText(
+    '/photos',
+  );
   expect(writes).toEqual([]);
 });
 
-test('content source parent replacement is confirmed, atomic and retryable even at the source limit', async ({ page }) => {
+test('content source parent replacement is confirmed, atomic and retryable even at the source limit', async ({
+  page,
+}) => {
   const children = Array.from({ length: 99 }, (_, index) => `/photos/album-${index}`);
   await mockApi(page, 2, undefined, [...children, '/family & friends']);
   let saveFails = true;
@@ -2676,7 +3729,8 @@ test('content source parent replacement is confirmed, atomic and retryable even 
     writes.push(route.request().postDataJSON());
     if (!saveFails) return route.fallback();
     return route.fulfill({
-      status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Save unavailable' } },
+      status: 503,
+      json: { error: { code: 'UNAVAILABLE', message: 'Save unavailable' } },
     });
   });
   await page.goto('/settings/sources');
@@ -2687,7 +3741,15 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   await picker.getByRole('button', { name: '/photos', exact: true }).click();
   await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: '替换子内容源', exact: true });
-  await expect(confirm.getByRole('listitem')).toHaveCount(99);
+  await expect(confirm).toHaveAccessibleDescription(
+    '将添加父目录 /photos，并从配置中移除以下子内容源。已索引的照片仍会保留，不会删除原始文件。是否继续？',
+  );
+  const childPaths = confirm
+    .getByRole('list', { name: '将被替换的子内容源', exact: true })
+    .getByRole('listitem');
+  await expect(childPaths).toHaveText(children);
+  await expect(childPaths.first().locator('span')).toHaveText('/photos/');
+  await expect(confirm.getByText('/photos', { exact: true })).toHaveCount(0);
   await expect(confirm.getByText('/family & friends', { exact: true })).toHaveCount(0);
   await confirm.getByRole('button', { name: '取消', exact: true }).click();
   await expect(confirm).toHaveCount(0);
@@ -2697,12 +3759,22 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   await confirm.getByRole('button', { name: '替换子内容源', exact: true }).click();
   await expect(confirm.getByRole('alert')).toContainText('Save unavailable');
   expect(writes).toEqual([{ photoDirs: ['/family & friends', '/photos'] }]);
-  await expect(page.getByRole('list', { name: '已配置的内容源', includeHidden: true })
-    .getByRole('listitem', { includeHidden: true })).toHaveCount(100);
+  await expect(
+    page
+      .getByRole('list', { name: '已配置的内容源', includeHidden: true })
+      .getByRole('listitem', { includeHidden: true }),
+  ).toHaveCount(100);
+  await confirm.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(picker.getByRole('button', { name: '添加此目录', exact: true })).toBeFocused();
+  await expect(picker.getByText('/photos', { exact: true })).toBeVisible();
+  await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
+  await expect(confirm.getByRole('alert')).toHaveCount(0);
   saveFails = false;
   await confirm.getByRole('button', { name: '替换子内容源', exact: true }).click();
   await expect(confirm).toHaveCount(0);
   await expect(picker).toHaveCount(0);
+  await expect(page.locator('[data-slot="shell-bar"]')).toHaveAttribute('data-expanded', 'false');
+  await expect(page.getByRole('button', { name: '新增内容源', exact: true })).toBeFocused();
   expect(writes).toEqual([
     { photoDirs: ['/family & friends', '/photos'] },
     { photoDirs: ['/family & friends', '/photos'] },
@@ -2722,7 +3794,8 @@ test('content source browsing and saving errors remain visible and retryable', a
   await page.route('**/api/v1/storage/directories?**', (route) => {
     if (!directoryFails) return route.fallback();
     return route.fulfill({
-      status: 404, json: { error: { code: 'NOT_FOUND', message: 'NAS directory unavailable' } },
+      status: 404,
+      json: { error: { code: 'NOT_FOUND', message: 'NAS directory unavailable' } },
     });
   });
   await page.route('**/api/v1/settings', (route) => {
@@ -2730,7 +3803,8 @@ test('content source browsing and saving errors remain visible and retryable', a
     saves += 1;
     if (!saveFails) return route.fallback();
     return route.fulfill({
-      status: 503, json: { error: { code: 'STORAGE_UNAVAILABLE', message: 'NAS permission denied' } },
+      status: 503,
+      json: { error: { code: 'STORAGE_UNAVAILABLE', message: 'NAS permission denied' } },
     });
   });
   await page.goto('/settings/sources');
@@ -2745,18 +3819,29 @@ test('content source browsing and saving errors remain visible and retryable', a
   await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
   await expect(picker.getByRole('alert')).toContainText('NAS permission denied');
   expect(saves).toBe(1);
-  await expect(page.getByRole('list', { name: '已配置的内容源', includeHidden: true }).getByRole('listitem', { includeHidden: true })).toHaveCount(1);
+  await expect(
+    page
+      .getByRole('list', { name: '已配置的内容源', includeHidden: true })
+      .getByRole('listitem', { includeHidden: true }),
+  ).toHaveCount(1);
   saveFails = false;
   await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
   await expect(picker).toHaveCount(0);
-  await expect(page.getByRole('list', { name: '已配置的内容源' }).getByText('/family & friends', { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole('list', { name: '已配置的内容源' })
+      .getByText('/family & friends', { exact: true }),
+  ).toBeVisible();
   expect(saves).toBe(2);
 });
 
 for (const [theme, material, width] of [
-  ['浅色', '磨砂玻璃', 1280], ['深色', '纯色', 320],
+  ['浅色', '磨砂玻璃', 1280],
+  ['深色', '纯色', 320],
 ] as const) {
-  test(`content source picker is accessible at ${width}px with ${theme} ${material}`, async ({ page }, testInfo) => {
+  test(`content source picker is accessible at ${width}px with ${theme} ${material}`, async ({
+    page,
+  }, testInfo) => {
     await mockApi(page, 2, undefined, ['/photos/2025', '/photos/school']);
     await page.setViewportSize({ width, height: 812 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -2773,11 +3858,16 @@ for (const [theme, material, width] of [
     await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
     const replacement = page.getByRole('dialog', { name: '替换子内容源', exact: true });
     await expect(replacement.getByRole('listitem')).toHaveCount(2);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
     const box = await replacement.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: testInfo.outputPath('content-source-picker.png'), animations: 'disabled' });
+    await page.screenshot({
+      path: testInfo.outputPath('content-source-picker.png'),
+      animations: 'disabled',
+    });
     await page.keyboard.press('Escape');
     await expect(replacement).toHaveCount(0);
     await expect(picker.getByRole('button', { name: '添加此目录', exact: true })).toBeFocused();
@@ -2787,7 +3877,9 @@ for (const [theme, material, width] of [
   });
 }
 
-test('adds a content source, polls a scan, and persists bilingual theme settings', async ({ page }, testInfo) => {
+test('adds a content source, polls a scan, and persists bilingual theme settings', async ({
+  page,
+}, testInfo) => {
   await mockApi(page, 2, undefined, []);
   await page.goto('/settings');
   await page.getByRole('link', { name: '内容源', exact: true }).click();
@@ -2818,7 +3910,9 @@ test('adds a content source, polls a scan, and persists bilingual theme settings
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.getByRole('link', { name: 'Task center', exact: true }).click();
   await page.getByRole('button', { name: 'Scan directories', exact: true }).click();
-  await expect(page.getByRole('link', { name: /Scan directories · task0001 · Completed/ })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: /Scan directories · task0001 · Completed/ }),
+  ).toBeVisible();
   await page.getByRole('link', { name: 'Albums', exact: true }).click();
   await page.getByRole('link', { name: 'Weekend 2 photos', exact: true }).click();
   await page.getByRole('button', { name: 'Select p0000001', exact: true }).click();
@@ -2838,25 +3932,72 @@ test('adds a content source, polls a scan, and persists bilingual theme settings
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
   await page.getByRole('link', { name: '照片', exact: true }).click();
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(3);
-  await expect(page.locator('[data-slot="task-bar"]')).toHaveAttribute('data-task-status', 'completed');
+  await expect(page.locator('[data-slot="task-bar"]')).toHaveAttribute(
+    'data-task-status',
+    'completed',
+  );
   await page.screenshot({ path: testInfo.outputPath('gallery-dark.png'), animations: 'disabled' });
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1');
   await page.screenshot({ path: testInfo.outputPath('viewer-dark.png'), animations: 'disabled' });
 });
 
-test('previews and persists unified bar materials while keeping the header immersive', async ({ page }, testInfo) => {
+test('caps and shrinks material cards without wrapping in narrow content', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/settings/appearance');
+  const cards = page.getByRole('group', { name: '材质', exact: true }).locator('label');
+  await expect(cards).toHaveCount(2);
+
+  for (const [width, cardWidth] of [
+    [1024, 232],
+    [1440, 232],
+    [542, 232],
+    [541, 231.5],
+    [480, 201],
+    [430, 176],
+    [429, 175.5],
+    [320, 121],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    const [glass, solid] = await cards.evaluateAll((elements) =>
+      elements.map((element) => {
+        const { x, y, width } = element.getBoundingClientRect();
+        return { x, y, width };
+      }),
+    );
+    expect(glass.width).toBe(cardWidth);
+    expect(solid.width).toBe(cardWidth);
+    expect(solid.y).toBe(glass.y);
+    expect(solid.x).toBeGreaterThanOrEqual(glass.x + glass.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  }
+});
+
+test('previews and persists unified bar materials while keeping the header immersive', async ({
+  page,
+}, testInfo) => {
   await mockApi(page, 60);
   await page.goto('/settings/appearance');
   const materials = page.getByRole('group', { name: '材质', exact: true });
   const glass = materials.getByRole('radio', { name: '磨砂玻璃', exact: true });
   const solid = materials.getByRole('radio', { name: '纯色', exact: true });
   await expect(glass).toBeChecked();
-  await expect(materials.locator('[data-material="glass"] .glass')).toHaveCSS('backdrop-filter', 'blur(24px)');
-  await expect(materials.locator('[data-material="solid"] .glass')).toHaveCSS('backdrop-filter', 'none');
+  await expect(materials.locator('[data-material="glass"] .glass')).toHaveCSS(
+    'backdrop-filter',
+    'blur(24px)',
+  );
+  await expect(materials.locator('[data-material="solid"] .glass')).toHaveCSS(
+    'backdrop-filter',
+    'none',
+  );
   await solid.check();
   await expect(page.locator('html')).toHaveAttribute('data-material', 'solid');
-  await expect(materials.locator('[data-material="glass"] .glass')).toHaveCSS('backdrop-filter', 'blur(24px)');
+  await expect(materials.locator('[data-material="glass"] .glass')).toHaveCSS(
+    'backdrop-filter',
+    'blur(24px)',
+  );
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await materials.screenshot({ path: testInfo.outputPath('material-previews.png') });
@@ -2873,20 +4014,27 @@ test('previews and persists unified bar materials while keeping the header immer
   await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(header).toHaveCSS('backdrop-filter', 'none');
   expect((await header.boundingBox())!.y).toBe(0);
-  const surfaces = page.locator('[data-slot="shell-surface"], header fieldset.glass, [data-slot="toolbar-surface"]');
+  const surfaces = page.locator(
+    '[data-slot="shell-surface"], header fieldset.glass, [data-slot="toolbar-surface"]',
+  );
   await expect(surfaces).toHaveCount(3);
-  const readSurfaces = () => surfaces.evaluateAll((elements) => elements.map((element) => {
-    const style = getComputedStyle(element);
-    return {
-      background: style.backgroundColor,
-      border: style.borderColor,
-      backdrop: style.backdropFilter,
-    };
-  }));
+  const readSurfaces = () =>
+    surfaces.evaluateAll((elements) =>
+      elements.map((element) => {
+        const style = getComputedStyle(element);
+        return {
+          background: style.backgroundColor,
+          border: style.borderColor,
+          backdrop: style.backdropFilter,
+        };
+      }),
+    );
   const solidSurfaces = await readSurfaces();
   expect(new Set(solidSurfaces.map((surface) => JSON.stringify(surface))).size).toBe(1);
   expect(solidSurfaces[0].backdrop).toBe('none');
-  expect(solidSurfaces[0].background).toBe(await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor));
+  expect(solidSurfaces[0].background).toBe(
+    await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor),
+  );
   await page.screenshot({ path: testInfo.outputPath('solid-bars.png') });
   await page.getByRole('link', { name: '设置', exact: true }).click();
   await solid.focus();
@@ -2896,7 +4044,10 @@ test('previews and persists unified bar materials while keeping the header immer
   await page.getByRole('combobox', { name: '主题', exact: true }).click();
   await page.getByRole('option', { name: '浅色', exact: true }).click();
   await page.getByRole('link', { name: '照片', exact: true }).click();
-  await expect(page.getByRole('img', { name: '照片 p0000001', exact: true })).toHaveCSS('opacity', '1');
+  await expect(page.getByRole('img', { name: '照片 p0000001', exact: true })).toHaveCSS(
+    'opacity',
+    '1',
+  );
   await page.evaluate(() => window.scrollTo(0, 400));
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
   const glassSurfaces = await readSurfaces();
@@ -2909,18 +4060,26 @@ test('previews and persists unified bar materials while keeping the header immer
 
 test('applies the selected material to layout dialog and filter sidebar', async ({ page }) => {
   await mockApi(page);
-  for (const [material, backdrop] of [['磨砂玻璃', 'blur(24px)'], ['纯色', 'none']]) {
+  for (const [material, backdrop] of [
+    ['磨砂玻璃', 'blur(24px)'],
+    ['纯色', 'none'],
+  ]) {
     await page.goto('/settings/appearance');
     await page.getByRole('radio', { name: material, exact: true }).check();
     await page.getByRole('link', { name: '照片', exact: true }).click();
     const navigation = page.getByRole('navigation', { name: '我的图库', exact: true });
-    const expectedSurface = await navigation.locator('[data-slot="shell-surface"]').evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { background: style.backgroundColor, border: style.borderColor };
-    });
+    const expectedSurface = await navigation
+      .locator('[data-slot="shell-surface"]')
+      .evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { background: style.backgroundColor, border: style.borderColor };
+      });
     for (const label of ['照片布局', '排序和分组', '筛选照片']) {
       await page.getByRole('button', { name: label, exact: true }).click();
-      const dialog = page.getByRole(label === '筛选照片' ? 'complementary' : 'dialog', { name: label, exact: true });
+      const dialog = page.getByRole(label === '筛选照片' ? 'complementary' : 'dialog', {
+        name: label,
+        exact: true,
+      });
       const surface = label === '筛选照片' ? dialog : dialog.locator('[data-toolbar-panel]');
       await expect(surface).toHaveCSS('transform', 'none');
       await expect(surface).toHaveCSS('backdrop-filter', backdrop);
@@ -2933,7 +4092,10 @@ test('applies the selected material to layout dialog and filter sidebar', async 
   }
 });
 
-for (const [material, label] of [['glass', '磨砂玻璃'], ['solid', '纯色']] as const) {
+for (const [material, label] of [
+  ['glass', '磨砂玻璃'],
+  ['solid', '纯色'],
+] as const) {
   test(`shares ${material} material across albums, menus and viewer overlays`, async ({ page }) => {
     await mockApi(page);
     await page.goto('/settings/appearance');
@@ -2945,7 +4107,11 @@ for (const [material, label] of [['glass', '磨砂玻璃'], ['solid', '纯色']]
     const navigation = page.getByRole('navigation', { name: '我的图库', exact: true });
     const expected = await navigation.locator('[data-slot="shell-surface"]').evaluate((element) => {
       const style = getComputedStyle(element);
-      return { background: style.backgroundColor, border: style.borderColor, backdrop: style.backdropFilter };
+      return {
+        background: style.backgroundColor,
+        border: style.borderColor,
+        backdrop: style.backdropFilter,
+      };
     });
     const expectMaterial = async (surface: Locator) => {
       await expect(surface).toHaveCSS('background-color', expected.background);
@@ -2973,7 +4139,10 @@ for (const [material, label] of [['glass', '磨砂玻璃'], ['solid', '纯色']]
     await navigation.getByRole('link', { name: '照片', exact: true }).click();
     await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
     const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
-    await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute('data-resolution', 'lg');
+    await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute(
+      'data-resolution',
+      'lg',
+    );
     await expect(viewer).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(viewer).toHaveCSS('backdrop-filter', 'none');
     await expectMaterial(viewer.locator('[data-slot="toolbar-surface"]'));
@@ -3000,37 +4169,59 @@ for (const [material, label] of [['glass', '磨砂玻璃'], ['solid', '纯色']]
     await expect(viewer).toHaveCount(0);
   });
 
-  test(`keeps the light app unchanged while the ${material} viewer and nested dialogs stay dark`, async ({ page }) => {
+  test(`keeps the light app unchanged while the ${material} viewer and nested dialogs stay dark`, async ({
+    page,
+  }) => {
     await mockApi(page);
     await page.goto('/settings/appearance');
     await page.getByRole('radio', { name: label, exact: true }).check();
     await page.getByRole('combobox', { name: '主题', exact: true }).click();
     await page.getByRole('option', { name: '深色', exact: true }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
-    const darkBackground = await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor);
+    const darkBackground = await page
+      .locator('body')
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
     const themeColor = page.locator('head meta[name="theme-color"]');
     const colorScheme = page.locator('head meta[name="color-scheme"]');
-    const darkThemeColor = await page.locator('html').evaluate((element) => getComputedStyle(element).getPropertyValue('--background-dark').trim());
+    const darkThemeColor = await page
+      .locator('html')
+      .evaluate((element) =>
+        getComputedStyle(element).getPropertyValue('--background-dark').trim(),
+      );
     const darkSurface = await page.locator('[data-slot="shell-surface"]').evaluate((element) => {
       const style = getComputedStyle(element);
-      return { background: style.backgroundColor, color: style.color, border: style.borderColor, backdrop: style.backdropFilter };
+      return {
+        background: style.backgroundColor,
+        color: style.color,
+        border: style.borderColor,
+        backdrop: style.backdropFilter,
+      };
     });
     await page.getByRole('combobox', { name: '主题', exact: true }).click();
     await page.getByRole('option', { name: '浅色', exact: true }).click();
     await expect(page.locator('html')).toHaveClass(/light/);
-    const lightThemeColor = await page.locator('html').evaluate((element) => getComputedStyle(element).getPropertyValue('--background-light').trim());
+    const lightThemeColor = await page
+      .locator('html')
+      .evaluate((element) =>
+        getComputedStyle(element).getPropertyValue('--background-light').trim(),
+      );
     await expect(themeColor).toHaveCount(1);
     await expect(themeColor).toHaveAttribute('content', lightThemeColor);
     await expect(colorScheme).toHaveCount(1);
     await expect(colorScheme).toHaveAttribute('content', 'light');
     await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
-    const lightBackground = await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor);
+    const lightBackground = await page
+      .locator('body')
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
     await page.getByRole('link', { name: '照片', exact: true }).click();
     await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
     const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
     await expect(viewer).toHaveCSS('color-scheme', 'dark');
     await expect(viewer).toHaveCSS('color', darkSurface.color);
-    await expect(viewer.locator('[data-viewer-backdrop]')).toHaveCSS('background-color', darkBackground);
+    await expect(viewer.locator('[data-viewer-backdrop]')).toHaveCSS(
+      'background-color',
+      darkBackground,
+    );
     const bars = viewer.locator('[data-slot="toolbar-surface"]');
     await expect(bars).toHaveCSS('background-color', darkSurface.background);
     await expect(bars).toHaveCSS('border-color', darkSurface.border);
@@ -3042,7 +4233,10 @@ for (const [material, label] of [['glass', '磨砂玻璃'], ['solid', '纯色']]
     await viewer.getByRole('button', { name: '加入相册', exact: true }).click();
     const picker = page.getByRole('dialog', { name: '加入相册', exact: true });
     await expect(picker).toHaveCSS('color-scheme', 'dark');
-    await expect(picker.locator('[data-toolbar-panel]')).toHaveCSS('background-color', darkSurface.background);
+    await expect(picker.locator('[data-toolbar-panel]')).toHaveCSS(
+      'background-color',
+      darkSurface.background,
+    );
     await picker.getByRole('button', { name: '新建相册', exact: true }).click();
     const nested = page.getByRole('dialog', { name: '新建相册', exact: true });
     await expect(nested).toHaveCSS('color-scheme', 'dark');
@@ -3067,7 +4261,9 @@ for (const [material, label] of [['glass', '磨砂玻璃'], ['solid', '纯色']]
   });
 }
 
-test('keeps browser hints dark through viewer exit and restores the latest system theme', async ({ page }) => {
+test('keeps browser hints dark through viewer exit and restores the latest system theme', async ({
+  page,
+}) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await mockApi(page);
   await page.goto('/photos');
@@ -3075,8 +4271,10 @@ test('keeps browser hints dark through viewer exit and restores the latest syste
   const themeColor = page.locator('head meta[name="theme-color"]');
   const colorScheme = page.locator('head meta[name="color-scheme"]');
   const expectBrowserTheme = async (mode: 'light' | 'dark') => {
-    const color = await root.evaluate((element, mode) =>
-      getComputedStyle(element).getPropertyValue(`--background-${mode}`).trim(), mode);
+    const color = await root.evaluate(
+      (element, mode) => getComputedStyle(element).getPropertyValue(`--background-${mode}`).trim(),
+      mode,
+    );
     await expect(root).toHaveCSS('color-scheme', mode);
     await expect(themeColor).toHaveCount(1);
     await expect(themeColor).toHaveAttribute('content', color);
@@ -3099,7 +4297,10 @@ test('keeps browser hints dark through viewer exit and restores the latest syste
   await expectBrowserTheme('light');
   await page.goto('/photos?photo=p0000001');
   const darkColor = await expectBrowserTheme('dark');
-  await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute('data-resolution', 'lg');
+  await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute(
+    'data-resolution',
+    'lg',
+  );
   const closing = page.evaluate(async () => {
     const frames: { mounted: boolean; scheme: string; color: string | null }[] = [];
     const start = performance.now();
@@ -3116,7 +4317,11 @@ test('keeps browser hints dark through viewer exit and restores the latest syste
   await viewer.getByRole('button', { name: '关闭', exact: true }).click();
   const frames = await closing;
   expect(frames.some((frame) => frame.mounted)).toBe(true);
-  expect(frames.filter((frame) => frame.mounted).every((frame) => frame.scheme === 'dark' && frame.color === darkColor)).toBe(true);
+  expect(
+    frames
+      .filter((frame) => frame.mounted)
+      .every((frame) => frame.scheme === 'dark' && frame.color === darkColor),
+  ).toBe(true);
   await expect(viewer).toHaveCount(0);
   await expectBrowserTheme('light');
   expect(await page.evaluate(() => localStorage.getItem('theme'))).toBeNull();
@@ -3134,7 +4339,9 @@ test('submits multipart uploads and follows completion', async ({ page }) => {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '上传照片', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await (await chooser).setFiles({
+  await (
+    await chooser
+  ).setFiles({
     name: 'test.png',
     mimeType: 'image/png',
     buffer: Buffer.from(
@@ -3175,8 +4382,13 @@ test('submits multipart uploads and follows completion', async ({ page }) => {
   await page.reload();
   await page.getByRole('button', { name: '上传照片', exact: true }).click();
   await expect(page.getByRole('link', { name: /上传照片 · task0001 · 已完成/ })).toBeVisible();
-  await expect(page.locator('[data-task-type="upload"]').getByText('100%', { exact: true }).first()).toBeVisible();
-  await expect(page.locator('[data-slot="task-bar"]')).toHaveAttribute('data-task-status', 'completed');
+  await expect(
+    page.locator('[data-task-type="upload"]').getByText('100%', { exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.locator('[data-slot="task-bar"]')).toHaveAttribute(
+    'data-task-status',
+    'completed',
+  );
   await page.getByRole('link', { name: /上传照片 · task0001 · 已完成/ }).click();
   await expect(page).toHaveURL(/\/settings\/tasks\/task0001$/);
   await expect(page.getByRole('heading', { name: '任务详情' })).toBeVisible();
@@ -3184,7 +4396,9 @@ test('submits multipart uploads and follows completion', async ({ page }) => {
   await expect(page.locator('[data-slot="task-bar"]')).toHaveCount(0);
 });
 
-test('upload selection opens the destination dialog and handles settings failures or missing sources', async ({ page }) => {
+test('upload selection opens the destination dialog and handles settings failures or missing sources', async ({
+  page,
+}) => {
   await mockApi(page, 0, undefined, []);
   let settingsFail = true;
   let uploads = 0;
@@ -3193,7 +4407,10 @@ test('upload selection opens the destination dialog and handles settings failure
   });
   await page.route('**/api/v1/settings', async (route) => {
     if (settingsFail) {
-      await route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Settings unavailable' } } });
+      await route.fulfill({
+        status: 503,
+        json: { error: { code: 'UNAVAILABLE', message: 'Settings unavailable' } },
+      });
     } else await route.fallback();
   });
   await page.goto('/photos');
@@ -3217,14 +4434,14 @@ test('rejects non-image file drops without opening an upload dialog', async ({ p
   await mockApi(page);
   await page.goto('/photos');
   await expect(page.getByRole('button', { name: /^照片 p/ }).first()).toBeVisible();
-  expect(await dispatchFileDrag(page, { x: 8, y: 8 }, 'drop', {
-    name: 'notes.txt',
-    mimeType: 'text/plain',
-    base64: Buffer.from('not an image').toString('base64'),
-  })).toBe(true);
-  await expect(
-    page.getByRole('alert').filter({ hasText: '请仅拖入图片文件' }),
-  ).toBeVisible();
+  expect(
+    await dispatchFileDrag(page, { x: 8, y: 8 }, 'drop', {
+      name: 'notes.txt',
+      mimeType: 'text/plain',
+      base64: Buffer.from('not an image').toString('base64'),
+    }),
+  ).toBe(true);
+  await expect(page.getByRole('alert').filter({ hasText: '请仅拖入图片文件' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
@@ -3239,7 +4456,11 @@ test('suppresses full-screen upload when a dialog or photo viewer is open', asyn
   await page.getByRole('button', { name: '照片布局', exact: true }).click();
   await expect(layout).toBeVisible();
   for (const dialog of [layout, page.getByRole('dialog', { name: '照片信息', exact: true })]) {
-    if (dialog !== layout) await page.getByRole('button', { name: /^照片 p/ }).first().click();
+    if (dialog !== layout)
+      await page
+        .getByRole('button', { name: /^照片 p/ })
+        .first()
+        .click();
     await expect(dialog).toBeVisible();
     await dispatchFileDrag(page, position, 'dragenter', file);
     await expect(hint).toHaveCount(0);
@@ -3254,19 +4475,27 @@ for (const appearance of [
   { theme: 'dark', material: 'solid', width: 1280, reducedMotion: 'no-preference', count: 60 },
   { theme: 'light', material: 'glass', width: 360, reducedMotion: 'reduce', count: 0 },
 ] as const) {
-  test(`album upload keeps destination and album on retry: ${appearance.width}`, async ({ page }) => {
+  test(`album upload keeps destination and album on retry: ${appearance.width}`, async ({
+    page,
+  }) => {
     const viewport = { width: appearance.width, height: 720 };
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: appearance.reducedMotion });
     await page.addInitScript(({ theme, material }) => {
       localStorage.setItem('theme', theme);
-      localStorage.setItem('day-r-preferences', JSON.stringify({ state: { material }, version: 0 }));
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { material }, version: 0 }),
+      );
     }, appearance);
     await mockApi(page, appearance.count);
     let fail = true;
     await page.route('**/api/v1/photos/upload', async (route) => {
       if (fail) {
-        await route.fulfill({ status: 400, json: { error: { code: 'BAD_REQUEST', message: 'Destination is not writable' } } });
+        await route.fulfill({
+          status: 400,
+          json: { error: { code: 'BAD_REQUEST', message: 'Destination is not writable' } },
+        });
       } else await route.fallback();
     });
     await page.goto('/albums/album001');
@@ -3289,7 +4518,10 @@ for (const appearance of [
     await dispatchFileDrag(page, position, 'dragenter', droppedFile);
     await expect(hint).toBeVisible();
     const viewportBounds = await page.evaluate(() => ({
-      x: 0, y: 0, width: document.documentElement.clientWidth, height: document.documentElement.clientHeight,
+      x: 0,
+      y: 0,
+      width: document.documentElement.clientWidth,
+      height: document.documentElement.clientHeight,
     }));
     expect(await hint.boundingBox()).toEqual(viewportBounds);
     const label = await hint.getByText('松开鼠标以上传照片', { exact: true }).boundingBox();
@@ -3307,10 +4539,12 @@ for (const appearance of [
     await dialog.getByRole('button', { name: '上传 1 张照片' }).click();
     await expect(dialog.getByText(/Destination is not writable/)).toBeVisible();
     await expect(select).toHaveText('/photos');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
     fail = false;
-    const upload = page.waitForRequest((request) =>
-      request.method() === 'POST' && request.url().endsWith('/photos/upload'),
+    const upload = page.waitForRequest(
+      (request) => request.method() === 'POST' && request.url().endsWith('/photos/upload'),
     );
     await dialog.getByRole('button', { name: '上传 1 张照片' }).click();
     const request = await upload;
@@ -3329,31 +4563,76 @@ for (const appearance of [
 }
 
 for (const appearance of [
-  { theme: 'light', material: 'glass', width: 1280, reducedMotion: 'no-preference', language: 'zh' },
+  {
+    theme: 'light',
+    material: 'glass',
+    width: 1280,
+    reducedMotion: 'no-preference',
+    language: 'zh',
+  },
   { theme: 'dark', material: 'solid', width: 1280, reducedMotion: 'no-preference', language: 'zh' },
   { theme: 'dark', material: 'glass', width: 360, reducedMotion: 'no-preference', language: 'zh' },
   { theme: 'light', material: 'solid', width: 320, reducedMotion: 'reduce', language: 'en' },
 ] as const) {
-  test(`task bar morph preserves navigation and completion: ${JSON.stringify(appearance)}`, async ({ page }, testInfo) => {
+  test(`task bar morph preserves navigation and completion: ${JSON.stringify(appearance)}`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width: appearance.width, height: 720 });
     await page.emulateMedia({ reducedMotion: appearance.reducedMotion });
     await page.addInitScript((settings) => {
       localStorage.setItem('theme', settings.theme);
-      localStorage.setItem('day-r-preferences', JSON.stringify({
-        state: { material: settings.material, language: settings.language }, version: 0,
-      }));
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({
+          state: { material: settings.material, language: settings.language },
+          version: 0,
+        }),
+      );
     }, appearance);
     await mockApi(page);
     let completed = false;
     const active = [
-      { taskId: 'scan0001', type: 'scan', status: 'running', total: 10, processed: 4, success: 4, failed: 0, skipped: 0, createdAt: date, updatedAt: date },
-      { taskId: 'load0001', type: 'upload', status: 'pending', total: 2, processed: 0, success: 0, failed: 0, skipped: 0, createdAt: date, updatedAt: date },
+      {
+        taskId: 'scan0001',
+        type: 'scan',
+        status: 'running',
+        total: 10,
+        processed: 4,
+        success: 4,
+        failed: 0,
+        skipped: 0,
+        createdAt: date,
+        updatedAt: date,
+      },
+      {
+        taskId: 'load0001',
+        type: 'upload',
+        status: 'pending',
+        total: 2,
+        processed: 0,
+        success: 0,
+        failed: 0,
+        skipped: 0,
+        createdAt: date,
+        updatedAt: date,
+      },
     ];
-    await page.route('**/api/v1/photos/tasks/activity**', (route) => route.fulfill({ json: {
-      tasks: completed ? [] : active,
-      finished: completed ? active.map((task) => ({ ...task, status: 'completed', processed: task.total, success: task.total })) : [],
-      completionCursor: date,
-    } }));
+    await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+      route.fulfill({
+        json: {
+          tasks: completed ? [] : active,
+          finished: completed
+            ? active.map((task) => ({
+                ...task,
+                status: 'completed',
+                processed: task.total,
+                success: task.total,
+              }))
+            : [],
+          completionCursor: date,
+        },
+      }),
+    );
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/photos');
@@ -3373,7 +4652,10 @@ for (const appearance of [
     await expect(bar).toHaveAttribute('data-expanded', 'true');
     await expect(dialog.getByText(/scan0001/)).toBeVisible();
     await expect(dialog.getByText(/load0001/)).toBeVisible();
-    await expect(dialog.getByRole('link', { name: /scan0001/ })).toHaveAttribute('href', '/settings/tasks/scan0001');
+    await expect(dialog.getByRole('link', { name: /scan0001/ })).toHaveAttribute(
+      'href',
+      '/settings/tasks/scan0001',
+    );
     await expect(dialog.getByRole('progressbar').first()).toHaveAttribute('value', '40');
     await expect(dialog.getByRole('progressbar').last()).not.toHaveAttribute('value');
     await expect(dialog.locator('details')).toHaveCount(0);
@@ -3389,41 +4671,67 @@ for (const appearance of [
     await expect(trigger).toBeFocused();
     await trigger.click();
     completed = true;
-    await expect(dialog.getByRole('heading', { name: appearance.language === 'en' ? 'New results' : '新的执行结果' })).toBeVisible();
+    await expect(
+      dialog.getByRole('heading', {
+        name: appearance.language === 'en' ? 'New results' : '新的执行结果',
+      }),
+    ).toBeVisible();
     await expect(dialog.getByText('100%', { exact: true })).toHaveCount(2);
     await expect(bar).toBeAttached();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(bar).toHaveCount(0);
     await expect(shell).toBeFocused();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
     expect(errors).toEqual([]);
   });
 }
 
-test('task center discovers server history, expands details and recovers pagination errors', async ({ page }, testInfo) => {
+test('task center discovers server history, expands details and recovers pagination errors', async ({
+  page,
+}, testInfo) => {
   await mockApi(page);
   let failNextPage = true;
   const records = Array.from({ length: 23 }, (_, index) => ({
-    taskId: `scan${String(index).padStart(4, '0')}`, type: 'scan',
-    status: index === 0 ? 'partial' : 'completed', total: 10, processed: 10,
-    success: 10, failed: 0, skipped: 0, createdAt: date, updatedAt: date,
+    taskId: `scan${String(index).padStart(4, '0')}`,
+    type: 'scan',
+    status: index === 0 ? 'partial' : 'completed',
+    total: 10,
+    processed: 10,
+    success: 10,
+    failed: 0,
+    skipped: 0,
+    createdAt: date,
+    updatedAt: date,
   }));
-  await page.route('**/api/v1/photos/tasks/scan0000', (route) => route.fulfill({ json: records[0] }));
+  await page.route('**/api/v1/photos/tasks/scan0000', (route) =>
+    route.fulfill({ json: records[0] }),
+  );
   await page.route('**/api/v1/photos/tasks?**', (route) => {
     const url = new URL(route.request().url());
     const skip = Number(url.searchParams.get('skip'));
-    if (skip > 0 && failNextPage) return route.fulfill({
-      status: 400, json: { error: { code: 'UNAVAILABLE', message: 'History unavailable' } },
-    });
+    if (skip > 0 && failNextPage)
+      return route.fulfill({
+        status: 400,
+        json: { error: { code: 'UNAVAILABLE', message: 'History unavailable' } },
+      });
     const tasks = url.searchParams.get('type') === 'scan' ? records : [];
-    return route.fulfill({ json: { total: tasks.length, skip, take: 20, tasks: tasks.slice(skip, skip + 20) } });
+    return route.fulfill({
+      json: { total: tasks.length, skip, take: 20, tasks: tasks.slice(skip, skip + 20) },
+    });
   });
   await page.goto('/settings/tasks');
   await expect(page.locator('[data-task-type]')).toHaveCount(2);
   await expect(page.locator('[data-slot="task-bar"]')).toHaveCount(0);
-  await expect(page.locator('[data-task-type="scan"]').getByText('100%', { exact: true })).toBeVisible();
-  await expect(page.locator('[data-task-type="scan"]').locator('time')).toHaveAttribute('datetime', date);
+  await expect(
+    page.locator('[data-task-type="scan"]').getByText('100%', { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('[data-task-type="scan"]').locator('time')).toHaveAttribute(
+    'datetime',
+    date,
+  );
   await page.screenshot({ path: testInfo.outputPath('task-center.png'), animations: 'disabled' });
   const scan = page.getByRole('button', { name: '扫描目录', exact: true });
   await scan.focus();
@@ -3431,7 +4739,10 @@ test('task center discovers server history, expands details and recovers paginat
   await expect(scan).toHaveAttribute('aria-expanded', 'true');
   await page.getByRole('link', { name: /扫描目录 · scan0000 · 部分失败/ }).click();
   await expect(page).toHaveURL(/\/settings\/tasks\/scan0000$/);
-  await expect(page.getByRole('link', { name: '任务中心', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: '任务中心', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   await expect(page.getByRole('alert').filter({ hasText: '部分资源未能回收' })).toBeVisible();
   await expect(page.getByText('创建时间', { exact: true })).toBeVisible();
   await page.reload();
@@ -3453,12 +4764,21 @@ test('task center discovers server history, expands details and recovers paginat
   await expect(page.getByRole('link', { name: /扫描目录 · scan0000/ })).toBeVisible();
 });
 
-test('task activity failure stays discoverable and retries without reporting idle', async ({ page }) => {
+test('task activity failure stays discoverable and retries without reporting idle', async ({
+  page,
+}) => {
   await mockApi(page);
   let failed = true;
-  await page.route('**/api/v1/photos/tasks/activity**', (route) => route.fulfill(failed ? {
-    status: 400, json: { error: { code: 'UNAVAILABLE', message: 'Activity unavailable' } },
-  } : { json: { tasks: [], finished: [], completionCursor: date } }));
+  await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+    route.fulfill(
+      failed
+        ? {
+            status: 400,
+            json: { error: { code: 'UNAVAILABLE', message: 'Activity unavailable' } },
+          }
+        : { json: { tasks: [], finished: [], completionCursor: date } },
+    ),
+  );
   await page.goto('/photos');
   await page.getByRole('button', { name: '任务状态暂不可用', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -3472,19 +4792,41 @@ test('task activity failure stays discoverable and retries without reporting idl
   await expect(page.locator('[data-slot="task-bar"]')).toHaveCount(0);
 });
 
-test('task summaries prefer active work and retain the latest completed result when idle', async ({ page }) => {
+test('task summaries prefer active work and retain the latest completed result when idle', async ({
+  page,
+}) => {
   await mockApi(page);
   const active = {
-    taskId: 'scan0001', type: 'scan', status: 'running', total: 10, processed: 4,
-    success: 4, failed: 0, skipped: 0, createdAt: date, updatedAt: date,
+    taskId: 'scan0001',
+    type: 'scan',
+    status: 'running',
+    total: 10,
+    processed: 4,
+    success: 4,
+    failed: 0,
+    skipped: 0,
+    createdAt: date,
+    updatedAt: date,
   };
-  const latest = { ...active, taskId: 'scan0002', status: 'completed', total: 0, processed: 0, success: 0, updatedAt: '2026-01-02T03:05:05.000Z' };
+  const latest = {
+    ...active,
+    taskId: 'scan0002',
+    status: 'completed',
+    total: 0,
+    processed: 0,
+    success: 0,
+    updatedAt: '2026-01-02T03:05:05.000Z',
+  };
   let running = true;
-  await page.route('**/api/v1/photos/tasks/activity**', (route) => route.fulfill({ json: {
-    tasks: running ? [active] : [],
-    finished: running ? [] : [{ ...active, status: 'completed', processed: 10 }],
-    completionCursor: date,
-  } }));
+  await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+    route.fulfill({
+      json: {
+        tasks: running ? [active] : [],
+        finished: running ? [] : [{ ...active, status: 'completed', processed: 10 }],
+        completionCursor: date,
+      },
+    }),
+  );
   await page.route('**/api/v1/photos/tasks?**', (route) => {
     const url = new URL(route.request().url());
     const tasks = url.searchParams.get('type') === 'scan' ? [latest] : [];
@@ -3504,12 +4846,22 @@ test('task summaries prefer active work and retain the latest completed result w
   await expect(card.getByRole('button')).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('task results retain simultaneous failures and fast completions until viewed, without replaying history', async ({ page }, testInfo) => {
+test('task results retain simultaneous failures and fast completions until viewed, without replaying history', async ({
+  page,
+}, testInfo) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await mockApi(page);
   const old = {
-    taskId: 'past0001', type: 'scan', status: 'completed', total: 0, processed: 0,
-    success: 0, failed: 0, skipped: 0, createdAt: date, updatedAt: date,
+    taskId: 'past0001',
+    type: 'scan',
+    status: 'completed',
+    total: 0,
+    processed: 0,
+    success: 0,
+    failed: 0,
+    skipped: 0,
+    createdAt: date,
+    updatedAt: date,
   };
   const results = [
     { ...old, taskId: 'fast0001' },
@@ -3517,14 +4869,27 @@ test('task results retain simultaneous failures and fast completions until viewe
     { ...old, taskId: 'part0001', status: 'partial', total: 10, processed: 10, failed: 1 },
   ];
   let completed = false;
-  await page.route('**/api/v1/photos/tasks/activity**', (route) => route.fulfill({ json: {
-    tasks: [], finished: completed ? [old, ...results] : [old], completionCursor: date,
-  } }));
-  await page.route('**/api/v1/photos/tasks/fail0001', (route) => route.fulfill({ json: results[1] }));
-  await page.route('**/api/v1/photos/tasks/lost0001', (route) => route.fulfill({
-    status: 404, json: { error: { code: 'NOT_FOUND', message: 'Task not found' } },
-  }));
-  const baseline = page.waitForResponse((response) => response.url().includes('/photos/tasks/activity'));
+  await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+    route.fulfill({
+      json: {
+        tasks: [],
+        finished: completed ? [old, ...results] : [old],
+        completionCursor: date,
+      },
+    }),
+  );
+  await page.route('**/api/v1/photos/tasks/fail0001', (route) =>
+    route.fulfill({ json: results[1] }),
+  );
+  await page.route('**/api/v1/photos/tasks/lost0001', (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: 'NOT_FOUND', message: 'Task not found' } },
+    }),
+  );
+  const baseline = page.waitForResponse((response) =>
+    response.url().includes('/photos/tasks/activity'),
+  );
   await page.goto('/settings/tasks');
   await baseline;
   await expect(page.getByRole('heading', { name: '任务中心', exact: true })).toBeVisible();
@@ -3542,7 +4907,10 @@ test('task results retain simultaneous failures and fast completions until viewe
   await expect(dialog.getByText('30%', { exact: true })).toBeVisible();
   await expect(dialog.getByText('部分失败', { exact: true })).toBeVisible();
   await expect(dialog.locator('[data-task-panel]')).toHaveCSS('transform', 'none');
-  await page.screenshot({ path: testInfo.outputPath('task-results-mobile.png'), animations: 'disabled' });
+  await page.screenshot({
+    path: testInfo.outputPath('task-results-mobile.png'),
+    animations: 'disabled',
+  });
   await dialog.getByRole('link', { name: /fail0001/ }).click();
   await expect(page).toHaveURL(/\/settings\/tasks\/fail0001$/);
   await expect(page.getByRole('heading', { name: '任务详情' })).toBeVisible();
@@ -3551,7 +4919,9 @@ test('task results retain simultaneous failures and fast completions until viewe
   await expect(bar).toHaveCount(0);
   await page.getByRole('link', { name: '返回', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/tasks$/);
-  const repeatedPoll = page.waitForResponse((response) => response.url().includes('/photos/tasks/activity'));
+  const repeatedPoll = page.waitForResponse((response) =>
+    response.url().includes('/photos/tasks/activity'),
+  );
   await repeatedPoll;
   await expect(bar).toHaveCount(0);
   await page.reload();
@@ -3566,7 +4936,9 @@ test('rejects uploads exceeding the API file count before submission', async ({ 
   await page.goto('/photos');
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '上传照片', exact: true }).click();
-  await (await chooser).setFiles(
+  await (
+    await chooser
+  ).setFiles(
     Array.from({ length: 11 }, (_, index) => ({
       name: `${index}.png`,
       mimeType: 'image/png',
@@ -3584,12 +4956,18 @@ test('retries failed thumbnails without adding unsupported API query parameters'
 }) => {
   await mockApi(page);
   const first = photo(1);
-  await page.route('**/api/v1/photos?**', (route) => route.fulfill({
-    json: {
-      groups: [{ title: '', photos: [{ ...first, thumbnails: first.thumbnails.slice(0, 1) }, photo(2)] }],
-      total: 2, skip: 0, take: 10,
-    },
-  }));
+  await page.route('**/api/v1/photos?**', (route) =>
+    route.fulfill({
+      json: {
+        groups: [
+          { title: '', photos: [{ ...first, thumbnails: first.thumbnails.slice(0, 1) }, photo(2)] },
+        ],
+        total: 2,
+        skip: 0,
+        take: 10,
+      },
+    }),
+  );
   let attempts = 0;
   await page.route('**/api/v1/photos/p0000001/thumbnails?type=md*', async (route) => {
     expect([...new URL(route.request().url()).searchParams.keys()]).toEqual(['type', 'v']);
@@ -3607,75 +4985,99 @@ test('retries failed thumbnails without adding unsupported API query parameters'
   expect(attempts).toBe(2);
 });
 
-singleDensityTest('upgrades available AVIF tiers without blanking or downgrading on resize', async ({ page }) => {
-  await mockApi(page, 1);
-  const thumbnails = [320, 640, 1280, 2560].map((width, index) => ({
-    type: ['sm', 'md', 'lg', 'xl'][index],
-    width, height: Math.round(width / 1.5), size: width,
-    format: 'avif', version: String(index + 1).repeat(16),
-  }));
-  const item = { ...photo(1), thumbnails };
-  await page.route('**/api/v1/photos?**', (route) => route.fulfill({
-    json: { groups: [{ title: '', photos: [item] }], total: 1, skip: 0, take: 10 },
-  }));
-  const requested: string[] = [];
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  await page.route('**/photos/p0000001/thumbnails?**', async (route) => {
-    const type = new URL(route.request().url()).searchParams.get('type');
-    const thumbnail = thumbnails.find((candidate) => candidate.type === type)!;
-    requested.push(type!);
-    if (type === 'lg') await gate;
-    await route.fulfill({
-      contentType: 'image/svg+xml',
-      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${thumbnail.width}" height="${thumbnail.height}"><rect width="100%" height="100%" fill="green"/></svg>`,
+singleDensityTest(
+  'upgrades available AVIF tiers without blanking or downgrading on resize',
+  async ({ page }) => {
+    await mockApi(page, 1);
+    const thumbnails = [320, 640, 1280, 2560].map((width, index) => ({
+      type: ['sm', 'md', 'lg', 'xl'][index],
+      width,
+      height: Math.round(width / 1.5),
+      size: width,
+      format: 'avif',
+      version: String(index + 1).repeat(16),
+    }));
+    const item = { ...photo(1), thumbnails };
+    await page.route('**/api/v1/photos?**', (route) =>
+      route.fulfill({
+        json: { groups: [{ title: '', photos: [item] }], total: 1, skip: 0, take: 10 },
+      }),
+    );
+    const requested: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
     });
-  });
-  try {
-    await page.goto('/photos');
-    const tile = page.locator('[data-photo-id="p0000001"]');
-    const image = tile.locator('img');
-    await expect(image).toBeVisible();
-    const initial = await image.getAttribute('src');
-    await image.evaluate((element) => { element.dataset['instance'] = 'retained'; });
-    await tile.evaluate((element) => {
-      element.style.width = '900px';
-      element.style.height = '900px';
+    await page.route('**/photos/p0000001/thumbnails?**', async (route) => {
+      const type = new URL(route.request().url()).searchParams.get('type');
+      const thumbnail = thumbnails.find((candidate) => candidate.type === type)!;
+      requested.push(type!);
+      if (type === 'lg') await gate;
+      await route.fulfill({
+        contentType: 'image/svg+xml',
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${thumbnail.width}" height="${thumbnail.height}"><rect width="100%" height="100%" fill="green"/></svg>`,
+      });
     });
-    await expect.poll(() => requested.includes('lg')).toBe(true);
-    await expect(image).toHaveAttribute('src', initial!);
-    await expect(tile.locator('canvas')).toHaveCount(0);
-    release();
-    await expect(image).toHaveAttribute('src', /type=lg&v=/);
-    await expect(image).toHaveAttribute('data-instance', 'retained');
-    await tile.evaluate((element) => {
-      element.style.width = '100px';
-      element.style.height = '100px';
-    });
-    await expect.poll(() => tile.evaluate((element) => element.clientWidth)).toBe(100);
-    await expect(image).toHaveAttribute('src', /type=lg&v=/);
-    await page.setViewportSize({ width: 1800, height: 1200 });
-    await tile.getByRole('button', { name: /^照片 p/ }).click();
-    await expect(page.getByRole('dialog').locator('img[src*="type=xl"]')).toBeVisible();
-    expect(requested).toContain('xl');
-  } finally {
-    release();
-  }
-});
+    try {
+      await page.goto('/photos');
+      const tile = page.locator('[data-photo-id="p0000001"]');
+      const image = tile.locator('img');
+      await expect(image).toBeVisible();
+      const initial = await image.getAttribute('src');
+      await image.evaluate((element) => {
+        element.dataset['instance'] = 'retained';
+      });
+      await tile.evaluate((element) => {
+        element.style.width = '900px';
+        element.style.height = '900px';
+      });
+      await expect.poll(() => requested.includes('lg')).toBe(true);
+      await expect(image).toHaveAttribute('src', initial!);
+      await expect(tile.locator('canvas')).toHaveCount(0);
+      release();
+      await expect(image).toHaveAttribute('src', /type=lg&v=/);
+      await expect(image).toHaveAttribute('data-instance', 'retained');
+      await tile.evaluate((element) => {
+        element.style.width = '100px';
+        element.style.height = '100px';
+      });
+      await expect.poll(() => tile.evaluate((element) => element.clientWidth)).toBe(100);
+      await expect(image).toHaveAttribute('src', /type=lg&v=/);
+      await page.setViewportSize({ width: 1800, height: 1200 });
+      await tile.getByRole('button', { name: /^照片 p/ }).click();
+      await expect(page.getByRole('dialog').locator('img[src*="type=xl"]')).toBeVisible();
+      expect(requested).toContain('xl');
+    } finally {
+      release();
+    }
+  },
+);
 
-test('shares the sole small preview between list and fullscreen without an original request', async ({ page }) => {
+test('shares the sole small preview between list and fullscreen without an original request', async ({
+  page,
+}) => {
   await mockApi(page, 1);
   const item = {
-    ...photo(1), thumbnails: [{
-      type: 'sm', width: 180, height: 120, size: smallAvif.length,
-      format: 'avif', version: '1111111111111111',
-    }],
+    ...photo(1),
+    thumbnails: [
+      {
+        type: 'sm',
+        width: 180,
+        height: 120,
+        size: smallAvif.length,
+        format: 'avif',
+        version: '1111111111111111',
+      },
+    ],
   };
-  await page.route('**/api/v1/photos?**', (route) => route.fulfill({
-    json: { groups: [{ title: '', photos: [item] }], total: 1, skip: 0, take: 10 },
-  }));
+  await page.route('**/api/v1/photos?**', (route) =>
+    route.fulfill({
+      json: { groups: [{ title: '', photos: [item] }], total: 1, skip: 0, take: 10 },
+    }),
+  );
   await page.route('**/photos/p0000001/thumbnails?**', (route) =>
-    route.fulfill({ contentType: 'image/avif', body: smallAvif }));
+    route.fulfill({ contentType: 'image/avif', body: smallAvif }),
+  );
   const imageRequests: string[] = [];
   page.on('request', (request) => {
     if (request.resourceType() === 'image') imageRequests.push(request.url());
@@ -3683,38 +5085,71 @@ test('shares the sole small preview between list and fullscreen without an origi
   await page.goto('/photos');
   const tile = page.locator('[data-photo-id="p0000001"]');
   await expect(tile.locator('img')).toBeVisible();
-  await expect.poll(() => tile.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(180);
+  await expect
+    .poll(() => tile.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBe(180);
   await tile.getByRole('button', { name: /^照片 p/ }).click();
-  await expect(page.getByRole('dialog').locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
+  await expect(page.getByRole('dialog').locator('[data-viewer-image]')).toHaveAttribute(
+    'data-resolution',
+    'lg',
+  );
   expect(imageRequests.length).toBeGreaterThan(0);
   expect(imageRequests.every((url) => url.includes('/thumbnails?type=sm&v='))).toBe(true);
 });
 
 test('loads album cover candidates without an extra photo-details request', async ({ page }) => {
   await mockApi(page);
-  const cover = { ...photo(1), thumbnails: [{
-    type: 'sm', width: 180, height: 120, size: smallAvif.length,
-    format: 'avif', version: '1111111111111111',
-  }] };
-  await page.route('**/api/v1/albums?**', (route) => route.fulfill({
-    json: {
-      groups: [{ title: '', albums: [{
-        albumId: 'album001', title: 'Preview album', coverId: cover.photoId,
-        cover, pinned: false, createdAt: date, photosCount: 1,
-      }] }], total: 1, skip: 0, take: 10,
-    },
-  }));
+  const cover = {
+    ...photo(1),
+    thumbnails: [
+      {
+        type: 'sm',
+        width: 180,
+        height: 120,
+        size: smallAvif.length,
+        format: 'avif',
+        version: '1111111111111111',
+      },
+    ],
+  };
+  await page.route('**/api/v1/albums?**', (route) =>
+    route.fulfill({
+      json: {
+        groups: [
+          {
+            title: '',
+            albums: [
+              {
+                albumId: 'album001',
+                title: 'Preview album',
+                coverId: cover.photoId,
+                cover,
+                pinned: false,
+                createdAt: date,
+                photosCount: 1,
+              },
+            ],
+          },
+        ],
+        total: 1,
+        skip: 0,
+        take: 10,
+      },
+    }),
+  );
   await page.route('**/photos/p0000001/thumbnails?**', (route) =>
-    route.fulfill({ contentType: 'image/avif', body: smallAvif }));
+    route.fulfill({ contentType: 'image/avif', body: smallAvif }),
+  );
   const details: string[] = [];
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname === '/api/v1/photos/p0000001')
-      details.push(request.url());
+    if (new URL(request.url()).pathname === '/api/v1/photos/p0000001') details.push(request.url());
   });
   await page.goto('/albums');
   const image = page.getByRole('img', { name: '照片 p0000001', exact: true });
   await expect(image).toBeVisible();
-  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(180);
+  await expect
+    .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBe(180);
   expect(details).toEqual([]);
 });
 
@@ -3815,7 +5250,10 @@ test('preserves image ratios, customizes layout, and persists presentation prefe
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-for (const [layout, label] of [['columns', '分栏'], ['masonry', '瀑布流']] as const) {
+for (const [layout, label] of [
+  ['columns', '分栏'],
+  ['masonry', '瀑布流'],
+] as const) {
   test(`renders ${layout} without cropping and preserves responsive layout preferences`, async ({
     page,
   }, testInfo) => {
@@ -3915,19 +5353,25 @@ for (const appearance of [
   { width: 390, theme: 'dark', material: 'solid', album: true },
   { width: 320, theme: 'light', material: 'glass', album: false },
 ]) {
-  test(`photo filters apply, count and reset on ${appearance.width}px ${appearance.material}`, async ({ page }, testInfo) => {
+  test(`photo filters apply, count and reset on ${appearance.width}px ${appearance.material}`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width: appearance.width, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(({ theme, material }) => {
       localStorage.setItem('theme', theme);
-      localStorage.setItem('day-r-preferences', JSON.stringify({ state: { material }, version: 0 }));
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { material }, version: 0 }),
+      );
     }, appearance);
     await mockApi(page, 30, [1.5, 0.75, 1]);
     const path = appearance.album ? '/albums/album001/photos' : '/photos';
     const requests: URL[] = [];
     page.on('request', (request) => {
       const url = new URL(request.url());
-      if (url.pathname === `/api/v1${path}` || url.pathname === `/api/v1${path}/timeline`) requests.push(url);
+      if (url.pathname === `/api/v1${path}` || url.pathname === `/api/v1${path}/timeline`)
+        requests.push(url);
     });
     await page.goto(appearance.album ? '/albums/album001' : '/photos');
     const toolbar = page.locator('[data-slot="action-toolbar"]');
@@ -3939,14 +5383,19 @@ for (const appearance of [
     }
     const trigger = toolbar.getByRole('button', { name: /^筛选照片/, includeHidden: true });
     await trigger.click();
-    const panel = page.getByRole(appearance.width >= 1024 ? 'complementary' : 'dialog', { name: '筛选照片', exact: true });
+    const panel = page.getByRole(appearance.width >= 1024 ? 'complementary' : 'dialog', {
+      name: '筛选照片',
+      exact: true,
+    });
     await expect(panel).toBeVisible();
     await expect(trigger).toHaveAttribute('aria-pressed', 'true');
     await expect(panel.getByRole('button', { name: /^重置.+分组$/ })).toHaveCount(0);
-    await expect.poll(async () => {
-      const bounds = await panel.boundingBox();
-      return bounds ? bounds.x + bounds.width : Infinity;
-    }).toBeLessThanOrEqual(appearance.width);
+    await expect
+      .poll(async () => {
+        const bounds = await panel.boundingBox();
+        return bounds ? bounds.x + bounds.width : Infinity;
+      })
+      .toBeLessThanOrEqual(appearance.width);
     const panelBounds = (await panel.boundingBox())!;
     expect(panelBounds.y).toBeCloseTo(0, 0);
     expect(panelBounds.height).toBeCloseTo(800, 0);
@@ -3958,8 +5407,14 @@ for (const appearance of [
       expect(panelBounds.x).toBeCloseTo(appearance.width - 384, 0);
     }
     await expect(panel.locator('input[type="date"]')).toHaveCount(2);
-    const dates = await panel.locator('input[type="date"]').evaluateAll((inputs) =>
-      inputs.map((input) => ({ y: input.getBoundingClientRect().y, right: input.getBoundingClientRect().right })));
+    const dates = await panel
+      .locator('input[type="date"]')
+      .evaluateAll((inputs) =>
+        inputs.map((input) => ({
+          y: input.getBoundingClientRect().y,
+          right: input.getBoundingClientRect().right,
+        })),
+      );
     expect(dates[0].y).toBe(dates[1].y);
     expect(dates[1].right).toBeLessThanOrEqual(appearance.width);
     await expect(panel.getByRole('button', { name: /^(元数据|文件与归属)$/ })).toHaveCount(0);
@@ -3974,14 +5429,34 @@ for (const appearance of [
     await expect(panel.getByRole('status')).toHaveText('匹配 10 张照片');
     await expect(toolbar.getByText(/^已选择/)).toHaveCount(0);
     await expect(trigger).toHaveAttribute('aria-label', '筛选照片（1 组条件）');
-    await expect.poll(() => requests.some((url) => url.pathname.endsWith('/timeline') && url.searchParams.get('orientation') === 'portrait')).toBe(true);
-    expect([...requests].reverse().find((url) => url.pathname === `/api/v1${path}`)?.searchParams.get('skip')).toBe('0');
+    await expect
+      .poll(() =>
+        requests.some(
+          (url) =>
+            url.pathname.endsWith('/timeline') &&
+            url.searchParams.get('orientation') === 'portrait',
+        ),
+      )
+      .toBe(true);
+    expect(
+      [...requests]
+        .reverse()
+        .find((url) => url.pathname === `/api/v1${path}`)
+        ?.searchParams.get('skip'),
+    ).toBe('0');
     await orientation.getByRole('button', { name: '横图', exact: true }).click();
     await expect(orientation.getByRole('button', { pressed: true })).toHaveCount(2);
     await expect(panel.getByRole('status')).toHaveText('匹配 20 张照片');
     await expect(trigger).toHaveAttribute('aria-label', '筛选照片（1 组条件）');
-    await expect.poll(() => requests.some((url) => url.pathname.endsWith('/timeline') &&
-      url.searchParams.getAll('orientation').join(',') === 'landscape,portrait')).toBe(true);
+    await expect
+      .poll(() =>
+        requests.some(
+          (url) =>
+            url.pathname.endsWith('/timeline') &&
+            url.searchParams.getAll('orientation').join(',') === 'landscape,portrait',
+        ),
+      )
+      .toBe(true);
     await orientation.getByRole('button', { name: '横图', exact: true }).click();
     await panel.getByRole('button', { name: '画面', exact: true }).click();
     await expect(orientation).toBeHidden();
@@ -3996,19 +5471,39 @@ for (const appearance of [
     await expect(models.getByRole('button', { name: 'Z 6', exact: true })).toHaveCount(0);
     await models.getByRole('button', { name: 'EOS', exact: true }).click();
     await makes.getByRole('button', { name: 'Nikon', exact: true }).click();
-    await expect(models.getByRole('button', { name: 'EOS', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(models.getByRole('button', { name: 'EOS', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await models.getByRole('button', { name: 'Z 6', exact: true }).click();
     await expect(makes.getByRole('button', { pressed: true })).toHaveCount(2);
     await expect(models.getByRole('button', { pressed: true })).toHaveCount(2);
     await expect(panel.getByRole('status')).toHaveText('匹配 10 张照片');
-    await expect.poll(() => requests.some((url) => url.searchParams.getAll('cameraMake').join(',') === 'Canon,Nikon' &&
-      url.searchParams.getAll('cameraModel').join(',') === 'EOS,Z 6')).toBe(true);
+    await expect
+      .poll(() =>
+        requests.some(
+          (url) =>
+            url.searchParams.getAll('cameraMake').join(',') === 'Canon,Nikon' &&
+            url.searchParams.getAll('cameraModel').join(',') === 'EOS,Z 6',
+        ),
+      )
+      .toBe(true);
     await expect(trigger).toHaveAttribute('aria-label', '筛选照片（2 组条件）');
     await makes.getByRole('button', { name: 'Canon', exact: true }).click();
     await expect(models.getByRole('button', { name: 'EOS', exact: true })).toHaveCount(0);
-    await expect(models.getByRole('button', { name: 'Z 6', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(models.getByRole('button', { name: 'Z 6', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(panel.getByRole('status')).toHaveText('匹配 5 张照片');
-    await expect.poll(() => [...requests].reverse().find((url) => url.pathname === `/api/v1${path}`)?.searchParams.getAll('cameraModel')).toEqual(['Z 6']);
+    await expect
+      .poll(() =>
+        [...requests]
+          .reverse()
+          .find((url) => url.pathname === `/api/v1${path}`)
+          ?.searchParams.getAll('cameraModel'),
+      )
+      .toEqual(['Z 6']);
     await makes.getByRole('button', { name: 'Nikon', exact: true }).click();
     await expect(models).toHaveCount(0);
     await expect(trigger).toHaveAttribute('aria-label', '筛选照片（1 组条件）');
@@ -4019,13 +5514,20 @@ for (const appearance of [
     await panel.getByRole('button', { name: '重置拍摄设备分组', exact: true }).click();
     await expect(models).toHaveCount(0);
     await expect(makes.getByRole('button', { pressed: true })).toHaveCount(0);
-    await expect(panel.getByRole('button', { name: '重置拍摄设备分组', exact: true })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: '重置拍摄设备分组', exact: true })).toHaveCount(
+      0,
+    );
     await expect(panel.getByRole('status')).toHaveText('匹配 10 张照片');
     await panel.getByRole('spinbutton', { name: 'ISO 起始', exact: true }).fill('800');
     await panel.getByRole('spinbutton', { name: 'ISO 截止', exact: true }).fill('100');
     await expect(panel.getByRole('alert')).toBeVisible();
     await expect(trigger).toHaveAttribute('aria-label', '筛选照片（2 组条件）');
-    expect(requests.some((url) => url.searchParams.get('isoMin') === '800' && url.searchParams.get('isoMax') === '100')).toBe(false);
+    expect(
+      requests.some(
+        (url) =>
+          url.searchParams.get('isoMin') === '800' && url.searchParams.get('isoMax') === '100',
+      ),
+    ).toBe(false);
     await panel.getByRole('button', { name: '重置拍摄设备分组', exact: true }).click();
     await expect(panel.getByRole('alert')).toHaveCount(0);
     if (appearance.width >= 1024) await trigger.click();
@@ -4033,7 +5535,9 @@ for (const appearance of [
     await expect(panel).toHaveCount(0);
     await expect(trigger).toHaveAttribute('aria-pressed', 'false');
     await expect(trigger).toHaveAccessibleName('筛选照片（1 组条件）');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(appearance.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      appearance.width,
+    );
     await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(10);
     await trigger.click();
     await expect(panel).toBeVisible();
@@ -4047,7 +5551,9 @@ for (const appearance of [
     const box = await panel.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(appearance.width);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(appearance.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      appearance.width,
+    );
     await page.screenshot({ path: testInfo.outputPath('photo-filters.png') });
     if (appearance.width >= 1024) {
       await page.setViewportSize({ width: 390, height: 800 });
@@ -4060,15 +5566,19 @@ for (const appearance of [
   });
 }
 
-test('photo filter camera options use the album scope and recover from loading errors', async ({ page }) => {
+test('photo filter camera options use the album scope and recover from loading errors', async ({
+  page,
+}) => {
   await mockApi(page, 3);
   let failed = true;
   const paths: string[] = [];
   await page.route('**/photos/filter-options', (route) => {
     paths.push(new URL(route.request().url()).pathname);
-    return route.fulfill(failed
-      ? { status: 500, json: { error: { message: 'Camera options unavailable' } } }
-      : { json: { cameras: [{ make: 'Album only', models: [] }] } });
+    return route.fulfill(
+      failed
+        ? { status: 500, json: { error: { message: 'Camera options unavailable' } } }
+        : { json: { cameras: [{ make: 'Album only', models: [] }] } },
+    );
   });
   await page.goto('/albums/album001');
   await page.getByRole('button', { name: '筛选照片', exact: true }).click();
@@ -4078,14 +5588,21 @@ test('photo filter camera options use the album scope and recover from loading e
   failed = false;
   await panel.getByRole('button', { name: '重试', exact: true }).click();
   await expect(panel.getByRole('alert')).toHaveCount(0);
-  await expect(panel.getByRole('toolbar', { name: '相机品牌' }).getByRole('button', { name: 'Album only' })).toBeVisible();
+  await expect(
+    panel.getByRole('toolbar', { name: '相机品牌' }).getByRole('button', { name: 'Album only' }),
+  ).toBeVisible();
   await expect(panel.getByRole('toolbar', { name: '相机型号' })).toHaveCount(0);
-  await panel.getByRole('toolbar', { name: '相机品牌' }).getByRole('button', { name: 'Album only' }).click();
+  await panel
+    .getByRole('toolbar', { name: '相机品牌' })
+    .getByRole('button', { name: 'Album only' })
+    .click();
   await expect(panel.getByText('当前范围暂无相机信息。')).toHaveCount(1);
   expect(new Set(paths)).toEqual(new Set(['/api/v1/albums/album001/photos/filter-options']));
 });
 
-test('photo filter sidebar moves the header and gallery together without scaling controls', async ({ page }) => {
+test('photo filter sidebar moves the header and gallery together without scaling controls', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page, 30, [1.5, 0.75, 1]);
   await page.goto('/photos');
@@ -4099,9 +5616,17 @@ test('photo filter sidebar moves the header and gallery together without scaling
     while (performance.now() - start < 1000) {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       const header = document.querySelector('main header')!.getBoundingClientRect();
-      const gallery = document.querySelector('[data-slot="photo-gallery"]')!.getBoundingClientRect();
-      const button = document.querySelector('[data-slot="action-toolbar"] button')!.getBoundingClientRect();
-      frames.push({ headerRight: header.right, galleryRight: gallery.right, buttonWidth: button.width });
+      const gallery = document
+        .querySelector('[data-slot="photo-gallery"]')!
+        .getBoundingClientRect();
+      const button = document
+        .querySelector('[data-slot="action-toolbar"] button')!
+        .getBoundingClientRect();
+      frames.push({
+        headerRight: header.right,
+        galleryRight: gallery.right,
+        buttonWidth: button.width,
+      });
     }
     return frames;
   });
@@ -4113,11 +5638,20 @@ test('photo filter sidebar moves the header and gallery together without scaling
   expect(before.x - after.x).toBeCloseTo(320, 0);
   expect(bounds.y).toBeCloseTo(0, 0);
   expect(bounds.height).toBeCloseTo(800, 0);
-  expect(frames.filter((frame) => frame.galleryRight > 965 && frame.galleryRight < 1275).length).toBeGreaterThan(3);
-  expect(Math.max(...frames.map((frame) => Math.abs(frame.headerRight - frame.galleryRight)))).toBeLessThan(1);
-  expect(Math.max(...frames.map((frame) => frame.buttonWidth)) -
-    Math.min(...frames.map((frame) => frame.buttonWidth))).toBeLessThan(1);
-  await panel.getByRole('toolbar', { name: '画面方向', exact: true }).getByRole('button', { name: '横图' }).click();
+  expect(
+    frames.filter((frame) => frame.galleryRight > 965 && frame.galleryRight < 1275).length,
+  ).toBeGreaterThan(3);
+  expect(
+    Math.max(...frames.map((frame) => Math.abs(frame.headerRight - frame.galleryRight))),
+  ).toBeLessThan(1);
+  expect(
+    Math.max(...frames.map((frame) => frame.buttonWidth)) -
+      Math.min(...frames.map((frame) => frame.buttonWidth)),
+  ).toBeLessThan(1);
+  await panel
+    .getByRole('toolbar', { name: '画面方向', exact: true })
+    .getByRole('button', { name: '横图' })
+    .click();
   const count = trigger.locator('span[aria-hidden="true"]');
   await expect(count).toHaveText('1');
   expect(await count.evaluate((element) => getComputedStyle(element).position)).toBe('static');
@@ -4126,10 +5660,14 @@ test('photo filter sidebar moves the header and gallery together without scaling
   expect((await page.locator('main header').boundingBox())!.y).toBeCloseTo(0, 0);
   await trigger.click();
   await expect(panel).toHaveCount(0);
-  await expect.poll(async () => (await page.locator('main header').boundingBox())!.width).toBeCloseTo(1280, 0);
+  await expect
+    .poll(async () => (await page.locator('main header').boundingBox())!.width)
+    .toBeCloseTo(1280, 0);
 });
 
-test('sorts from the independent toolbar dialog and selects an entire timeline group', async ({ page }) => {
+test('sorts from the independent toolbar dialog and selects an entire timeline group', async ({
+  page,
+}) => {
   await mockApi(page, 5);
   await page.goto('/photos');
   await page.getByRole('button', { name: '排序和分组', exact: true }).click();
@@ -4154,7 +5692,9 @@ test('sorts from the independent toolbar dialog and selects an entire timeline g
   await heading.hover();
   await expect(checkbox).toHaveCSS('opacity', '1');
   await expect(checkbox).toHaveCSS('width', '16px');
-  expect(await checkbox.evaluate((element) => parseFloat(getComputedStyle(element).borderRadius))).toBeGreaterThanOrEqual(8);
+  expect(
+    await checkbox.evaluate((element) => parseFloat(getComputedStyle(element).borderRadius)),
+  ).toBeGreaterThanOrEqual(8);
   await checkbox.click();
   await expect(page.getByText('已选择：5', { exact: true })).toBeVisible();
   await page.mouse.move(0, 0);
@@ -4164,18 +5704,22 @@ test('sorts from the independent toolbar dialog and selects an entire timeline g
   await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
 });
 
-test('layout and sort dialogs align with the shifted toolbar while filters are open', async ({ page }) => {
+test('layout and sort dialogs align with the shifted toolbar while filters are open', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page, 5);
   await page.goto('/photos');
   const toolbar = page.locator('[data-slot="action-toolbar"]');
   await toolbar.getByRole('button', { name: '筛选照片', exact: true }).click();
   await expect(page.getByRole('complementary', { name: '筛选照片' })).toBeVisible();
-  await expect.poll(async () => {
-    const first = (await toolbar.boundingBox())!.x;
-    await page.waitForTimeout(100);
-    return Math.abs(first - (await toolbar.boundingBox())!.x);
-  }).toBeLessThan(0.1);
+  await expect
+    .poll(async () => {
+      const first = (await toolbar.boundingBox())!.x;
+      await page.waitForTimeout(100);
+      return Math.abs(first - (await toolbar.boundingBox())!.x);
+    })
+    .toBeLessThan(0.1);
   const toolbarBounds = await toolbar.boundingBox();
   expect(toolbarBounds).not.toBeNull();
 
@@ -4185,11 +5729,58 @@ test('layout and sort dialogs align with the shifted toolbar while filters are o
     await expect(dialog).toBeVisible();
     const dialogBounds = await dialog.boundingBox();
     expect(dialogBounds).not.toBeNull();
-    expect(Math.abs(dialogBounds!.x + dialogBounds!.width - (toolbarBounds!.x + toolbarBounds!.width))).toBeLessThan(1);
+    expect(
+      Math.abs(dialogBounds!.x + dialogBounds!.width - (toolbarBounds!.x + toolbarBounds!.width)),
+    ).toBeLessThan(1);
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
   }
 });
+
+for (const [action, label] of [
+  ['rename', '重命名'],
+  ['delete', '删除'],
+] as const) {
+  test(`album ${action} dialog follows its toolbar with filters open and closed`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mockApi(page, 5);
+    await page.goto('/albums/album001');
+    const toolbar = page.locator('[data-slot="action-toolbar"]');
+    const trigger = toolbar.getByRole('button', { name: '更多操作', exact: true });
+    await expect(trigger).toBeVisible();
+    const initial = (await toolbar.boundingBox())!;
+
+    for (const filtersOpen of [true, false]) {
+      await toolbar.getByRole('button', { name: '筛选照片', exact: true }).click();
+      await expect
+        .poll(async () => {
+          const bounds = (await toolbar.boundingBox())!;
+          return initial.x + initial.width - (bounds.x + bounds.width);
+        })
+        .toBeCloseTo(filtersOpen ? 320 : 0, 0);
+      await expect
+        .poll(async () => {
+          const first = (await toolbar.boundingBox())!.x;
+          await page.waitForTimeout(100);
+          return Math.abs(first - (await toolbar.boundingBox())!.x);
+        })
+        .toBeLessThan(0.1);
+      const bounds = (await toolbar.boundingBox())!;
+
+      await trigger.click();
+      await page.getByRole('menuitem', { name: label, exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: label, exact: true });
+      await expect(dialog).toHaveAttribute('data-morph-origin', 'toolbar');
+      await expect(dialog.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+      const panel = (await dialog.boundingBox())!;
+      expect(Math.abs(panel.x + panel.width - (bounds.x + bounds.width))).toBeLessThan(1);
+      await dialog.getByRole('button', { name: '取消', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(toolbar).toHaveAttribute('data-expanded', 'false');
+      await expect(trigger).toBeFocused();
+    }
+  });
+}
 
 test('keeps the dock and top-right layout panel inside a small viewport', async ({
   page,
@@ -4242,7 +5833,9 @@ test('uses matching top-right icon close buttons in photo control panels', async
     await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' });
     await page.goto('/settings/appearance');
-    await page.getByRole('radio', { name: width === 320 ? '纯色' : '磨砂玻璃', exact: true }).check();
+    await page
+      .getByRole('radio', { name: width === 320 ? '纯色' : '磨砂玻璃', exact: true })
+      .check();
     await page.getByRole('combobox', { name: '主题', exact: true }).click();
     await page.getByRole('option', { name: width === 320 ? '深色' : '浅色', exact: true }).click();
     await page.getByRole('link', { name: '照片', exact: true }).click();
@@ -4256,9 +5849,12 @@ test('uses matching top-right icon close buttons in photo control panels', async
       await expect(close.locator('svg')).toHaveCount(1);
       const closeBox = (await close.boundingBox())!;
       const panelBox = (await dialog.boundingBox())!;
-      const titleBox = (await dialog.getByRole('heading', { name: label, exact: true }).boundingBox())!;
-      expect(await close.evaluate((element) => parseFloat(getComputedStyle(element).borderRadius)))
-        .toBeGreaterThanOrEqual(closeBox.width / 2);
+      const titleBox = (await dialog
+        .getByRole('heading', { name: label, exact: true })
+        .boundingBox())!;
+      expect(
+        await close.evaluate((element) => parseFloat(getComputedStyle(element).borderRadius)),
+      ).toBeGreaterThanOrEqual(closeBox.width / 2);
       expect(closeBox.width).toBe(closeBox.height);
       expect(panelBox.x + panelBox.width - closeBox.x - closeBox.width).toBeCloseTo(25, 0);
       expect(closeBox.y - panelBox.y).toBeCloseTo(25, 0);
@@ -4272,7 +5868,9 @@ test('uses matching top-right icon close buttons in photo control panels', async
   }
 });
 
-test('keeps toolbar panel close buttons anchored throughout opening and scrolling', async ({ page }) => {
+test('keeps toolbar panel close buttons anchored throughout opening and scrolling', async ({
+  page,
+}) => {
   await mockApi(page);
   for (const [width, height, reducedMotion] of [
     [1280, 800, 'no-preference'],
@@ -4342,7 +5940,9 @@ test('scrolls layout and sorting controls inside short toolbar panels', async ({
     const dialog = page.getByRole('dialog');
     const body = dialog.locator('[data-slot="toolbar-panel-body"]');
     await expect(page.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
-    expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+    expect(
+      await body.evaluate((element) => element.scrollHeight - element.clientHeight),
+    ).toBeGreaterThan(0);
     await expect(body).toHaveCSS('overflow-y', 'auto');
     const reset = dialog.getByRole('button', { name: '重置布局', exact: true });
     await reset.scrollIntoViewIfNeeded();
@@ -4366,50 +5966,56 @@ async function sampleSurfaceMorph(
     contentSelector = '[data-slot="toolbar-content"]',
   } = {},
 ) {
-  const samples = page.evaluate(async ({ surfaceSelector, panelSelector, contentSelector }) => {
-    const frames: {
-      sourceHeight: number;
-      panelHeight: number;
-      panelY: number;
-      panelBottom: number;
-      panelRight: number;
-      panelCenterX: number;
-      textScale: number;
-      sourceOpacity: number;
-      sourceScale: number;
-      closeOutside: boolean;
-      closeScale: number;
-    }[] = [];
-    const start = performance.now();
-    while (performance.now() - start < 1000) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      const source = document.querySelector(surfaceSelector);
-      const panel = document.querySelector(panelSelector);
-      const heading = panel?.querySelector('h2');
-      const sourceContent = source?.parentElement
-        ?.querySelector<HTMLElement>(contentSelector);
-      const close = panel?.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-slot="dialog-close"]');
-      if (source && panel && heading && sourceContent) {
-        const sourceBox = source.getBoundingClientRect();
-        const panelBox = panel.getBoundingClientRect();
-        frames.push({
-          sourceHeight: sourceBox.height,
-          panelHeight: panelBox.height,
-          panelY: panelBox.y,
-          panelBottom: panelBox.bottom,
-          panelRight: panelBox.right,
-          panelCenterX: panelBox.x + panelBox.width / 2,
-          textScale: heading.getBoundingClientRect().height / heading.offsetHeight,
-          sourceOpacity: Number(getComputedStyle(sourceContent).opacity),
-          sourceScale: sourceContent.getBoundingClientRect().height / sourceContent.offsetHeight,
-          closeOutside: !!close && Number(getComputedStyle(close.parentElement!).opacity) > 0.1 &&
-            close.getBoundingClientRect().top < panelBox.top - 1,
-          closeScale: close ? close.getBoundingClientRect().width / close.offsetWidth : 1,
-        });
+  const samples = page.evaluate(
+    async ({ surfaceSelector, panelSelector, contentSelector }) => {
+      const frames: {
+        sourceHeight: number;
+        panelHeight: number;
+        panelY: number;
+        panelBottom: number;
+        panelRight: number;
+        panelCenterX: number;
+        textScale: number;
+        sourceOpacity: number;
+        sourceScale: number;
+        closeOutside: boolean;
+        closeScale: number;
+      }[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 1000) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const source = document.querySelector(surfaceSelector);
+        const panel = document.querySelector(panelSelector);
+        const heading = panel?.querySelector('h2');
+        const sourceContent = source?.parentElement?.querySelector<HTMLElement>(contentSelector);
+        const close = panel
+          ?.closest('[role="dialog"]')
+          ?.querySelector<HTMLElement>('[data-slot="dialog-close"]');
+        if (source && panel && heading && sourceContent) {
+          const sourceBox = source.getBoundingClientRect();
+          const panelBox = panel.getBoundingClientRect();
+          frames.push({
+            sourceHeight: sourceBox.height,
+            panelHeight: panelBox.height,
+            panelY: panelBox.y,
+            panelBottom: panelBox.bottom,
+            panelRight: panelBox.right,
+            panelCenterX: panelBox.x + panelBox.width / 2,
+            textScale: heading.getBoundingClientRect().height / heading.offsetHeight,
+            sourceOpacity: Number(getComputedStyle(sourceContent).opacity),
+            sourceScale: sourceContent.getBoundingClientRect().height / sourceContent.offsetHeight,
+            closeOutside:
+              !!close &&
+              Number(getComputedStyle(close.parentElement!).opacity) > 0.1 &&
+              close.getBoundingClientRect().top < panelBox.top - 1,
+            closeScale: close ? close.getBoundingClientRect().width / close.offsetWidth : 1,
+          });
+        }
       }
-    }
-    return frames;
-  }, { surfaceSelector, panelSelector, contentSelector });
+      return frames;
+    },
+    { surfaceSelector, panelSelector, contentSelector },
+  );
   await action();
   return samples;
 }
@@ -4419,13 +6025,21 @@ for (const [width, theme, material, reducedMotion] of [
   [320, 'dark', 'solid', 'no-preference'],
   [390, 'light', 'glass', 'reduce'],
 ] as const) {
-  test(`morphs source dialogs from the shell at ${width}px with ${theme} ${material} ${reducedMotion}`, async ({ page }, testInfo) => {
+  test(`morphs source dialogs from the shell at ${width}px with ${theme} ${material} ${reducedMotion}`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width, height: 812 });
     await page.emulateMedia({ reducedMotion });
-    await page.addInitScript(({ theme, material }) => {
-      localStorage.setItem('theme', theme);
-      localStorage.setItem('day-r-preferences', JSON.stringify({ state: { material }, version: 0 }));
-    }, { theme, material });
+    await page.addInitScript(
+      ({ theme, material }) => {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem(
+          'day-r-preferences',
+          JSON.stringify({ state: { material }, version: 0 }),
+        );
+      },
+      { theme, material },
+    );
     await mockApi(page, 2, undefined, ['/photos/2025']);
     await page.goto('/settings/sources');
     await expect(page.getByRole('list', { name: '已配置的内容源' })).toBeVisible();
@@ -4438,7 +6052,8 @@ for (const [width, theme, material, reducedMotion] of [
       contentSelector: '[data-slot="shell-content"]',
     };
     for (const [label, triggerLabel] of [
-      ['新增内容源', '新增内容源'], ['移除内容源', '移除内容源 /photos/2025'],
+      ['新增内容源', '新增内容源'],
+      ['移除内容源', '移除内容源 /photos/2025'],
     ]) {
       const trigger = page.getByRole('button', { name: triggerLabel, exact: true });
       await expect(source).toHaveCSS('transform', 'none');
@@ -4455,40 +6070,94 @@ for (const [width, theme, material, reducedMotion] of [
       expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(width);
       expect(Math.abs(panelBottom - sourceBox.y - sourceBox.height)).toBeLessThanOrEqual(2);
       if (reducedMotion === 'no-preference') {
-        expect(opening.some((frame) =>
-          frame.panelHeight > sourceBox.height + 5 && frame.panelHeight < panelBox.height - 5,
-        )).toBe(true);
+        expect(
+          opening.some(
+            (frame) =>
+              frame.panelHeight > sourceBox.height + 5 && frame.panelHeight < panelBox.height - 5,
+          ),
+        ).toBe(true);
       }
-      expect(opening.filter((frame) =>
-        Math.abs(frame.panelBottom - panelBottom) > 2 ||
-        Math.abs(frame.panelCenterX - width / 2) > 2 ||
-        Math.abs(frame.textScale - 1) > 0.05 || frame.closeOutside ||
-        Math.abs(frame.closeScale - 1) > 0.05,
-      )).toEqual([]);
+      expect(
+        opening.filter(
+          (frame) =>
+            Math.abs(frame.panelBottom - panelBottom) > 2 ||
+            Math.abs(frame.panelCenterX - width / 2) > 2 ||
+            Math.abs(frame.textScale - 1) > 0.05 ||
+            frame.closeOutside ||
+            Math.abs(frame.closeScale - 1) > 0.05,
+        ),
+      ).toEqual([]);
       await expect(shell).toHaveAttribute('data-expanded', 'true');
       await expect(content).toHaveJSProperty('inert', true);
       await expect(content).toHaveAttribute('aria-hidden', 'true');
       expect(await shell.boundingBox()).toEqual(shellBox);
-      await expect(panel).toHaveCSS('backdrop-filter', material === 'glass' ? 'blur(24px)' : 'none');
+      await expect(panel).toHaveCSS(
+        'backdrop-filter',
+        material === 'glass' ? 'blur(24px)' : 'none',
+      );
       if (label === '新增内容源') {
+        const originalPanel = await panel.elementHandle();
         await dialog.getByRole('button', { name: '/photos', exact: true }).click();
-        await dialog.getByRole('button', { name: '添加此目录', exact: true }).click();
-        const nested = page.getByRole('dialog', { name: '替换子内容源', exact: true });
-        await expect(nested).toBeVisible();
-        await expect(nested).toHaveCSS('opacity', '1');
-        await expect(nested).not.toHaveAttribute('data-morph-origin');
+        await expect(panel).toHaveCSS('transform', 'none');
+        const pickerHeight = (await panel.boundingBox())!.height;
+        const changingStep = await sampleSurfaceMorph(
+          page,
+          () => dialog.getByRole('button', { name: '添加此目录', exact: true }).click(),
+          selectors,
+        );
+        const confirmation = page.getByRole('dialog', { name: '替换子内容源', exact: true });
+        await expect(confirmation).toBeVisible();
+        await expect(confirmation).toHaveAttribute('data-morph-origin', 'shell');
+        await expect(
+          confirmation.getByRole('heading', { name: '替换子内容源', exact: true }),
+        ).toBeFocused();
+        await expect(page.getByRole('dialog', { includeHidden: true })).toHaveCount(1);
         await expect(page.locator('[data-shell-panel]')).toHaveCount(1);
+        expect(await originalPanel!.evaluate((element) => element.isConnected)).toBe(true);
+        await expect(shell).toHaveAttribute('data-expanded', 'true');
         await expect(content).toHaveJSProperty('inert', true);
+        const confirmationHeight = (await confirmation.locator('[data-shell-panel]').boundingBox())!
+          .height;
+        if (reducedMotion === 'no-preference') {
+          expect(
+            changingStep.some(
+              (frame) =>
+                frame.panelHeight > Math.min(pickerHeight, confirmationHeight) + 5 &&
+                frame.panelHeight < Math.max(pickerHeight, confirmationHeight) - 5,
+            ),
+          ).toBe(true);
+        }
+        expect(
+          changingStep.filter(
+            (frame) =>
+              Math.abs(frame.panelBottom - panelBottom) > 2 ||
+              Math.abs(frame.textScale - 1) > 0.05 ||
+              frame.closeOutside ||
+              Math.abs(frame.closeScale - 1) > 0.05 ||
+              frame.sourceOpacity > 0.01,
+          ),
+        ).toEqual([]);
         await page.keyboard.press('Escape');
-        await expect(nested).toHaveCount(0);
+        await expect(confirmation).toHaveCount(0);
         await expect(dialog.getByRole('button', { name: '添加此目录', exact: true })).toBeFocused();
+        expect(await originalPanel!.evaluate((element) => element.isConnected)).toBe(true);
+        await originalPanel!.dispose();
       }
-      await page.screenshot({ path: testInfo.outputPath(`${label}-shell.png`), animations: 'disabled' });
-      const closing = await sampleSurfaceMorph(page, () => page.keyboard.press('Escape'), selectors);
+      await page.screenshot({
+        path: testInfo.outputPath(`${label}-shell.png`),
+        animations: 'disabled',
+      });
+      const closing = await sampleSurfaceMorph(
+        page,
+        () => page.keyboard.press('Escape'),
+        selectors,
+      );
       if (reducedMotion === 'no-preference') {
-        expect(closing.some((frame) =>
-          frame.sourceOpacity > 0.1 && frame.sourceHeight > sourceBox.height + 5,
-        )).toBe(true);
+        expect(
+          closing.some(
+            (frame) => frame.sourceOpacity > 0.1 && frame.sourceHeight > sourceBox.height + 5,
+          ),
+        ).toBe(true);
       }
       expect(closing.filter((frame) => Math.abs(frame.sourceScale - 1) > 0.05)).toEqual([]);
       await expect(dialog).toHaveCount(0);
@@ -4518,15 +6187,24 @@ test('keeps shell dialog controls usable in a short viewport', async ({ page }) 
   expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   const close = dialog.getByRole('button', { name: '关闭', exact: true });
   const beforeScroll = await close.boundingBox();
-  await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
   expect(await close.boundingBox()).toEqual(beforeScroll);
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
 });
 
-test('anchors source removal to the shell after scrolling and restores the row trigger', async ({ page }) => {
-  await mockApi(page, 2, undefined, Array.from({ length: 30 }, (_, index) => `/photos/source-${index}`));
+test('anchors source removal to the shell after scrolling and restores the row trigger', async ({
+  page,
+}) => {
+  await mockApi(
+    page,
+    2,
+    undefined,
+    Array.from({ length: 30 }, (_, index) => `/photos/source-${index}`),
+  );
   await page.goto('/settings/sources');
   const trigger = page.getByRole('button', { name: '移除内容源 /photos/source-29', exact: true });
   await trigger.scrollIntoViewIfNeeded();
@@ -4538,9 +6216,13 @@ test('anchors source removal to the shell after scrolling and restores the row t
     contentSelector: '[data-slot="shell-content"]',
   });
   expect(frames.length).toBeGreaterThan(5);
-  expect(frames.filter((frame) => Math.abs(frame.panelBottom - dock.y - dock.height) > 2)).toEqual([]);
-  await page.getByRole('dialog', { name: '移除内容源', exact: true })
-    .getByRole('button', { name: '取消', exact: true }).click();
+  expect(frames.filter((frame) => Math.abs(frame.panelBottom - dock.y - dock.height) > 2)).toEqual(
+    [],
+  );
+  await page
+    .getByRole('dialog', { name: '移除内容源', exact: true })
+    .getByRole('button', { name: '取消', exact: true })
+    .click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(trigger).toBeFocused();
 });
@@ -4567,22 +6249,24 @@ test('morphs the scrolled top-right toolbar into a panel and back without moving
   expect(panelBox!.y).toBeCloseTo(sourceBox!.y, 0);
   expect(panelBox!.x + panelBox!.width).toBeCloseTo(sourceBox!.x + sourceBox!.width, 0);
   expect(
-    opening.some((frame) =>
-      frame.panelHeight > sourceBox!.height + 5 && frame.panelHeight < panelBox!.height - 5,
+    opening.some(
+      (frame) =>
+        frame.panelHeight > sourceBox!.height + 5 && frame.panelHeight < panelBox!.height - 5,
     ),
   ).toBe(true);
   expect(opening.every((frame) => Math.abs(frame.panelY - sourceBox!.y) < 2)).toBe(true);
   expect(opening.filter((frame) => Math.abs(frame.textScale - 1) > 0.05)).toEqual([]);
   const closing = await sampleSurfaceMorph(page, () => page.keyboard.press('Escape'));
   expect(
-    closing.some((frame) =>
-      frame.sourceOpacity > 0.1 && frame.sourceHeight > sourceBox!.height + 5,
+    closing.some(
+      (frame) => frame.sourceOpacity > 0.1 && frame.sourceHeight > sourceBox!.height + 5,
     ),
   ).toBe(true);
   expect(closing.filter((frame) => Math.abs(frame.sourceScale - 1) > 0.05)).toEqual([]);
   expect(
-    closing.some((frame) =>
-      frame.sourceHeight > sourceBox!.height + 5 && frame.sourceHeight < panelBox!.height - 5,
+    closing.some(
+      (frame) =>
+        frame.sourceHeight > sourceBox!.height + 5 && frame.sourceHeight < panelBox!.height - 5,
     ),
   ).toBe(true);
   await expect(panel).toHaveCount(0);
@@ -4607,7 +6291,10 @@ test('morphs viewer album and delete dialogs from its own action toolbar', async
   await page.goto('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true, includeHidden: true });
-  await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute('data-resolution', 'lg');
+  await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute(
+    'data-resolution',
+    'lg',
+  );
   const toolbar = viewer.locator('[data-slot="action-toolbar"]');
   await expect(toolbar).toHaveCount(1);
   const navigation = page.locator('nav');
@@ -4615,14 +6302,19 @@ test('morphs viewer album and delete dialogs from its own action toolbar', async
   const sourceSelector = '[role="dialog"] [data-slot="toolbar-surface"]';
   for (const detailsOpen of [true, true, false]) {
     const detailsTrigger = viewer.locator('button[aria-expanded][aria-pressed]');
-    if ((await detailsTrigger.getAttribute('aria-expanded') === 'true') !== detailsOpen) {
+    if (((await detailsTrigger.getAttribute('aria-expanded')) === 'true') !== detailsOpen) {
       await detailsTrigger.click();
-      await expect(viewer.locator('[data-slot="viewer-stage"]')).toHaveCSS('width', `${page.viewportSize()!.width - (detailsOpen ? 320 : 0)}px`);
+      await expect(viewer.locator('[data-slot="viewer-stage"]')).toHaveCSS(
+        'width',
+        `${page.viewportSize()!.width - (detailsOpen ? 320 : 0)}px`,
+      );
     }
     const source = (await toolbar.boundingBox())!;
     for (const label of ['加入相册', '删除']) {
       const trigger = viewer.getByRole('button', { name: label, exact: true });
-      const opening = await sampleSurfaceMorph(page, () => trigger.click(), { surfaceSelector: sourceSelector });
+      const opening = await sampleSurfaceMorph(page, () => trigger.click(), {
+        surfaceSelector: sourceSelector,
+      });
       const dialog = page.getByRole('dialog', { name: label, exact: true });
       const panel = dialog.locator('[data-toolbar-panel]');
       await expect(panel).toBeVisible();
@@ -4630,25 +6322,48 @@ test('morphs viewer album and delete dialogs from its own action toolbar', async
       const box = (await panel.boundingBox())!;
       expect(box.y).toBeLessThan(32);
       expect(box.x + box.width).toBeCloseTo(source.x + source.width, 0);
-      expect(Math.max(...opening.map((frame) => Math.abs(frame.panelRight - source.x - source.width)))).toBeLessThan(2);
-      expect(opening.some((frame) => frame.panelHeight > source.height + 5 && frame.panelHeight < box.height - 5)).toBe(true);
+      expect(
+        Math.max(...opening.map((frame) => Math.abs(frame.panelRight - source.x - source.width))),
+      ).toBeLessThan(2);
+      expect(
+        opening.some(
+          (frame) => frame.panelHeight > source.height + 5 && frame.panelHeight < box.height - 5,
+        ),
+      ).toBe(true);
       expect(opening.every((frame) => frame.panelY < source.y + 2)).toBe(true);
-      const closing = await sampleSurfaceMorph(page, () => page.keyboard.press('Escape'), { surfaceSelector: sourceSelector });
-      expect(Math.max(...closing.map((frame) => Math.abs(frame.panelRight - source.x - source.width)))).toBeLessThan(2);
-      expect(closing.some((frame) => frame.sourceOpacity > 0.1 && frame.sourceHeight > source.height + 5)).toBe(true);
+      const closing = await sampleSurfaceMorph(page, () => page.keyboard.press('Escape'), {
+        surfaceSelector: sourceSelector,
+      });
+      expect(
+        Math.max(...closing.map((frame) => Math.abs(frame.panelRight - source.x - source.width))),
+      ).toBeLessThan(2);
+      expect(
+        closing.some(
+          (frame) => frame.sourceOpacity > 0.1 && frame.sourceHeight > source.height + 5,
+        ),
+      ).toBe(true);
       expect(closing.filter((frame) => Math.abs(frame.sourceScale - 1) > 0.05)).toEqual([]);
-      expect(closing.some((frame) => frame.sourceHeight > source.height + 5 && frame.sourceHeight < box.height - 5)).toBe(true);
+      expect(
+        closing.some(
+          (frame) => frame.sourceHeight > source.height + 5 && frame.sourceHeight < box.height - 5,
+        ),
+      ).toBe(true);
       await expect(dialog).toHaveCount(0);
       await expect(toolbar).toHaveAttribute('data-expanded', 'false');
       await expect(trigger).toBeFocused();
       await expect(viewer).toBeVisible();
-      await expect(viewer.locator('[data-slot="photo-details-panel"]')).toHaveCount(detailsOpen ? 1 : 0);
+      await expect(viewer.locator('[data-slot="photo-details-panel"]')).toHaveCount(
+        detailsOpen ? 1 : 0,
+      );
       expect(await navigation.boundingBox()).toEqual(dock);
       expect(await toolbar.boundingBox()).toEqual(source);
     }
   }
   await expect(viewer.locator('[data-slot="photo-details-panel"]')).toHaveCount(0);
-  await expect(viewer.locator('[data-slot="viewer-stage"]')).toHaveCSS('width', `${page.viewportSize()!.width}px`);
+  await expect(viewer.locator('[data-slot="viewer-stage"]')).toHaveCSS(
+    'width',
+    `${page.viewportSize()!.width}px`,
+  );
   await page.setViewportSize({ width: 320, height: 640 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await viewer.getByRole('button', { name: '加入相册', exact: true }).click();
@@ -4658,8 +6373,8 @@ test('morphs viewer album and delete dialogs from its own action toolbar', async
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(640);
-  const membership = page.waitForRequest((request) =>
-    request.method() === 'POST' && request.url().endsWith('/albums/album001/photos'),
+  const membership = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/albums/album001/photos'),
   );
   await picker.getByRole('button', { name: /Weekend/ }).click();
   expect((await membership).postDataJSON()).toEqual({ photoIds: ['p0000001'] });

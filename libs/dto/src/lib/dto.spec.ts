@@ -13,9 +13,35 @@ import {
   photoAttributesBodySchema,
   photoAttributesBatchBodySchema,
   tagWriteBodySchema,
+  tagListQuerySchema,
 } from '../index.js';
 
 describe('request DTOs', () => {
+  it('accepts bounded selected-tag exclusions for recommendations', () => {
+    expect(tagListQuerySchema.parse({ excludeTagIds: 'tag00001', take: '5' })).toEqual({
+      excludeTagIds: ['tag00001'],
+      skip: 0,
+      take: 5,
+    });
+
+    expect(
+      tagListQuerySchema.parse({ excludeTagIds: ['tag00001', 'tag00002'] }).excludeTagIds,
+    ).toEqual(['tag00001', 'tag00002']);
+    for (const excludeTagIds of ['invalid', [], Array(101).fill('tag00001')]) {
+      expect(tagListQuerySchema.safeParse({ excludeTagIds }).success).toBe(false);
+    }
+  });
+
+  it('validates exact tag-name lookups with the shared tag-name rules', () => {
+    expect(tagListQuerySchema.parse({ tagNames: [' Cafe\u0301 ', 'TRAVEL'] }).tagNames).toEqual([
+      'Café',
+      'TRAVEL',
+    ]);
+    for (const tagNames of ['', ' ', [], Array(101).fill('Travel'), ['x'.repeat(65)]]) {
+      expect(tagListQuerySchema.safeParse({ tagNames }).success).toBe(false);
+    }
+  });
+
   it('distinguishes omitted attributes, explicit clearing and bounded incremental tag changes', () => {
     expect(photoAttributesBodySchema.parse({ rating: null })).toEqual({ rating: null });
     expect(photoAttributesBodySchema.parse({ rating: 1 }).rating).toBe(1);

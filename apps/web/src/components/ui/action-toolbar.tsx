@@ -8,11 +8,11 @@ import { morphTransition, ToolbarAnchorContext } from './morph-origin';
 
 export function ActionToolbar({ className, children, ...props }: React.ComponentProps<'div'>) {
   const layoutId = useId();
-  const toolbar = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const anchor = useMemo(
-    () => ({ layoutId, setExpanded, getElement: () => toolbar.current }),
+    () => ({ layoutId, setExpanded, getElement: () => toolbarRef.current }),
     [layoutId],
   );
   return (
@@ -20,7 +20,7 @@ export function ActionToolbar({ className, children, ...props }: React.Component
       <div
         data-slot="action-toolbar"
         data-expanded={expanded}
-        ref={toolbar}
+        ref={toolbarRef}
         className={cn(
           'relative isolate flex items-center rounded-full border border-transparent p-1',
           className,

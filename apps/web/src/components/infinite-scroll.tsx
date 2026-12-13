@@ -17,7 +17,7 @@ type PaginationQuery = Pick<
 >;
 
 export function InfiniteScroll({ query }: { query: PaginationQuery }) {
-  const sentinel = useRef<HTMLDivElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
   const {
     data,
     hasNextPage,
@@ -30,7 +30,7 @@ export function InfiniteScroll({ query }: { query: PaginationQuery }) {
 
   // Fast responses can batch away fetching transitions, so new data must re-arm the observer.
   useEffect(() => {
-    const element = sentinel.current;
+    const element = sentinelRef.current;
     if (!element || !hasNextPage || isFetching || error) return;
 
     const observer = new IntersectionObserver(
@@ -49,7 +49,7 @@ export function InfiniteScroll({ query }: { query: PaginationQuery }) {
 
   return (
     <div
-      ref={sentinel}
+      ref={sentinelRef}
       data-slot="infinite-scroll"
       aria-live="polite"
       className="flex min-h-px flex-col items-center px-4"

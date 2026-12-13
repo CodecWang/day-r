@@ -179,11 +179,11 @@ export function BulkPhotoAttributesDialog({
   const [rating, setRating] = useState<Rating>();
   const [operation, setOperation] = useState<Exclude<TagChanges['operation'], 'remove'>>('add');
   const [tagIds, setTagIds] = useState<string[]>([]);
-  const completed = useRef(false);
+  const completedRef = useRef(false);
   const [singlePending, setSinglePending] = useState(false);
   const single = kind === 'tags' && targets.length === 1;
   const mutation = useLibraryMutation(api.batchPhotoAttributes, () => {
-    completed.current = true;
+    completedRef.current = true;
     setOpen(false);
   });
   const title = t(kind === 'rating' ? 'photoAttributes.setRating' : 'photoAttributes.editTags');
@@ -201,7 +201,7 @@ export function BulkPhotoAttributesDialog({
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           onClose();
-          if (completed.current) onDone();
+          if (completedRef.current) onDone();
         }}
       >
         <DialogHeader>
@@ -215,7 +215,7 @@ export function BulkPhotoAttributesDialog({
             photoId={targets[0]}
             onPendingChange={setSinglePending}
             onSaved={() => {
-              completed.current = true;
+              completedRef.current = true;
             }}
           />
         ) : kind === 'rating' ? (

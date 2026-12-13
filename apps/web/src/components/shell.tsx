@@ -17,7 +17,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const t = useTranslations();
   const layoutId = useId();
-  const navigation = useRef<HTMLElement>(null);
+  const navigationRef = useRef<HTMLElement>(null);
   const reducedMotion = useReducedMotion();
 
   const [expanded, setExpanded] = useState(false);
@@ -34,7 +34,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2"
         >
           <m.nav
-            ref={navigation}
+            ref={navigationRef}
             tabIndex={-1}
             layout
             layoutRoot
@@ -77,7 +77,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               ))}
             </m.div>
           </m.nav>
-          <TaskBar onIdleClose={() => navigation.current?.focus()} />
+          <TaskBar onIdleClose={() => navigationRef.current?.focus()} />
         </m.div>
       </ShellAnchorContext>
     </TaskProvider>

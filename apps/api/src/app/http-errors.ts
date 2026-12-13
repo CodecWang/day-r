@@ -23,6 +23,11 @@ export class NotFoundError extends Error {
 
 export class BadRequestError extends Error {}
 export class ServiceUnavailableError extends Error {}
+export class TagNameConflictError extends Error {
+  constructor() {
+    super('A tag with this name already exists');
+  }
+}
 
 export function installErrorHandler(fastify: FastifyInstance) {
   fastify.setNotFoundHandler((_request, reply) => {
@@ -49,6 +54,9 @@ export function installErrorHandler(fastify: FastifyInstance) {
     }
     if (error instanceof BadRequestError) {
       return reply.code(400).send({ error: { code: 'INVALID_REQUEST', message: error.message } });
+    }
+    if (error instanceof TagNameConflictError) {
+      return reply.code(409).send({ error: { code: 'TAG_NAME_CONFLICT', message: error.message } });
     }
     if (error instanceof ServiceUnavailableError) {
       request.log.error({ err: error }, 'Queue submission failed');

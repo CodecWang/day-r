@@ -1,14 +1,15 @@
 'use client';
 
-import * as React from 'react';
-import { cn } from '@/lib/utils';
 import { XIcon } from 'lucide-react';
-import { Dialog as DialogPrimitive } from 'radix-ui';
 import { AnimatePresence, useMotionValue, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
+import { useTranslations } from 'next-intl';
+import { Dialog as DialogPrimitive } from 'radix-ui';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
-import { useTranslations } from 'next-intl';
+import { cn } from '@/lib/utils';
+
 import {
   morphTransition,
   ShellAnchorContext,
@@ -85,6 +86,7 @@ function DialogContent({
   overlayClassName,
   onMorphExitComplete,
   morphFrameClassName,
+  morphResize = false,
   alignToolbar = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
@@ -95,6 +97,7 @@ function DialogContent({
   overlayClassName?: string;
   onMorphExitComplete?: () => void;
   morphFrameClassName?: string;
+  morphResize?: boolean;
   alignToolbar?: boolean;
 }) {
   const t = useTranslations();
@@ -102,8 +105,13 @@ function DialogContent({
   const shellAnchor = React.useContext(ShellAnchorContext);
   const taskAnchor = React.useContext(TaskAnchorContext);
   const anchor =
-    morphFrom === 'toolbar' ? toolbarAnchor : morphFrom === 'shell' ? shellAnchor :
-      morphFrom === 'tasks' ? taskAnchor : null;
+    morphFrom === 'toolbar'
+      ? toolbarAnchor
+      : morphFrom === 'shell'
+        ? shellAnchor
+        : morphFrom === 'tasks'
+          ? taskAnchor
+          : null;
   const bottomOrigin = morphFrom === 'shell' || morphFrom === 'tasks';
   const open = React.useContext(DialogOpenContext);
   const reducedMotion = useReducedMotion();
@@ -112,6 +120,7 @@ function DialogContent({
   const followsToolbar = alignToolbar && morphFrom === 'toolbar' && !!anchor?.getElement;
   if (!open && toolbarPositioned) setToolbarPositioned(false);
   const isMorphPanel = !!anchor;
+  const MorphRoot = morphResize ? ResizingMorphRoot : React.Fragment;
   React.useLayoutEffect(() => {
     if (!anchor || !open) return;
     anchor.setExpanded(true);
@@ -198,56 +207,58 @@ function DialogContent({
                 transition={{ duration: reducedMotion ? 0 : 0.2 }}
               />
             </DialogPrimitive.Overlay>
-            <DialogPrimitive.Content forceMount asChild {...props}>
-              <m.div
-                data-slot="dialog-content"
-                data-morph-origin={morphFrom}
-                layout
-                layoutRoot
-                className={cn(
-                  'fixed z-50 outline-none',
-                  bottomOrigin
-                    ? 'bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 w-[32rem] max-w-[calc(100%-2rem)] -translate-x-1/2'
-                    : cn(
-                        'top-2 w-80 max-w-[calc(100%-1.5rem)]',
-                        !alignToolbar && 'right-3 sm:right-4',
-                      ),
-                  morphFrameClassName,
-                )}
-                style={alignToolbar ? { right: toolbarRight } : undefined}
-              >
+            <MorphRoot>
+              <DialogPrimitive.Content forceMount asChild {...props}>
                 <m.div
-                  data-toolbar-panel={morphFrom === 'toolbar' ? '' : undefined}
-                  data-shell-panel={morphFrom === 'shell' ? '' : undefined}
-                  data-task-panel={morphFrom === 'tasks' ? '' : undefined}
-                  layoutId={anchor.layoutId}
+                  data-slot="dialog-content"
+                  data-morph-origin={morphFrom}
+                  layout
+                  layoutRoot={!morphResize}
+                  transition={morphResize ? morphTransition : undefined}
                   className={cn(
-                    'material-surface relative isolate grid grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden border p-6 shadow-lg',
+                    'fixed z-50 outline-none',
+                    morphResize && 'pointer-events-auto',
                     bottomOrigin
-                      ? 'max-h-[calc(100dvh-2rem)]'
-                      : 'max-h-[calc(100dvh-1rem)]',
-                    className,
+                      ? 'bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 w-[32rem] max-w-[calc(100%-2rem)] -translate-x-1/2'
+                      : cn(
+                          'top-2 w-80 max-w-[calc(100%-1.5rem)]',
+                          !alignToolbar && 'right-3 sm:right-4',
+                        ),
+                    morphFrameClassName,
                   )}
-                  style={{ borderRadius: 32 }}
-                  transition={morphTransition}
-                  initial="closed"
-                  animate="open"
-                  exit="closed"
+                  style={alignToolbar ? { right: toolbarRight } : undefined}
                 >
-                  <ToolbarAnchorContext value={null}>
-                    <ShellAnchorContext value={null}>
-                      <TaskAnchorContext value={null}>
-                        <MorphPanelBody toolbarPanel={morphFrom === 'toolbar'}>
-                          {children}
-                        </MorphPanelBody>
-                      </TaskAnchorContext>
-                    </ShellAnchorContext>
-                  </ToolbarAnchorContext>
-                  {bottomOrigin && morphCloseButton}
+                  <m.div
+                    data-toolbar-panel={morphFrom === 'toolbar' ? '' : undefined}
+                    data-shell-panel={morphFrom === 'shell' ? '' : undefined}
+                    data-task-panel={morphFrom === 'tasks' ? '' : undefined}
+                    layoutId={anchor.layoutId}
+                    className={cn(
+                      'material-surface relative isolate grid grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden border p-6 shadow-lg',
+                      bottomOrigin ? 'max-h-[calc(100dvh-2rem)]' : 'max-h-[calc(100dvh-1rem)]',
+                      className,
+                    )}
+                    style={{ borderRadius: 32 }}
+                    transition={morphTransition}
+                    initial="closed"
+                    animate="open"
+                    exit="closed"
+                  >
+                    <ToolbarAnchorContext value={null}>
+                      <ShellAnchorContext value={null}>
+                        <TaskAnchorContext value={null}>
+                          <MorphPanelBody toolbarPanel={morphFrom === 'toolbar'}>
+                            {children}
+                          </MorphPanelBody>
+                        </TaskAnchorContext>
+                      </ShellAnchorContext>
+                    </ToolbarAnchorContext>
+                    {bottomOrigin && morphCloseButton}
+                  </m.div>
+                  {morphFrom === 'toolbar' && morphCloseButton}
                 </m.div>
-                {morphFrom === 'toolbar' && morphCloseButton}
-              </m.div>
-            </DialogPrimitive.Content>
+              </DialogPrimitive.Content>
+            </MorphRoot>
           </DialogPortal>
         )}
       </AnimatePresence>
@@ -276,6 +287,15 @@ function DialogContent({
         {content}
       </DialogPrimitive.Content>
     </DialogPortal>
+  );
+}
+
+function ResizingMorphRoot({ children }: { children: React.ReactNode }) {
+  // Keep the projection root stable while a multi-step panel changes height.
+  return (
+    <m.div layout layoutRoot className="pointer-events-none fixed inset-0 z-50">
+      {children}
+    </m.div>
   );
 }
 

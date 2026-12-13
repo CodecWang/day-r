@@ -23,8 +23,9 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
       : undefined;
   const paths = directories ?? [];
   const [removing, setRemoving] = useState<string | null>(null);
-  const sourcesHeading = useRef<HTMLHeadingElement>(null);
-  const removeTrigger = useRef<HTMLButtonElement | null>(null);
+  const sourcesHeadingRef = useRef<HTMLHeadingElement>(null);
+  const removeTriggerRef = useRef<HTMLButtonElement | null>(null);
+
   const save = useMutation({
     mutationFn: (photoDirs: string[]) => api.saveSettings({ photoDirs }),
     onMutate: () => client.cancelQueries({ queryKey: ['settings'] }),
@@ -41,6 +42,7 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
       );
     },
   });
+
   const scan = useMutation({
     mutationFn: (photoDirs: string[] | undefined) => api.scan(photoDirs),
     onSuccess: () => client.invalidateQueries({ queryKey: ['tasks'] }),
@@ -48,6 +50,7 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
   if (initial !== undefined && !directories)
     return <ErrorNotice error={new Error(t('invalidDirectories'))} />;
   const busy = save.isPending || scan.isPending;
+
   return (
     <section
       aria-labelledby="directories-title"
@@ -55,7 +58,7 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3
-          ref={sourcesHeading}
+          ref={sourcesHeadingRef}
           tabIndex={-1}
           id="directories-title"
           className="text-lg font-medium"
@@ -92,7 +95,7 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
                   label={t('removeSourceLabel', { path })}
                   disabled={busy}
                   onClick={(event) => {
-                    removeTrigger.current = event.currentTarget;
+                    removeTriggerRef.current = event.currentTarget;
                     setRemoving(path);
                   }}
                 >
@@ -137,9 +140,9 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
           action={() => save.mutateAsync(paths.filter((path) => path !== removing))}
           onClose={() => {
             setRemoving(null);
-            if (removeTrigger.current?.isConnected) removeTrigger.current.focus();
-            else sourcesHeading.current?.focus();
-            removeTrigger.current = null;
+            if (removeTriggerRef.current?.isConnected) removeTriggerRef.current.focus();
+            else sourcesHeadingRef.current?.focus();
+            removeTriggerRef.current = null;
           }}
         />
       )}
@@ -150,6 +153,7 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
 export default function SourcesPage() {
   const t = useTranslations();
   const query = useQuery({ queryKey: ['settings'], queryFn: api.settings });
+
   return (
     <section aria-labelledby="sources-title" className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">

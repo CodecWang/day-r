@@ -50,9 +50,9 @@ type TaskActivity = ReturnType<typeof useActivityQuery> & {
 const TaskActivityContext = createContext<TaskActivity | null>(null);
 
 export function TaskProvider({ children }: { children: React.ReactNode }) {
-  const cursor = useRef<string | undefined>(undefined);
-  const seen = useRef(new Set<string>());
-  const query = useActivityQuery(cursor);
+  const cursorRef = useRef<string | undefined>(undefined);
+  const seenRef = useRef(new Set<string>());
+  const query = useActivityQuery(cursorRef);
   const client = useQueryClient();
   const notifications = useAppStore((state) => state.taskNotifications);
   const notifyTasks = useAppStore((state) => state.notifyTasks);
@@ -60,8 +60,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!query.data) return;
     const key = (task: TaskDto) => `${task.taskId}:${task.updatedAt}`;
-    const newResults = query.data.finished.filter((task) => !seen.current.has(key(task)));
-    if (cursor.current !== undefined && newResults.length) {
+    const newResults = query.data.finished.filter((task) => !seenRef.current.has(key(task)));
+    if (cursorRef.current !== undefined && newResults.length) {
       notifyTasks(newResults);
       void Promise.all([
         ...['photos', 'photo', 'albums', 'album'].map((name) =>
@@ -71,8 +71,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         client.invalidateQueries({ queryKey: ['tasks', 'detail'] }),
       ]);
     }
-    cursor.current = query.data.completionCursor;
-    for (const task of query.data.finished) seen.current.add(key(task));
+    cursorRef.current = query.data.completionCursor;
+    for (const task of query.data.finished) seenRef.current.add(key(task));
   }, [query.data, client, notifyTasks]);
   return (
     <TaskActivityContext value={{ ...query, notifications, acknowledgeTasks }}>
@@ -222,13 +222,13 @@ export function UploadProvider({
   children: React.ReactNode;
 }) {
   const t = useTranslations();
-  const input = useRef<HTMLInputElement>(null);
-  const trigger = useRef<HTMLElement>(null);
-  const filePickerReturn = useRef<(() => void) | null>(null);
-  const dialogReturn = useRef<(() => void) | null>(null);
-  const returningToCaller = useRef(false);
-  const morphExitComplete = useRef(false);
-  const dialogCloseAutoFocusComplete = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLElement>(null);
+  const filePickerReturnRef = useRef<(() => void) | null>(null);
+  const dialogReturnRef = useRef<(() => void) | null>(null);
+  const returningToCallerRef = useRef(false);
+  const morphExitCompleteRef = useRef(false);
+  const dialogCloseAutoFocusCompleteRef = useRef(false);
   const [open, setOpen] = useState(false);
   const [selectedDir, setSelectedDir] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -249,19 +249,19 @@ export function UploadProvider({
   });
   const directories = settings.data;
   const finishDialogReturn = () => {
-    if (!morphExitComplete.current || !dialogCloseAutoFocusComplete.current) return;
-    const onReturn = dialogReturn.current;
-    dialogReturn.current = null;
+    if (!morphExitCompleteRef.current || !dialogCloseAutoFocusCompleteRef.current) return;
+    const onReturn = dialogReturnRef.current;
+    dialogReturnRef.current = null;
     onReturn?.();
   };
   const returnFromFilePicker = () => {
-    const onReturn = filePickerReturn.current;
-    filePickerReturn.current = null;
+    const onReturn = filePickerReturnRef.current;
+    filePickerReturnRef.current = null;
     onReturn?.();
-    if (onReturn) requestAnimationFrame(() => trigger.current?.focus());
+    if (onReturn) requestAnimationFrame(() => triggerRef.current?.focus());
   };
   useEffect(() => {
-    const element = input.current;
+    const element = inputRef.current;
     if (!element) return;
     element.addEventListener('cancel', returnFromFilePicker);
     return () => element.removeEventListener('cancel', returnFromFilePicker);
@@ -296,12 +296,12 @@ export function UploadProvider({
   });
   const controller: UploadController = {
     openFilePicker: (button, onReturn) => {
-      trigger.current = button ?? null;
-      returningToCaller.current = !!onReturn;
-      filePickerReturn.current = onReturn ?? null;
-      morphExitComplete.current = false;
-      dialogCloseAutoFocusComplete.current = false;
-      input.current?.click();
+      triggerRef.current = button ?? null;
+      returningToCallerRef.current = !!onReturn;
+      filePickerReturnRef.current = onReturn ?? null;
+      morphExitCompleteRef.current = false;
+      dialogCloseAutoFocusCompleteRef.current = false;
+      inputRef.current?.click();
     },
     dropFiles: (files, hasDirectory, origin) => {
       if (open || mutation.isPending) return new Error(t('uploadAlreadyInProgress'));
@@ -309,10 +309,10 @@ export function UploadProvider({
         return new Error(t('dropImagesOnly'));
       }
       if (!files.length) return new Error(t('dropImagesOnly'));
-      trigger.current = origin;
-      returningToCaller.current = false;
-      filePickerReturn.current = null;
-      dialogReturn.current = null;
+      triggerRef.current = origin;
+      returningToCallerRef.current = false;
+      filePickerReturnRef.current = null;
+      dialogReturnRef.current = null;
       setSelectedFiles(files);
       setOpen(true);
       mutation.reset();
@@ -324,7 +324,7 @@ export function UploadProvider({
   return (
     <UploadContext.Provider value={controller}>
       <input
-        ref={input}
+        ref={inputRef}
         type="file"
         accept="image/*"
         multiple
@@ -334,11 +334,11 @@ export function UploadProvider({
         onChange={(event) => {
           const files = Array.from(event.target.files ?? []);
           if (files.length) {
-            if (filePickerReturn.current) {
-              dialogReturn.current = filePickerReturn.current;
-              filePickerReturn.current = null;
-              morphExitComplete.current = false;
-              dialogCloseAutoFocusComplete.current = false;
+            if (filePickerReturnRef.current) {
+              dialogReturnRef.current = filePickerReturnRef.current;
+              filePickerReturnRef.current = null;
+              morphExitCompleteRef.current = false;
+              dialogCloseAutoFocusCompleteRef.current = false;
             }
             setSelectedFiles(files);
             setOpen(true);
@@ -364,16 +364,16 @@ export function UploadProvider({
         <DialogContent
           morphFrom="shell"
           onMorphExitComplete={() => {
-            morphExitComplete.current = true;
+            morphExitCompleteRef.current = true;
             finishDialogReturn();
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            if (returningToCaller.current) {
-              dialogCloseAutoFocusComplete.current = true;
+            if (returningToCallerRef.current) {
+              dialogCloseAutoFocusCompleteRef.current = true;
               finishDialogReturn();
             } else {
-              trigger.current?.focus();
+              triggerRef.current?.focus();
             }
           }}
         >
@@ -426,7 +426,7 @@ export function UploadProvider({
                   variant="outline"
                   className="rounded-full"
                   disabled={mutation.isPending}
-                  onClick={() => input.current?.click()}
+                  onClick={() => inputRef.current?.click()}
                 >
                   {t('chooseMorePhotos')}
                 </Button>
@@ -467,19 +467,19 @@ export function UploadButton({
 }) {
   const t = useTranslations();
   const { openFilePicker, isPending, isSuccess } = useUploadController();
-  const trigger = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   return (
     <>
       {compact ? (
         <IconButton
-          ref={trigger}
+          ref={triggerRef}
           label={t('upload')}
           variant={variant ?? 'ghost'}
           className="sm:w-auto sm:gap-2 sm:px-3"
           disabled={disabled || isPending}
           onClick={() => {
             onBeforeOpenFilePicker?.();
-            openFilePicker(trigger.current, onFilePickerReturn);
+            openFilePicker(triggerRef.current, onFilePickerReturn);
           }}
         >
           <Upload />
@@ -487,7 +487,7 @@ export function UploadButton({
         </IconButton>
       ) : (
         <IconButton
-          ref={trigger}
+          ref={triggerRef}
           label={t('upload')}
           size="default"
           variant={variant ?? 'default'}
@@ -495,7 +495,7 @@ export function UploadButton({
           disabled={disabled || isPending}
           onClick={() => {
             onBeforeOpenFilePicker?.();
-            openFilePicker(trigger.current, onFilePickerReturn);
+            openFilePicker(triggerRef.current, onFilePickerReturn);
           }}
         >
           <Upload className="size-4" />

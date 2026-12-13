@@ -9,16 +9,25 @@ export const tagNameSchema = z
 export const tagParamsSchema = z.strictObject({ tagId: idSchema });
 export const tagWriteBodySchema = z.strictObject({ name: tagNameSchema });
 export const tagDtoSchema = z.strictObject({ tagId: idSchema, name: z.string().min(1).max(64) });
+const tagIdsQuerySchema = z
+  .preprocess(
+    (value) => (typeof value === 'string' ? [value] : value),
+    z.array(idSchema).min(1).max(100),
+  )
+  .optional();
+const tagNamesQuerySchema = z
+  .preprocess(
+    (value) => (typeof value === 'string' ? [value] : value),
+    z.array(tagNameSchema).min(1).max(100),
+  )
+  .optional();
 export const tagListQuerySchema = paginationSchema
   .extend({
     search: z.string().trim().max(64).optional(),
     albumId: idSchema.optional(),
-    tagIds: z
-      .preprocess(
-        (value) => (typeof value === 'string' ? [value] : value),
-        z.array(idSchema).min(1).max(100),
-      )
-      .optional(),
+    tagIds: tagIdsQuerySchema,
+    tagNames: tagNamesQuerySchema,
+    excludeTagIds: tagIdsQuerySchema,
   })
   .strict();
 export const tagListDtoSchema = paginationDtoSchema.extend({

@@ -1,9 +1,7 @@
-'use client';
-
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowUp, ChevronRight, Folder, HardDrive, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { api } from '@/lib/api';
 import { storagePathContains } from '@day-r/dto';
@@ -39,24 +37,37 @@ export function DirectoryPicker({
   const [open, setOpen] = useState(false);
   const [path, setPath] = useState<string | null>(null);
   const [replacement, setReplacement] = useState<SourceSelection | null>(null);
-  const selectButton = useRef<HTMLButtonElement>(null);
+  const selectButtonRef = useRef<HTMLButtonElement>(null);
+  const confirmationTitleRef = useRef<HTMLHeadingElement>(null);
+  const wasConfirmingRef = useRef(false);
+
+  useLayoutEffect(() => {
+    if (open) {
+      if (replacement !== null) confirmationTitleRef.current?.focus();
+      else if (wasConfirmingRef.current) selectButtonRef.current?.focus();
+    }
+    wasConfirmingRef.current = open && replacement !== null;
+  }, [open, replacement]);
+
   const add = useMutation({
     mutationFn: (selection: SourceSelection) => onSelect(selection.path, selection.replacePaths),
     onSuccess: () => {
-      setReplacement(null);
       setOpen(false);
     },
   });
+
   const roots = useQuery({
     queryKey: ['storage', 'roots'],
     queryFn: ({ signal }) => api.storageRoots(signal),
     enabled: open && path === null,
   });
+
   const directory = useQuery({
     queryKey: ['storage', 'directories', path],
     queryFn: path === null ? skipToken : ({ signal }) => api.storageDirectories(path, signal),
     enabled: open && path !== null,
   });
+
   const query = path === null ? roots : directory;
   const entries =
     path === null
@@ -69,9 +80,17 @@ export function DirectoryPicker({
   const coveredSources =
     path === null ? [] : selectedPaths.filter((source) => storagePathContains(path, source));
   const exceedsLimit = selectedPaths.length - coveredSources.length + 1 > 100;
+  const parentPrefixLength = replacement
+    ? replacement.path.replace(replacement.path.startsWith('/') ? /\/+$/ : /[\\/]+$/, '').length + 1
+    : 0;
 
   function navigate(next: string | null) {
     setPath(next);
+    setReplacement(null);
+    add.reset();
+  }
+
+  function cancelReplacement() {
     setReplacement(null);
     add.reset();
   }
@@ -80,7 +99,10 @@ export function DirectoryPicker({
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (!add.isPending && replacement === null) {
+        if (add.isPending) return;
+        if (!value && replacement !== null) {
+          cancelReplacement();
+        } else {
           setOpen(value);
           navigate(null);
         }
@@ -92,141 +114,136 @@ export function DirectoryPicker({
           {t('addSource')}
         </Button>
       </DialogTrigger>
-      <DialogContent morphFrom="shell">
-        <DialogHeader>
-          <DialogTitle>{t('addSource')}</DialogTitle>
-          <DialogDescription>{t('chooseSourceHint')}</DialogDescription>
-        </DialogHeader>
-        <div className="flex items-center justify-between gap-2">
-          <Button
-            variant="ghost"
-            className="rounded-full"
-            onClick={() => navigate(null)}
-            disabled={add.isPending}
-          >
-            <HardDrive data-icon="inline-start" />
-            {t('storageRoots')}
-          </Button>
-          <IconButton
-            label={t('parentDirectory')}
-            disabled={path === null || add.isPending || directory.isPending}
-            onClick={() => navigate(directory.data?.parent ?? null)}
-          >
-            <ArrowUp />
-          </IconButton>
-        </div>
-        {path !== null && (
-          <p className="break-all font-mono text-sm" aria-live="polite">
-            {path}
-          </p>
-        )}
-        <div
-          className="flex max-h-64 min-h-48 flex-col overflow-y-auto"
-          aria-busy={query.isFetching}
-        >
-          {query.isPending && <Loading />}
-          <ErrorNotice error={query.error} retry={() => void query.refetch()} />
-          {!query.isError && entries?.length === 0 && (
-            <EmptyState title={t(path === null ? 'noStorageRoots' : 'noSubdirectories')} />
-          )}
-          {!query.isError && !!entries?.length && (
-            <ul aria-label={t('availableDirectories')} className="flex flex-col gap-1">
-              {entries.map((entry) => (
-                <li key={entry.path}>
-                  <Button
-                    variant="ghost"
-                    className="h-auto w-full justify-start rounded-full py-3"
-                    disabled={add.isPending}
-                    onClick={() => navigate(entry.path)}
-                  >
-                    <Folder data-icon="inline-start" />
-                    <span className="min-w-0 flex-1 whitespace-normal break-all text-left">
-                      {entry.name}
-                    </span>
-                    <ChevronRight data-icon="inline-end" />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        {coveringSource !== undefined && !alreadyAdded && (
-          <output className="break-all text-sm text-muted-foreground">
-            {t('sourceCoveredBy', { path: coveringSource })}
-          </output>
-        )}
-        {path !== null && exceedsLimit && (
-          <output className="text-sm text-muted-foreground">{t('sourceLimit')}</output>
-        )}
-        <ErrorNotice error={replacement === null ? add.error : null} />
-        <DialogFooter>
-          <Button
-            variant="outline"
-            className="rounded-full"
-            disabled={add.isPending}
-            onClick={() => setOpen(false)}
-          >
-            {t('cancel')}
-          </Button>
-          <Button
-            ref={selectButton}
-            className="rounded-full"
-            disabled={
-              path === null ||
-              !directory.data ||
-              directory.isError ||
-              directory.isFetching ||
-              coveringSource !== undefined ||
-              add.isPending ||
-              exceedsLimit
-            }
-            onClick={() => {
-              if (path !== null) {
-                const selection = { path, replacePaths: coveredSources };
-                if (coveredSources.length) setReplacement(selection);
-                else add.mutate(selection);
-              }
-            }}
-          >
-            {t(
-              add.isPending
-                ? 'loading'
-                : alreadyAdded
-                  ? 'sourceAlreadyAdded'
-                  : coveringSource !== undefined
-                    ? 'sourceCovered'
-                    : 'addSelectedSource',
-            )}
-          </Button>
-        </DialogFooter>
-        <Dialog
-          open={replacement !== null}
-          onOpenChange={(value) => {
-            if (!value && !add.isPending) {
-              setReplacement(null);
-              add.reset();
-            }
-          }}
-        >
-          <DialogContent
-            className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              if (open) selectButton.current?.focus();
-            }}
-          >
+      <DialogContent morphFrom="shell" morphResize onMorphExitComplete={() => setReplacement(null)}>
+        {replacement === null ? (
+          <>
             <DialogHeader>
-              <DialogTitle>{t('replaceCoveredSources')}</DialogTitle>
-              <DialogDescription>{t('replaceCoveredSourcesHint')}</DialogDescription>
+              <DialogTitle>{t('addSource')}</DialogTitle>
+              <DialogDescription>{t('chooseSourceHint')}</DialogDescription>
             </DialogHeader>
-            <p className="break-all font-mono text-sm">{replacement?.path}</p>
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                variant="ghost"
+                className="rounded-full"
+                onClick={() => navigate(null)}
+                disabled={add.isPending}
+              >
+                <HardDrive data-icon="inline-start" />
+                {t('storageRoots')}
+              </Button>
+              <IconButton
+                label={t('parentDirectory')}
+                disabled={path === null || add.isPending || directory.isPending}
+                onClick={() => navigate(directory.data?.parent ?? null)}
+              >
+                <ArrowUp />
+              </IconButton>
+            </div>
+            {path !== null && (
+              <p className="break-all font-mono text-sm" aria-live="polite">
+                {path}
+              </p>
+            )}
+            <div
+              className="flex max-h-64 min-h-48 flex-col overflow-y-auto"
+              aria-busy={query.isFetching}
+            >
+              {query.isPending && <Loading />}
+              <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+              {!query.isError && entries?.length === 0 && (
+                <EmptyState title={t(path === null ? 'noStorageRoots' : 'noSubdirectories')} />
+              )}
+              {!query.isError && !!entries?.length && (
+                <ul aria-label={t('availableDirectories')} className="flex flex-col gap-1">
+                  {entries.map((entry) => (
+                    <li key={entry.path}>
+                      <Button
+                        variant="ghost"
+                        className="h-auto w-full justify-start rounded-full py-3"
+                        disabled={add.isPending}
+                        onClick={() => navigate(entry.path)}
+                      >
+                        <Folder data-icon="inline-start" />
+                        <span className="min-w-0 flex-1 whitespace-normal break-all text-left">
+                          {entry.name}
+                        </span>
+                        <ChevronRight data-icon="inline-end" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {coveringSource !== undefined && !alreadyAdded && (
+              <output className="break-all text-sm text-muted-foreground">
+                {t('sourceCoveredBy', { path: coveringSource })}
+              </output>
+            )}
+            {path !== null && exceedsLimit && (
+              <output className="text-sm text-muted-foreground">{t('sourceLimit')}</output>
+            )}
+            <ErrorNotice error={add.error} />
+            <DialogFooter>
+              <Button
+                variant="outline"
+                className="rounded-full"
+                disabled={add.isPending}
+                onClick={() => setOpen(false)}
+              >
+                {t('cancel')}
+              </Button>
+              <Button
+                ref={selectButtonRef}
+                className="rounded-full"
+                disabled={
+                  path === null ||
+                  !directory.data ||
+                  directory.isError ||
+                  directory.isFetching ||
+                  coveringSource !== undefined ||
+                  add.isPending ||
+                  exceedsLimit
+                }
+                onClick={() => {
+                  if (path !== null) {
+                    const selection = { path, replacePaths: coveredSources };
+                    if (coveredSources.length) setReplacement(selection);
+                    else add.mutate(selection);
+                  }
+                }}
+              >
+                {t(
+                  add.isPending
+                    ? 'loading'
+                    : alreadyAdded
+                      ? 'sourceAlreadyAdded'
+                      : coveringSource !== undefined
+                        ? 'sourceCovered'
+                        : 'addSelectedSource',
+                )}
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle ref={confirmationTitleRef} tabIndex={-1}>
+                {t('replaceCoveredSources')}
+              </DialogTitle>
+              <DialogDescription className="break-all">
+                {t('replaceCoveredSourcesHint', { path: replacement.path })}
+              </DialogDescription>
+            </DialogHeader>
             <ul
               aria-label={t('coveredSources')}
               className="flex max-h-48 flex-col gap-2 overflow-y-auto"
             >
-              {replacement?.replacePaths.map((source) => (
+              {replacement.replacePaths.map((source) => (
                 <li key={source} className="break-all font-mono text-sm">
-                  {source}
+                  <span className="text-muted-foreground">
+                    {source.slice(0, parentPrefixLength)}
+                  </span>
+                  {source.slice(parentPrefixLength)}
                 </li>
               ))}
             </ul>
@@ -236,25 +253,20 @@ export function DirectoryPicker({
                 variant="outline"
                 className="rounded-full"
                 disabled={add.isPending}
-                onClick={() => {
-                  setReplacement(null);
-                  add.reset();
-                }}
+                onClick={cancelReplacement}
               >
                 {t('cancel')}
               </Button>
               <Button
                 className="rounded-full"
                 disabled={add.isPending}
-                onClick={() => {
-                  if (replacement !== null) add.mutate(replacement);
-                }}
+                onClick={() => add.mutate(replacement)}
               >
                 {t(add.isPending ? 'loading' : 'replaceCoveredSources')}
               </Button>
             </DialogFooter>
-          </DialogContent>
-        </Dialog>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -38,12 +38,12 @@ export function AddPhotosDialog({
 }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   return (
     <>
       {compact ? (
         <IconButton
-          ref={trigger}
+          ref={triggerRef}
           label={t('addPhotos')}
           className="sm:w-auto sm:gap-2 sm:px-3"
           onClick={() => setOpen(true)}
@@ -52,7 +52,7 @@ export function AddPhotosDialog({
           <span className="hidden sm:inline">{t('addPhotosAction')}</span>
         </IconButton>
       ) : (
-        <Button ref={trigger} className="rounded-full" onClick={() => setOpen(true)}>
+        <Button ref={triggerRef} className="rounded-full" onClick={() => setOpen(true)}>
           <ImagePlus data-icon="inline-start" />
           {t('addPhotos')}
         </Button>
@@ -64,7 +64,7 @@ export function AddPhotosDialog({
           morphFrom={morphFrom}
           onClose={() => {
             setOpen(false);
-            trigger.current?.focus();
+            triggerRef.current?.focus();
           }}
         />
       )}
@@ -89,9 +89,9 @@ function AlbumPhotoPicker({
   const [open, setOpen] = useState(true);
   const [changes, setChanges] = useState<Map<string, boolean>>(() => new Map());
   const [confirmation, setConfirmation] = useState<'remove' | 'discard' | null>(null);
-  const confirmationTrigger = useRef<HTMLElement | null>(null);
-  const completed = useRef(false);
-  const handoff = useRef(false);
+  const confirmationTriggerRef = useRef<HTMLElement | null>(null);
+  const completedRef = useRef(false);
+  const handoffRef = useRef(false);
   const query = useInfiniteQuery({
     queryKey: ['photos', 'album-picker', albumId, sessionId],
     initialPageParam: 0,
@@ -117,13 +117,13 @@ function AlbumPhotoPicker({
   const mutation = useLibraryMutation(
     () => api.patchAlbumPhotos(albumId, { addPhotoIds, removePhotoIds }),
     () => {
-      completed.current = true;
+      completedRef.current = true;
       setOpen(false);
     },
     { invalidateOnSuccess: false },
   );
   const showConfirmation = (value: 'remove' | 'discard') => {
-    confirmationTrigger.current =
+    confirmationTriggerRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setConfirmation(value);
   };
@@ -161,9 +161,9 @@ function AlbumPhotoPicker({
         className="p-0 sm:max-w-5xl"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (handoff.current) return;
+          if (handoffRef.current) return;
           onClose();
-          if (completed.current) void invalidateLibraryQueries(client);
+          if (completedRef.current) void invalidateLibraryQueries(client);
         }}
       >
         <div className="flex h-[calc(100dvh-6rem)] min-h-0 min-w-0 flex-col sm:h-[min(48rem,calc(100dvh-6rem))]">
@@ -237,11 +237,11 @@ function AlbumPhotoPicker({
                 showSuccessHint={false}
                 disabled={mutation.isPending}
                 onBeforeOpenFilePicker={() => {
-                  handoff.current = true;
+                  handoffRef.current = true;
                   flushSync(() => setOpen(false));
                 }}
                 onFilePickerReturn={() => {
-                  handoff.current = false;
+                  handoffRef.current = false;
                   setOpen(true);
                 }}
               />
@@ -274,7 +274,7 @@ function AlbumPhotoPicker({
           <DialogContent
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              confirmationTrigger.current?.focus();
+              confirmationTriggerRef.current?.focus();
             }}
           >
             <DialogHeader>

@@ -2,13 +2,15 @@
 
 import { Pencil, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/album-dialogs';
 import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { InfiniteScroll } from '@/components/infinite-scroll';
 import { TagSearch, TagSearchOption } from '@/components/tag-search';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -17,25 +19,131 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
 import { useLibraryMutation, useTagCreation, useTags } from '@/hooks/use-library';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { tagNameSearchValue } from '@/lib/tag-name-url';
+import { cn } from '@/lib/utils';
 import { tagNameSchema, type TagListDto } from '@day-r/dto';
 
+import styles from './tag-chips.module.css';
+
 type ManagedTag = TagListDto['tags'][number];
+
+function ManagedTagChip({
+  tag,
+  onRename,
+  onDelete,
+}: {
+  tag: ManagedTag;
+  onRename: (trigger: HTMLAnchorElement | null) => void;
+  onDelete: (trigger: HTMLAnchorElement | null) => void;
+}) {
+  const t = useTranslations('photoAttributes');
+  const [hovering, setHovering] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const chipRef = useRef<HTMLSpanElement>(null);
+  const hoverOriginRef = useRef<DOMRect | null>(null);
+  const triggerRef = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!hovering || dismissed) return;
+    const trackPointer = (event: PointerEvent) => {
+      const origin = hoverOriginRef.current;
+      const current = chipRef.current?.getBoundingClientRect();
+      if (!origin || !current || event.pointerType === 'touch') return;
+      if (
+        event.clientX < Math.min(origin.left, current.left) ||
+        event.clientX > Math.max(origin.right, current.right) ||
+        event.clientY < Math.min(origin.top, current.top) ||
+        event.clientY > Math.max(origin.bottom, current.bottom)
+      ) {
+        setHovering(false);
+      }
+    };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setDismissed(true);
+    };
+    document.addEventListener('pointermove', trackPointer);
+    document.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('pointermove', trackPointer);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
+  }, [hovering, dismissed]);
+
+  return (
+    <Badge
+      ref={chipRef}
+      variant="secondary"
+      className={cn(styles.chip, 'relative isolate min-h-9 max-w-full gap-0 overflow-visible p-0')}
+      data-actions-dismissed={dismissed ? '' : undefined}
+      data-hovering={hovering ? '' : undefined}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'touch') return;
+        if (!hovering) hoverOriginRef.current = event.currentTarget.getBoundingClientRect();
+        setHovering(true);
+        setDismissed(false);
+      }}
+      onFocus={() => setDismissed(false)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        triggerRef.current?.focus();
+        setDismissed(true);
+      }}
+    >
+      <Link
+        ref={triggerRef}
+        href={`/photos?tags=${tagNameSearchValue([tag.name])}`}
+        className="flex min-h-(--tag-action-size) min-w-0 items-center gap-2 self-stretch rounded-full px-3 py-1 hover:underline"
+      >
+        <span className="min-w-0 whitespace-normal wrap-break-word">{tag.name}</span>
+        <span className="shrink-0 text-muted-foreground">
+          {t('photoCount', { count: tag.photosCount })}
+        </span>
+      </Link>
+      <span data-tag-actions className={cn(styles.actions, 'shrink-0')}>
+        <span className={cn(styles.actionButtons, 'flex items-center p-1')}>
+          <IconButton
+            size="icon-xs"
+            className="size-(--tag-action-size) focus-visible:outline-offset-2 motion-reduce:transition-none"
+            label={t('renameNamedTag', { name: tag.name })}
+            onClick={() => onRename(triggerRef.current)}
+          >
+            <Pencil />
+          </IconButton>
+          <IconButton
+            size="icon-xs"
+            className="size-(--tag-action-size) focus-visible:outline-offset-2 motion-reduce:transition-none"
+            label={t('deleteNamedTag', { name: tag.name })}
+            onClick={() => onDelete(triggerRef.current)}
+          >
+            <Trash2 />
+          </IconButton>
+        </span>
+      </span>
+    </Badge>
+  );
+}
 
 function TagNameDialog({ tag, onClose }: { tag: ManagedTag; onClose: () => void }) {
   const t = useTranslations();
   const [name, setName] = useState(tag.name);
   const [open, setOpen] = useState(true);
   const parsed = tagNameSchema.safeParse(name);
+
   const mutation = useLibraryMutation(
     (value: string) => api.renameTag(tag.tagId, value),
     () => setOpen(false),
   );
-  const title = t('photoAttributes.renameTag');
+  const nameConflict =
+    mutation.error instanceof ApiError && mutation.error.code === 'TAG_NAME_CONFLICT';
+  const nameError = !parsed.success
+    ? t('photoAttributes.invalidTagName')
+    : nameConflict
+      ? t('photoAttributes.tagNameExists')
+      : undefined;
+
   return (
     <Dialog
       open={open}
@@ -52,7 +160,7 @@ function TagNameDialog({ tag, onClose }: { tag: ManagedTag; onClose: () => void 
         }}
       >
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle>{t('photoAttributes.renameTag')}</DialogTitle>
           <DialogDescription>{t('photoAttributes.tagNameHint')}</DialogDescription>
         </DialogHeader>
         <form
@@ -63,7 +171,7 @@ function TagNameDialog({ tag, onClose }: { tag: ManagedTag; onClose: () => void 
           }}
         >
           <FieldGroup>
-            <Field>
+            <Field data-invalid={!!nameError}>
               <FieldLabel htmlFor="tag-name">{t('photoAttributes.tagName')}</FieldLabel>
               <Input
                 id="tag-name"
@@ -71,11 +179,17 @@ function TagNameDialog({ tag, onClose }: { tag: ManagedTag; onClose: () => void 
                 maxLength={64}
                 required
                 disabled={mutation.isPending}
-                onChange={(event) => setName(event.target.value)}
+                aria-invalid={!!nameError}
+                aria-describedby={nameError ? 'tag-name-error' : undefined}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  mutation.reset();
+                }}
               />
+              {nameError && <FieldError id="tag-name-error">{nameError}</FieldError>}
             </Field>
           </FieldGroup>
-          <ErrorNotice error={mutation.error} />
+          <ErrorNotice error={nameConflict ? null : mutation.error} />
           <div className="flex justify-end gap-2">
             <Button
               className="rounded-full"
@@ -101,11 +215,12 @@ export default function TagsPage() {
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const query = useTags(search);
+  const suggestionsOnly = !search.trim();
   const [editing, setEditing] = useState<ManagedTag | null>(null);
   const [deleting, setDeleting] = useState<ManagedTag | null>(null);
-  const trigger = useRef<HTMLButtonElement | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLAnchorElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const tags = [
     ...new Map(
       query.data?.pages.flatMap((page) => page.tags.map((tag) => [tag.tagId, tag] as const)),
@@ -123,6 +238,7 @@ export default function TagsPage() {
     setSearch(value);
     create.reset();
   };
+
   const searchStatus = (
     <>
       {query.isPending && <Loading />}
@@ -132,36 +248,39 @@ export default function TagsPage() {
       />
     </>
   );
+
   const restoreFocus = () => {
-    if (trigger.current?.isConnected) trigger.current.focus();
-    else heading.current?.focus();
+    if (triggerRef.current?.isConnected) triggerRef.current.focus();
+    else headingRef.current?.focus();
   };
+
   return (
     <section aria-labelledby="tags-title" className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-2">
-          <h2 id="tags-title" ref={heading} tabIndex={-1} className="text-xl font-medium">
+          <h2 id="tags-title" ref={headingRef} tabIndex={-1} className="text-xl font-medium">
             {t('tagManagement')}
           </h2>
           <p className="text-sm text-muted-foreground">{t('photoAttributes.managementHint')}</p>
         </div>
       </header>
       <TagSearch
-        inputRef={input}
+        inputRef={inputRef}
         open={searchOpen}
         onOpenChange={setSearchOpen}
         value={search}
         disabled={create.isPending}
         onChange={changeSearch}
+        error={search.length > 0 && !name.success ? t('photoAttributes.invalidTagName') : undefined}
       >
         {searchStatus}
-        {tags.map((tag) => (
+        {(suggestionsOnly ? tags.slice(0, 5) : tags).map((tag) => (
           <TagSearchOption
             key={tag.tagId}
             name={tag.name}
             disabled={create.isPending}
             onSelect={() => {
-              input.current?.focus();
+              inputRef.current?.focus();
               changeSearch(tag.name);
               setSearchOpen(false);
             }}
@@ -170,7 +289,7 @@ export default function TagsPage() {
         {query.isSuccess && !tags.length && (
           <FieldDescription>{t('photoAttributes.noTagsFound')}</FieldDescription>
         )}
-        <InfiniteScroll query={query} />
+        {!suggestionsOnly && <InfiniteScroll query={query} />}
         {name.success && !exact && query.isSuccess && (
           <Button
             type="button"
@@ -193,36 +312,20 @@ export default function TagsPage() {
           )}
         </>
       )}
-      <ul className="flex flex-col">
+      <ul className={cn(styles.list, 'flex flex-wrap items-start gap-2')}>
         {tags.map((tag) => (
-          <li key={tag.tagId}>
-            <div className="flex items-center gap-3 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="wrap-break-word">{tag.name}</p>
-                <p className="text-sm text-muted-foreground">
-                  {t('photoAttributes.photoCount', { count: tag.photosCount })}
-                </p>
-              </div>
-              <IconButton
-                label={t('photoAttributes.renameNamedTag', { name: tag.name })}
-                onClick={(event) => {
-                  trigger.current = event.currentTarget;
-                  setEditing(tag);
-                }}
-              >
-                <Pencil />
-              </IconButton>
-              <IconButton
-                label={t('photoAttributes.deleteNamedTag', { name: tag.name })}
-                onClick={(event) => {
-                  trigger.current = event.currentTarget;
-                  setDeleting(tag);
-                }}
-              >
-                <Trash2 />
-              </IconButton>
-            </div>
-            <Separator />
+          <li key={tag.tagId} className="max-w-full">
+            <ManagedTagChip
+              tag={tag}
+              onRename={(trigger) => {
+                triggerRef.current = trigger;
+                setEditing(tag);
+              }}
+              onDelete={(trigger) => {
+                triggerRef.current = trigger;
+                setDeleting(tag);
+              }}
+            />
           </li>
         ))}
       </ul>
@@ -250,7 +353,7 @@ export default function TagsPage() {
           action={() => api.deleteTag(deleting.tagId)}
           onClose={() => {
             setDeleting(null);
-            heading.current?.focus();
+            headingRef.current?.focus();
           }}
         />
       )}

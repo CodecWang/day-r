@@ -172,7 +172,7 @@ export function PhotoSortDialog() {
       <DialogContent morphFrom="toolbar" alignToolbar className="content-start gap-8">
         <DialogHeader>
           <DialogTitle>{t('sortAndGroup')}</DialogTitle>
-          <DialogDescription>{t('layoutHint')}</DialogDescription>
+          <DialogDescription>{t('sortAndGroupHint')}</DialogDescription>
         </DialogHeader>
         <PhotoSortControls />
       </DialogContent>

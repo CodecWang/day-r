@@ -17,14 +17,29 @@ import { AnimatePresence } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
-import { useLibraryMutation, usePhotoTimeline } from '@/hooks/use-library';
+import {
+  useLibraryMutation,
+  usePhotoTimeline,
+  useSelectedTags,
+  useTagsByNames,
+} from '@/hooks/use-library';
 import { usePhotoFilters } from '@/hooks/use-photo-filters';
 import { usePhotoNavigation } from '@/hooks/use-photo-navigation';
 import { api, mergePhotoPages } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
+import { parseTagNameList, tagNameSearchValue } from '@/lib/tag-name-url';
 import { cn } from '@/lib/utils';
+import { tagNameSchema } from '@day-r/dto';
 
 import { AddPhotosDialog } from './add-photos-dialog';
 import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
@@ -51,6 +66,22 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 
+const EMPTY_TAG_IDS: string[] = [];
+
+function photoGalleryHref(
+  pathname: string,
+  params: URLSearchParams,
+  tagNames: string[] | undefined,
+) {
+  let tags = '';
+  if (tagNames !== undefined) {
+    params.delete('tags');
+    tags = tagNames.length ? `tags=${tagNameSearchValue(tagNames)}` : '';
+  }
+  const query = [tags, params.toString()].filter(Boolean).join('&');
+  return `${pathname}${query ? `?${query}` : ''}`;
+}
+
 export function PhotoGallery({
   albumId,
   title,
@@ -60,11 +91,58 @@ export function PhotoGallery({
   title?: string;
   actions?: React.ReactNode;
 }) {
+  const t = useTranslations();
+  const params = useSearchParams();
+  const [routeTags] = useState(() => {
+    const rawTagNames = params.getAll('tags');
+    const tagNames = parseTagNameList(rawTagNames);
+    return {
+      hasTagNames: rawTagNames.length > 0,
+      tagNames,
+      invalid:
+        rawTagNames.length > 0 &&
+        (!tagNames ||
+          tagNames.length === 0 ||
+          tagNames.length > 100 ||
+          tagNames.some((name) => !tagNameSchema.safeParse(name).success)),
+    };
+  });
+  const tagNamesQuery = useTagsByNames(
+    routeTags.tagNames ?? [],
+    routeTags.hasTagNames && !routeTags.invalid,
+  );
+  if (routeTags.invalid) {
+    return <EmptyState title={t('photoFilters.invalidTagLink')} />;
+  }
+  if (routeTags.hasTagNames && tagNamesQuery.isPending) return <Loading />;
+  if (routeTags.hasTagNames && tagNamesQuery.isError) {
+    return (
+      <div className="p-4">
+        <ErrorNotice error={tagNamesQuery.error} retry={() => void tagNamesQuery.refetch()} />
+      </div>
+    );
+  }
+  const tagsByName = new Map(
+    (tagNamesQuery.data?.tags ?? []).map((tag) => [
+      tag.name.toLowerCase().normalize('NFC'),
+      tag.tagId,
+    ]),
+  );
+  const resolvedTagIds = routeTags.hasTagNames
+    ? (routeTags.tagNames ?? []).map(
+        (name) => tagsByName.get(name.normalize('NFC').trim().toLowerCase()),
+      )
+    : [];
+  if (resolvedTagIds.some((tagId) => !tagId)) {
+    return <EmptyState title={t('photoFilters.tagNameNotFound')} />;
+  }
+  const initialTagIds = resolvedTagIds.filter((tagId): tagId is string => tagId !== undefined);
   return (
     <UploadProvider albumId={albumId}>
       <PhotoGalleryContent
         key={albumId ?? 'library'}
         albumId={albumId}
+        initialTagIds={initialTagIds}
         title={title}
         actions={actions}
       />
@@ -74,21 +152,56 @@ export function PhotoGallery({
 
 function PhotoGalleryContent({
   albumId,
+  initialTagIds,
   title,
   actions,
 }: {
   albumId?: string;
+  initialTagIds: string[];
   title?: string;
   actions?: React.ReactNode;
 }) {
   const t = useTranslations();
   const upload = useUploadController();
   const state = useAppStore();
-  const filter = usePhotoFilters();
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const searchParams = params.toString();
+  const filter = usePhotoFilters(initialTagIds);
+  const selectedTagIds = filter.filters.tagIds ?? EMPTY_TAG_IDS;
+  const selectedTags = useSelectedTags(selectedTagIds);
+  const selectedTagNamesById = useMemo(
+    () => new Map((selectedTags.data?.tags ?? []).map((tag) => [tag.tagId, tag.name])),
+    [selectedTags.data?.tags],
+  );
+  const selectedTagNames = useMemo(
+    () =>
+      selectedTagIds
+        .map((tagId) => selectedTagNamesById.get(tagId))
+        .filter((name): name is string => name !== undefined),
+    [selectedTagIds, selectedTagNamesById],
+  );
+  const selectedTagsReady =
+    selectedTagIds.length === 0 ||
+    (selectedTags.isSuccess && selectedTagNames.length === selectedTagIds.length);
+  useEffect(() => {
+    if (!selectedTagsReady) return;
+    const next = new URLSearchParams(searchParams);
+    const current = parseTagNameList(next.getAll('tags'));
+    const tagNames = selectedTagNames;
+    const unchanged = tagNames.length
+      ? next.getAll('tags').length === 1 &&
+        current?.length === tagNames.length &&
+        current.every((name, index) => name === tagNames[index])
+      : next.getAll('tags').length === 0;
+    if (unchanged) return;
+    router.replace(photoGalleryHref(pathname, next, tagNames), { scroll: false });
+  }, [pathname, router, searchParams, selectedTagNames, selectedTagsReady]);
   const [filterOpen, setFilterOpen] = useState(false);
   const filterDesktop = useSidePanelDesktop();
   const filterId = useId();
-  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const timeline = usePhotoTimeline(albumId, filter.filters);
   const listScope = JSON.stringify([
     albumId,
@@ -112,7 +225,7 @@ function PhotoGalleryContent({
     (overflows || query.hasNextPage || query.hasPreviousPage || pendingJump !== undefined);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [dropError, setDropError] = useState<Error | null>(null);
-  const selectionMenuTrigger = useRef<HTMLButtonElement>(null);
+  const selectionMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const [selectionDialog, setSelectionDialog] = useState<
     'remove' | 'delete' | 'rating' | 'tags' | null
   >(null);
@@ -127,9 +240,6 @@ function PhotoGalleryContent({
     },
     [gallery],
   );
-  const router = useRouter();
-  const pathname = usePathname();
-  const params = useSearchParams();
   const viewerId = params.get('photo');
   const handleFileDrag = useEffectEvent((event: DragEvent) => {
     const { dataTransfer } = event;
@@ -169,7 +279,11 @@ function PhotoGalleryContent({
     const next = new URLSearchParams(params);
     if (id) next.set('photo', id);
     else next.delete('photo');
-    const href = `${pathname}${next.size ? `?${next}` : ''}`;
+    const href = photoGalleryHref(
+      pathname,
+      next,
+      selectedTagsReady ? selectedTagNames : undefined,
+    );
     if (replace) router.replace(href, { scroll: false });
     else router.push(href, { scroll: false });
   };
@@ -188,7 +302,7 @@ function PhotoGalleryContent({
   const selecting = selected.length > 0;
   const filterButton = (
     <IconButton
-      ref={filterTrigger}
+      ref={filterTriggerRef}
       label={filter.count ? t('photoFilters.active', { count: filter.count }) : t('filter')}
       variant={filterOpen ? 'secondary' : 'ghost'}
       className={cn(filter.count > 0 && 'w-auto gap-2 px-3')}
@@ -281,7 +395,7 @@ function PhotoGalleryContent({
                     <>
                       <DropdownMenu modal={false}>
                         <DropdownMenuTrigger asChild>
-                          <IconButton ref={selectionMenuTrigger} label={t('more')}>
+                          <IconButton ref={selectionMenuTriggerRef} label={t('more')}>
                             <Ellipsis />
                           </IconButton>
                         </DropdownMenuTrigger>
@@ -350,7 +464,7 @@ function PhotoGalleryContent({
                           photoIds={selected}
                           onClose={() => {
                             setSelectionDialog(null);
-                            selectionMenuTrigger.current?.focus();
+                            selectionMenuTriggerRef.current?.focus();
                           }}
                           onDone={clear}
                         />
@@ -371,7 +485,7 @@ function PhotoGalleryContent({
                             }
                             onClose={() => {
                               setSelectionDialog(null);
-                              selectionMenuTrigger.current?.focus();
+                              selectionMenuTriggerRef.current?.focus();
                             }}
                             onDone={clear}
                           />
@@ -417,6 +531,10 @@ function PhotoGalleryContent({
             <div className="px-4">
               <ErrorNotice error={dropError} />
               <ErrorNotice error={cover.error} />
+              <ErrorNotice
+                error={selectedTags.isError ? selectedTags.error : null}
+                retry={() => void selectedTags.refetch()}
+              />
               {query.data && (
                 <ErrorNotice error={timeline.error} retry={() => void timeline.refetch()} />
               )}
@@ -493,7 +611,7 @@ function PhotoGalleryContent({
           open={filterOpen}
           desktop={filterDesktop}
           id={filterId}
-          trigger={filterTrigger}
+          trigger={filterTriggerRef}
           onClose={() => setFilterOpen(false)}
           state={filter}
           total={total}

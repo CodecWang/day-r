@@ -89,7 +89,8 @@ for document scrolling with manually calculated toolbar transforms.
   do not shift its toolbar, so retain the existing viewport-edge placement.
   Album rename and delete dialogs reuse the same components: album
   list actions explicitly use the Shell bar, while album-detail actions retain
-  their toolbar origin. Defer album-list refresh until the delete panel has
+  their toolbar origin and align with its actual bounds when filters shift it.
+  Defer album-list refresh until the delete panel has
   morphed closed. Source-directory selection and source removal also use the
   Shell bar, expanding upward from the bottom center and returning on dismissal.
 - The Shell bar is only a visual origin. Radix owns the independent dialog,
@@ -101,9 +102,19 @@ for document scrolling with manually calculated toolbar transforms.
 - Clear inherited morph origins inside dialog content. Nested confirmations use
   normal modal presentation, not a second Shell takeover. An intentionally nested
   `ActionToolbar` can still establish its own local origin.
+- Source-parent replacement is a second step inside the directory picker's
+  existing Shell dialog, not a nested dialog. Keep the same morph surface and
+  modal while changing steps. Focus the confirmation heading on entry; Cancel,
+  Escape, and dismiss return to the selected directory and its add button.
+  Failed saves stay on confirmation; successful saves close back to Shell
+  without switching to the directory step during the closing animation.
 - Shared morph bodies scroll internally on short screens and preserve content
   proportions. Keep both `layout` and `layoutRoot` on fixed morph frames and
-  the Shell bar. Keep position correction for the toolbar body during the morph,
+  the Shell bar. Multi-step dialogs use `morphResize` to move the projection root
+  to a stable viewport wrapper and animate frame and surface with the same
+  transition, so step height changes stay anchored. Do not enable it on toolbar
+  dialogs that need to remain still through unrelated page-scroll changes.
+  Keep position correction for the toolbar body during the morph,
   but skip layout snapshots during ordinary content updates so document scroll
   changes do not animate the fixed content. Respect reduced motion without
   replacing modal semantics.
@@ -255,9 +266,19 @@ for document scrolling with manually calculated toolbar transforms.
   clears it immediately. Do not show separate Unrated or Clear rating buttons.
   Keep keyboard arrows within the rating/tag control rather than changing photos.
   Tags show the photo's assigned tags as removable chips with an adjacent
-  plus icon. Clicking it reveals a search input with a placeholder and accessible
+  plus icon. Keep assigned chips in association-time order, not popularity order;
+  use tag ID as a stable tie-breaker for the existing second-precision timestamps.
+  Pending bulk selections follow the user's selection order, independently of
+  candidate or name-lookup ordering. Clicking the plus icon reveals a search input
+  with a placeholder and accessible
   name, not a separate visible label. Focusing the input opens a scrollable
-  popover of available, unselected tags even before typing; typing narrows it.
+  popover of up to five most-used, unselected tags before typing. Exclude selected
+  tags before applying the limit so recommendations can be replenished.
+  Typing searches all tags with incremental loading, not just those five.
+  Selecting a candidate or successfully creating a tag closes the popover, clears
+  the query, and keeps focus in the input; typing or activating the input reopens it.
+  Keep spacing between empty-result text and the create action in the shared
+  tag-search popover.
   Keep the popover in the viewer/dialog portal scope and let Escape dismiss it
   before the containing panel. Selecting a result
   or removing a chip saves immediately. When no exact tag exists, offer explicit
@@ -280,12 +301,41 @@ for document scrolling with manually calculated toolbar transforms.
   require an explicitly labelled confirmation.
   Save failures keep edits; success closes the dialog and clears selection.
 - Manage tags at `/settings/tags` in the Library group, with search, incremental
-  lists, counts, creation and renaming. Reuse the placeholder-only tag search
-  and focus-triggered popover from photo editing. Selecting a result fills the
+  loading, counts, creation and renaming. Show a wrapping collection of compact
+  secondary badges. Make each tag name and photo count a link to `/photos` filtered
+  by that tag name alone. Keep selected names in one comma-separated `tags`
+  parameter through refresh and viewer navigation; escape commas and backslashes
+  within names, remove the parameter when cleared, and let browser Back return
+  to tag management. Only `tags` is supported as the page's tag filter parameter.
+  A stale or invalid name link must not fall back to the full gallery.
+  Place rename and delete directly to the right of the tag link, with no
+  separator between the actions. On touch and narrow screens keep both actions
+  visible with 36px hit areas. Use the shared `icon-xs` variant's 12px icons,
+  with 24px buttons on wide hover-capable screens. On those screens reveal
+  actions when the badge is hovered or focused, expanding their in-flow width
+  with a gently eased CSS transition and slightly delayed fade-in.
+  Tags may move or wrap as space changes; never cover adjacent tags or reserve
+  an empty trailing gutter. Disable transitions for reduced motion.
+  Keep actions open while moving the pointer or focus within the badge,
+  including the path from its original position after wrapping, and allow
+  Escape to dismiss them. Restore focus to the link after renaming.
+  Keep actions open while moving the pointer or focus within the badge, and
+  allow Escape to dismiss them. Restore focus to the link after renaming.
+  Wrap long names; avoid full-width rows and separators. Reuse the placeholder-only
+  tag search and focus-triggered popover from photo editing. Selecting a result fills the
   search and closes the popover so the tag's management actions are accessible.
   Offer creation in the popover when no exact tag exists, not a separate New tag
   button or dialog. Failed creation retains the search and shows the error.
-  Renaming keeps its dialog. Delete confirmation explains that all library
+  An empty search shows only the five most-used tags in the popover, without
+  limiting the management collection below. Sort management/filter tag lists, search results, and
+  recommendations by library-wide photo count descending, then normalized name
+  and tag ID for stable ties. Album filters retain all tags used in that album
+  and use the same library-wide ranking, not album-local popularity.
+  Invalid nonempty creation drafts show a field error instead of a create action.
+  Keep the shared name rules (NFC, trimmed, 1–64 UTF-16 code units), with no
+  punctuation or emoji blacklist. Renaming keeps its dialog and shows a localized
+  inline error for an existing name, preserving the draft for correction.
+  Delete confirmation explains that all library
   associations are removed while photos/files are kept.
 
 ## Incremental Lists
@@ -342,6 +392,8 @@ for document scrolling with manually calculated toolbar transforms.
 - Keep interface preferences at `/settings/appearance` and server directory
   settings at `/settings/sources`. Desktop `/settings` also shows interface
   preferences by default.
+- Material preview cards are left-aligned and capped at 14.5rem each. Keep both
+  cards in one row, shrinking them equally to fit narrower content areas.
 - Keep server-backed task history at `/settings/tasks`, with one persistent
   expandable card per implemented type (scan and upload). Do not show placeholder
   categories for future processors. Scanning includes indexing, preview generation,

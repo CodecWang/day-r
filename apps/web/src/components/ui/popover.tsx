@@ -1,12 +1,15 @@
 'use client';
 
-import * as React from 'react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
+import * as React from 'react';
+
 import { cn } from '@/lib/utils';
+
 import { PortalContainerContext } from './portal-scope';
 
 const Popover = PopoverPrimitive.Root;
 const PopoverAnchor = PopoverPrimitive.Anchor;
+const PopoverTrigger = PopoverPrimitive.Trigger;
 
 function PopoverContent({
   className,
@@ -31,4 +34,4 @@ function PopoverContent({
   );
 }
 
-export { Popover, PopoverAnchor, PopoverContent };
+export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger };

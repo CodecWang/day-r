@@ -31,6 +31,7 @@ export function AlbumTitleDialog({
   hideTrigger = false,
   onClose,
   morphFrom = 'toolbar',
+  alignToolbar = false,
 }: {
   albumId?: string;
   initialTitle?: string;
@@ -38,6 +39,7 @@ export function AlbumTitleDialog({
   hideTrigger?: boolean;
   onClose?: () => void;
   morphFrom?: MorphOrigin;
+  alignToolbar?: boolean;
 }) {
   const t = useTranslations();
   const [open, setInternalOpen] = useState(defaultOpen);
@@ -78,6 +80,7 @@ export function AlbumTitleDialog({
       )}
       <DialogContent
         morphFrom={morphFrom}
+        alignToolbar={alignToolbar}
         showCloseButton={false}
         onCloseAutoFocus={(event) => {
           if (hideTrigger) event.preventDefault();
@@ -152,8 +155,8 @@ export function ConfirmDialog({
 }) {
   const t = useTranslations();
   const client = useQueryClient();
-  const completed = useRef(false);
-  const refreshAfterExit = useRef(false);
+  const completedRef = useRef(false);
+  const refreshAfterExitRef = useRef(false);
   const [open, setInternalOpen] = useState(defaultOpen);
   const setOpen = (value: boolean) => {
     setInternalOpen(value);
@@ -161,8 +164,8 @@ export function ConfirmDialog({
   const mutation = useLibraryMutation(
     action,
     () => {
-      completed.current = true;
-      refreshAfterExit.current = refreshAfterClose;
+      completedRef.current = true;
+      refreshAfterExitRef.current = refreshAfterClose;
       setOpen(false);
     },
     { invalidateOnSuccess: !refreshAfterClose },
@@ -197,16 +200,16 @@ export function ConfirmDialog({
         placement="bottom"
         showCloseButton={false}
         onMorphExitComplete={() => {
-          if (refreshAfterExit.current) {
-            refreshAfterExit.current = false;
+          if (refreshAfterExitRef.current) {
+            refreshAfterExitRef.current = false;
             void invalidateLibraryQueries(client);
           }
         }}
         onCloseAutoFocus={(event) => {
           if (hideTrigger) event.preventDefault();
           onClose?.();
-          if (completed.current) {
-            completed.current = false;
+          if (completedRef.current) {
+            completedRef.current = false;
             onDone?.();
           }
         }}
@@ -252,7 +255,7 @@ export function AddToAlbumDialog({
 }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
-  const completed = useRef(false);
+  const completedRef = useRef(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -272,8 +275,8 @@ export function AddToAlbumDialog({
         alignToolbar={alignToolbar}
         placement="bottom"
         onCloseAutoFocus={() => {
-          if (completed.current) {
-            completed.current = false;
+          if (completedRef.current) {
+            completedRef.current = false;
             onDone();
           }
         }}
@@ -286,7 +289,7 @@ export function AddToAlbumDialog({
           <AlbumPicker
             photoIds={photoIds}
             onDone={() => {
-              completed.current = true;
+              completedRef.current = true;
               setOpen(false);
             }}
           />

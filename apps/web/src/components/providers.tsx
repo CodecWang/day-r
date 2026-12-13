@@ -18,12 +18,12 @@ function BrowserTheme() {
   const { resolvedTheme } = useTheme();
   const viewerActive = useAppStore((state) => state.viewerActive);
   const mode = viewerActive || resolvedTheme === 'dark' ? 'dark' : 'light';
-  const themeColor = useRef<HTMLMetaElement>(null);
+  const themeColorRef = useRef<HTMLMetaElement>(null);
 
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.browserTheme = mode;
-    themeColor.current?.setAttribute(
+    themeColorRef.current?.setAttribute(
       'content',
       getComputedStyle(root).getPropertyValue(`--background-${mode}`).trim(),
     );
@@ -34,7 +34,7 @@ function BrowserTheme() {
 
   return (
     <>
-      <meta name="theme-color" content="transparent" ref={themeColor} />
+      <meta name="theme-color" content="transparent" ref={themeColorRef} />
       <meta name="color-scheme" content={mode} />
     </>
   );

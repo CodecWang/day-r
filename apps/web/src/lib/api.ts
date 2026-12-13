@@ -39,6 +39,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -62,17 +63,21 @@ export async function request<T>(
 
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => null);
-    const message =
+    const details =
       body &&
       typeof body === 'object' &&
       'error' in body &&
       body.error &&
-      typeof body.error === 'object' &&
-      'message' in body.error &&
-      typeof body.error.message === 'string'
-        ? body.error.message
+      typeof body.error === 'object'
+        ? body.error
+        : undefined;
+    const message =
+      details && 'message' in details && typeof details.message === 'string'
+        ? details.message
         : response.statusText;
-    throw new ApiError(response.status, message || `HTTP ${response.status}`);
+    const code =
+      details && 'code' in details && typeof details.code === 'string' ? details.code : undefined;
+    throw new ApiError(response.status, message || `HTTP ${response.status}`, code);
   }
 
   return schema.parse(await response.json());
