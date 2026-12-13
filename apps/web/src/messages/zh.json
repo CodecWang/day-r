@@ -5,6 +5,7 @@
   "tagManagement": "标签管理",
   "photoAttributes": {
     "rating": "星级",
+    "ratingSaveError": "无法保存照片 {photoId} 的星级：{message}",
     "ratingComparison": {
       "gte": "星级大于等于（点击切换）",
       "eq": "星级等于（点击切换）",

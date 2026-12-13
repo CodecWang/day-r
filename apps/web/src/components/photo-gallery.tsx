@@ -44,8 +44,8 @@ import { PhotoLayoutDialog, PhotoSortDialog, TimelineToggle } from './photo-cont
 import { PhotoFilterPanel } from './photo-filter-panel';
 import { PhotoList } from './photo-list';
 import { PhotoTimeline, useGalleryOverflow } from './photo-timeline';
-import { PhotoViewer } from './photo-viewer';
-import { readImageOrigin, type ImageOrigin } from './photo-viewer-image';
+import { PhotoViewer } from './photo-viewer/photo-viewer';
+import { readImageOrigin, type ImageOrigin } from './photo-viewer/photo-viewer-image';
 import { useSidePanelDesktop } from './responsive-side-panel';
 import { UploadButton, UploadProvider, useUploadController } from './tasks';
 import { ActionToolbar } from './ui/action-toolbar';
@@ -345,7 +345,7 @@ function PhotoGalleryContent({
                 />
                 {selected.length > 0 && (
                   <>
-                    <AddToAlbumDialog photoIds={selected} onDone={clear} iconOnly />
+                    <AddToAlbumDialog photoIds={selected} onDone={clear} iconOnly alignToolbar />
                     <div className={albumId ? 'hidden items-center gap-1 sm:flex' : 'contents'}>
                       {albumId && selected.length === 1 && (
                         <IconButton
@@ -359,6 +359,7 @@ function PhotoGalleryContent({
                       {albumId && (
                         <ConfirmDialog
                           label={t('removeFromAlbum')}
+                          alignToolbar
                           description={t('removeHint')}
                           icon={<ImageMinus />}
                           iconOnly
@@ -369,6 +370,7 @@ function PhotoGalleryContent({
                       )}
                       <ConfirmDialog
                         label={t('delete')}
+                        alignToolbar
                         description={t('deletePhotosHint')}
                         icon={<Trash2 />}
                         iconOnly
@@ -458,6 +460,7 @@ function PhotoGalleryContent({
                         albumId && (
                           <ConfirmDialog
                             label={t(selectionDialog === 'remove' ? 'removeFromAlbum' : 'delete')}
+                            alignToolbar
                             description={t(
                               selectionDialog === 'remove' ? 'removeHint' : 'deletePhotosHint',
                             )}

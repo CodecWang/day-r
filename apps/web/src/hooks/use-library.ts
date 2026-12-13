@@ -8,7 +8,14 @@ import {
 
 import { api, nextPageOffset, PAGE_SIZE } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
-import { tagNameSchema, type PhotoFilters, type TagDto, type TagListQuery } from '@day-r/dto';
+import {
+  tagNameSchema,
+  type PhotoAttributesBody,
+  type PhotoDetailDto,
+  type PhotoFilters,
+  type TagDto,
+  type TagListQuery,
+} from '@day-r/dto';
 
 export function usePhotoFilterOptions(albumId: string | undefined, enabled: boolean) {
   return useQuery({
@@ -70,6 +77,42 @@ export function invalidateLibraryQueries(client: QueryClient) {
       client.invalidateQueries({ queryKey: [key] }),
     ),
   );
+}
+
+export function usePhotoAttributesMutation(onSaved?: () => void) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: ['photo-attributes'],
+    mutationFn: ({ photoId, body }: { photoId: string; body: PhotoAttributesBody }) =>
+      api.photoAttributes(photoId, body),
+    onMutate: async ({ photoId, body }) => {
+      if (body.rating === undefined) return;
+      await client.cancelQueries({ queryKey: ['photo', photoId] });
+      const previous = client.getQueryData<PhotoDetailDto>(['photo', photoId]);
+      if (previous) {
+        client.setQueryData<PhotoDetailDto>(['photo', photoId], {
+          ...previous,
+          rating: body.rating,
+        });
+      }
+      return { previousRating: previous?.rating };
+    },
+    onError: (_error, { photoId }, context) => {
+      const rating = context?.previousRating;
+      if (rating === undefined) return;
+      client.setQueryData<PhotoDetailDto>(['photo', photoId], (old) =>
+        old ? { ...old, rating } : old,
+      );
+    },
+    onSuccess: async (attributes) => {
+      await client.cancelQueries({ queryKey: ['photo', attributes.photoId] });
+      client.setQueryData<PhotoDetailDto>(['photo', attributes.photoId], (old) =>
+        old ? { ...old, ...attributes } : old,
+      );
+      await invalidateLibraryQueries(client);
+      onSaved?.();
+    },
+  });
 }
 
 export function useTags(

@@ -138,6 +138,7 @@ export function ConfirmDialog({
   morphFrom = 'toolbar',
   refreshAfterClose = false,
   alignToolbar = false,
+  triggerRef,
 }: {
   label: string;
   description: React.ReactNode;
@@ -152,6 +153,7 @@ export function ConfirmDialog({
   morphFrom?: MorphOrigin;
   refreshAfterClose?: boolean;
   alignToolbar?: boolean;
+  triggerRef?: React.Ref<HTMLButtonElement>;
 }) {
   const t = useTranslations();
   const client = useQueryClient();
@@ -183,11 +185,11 @@ export function ConfirmDialog({
       {!hideTrigger && (
         <DialogTrigger asChild>
           {iconOnly ? (
-            <IconButton label={label} disabled={disabled}>
+            <IconButton ref={triggerRef} label={label} disabled={disabled}>
               {icon}
             </IconButton>
           ) : (
-            <Button variant="ghost" className="rounded-full" disabled={disabled}>
+            <Button ref={triggerRef} variant="ghost" className="rounded-full" disabled={disabled}>
               {icon}
               {label}
             </Button>

@@ -1,19 +1,13 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useQuery } from '@tanstack/react-query';
 import { Star } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 
-import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
+import { useLibraryMutation, usePhotoAttributesMutation } from '@/hooks/use-library';
 import { api } from '@/lib/api';
-import type {
-  PhotoAttributesBody,
-  PhotoAttributesDto,
-  PhotoDetailDto,
-  Rating,
-  TagChanges,
-} from '@day-r/dto';
+import type { PhotoAttributesDto, Rating, TagChanges } from '@day-r/dto';
 
 import { ErrorNotice, Loading } from './feedback';
 import { TagPicker } from './tag-picker';
@@ -71,23 +65,13 @@ export function PhotoAttributes({
   onSaved?: () => void;
 }) {
   const t = useTranslations('photoAttributes');
-  const client = useQueryClient();
   const [creatingTag, setCreatingTag] = useState(false);
   const tagIds = photo.tags.map((tag) => tag.tagId);
-  const mutation = useMutation({
-    mutationFn: (body: PhotoAttributesBody) => api.photoAttributes(photo.photoId, body),
-    onSuccess: async (attributes) => {
-      await client.cancelQueries({ queryKey: ['photo', attributes.photoId] });
-      client.setQueryData<PhotoDetailDto>(['photo', attributes.photoId], (old) =>
-        old ? { ...old, ...attributes } : old,
-      );
-      await invalidateLibraryQueries(client);
-      onSaved?.();
-    },
-  });
+  const mutation = usePhotoAttributesMutation(onSaved);
+  const saving = useIsMutating({ mutationKey: ['photo-attributes'] }) > 0;
   useEffect(() => {
-    onPendingChange?.(mutation.isPending || creatingTag);
-  }, [mutation.isPending, creatingTag, onPendingChange]);
+    onPendingChange?.(saving || creatingTag);
+  }, [saving, creatingTag, onPendingChange]);
 
   return (
     <FieldGroup className="gap-5" data-slot="photo-attributes">
@@ -96,8 +80,8 @@ export function PhotoAttributes({
           <FieldLabel>{t('rating')}</FieldLabel>
           <RatingControl
             value={photo.rating}
-            disabled={mutation.isPending || creatingTag}
-            onChange={(rating) => mutation.mutate({ rating })}
+            disabled={saving || creatingTag}
+            onChange={(rating) => mutation.mutate({ photoId: photo.photoId, body: { rating } })}
           />
         </Field>
       )}
@@ -107,7 +91,7 @@ export function PhotoAttributes({
           value={tagIds}
           selectedTags={photo.tags}
           maxSelected={Infinity}
-          disabled={mutation.isPending}
+          disabled={saving}
           allowCreate
           collapsible
           onPendingChange={setCreatingTag}
@@ -115,9 +99,12 @@ export function PhotoAttributes({
             const added = next.filter((id) => !tagIds.includes(id));
             const removed = tagIds.filter((id) => !next.includes(id));
             mutation.mutate({
-              tags: added.length
-                ? { operation: 'add', tagIds: added }
-                : { operation: 'remove', tagIds: removed },
+              photoId: photo.photoId,
+              body: {
+                tags: added.length
+                  ? { operation: 'add', tagIds: added }
+                  : { operation: 'remove', tagIds: removed },
+              },
             });
           }}
         />

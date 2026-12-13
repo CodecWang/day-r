@@ -8,6 +8,8 @@ import { useState } from 'react';
 
 import type { DecodedPhoto } from '@/hooks/use-viewer-image';
 
+import styles from './photo-viewer.module.css';
+
 export type ImageBounds = { x: number; y: number; width: number; height: number };
 export type ImageOrigin = {
   bounds: ImageBounds;
@@ -83,6 +85,7 @@ export function PhotoViewerImage({
   const t = useTranslations();
   const reduced = useReducedMotion();
   const [largeReady, setLargeReady] = useState(false);
+  const [fitted, setFitted] = useState(!frame.origin || !!reduced);
   const image = frame.large ?? frame.base;
   const ratio = image.width / image.height;
   const full = imagePose(bounds, ratio, 'contain');
@@ -93,6 +96,7 @@ export function PhotoViewerImage({
     ? imagePose(closingOrigin.bounds, ratio, closingOrigin.fit, closingOrigin.radius)
     : full;
   const closing = closingOrigin !== undefined;
+  if (closing && fitted) setFitted(false);
   return (
     <m.div
       className="pointer-events-none absolute inset-0"
@@ -116,19 +120,26 @@ export function PhotoViewerImage({
         data-resolution={
           frame.large && (frame.large.src === frame.base.src || largeReady) ? 'lg' : 'md'
         }
-        className="absolute top-0 left-0 overflow-hidden"
-        style={{ width: ratio * 1000, height: 1000, transformOrigin: '0 0' }}
+        className={`absolute overflow-hidden ${styles.image}`}
+        data-fitted={fitted}
+        style={{
+          width: fitted ? `min(100cqw, ${ratio * 100}cqh)` : ratio * 1000,
+          height: fitted ? 'auto' : 1000,
+          aspectRatio: ratio,
+          transformOrigin: '0 0',
+        }}
         initial={reduced ? full : start}
         animate={{
           ...(closing && !reduced ? destination : full),
           opacity: closing && (!closingOrigin || reduced) ? 0 : 1,
         }}
         transition={{
-          duration: reduced ? 0 : 0.36,
+          duration: reduced || fitted ? 0 : 0.36,
           ease: [0.22, 1, 0.36, 1],
         }}
         onAnimationComplete={() => {
           if (closing) onExitComplete();
+          else setFitted(true);
         }}
       >
         <Image

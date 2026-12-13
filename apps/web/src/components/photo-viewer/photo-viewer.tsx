@@ -1,35 +1,37 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Info, Trash2, X } from 'lucide-react';
+import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, ChevronLeft, ChevronRight, Info, Star, Trash2 } from 'lucide-react';
 import { AnimatePresence, usePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
+import { usePhotoAttributesMutation } from '@/hooks/use-library';
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
 import { api } from '@/lib/api';
 import { selectPreview } from '@/lib/photo-previews';
 import { useAppStore } from '@/lib/store';
-import type { PhotoDto } from '@day-r/dto';
+import type { PhotoDto, Rating } from '@day-r/dto';
 
-import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
-import { ErrorNotice, Loading } from './feedback';
-import { IconButton } from './icon-button';
-import { PhotoAttributes } from './photo-attributes';
+import { AddToAlbumDialog, ConfirmDialog } from '../album-dialogs';
+import { ErrorNotice, Loading } from '../feedback';
+import { IconButton } from '../icon-button';
+import { PhotoAttributes } from '../photo-attributes';
+import { ResponsiveSidePanel, useSidePanelDesktop } from '../responsive-side-panel';
+import { ActionToolbar } from '../ui/action-toolbar';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
+import { PortalScope } from '../ui/portal-scope';
+import { Separator } from '../ui/separator';
 import {
   PhotoViewerImage,
   type ImageBounds,
   type ImageOrigin,
   type ViewerFrame,
 } from './photo-viewer-image';
-import { ResponsiveSidePanel, useSidePanelDesktop } from './responsive-side-panel';
-import { ActionToolbar } from './ui/action-toolbar';
-import { Button } from './ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
-import { PortalScope } from './ui/portal-scope';
-import { Separator } from './ui/separator';
+
+import styles from './photo-viewer.module.css';
 
 export function PhotoViewer({
   id,
@@ -62,7 +64,19 @@ export function PhotoViewer({
   const detailsDesktop = useSidePanelDesktop();
   const detailsId = useId();
   const detailsTriggerRef = useRef<HTMLButtonElement>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const [present, safeToRemove] = usePresence();
+  const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
+  const [idle, setIdle] = useState(false);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const scheduleHeaderHide = useCallback(() => {
+    clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = setTimeout(() => setIdle(true), 3000);
+  }, []);
+  const wakeHeader = useCallback(() => {
+    setIdle(false);
+    scheduleHeaderHide();
+  }, [scheduleHeaderHide]);
   const reduced = useReducedMotion();
   const client = useQueryClient();
   const requestedRef = useRef(id);
@@ -79,6 +93,20 @@ export function PhotoViewer({
     safeToRemove?.();
   };
   const displayedId = frame?.id ?? id;
+  const ratingMutation = usePhotoAttributesMutation();
+  const attributesPending = useIsMutating({ mutationKey: ['photo-attributes'] }) > 0;
+  const [ratingFeedback, setRatingFeedback] = useState<{
+    photoId: string;
+    rating: Rating;
+    visible: boolean;
+  } | null>(null);
+  const ratingTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  if (ratingFeedback && ratingFeedback.photoId !== id) setRatingFeedback(null);
+  useEffect(() => () => clearTimeout(ratingTimerRef.current), []);
+  const activeRatingFeedback =
+    ratingFeedback && ratingFeedback.photoId === id && displayedId === id && !ratingMutation.isError
+      ? ratingFeedback
+      : null;
   const viewport = usePreviewBounds(stage);
   const listedPhoto = photos.find((photo) => photo.photoId === id);
   const metadataQuery = useQuery({
@@ -124,6 +152,8 @@ export function PhotoViewer({
     const position = ids.indexOf(requestedRef.current);
     const target = position >= 0 ? ids[position + direction] : undefined;
     if (target) {
+      clearTimeout(ratingTimerRef.current);
+      setRatingFeedback(null);
       requestedRef.current = target;
       onNavigate(target);
     }
@@ -136,6 +166,17 @@ export function PhotoViewer({
   useEffect(() => {
     if (present) closeRequestedRef.current = false;
   }, [present]);
+
+  useEffect(() => {
+    if (!present || !viewer) return;
+    scheduleHeaderHide();
+    const events = ['pointermove', 'pointerdown'] as const;
+    for (const event of events) viewer.addEventListener(event, wakeHeader);
+    return () => {
+      clearTimeout(idleTimerRef.current);
+      for (const event of events) viewer.removeEventListener(event, wakeHeader);
+    };
+  }, [present, viewer, scheduleHeaderHide, wakeHeader]);
 
   if (present && closingOrigin !== undefined) setClosingOrigin(undefined);
   const decoded = imageQuery.data;
@@ -227,11 +268,20 @@ export function PhotoViewer({
         }}
       >
         <DialogContent
+          ref={setViewer}
           placement="fullscreen"
           showCloseButton={false}
           animated={false}
           overlayClassName="bg-transparent backdrop-blur-none"
-          className="block overflow-hidden bg-transparent"
+          className="block overflow-hidden bg-transparent transition-none"
+          onEscapeKeyDown={(event) => {
+            // The viewer's key handler owns dismissal, including the details-first rule.
+            event.preventDefault();
+          }}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            if (event.target instanceof HTMLElement) event.target.focus({ preventScroll: true });
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             getSource(displayedId)?.tile.querySelector('button')?.focus({ preventScroll: true });
@@ -243,7 +293,7 @@ export function PhotoViewer({
             // Tooltips must not consume the viewer's Escape shortcut.
             if (event.key === 'Escape') {
               event.preventDefault();
-              dismiss();
+              if (!event.repeat) dismiss();
               return;
             }
             if (event.defaultPrevented) return;
@@ -260,6 +310,45 @@ export function PhotoViewer({
               event.preventDefault();
               navigate(1);
             }
+            if (
+              displayedId !== id ||
+              event.repeat ||
+              event.nativeEvent.isComposing ||
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.shiftKey
+            )
+              return;
+            if (/^[1-5]$/.test(event.key)) {
+              event.preventDefault();
+              if (!query.data || attributesPending) return;
+              const value = Number(event.key);
+              const rating = query.data.rating === value ? null : value;
+              setRatingFeedback({ photoId: displayedId, rating, visible: true });
+              clearTimeout(ratingTimerRef.current);
+              ratingTimerRef.current = setTimeout(() => {
+                setRatingFeedback((current) =>
+                  current && !reduced ? { ...current, visible: false } : null,
+                );
+              }, 1500);
+              ratingMutation.mutate(
+                { photoId: displayedId, body: { rating } },
+                { onError: () => setRatingFeedback(null) },
+              );
+              return;
+            }
+            const trigger =
+              event.key === 'i'
+                ? detailsTriggerRef.current
+                : event.key === 'd'
+                  ? deleteTriggerRef.current
+                  : null;
+            if (trigger && !trigger.matches(':disabled')) {
+              event.preventDefault();
+              wakeHeader();
+              trigger.click();
+            }
           }}
         >
           <DialogTitle className="sr-only">{t('details')}</DialogTitle>
@@ -275,8 +364,12 @@ export function PhotoViewer({
             }}
           />
           <div className="absolute inset-0 flex">
-            <div className="relative min-w-0 flex-1">
-              <div ref={setStage} data-slot="viewer-stage" className="absolute inset-0">
+            <div data-slot="viewer-canvas" className={`${styles.canvas} relative min-w-0 flex-1`}>
+              <div
+                ref={setStage}
+                data-slot="viewer-stage"
+                className="absolute inset-0 [container-type:size]"
+              >
                 <AnimatePresence
                   initial={!!origin}
                   custom={frame?.direction ?? 0}
@@ -293,86 +386,173 @@ export function PhotoViewer({
                   )}
                 </AnimatePresence>
               </div>
-              <m.header
-                className="absolute inset-x-0 top-0 z-30 flex items-center justify-between bg-gradient-to-b from-background/50 to-transparent p-3 sm:p-4"
+              <m.div
+                className="pointer-events-none absolute inset-x-0 top-0 z-30"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: present ? 1 : 0 }}
                 transition={{ duration: reduced ? 0 : 0.15 }}
               >
-                <Button
-                  aria-label={t('close')}
-                  variant="ghost"
-                  size="icon"
-                  className="glass rounded-full"
-                  onClick={close}
-                  disabled={!present}
+                <header
+                  data-slot="viewer-header"
+                  data-idle={idle}
+                  className={`${styles.chrome} ${styles.header} flex items-center justify-between bg-linear-to-b from-background/50 to-transparent p-3 sm:p-4`}
                 >
-                  <X />
-                </Button>
-                <span className="glass pointer-events-none absolute left-1/2 -translate-x-1/2 px-3 py-1.5 text-xs text-foreground tabular-nums">
-                  {index >= 0
-                    ? `${format.number(index + 1)} / ${format.number(ids.length)}`
-                    : displayedId}
-                </span>
-                <fieldset disabled={displayedId !== id || !present}>
-                  <ActionToolbar>
-                    <AddToAlbumDialog
-                      photoIds={[displayedId]}
-                      onDone={() => undefined}
-                      iconOnly
-                      alignToolbar={detailsDesktop}
-                    />
-                    <ConfirmDialog
-                      label={t('delete')}
-                      description={t('deletePhotosHint')}
-                      action={() => api.deletePhotos([displayedId])}
-                      onDone={close}
-                      icon={<Trash2 />}
-                      iconOnly
-                      alignToolbar={detailsDesktop}
-                    />
-                    <IconButton
-                      ref={detailsTriggerRef}
-                      label={t(showDetails ? 'hideDetails' : 'details')}
-                      variant={showDetails ? 'secondary' : 'ghost'}
-                      aria-pressed={showDetails}
-                      aria-expanded={showDetails}
-                      aria-controls={showDetails ? detailsId : undefined}
-                      onClick={() => setShowDetails((value) => !value)}
-                    >
-                      <Info />
-                    </IconButton>
-                  </ActionToolbar>
-                </fieldset>
-              </m.header>
+                  <IconButton
+                    label={t('back')}
+                    className="glass"
+                    onClick={close}
+                    disabled={!present}
+                  >
+                    <ArrowLeft />
+                  </IconButton>
+                  <fieldset disabled={displayedId !== id || !present}>
+                    <ActionToolbar>
+                      <AddToAlbumDialog
+                        photoIds={[displayedId]}
+                        onDone={() => undefined}
+                        iconOnly
+                        alignToolbar={detailsDesktop}
+                      />
+                      <ConfirmDialog
+                        triggerRef={deleteTriggerRef}
+                        label={t('delete')}
+                        description={t('deletePhotosHint')}
+                        action={() => api.deletePhotos([displayedId])}
+                        onDone={close}
+                        icon={<Trash2 />}
+                        iconOnly
+                        alignToolbar={detailsDesktop}
+                      />
+                      <IconButton
+                        ref={detailsTriggerRef}
+                        aria-keyshortcuts="i"
+                        label={t(showDetails ? 'hideDetails' : 'details')}
+                        variant={showDetails ? 'secondary' : 'ghost'}
+                        aria-pressed={showDetails}
+                        aria-expanded={showDetails}
+                        aria-controls={showDetails ? detailsId : undefined}
+                        onClick={() => setShowDetails((value) => !value)}
+                      >
+                        <Info />
+                      </IconButton>
+                    </ActionToolbar>
+                  </fieldset>
+                </header>
+              </m.div>
               <m.div
                 className="pointer-events-none absolute inset-0"
                 animate={{ opacity: present ? 1 : 0 }}
                 transition={{ duration: reduced ? 0 : 0.15 }}
               >
-                <IconButton
-                  label={t('previous')}
-                  disabled={!previous || !present}
-                  className="glass pointer-events-auto absolute top-1/2 left-3 z-10 -translate-y-1/2 sm:left-4"
-                  onClick={() => navigate(-1)}
-                >
-                  <ChevronLeft />
-                </IconButton>
-                <IconButton
-                  label={t('next')}
-                  disabled={!next || !present}
-                  className="glass pointer-events-auto absolute top-1/2 right-3 z-10 -translate-y-1/2 sm:right-4"
-                  onClick={() => navigate(1)}
-                >
-                  <ChevronRight />
-                </IconButton>
+                <div className="absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex justify-center">
+                  {activeRatingFeedback ? (
+                    <m.output
+                      data-slot="viewer-rating"
+                      data-rating={activeRatingFeedback.rating ?? 0}
+                      data-visible={activeRatingFeedback.visible}
+                      aria-busy={ratingMutation.isPending}
+                      aria-hidden={!activeRatingFeedback.visible}
+                      className="glass flex items-center gap-1 px-3 py-1.5"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: activeRatingFeedback.visible ? 1 : 0 }}
+                      transition={{
+                        duration: reduced ? 0 : activeRatingFeedback.visible ? 0.12 : 0.35,
+                        ease: activeRatingFeedback.visible ? 'easeOut' : 'easeInOut',
+                      }}
+                      onAnimationComplete={() => {
+                        if (!activeRatingFeedback.visible) {
+                          setRatingFeedback((current) =>
+                            current?.visible === false ? null : current,
+                          );
+                        }
+                      }}
+                    >
+                      <span className="sr-only">
+                        {activeRatingFeedback.rating === null
+                          ? t('photoAttributes.unrated')
+                          : t('photoAttributes.stars', { count: activeRatingFeedback.rating })}
+                      </span>
+                      {[1, 2, 3, 4, 5].map((value) => (
+                        <Star
+                          key={value}
+                          aria-hidden="true"
+                          className="size-4"
+                          fill={
+                            activeRatingFeedback.rating !== null &&
+                            value <= activeRatingFeedback.rating
+                              ? 'currentColor'
+                              : 'none'
+                          }
+                        />
+                      ))}
+                    </m.output>
+                  ) : (
+                    <span
+                      data-slot="viewer-counter"
+                      className={`${styles.chrome} glass px-3 py-1.5 text-xs text-foreground tabular-nums`}
+                    >
+                      {index >= 0
+                        ? `${format.number(index + 1)} / ${format.number(ids.length)}`
+                        : displayedId}
+                    </span>
+                  )}
+                </div>
+                {previous && (
+                  <div
+                    data-slot="viewer-navigation"
+                    className={`${styles.navigation} pointer-events-auto absolute inset-y-0 left-0 z-10 flex w-32 items-center pl-3 sm:pl-4`}
+                  >
+                    <IconButton
+                      label={t('previous')}
+                      disabled={!present}
+                      tabIndex={-1}
+                      className="glass transition-opacity duration-150 motion-reduce:transition-none"
+                      onClick={() => navigate(-1)}
+                    >
+                      <ChevronLeft />
+                    </IconButton>
+                  </div>
+                )}
+                {next && (
+                  <div
+                    data-slot="viewer-navigation"
+                    className={`${styles.navigation} pointer-events-auto absolute inset-y-0 right-0 z-10 flex w-32 items-center justify-end pr-3 sm:pr-4`}
+                  >
+                    <IconButton
+                      label={t('next')}
+                      disabled={!present}
+                      tabIndex={-1}
+                      className="glass transition-opacity duration-150 motion-reduce:transition-none"
+                      onClick={() => navigate(1)}
+                    >
+                      <ChevronRight />
+                    </IconButton>
+                  </div>
+                )}
                 {((query.isPending && !showDetails) || imageQuery.isPending) && (
                   <div className="absolute bottom-4 left-4">
                     <Loading />
                   </div>
                 )}
-                {(imageQuery.error || query.error || metadataQuery.error) && (
+                {(imageQuery.error ||
+                  query.error ||
+                  metadataQuery.error ||
+                  ratingMutation.error) && (
                   <div className="pointer-events-auto absolute right-4 bottom-4 left-4 z-30 space-y-2">
+                    {ratingMutation.error && (
+                      <ErrorNotice
+                        error={
+                          new Error(
+                            t('photoAttributes.ratingSaveError', {
+                              photoId: ratingMutation.variables.photoId,
+                              message: ratingMutation.error.message,
+                            }),
+                            { cause: ratingMutation.error },
+                          )
+                        }
+                        retry={() => ratingMutation.mutate(ratingMutation.variables)}
+                      />
+                    )}
                     {imageQuery.error && (
                       <ErrorNotice
                         error={new Error(t('imageError'), { cause: imageQuery.error })}

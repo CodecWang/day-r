@@ -1,0 +1,51 @@
+@layer components {
+  .canvas {
+    --viewer-chrome-opacity: 1;
+    --viewer-chrome-pointer-events: auto;
+    --viewer-chrome-duration: 120ms;
+    --viewer-chrome-easing: ease-out;
+  }
+
+  .chrome {
+    opacity: var(--viewer-chrome-opacity);
+    transition: opacity var(--viewer-chrome-duration) var(--viewer-chrome-easing);
+  }
+
+  .header {
+    pointer-events: var(--viewer-chrome-pointer-events);
+  }
+
+  .image {
+    inset: 0 auto auto 0;
+  }
+
+  .image[data-fitted='true'] {
+    /* During browsing, follow the stage instead of easing to each measured size. */
+    inset: 50% auto auto 50%;
+    translate: -50% -50%;
+    transform: none !important;
+    clip-path: none !important;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .canvas:has(.header[data-idle='true']):not(:has(.header:hover)):not(
+        :has(.header :focus-visible)
+      ):not(:has(.header [data-expanded='true'])) {
+      --viewer-chrome-opacity: 0;
+      --viewer-chrome-pointer-events: none;
+      --viewer-chrome-duration: 350ms;
+      --viewer-chrome-easing: ease-in-out;
+    }
+
+    .navigation:not(:hover) button {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chrome {
+      transition: none;
+    }
+  }
+}

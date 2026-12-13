@@ -97,6 +97,9 @@ for document scrolling with manually calculated toolbar transforms.
   align their right edge with the actual toolbar bounds, including when a
   filter or details sidebar shifts the toolbar. Reuse `alignToolbar` rather
   than applying a fixed sidebar offset; preserve the closing morph and focus.
+  Apply this to selection-mode album picking, deletion and removal dialogs too,
+  in both the library and album galleries. Nested album creation remains a
+  separate normal dialog rather than taking over the toolbar again.
   Resolve the toolbar offset before mounting the morph frame, so the first
   opening uses the same layout measurements as subsequent openings.
   The viewer enables this for desktop sidebars; narrow-screen modal details
@@ -142,6 +145,53 @@ for document scrolling with manually calculated toolbar transforms.
 - The photo viewer intentionally uses a local dark theme, independently of the
   app theme. Keep its nested portals in that scope and do not overwrite the
   user's saved application theme.
+
+### Viewer Controls
+
+- Use a back arrow to return to the originating photo collection, preserving
+  the existing exit transition, URL behavior, and thumbnail focus restoration.
+- Keep the fullscreen container's dimensions in sync with the viewport without
+  CSS transitions, so rapid resizing cannot expose the underlying gallery.
+  Animate the image and backdrop opacity independently.
+- While browsing, fit the image directly to the preview area as the details
+  sidebar animates. Reserve the image's geometric transition for the
+  thumbnail-to-viewer and viewer-to-thumbnail motions.
+- On fine-pointer, hover-capable devices, reveal previous/next controls within
+  the outer 128px of the preview area only while hovered, not on keyboard focus.
+  Keep these pointer controls out of the Tab order; Left/Right keys provide
+  keyboard navigation without revealing them.
+  Omit previous on the first photo and next on the last; never wrap navigation.
+  Keep these boundaries relative to the resized preview when details are open.
+- Fade the header in over 120ms and out over 350ms, after three seconds without
+  pointer activity or an explicit action shortcut. Photo navigation
+  and other key presses must not reveal it or reset that timer.
+  Restore it on pointer activity and retain it while hovered, keyboard-focused,
+  or its toolbar dialog is expanded. Initially focus the viewer itself so
+  autofocus does not pin the header. Hidden controls remain keyboard reachable
+  and reveal on focus.
+- In the viewer, `I` toggles photo details and `D` opens the existing delete
+  confirmation, never deleting immediately. These actions wake the header and
+  restart its idle timer. Ignore shortcuts while editing text, composing input,
+  holding a modifier, repeating a held key, or waiting for the requested photo
+  to become the displayed photo. Nested dialogs retain their own keyboard scope.
+  Handle viewer Escape once: dismiss details first, then leave the preview on
+  the next press. Holding Escape must not dismiss both layers.
+- Place the current/total photo count at the bottom center of the preview,
+  following the header's exact visibility, focus/hover exceptions, and fades.
+  Keep it inside the resized preview and above the bottom safe area.
+- Number keys `1`–`5` set the displayed photo's rating; repeating its current
+  rating clears it. Reuse the details editor's save/cache behavior and pending
+  protection. Update the rating optimistically, without a loading spinner;
+  roll back only that photo's rating on failure and show a retryable error.
+- Only rating shortcuts show a read-only five-star feedback pill in place of
+  the count (five empty stars when cleared). Do not wake the header. Fade in
+  over 120ms, then start a 350ms fade-out 1.5 seconds after the last accepted
+  rating key. Remove it immediately on navigation; mouse activity neither
+  starts nor extends it. Restore the count after the fade only if the header
+  is visible. Keep late saves bound to their original photo and never restore
+  expired feedback when a save completes. Skip fades for reduced motion.
+- On non-hover or coarse-pointer devices, keep controls visible. Respect reduced
+  motion and preserve the viewer's dark theme and glass/solid materials.
 
 ## Uploading Photos
 

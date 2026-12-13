@@ -114,6 +114,11 @@ album covers and a full-screen photo viewer with an optional metadata panel.
 Only implemented destinations are shown; obsolete/placeholder navigation and
 the old sidebar are not copied.
 
+The [photo viewer](src/components/photo-viewer/) groups its component, image
+transitions and CSS Module together. Shared theme, material and base styles stay
+in `src/app/global.css`; `PhotoList` imports its third-party layout stylesheet
+directly rather than through the global stylesheet.
+
 `react-photo-album` provides responsive justified rows, balanced columns and
 masonry layouts without cropping. Columns balances the column heights; masonry
 uses equal-width columns and places each next photo in the shortest column.

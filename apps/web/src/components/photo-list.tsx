@@ -5,6 +5,8 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
 import PhotoAlbum from 'react-photo-album';
 
+import 'react-photo-album/styles.css';
+
 import { thumbnailUrl } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';

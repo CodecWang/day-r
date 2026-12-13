@@ -5,6 +5,7 @@
   "tagManagement": "Tags",
   "photoAttributes": {
     "rating": "Rating",
+    "ratingSaveError": "Could not save the rating for photo {photoId}: {message}",
     "ratingComparison": {
       "gte": "Rating at least (click to switch)",
       "eq": "Rating equals (click to switch)",
