@@ -12,7 +12,7 @@ import { TaskDetails, TaskProgress, TaskStatus, useTaskActivity } from '@/compon
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { api } from '@/lib/api';
-import { isTaskActive } from '@/lib/task-state';
+import { isTaskActive, taskHints, taskLabels } from '@/lib/task-state';
 
 export default function TaskDetailPage() {
   const { taskId } = useParams<{ taskId: string }>();
@@ -48,10 +48,8 @@ export default function TaskDetailPage() {
       {task && (
         <Card>
           <CardHeader>
-            <CardTitle>{t(task.type === 'scan' ? 'scan' : 'upload')}</CardTitle>
-            <CardDescription>
-              {t(task.type === 'scan' ? 'scanTaskHint' : 'uploadTaskHint')}
-            </CardDescription>
+            <CardTitle>{t(taskLabels[task.type])}</CardTitle>
+            <CardDescription>{t(taskHints[task.type])}</CardDescription>
             <TaskStatus status={task.status} />
           </CardHeader>
           <CardContent className="flex flex-col gap-6">

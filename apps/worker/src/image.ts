@@ -8,6 +8,7 @@ import exifr from 'exifr';
 import sharp, { type Metadata, type Sharp } from 'sharp';
 import { z } from 'zod';
 
+import { EXIF_METADATA_VERSION } from '@day-r/db';
 import { getAppDataPaths } from '@day-r/queue';
 
 import type { ImportedImage } from './repository.ts';
@@ -24,9 +25,73 @@ const exifSchema = z.object({
   Make: z.string().max(50).optional(),
   Model: z.string().max(50).optional(),
   ISO: z.number().int().nonnegative().optional(),
+  ExposureTime: z.number().positive().optional(),
+  FNumber: z.number().positive().optional(),
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
 });
+
+export async function hashFile(path: string) {
+  const hasher = createHash('md5');
+  for await (const chunk of createReadStream(path)) hasher.update(chunk);
+  return hasher.digest('hex');
+}
+
+async function extractExif(rawExif: Buffer | undefined, filePath: string, logger: WorkerLogger) {
+  // Sharp prefixes its TIFF payload with the six-byte EXIF marker.
+  const tiff = rawExif?.subarray(0, 6).equals(Buffer.from('Exif\0\0'))
+    ? rawExif.subarray(6)
+    : rawExif;
+  const parsed: unknown = tiff
+    ? await exifr.parse(tiff, {
+        pick: [
+          'DateTimeOriginal',
+          'Make',
+          'Model',
+          'ISO',
+          'ExposureTime',
+          'FNumber',
+          'latitude',
+          'longitude',
+        ],
+      })
+    : undefined;
+  const exif = exifSchema.parse(parsed ?? {});
+  if (exif.ISO !== undefined && exif.ISO > 32767) {
+    logger.warn(
+      new Error('ISO exceeds the database SmallInt range'),
+      `ISO was not stored: ${filePath}`,
+    );
+  }
+  return {
+    shotTime: exif.DateTimeOriginal ?? null,
+    cameraMake: exif.Make ?? null,
+    cameraModel: exif.Model ?? null,
+    iso: exif.ISO !== undefined && exif.ISO <= 32767 ? exif.ISO : null,
+    exposureTime: exif.ExposureTime ?? null,
+    fNumber: exif.FNumber ?? null,
+    gpsLatitude: exif.latitude ?? null,
+    gpsLongitude: exif.longitude ?? null,
+    metadataVersion: EXIF_METADATA_VERSION,
+  };
+}
+
+export async function readImageExif(filePath: string, expectedHash: string, logger: WorkerLogger) {
+  try {
+    const before = await lstat(filePath);
+    if (!before.isFile()) throw new Error('Metadata source must be a regular file');
+    if ((await hashFile(filePath)) !== expectedHash)
+      throw new Error('Original content changed; scan the content source first');
+    const metadata = await sharp(filePath, { limitInputPixels: 100_000_000 }).metadata();
+    const exif = await extractExif(metadata.exif, filePath, logger);
+    const after = await stat(filePath);
+    if (before.ino !== after.ino || before.size !== after.size || before.mtimeMs !== after.mtimeMs)
+      throw new Error('Image changed during metadata extraction; retry is required');
+    return exif;
+  } catch (error) {
+    throw new ImageInputError(`Cannot read image metadata: ${filePath}`, { cause: error });
+  }
+}
 
 export function createImageProcessor(
   mediaRoot: string,
@@ -37,12 +102,6 @@ export function createImageProcessor(
   sharp.cache(false);
 
   const paths = getAppDataPaths(mediaRoot);
-
-  async function hashFile(path: string) {
-    const hasher = createHash('md5');
-    for await (const chunk of createReadStream(path)) hasher.update(chunk);
-    return hasher.digest('hex');
-  }
 
   return async function prepareImage(
     filePath: string,
@@ -137,19 +196,9 @@ export function createImageProcessor(
         .ensureAlpha()
         .raw(),
     );
-    let exif: z.infer<typeof exifSchema> = {};
+    let exif: Awaited<ReturnType<typeof extractExif>> | undefined;
     try {
-      const rawExif = metadata.exif;
-      // Sharp prefixes its TIFF payload with the six-byte EXIF marker.
-      const tiff = rawExif?.subarray(0, 6).equals(Buffer.from('Exif\0\0'))
-        ? rawExif.subarray(6)
-        : rawExif;
-      const parsed: unknown = tiff
-        ? await exifr.parse(tiff, {
-            pick: ['DateTimeOriginal', 'Make', 'Model', 'ISO', 'latitude', 'longitude'],
-          })
-        : undefined;
-      exif = exifSchema.parse(parsed ?? {});
+      exif = await extractExif(metadata.exif, filePath, logger);
     } catch (error) {
       logger.warn(error, `EXIF metadata could not be decoded: ${filePath}`);
     }
@@ -173,12 +222,6 @@ export function createImageProcessor(
     if (currentStat.size !== fileStat.size || currentStat.mtimeMs !== fileStat.mtimeMs) {
       throw new Error(`Image changed during import; retry is required: ${filePath}`);
     }
-    if (exif.ISO !== undefined && exif.ISO > 32767) {
-      logger.warn(
-        new Error('ISO exceeds the database SmallInt range'),
-        `ISO was not stored: ${filePath}`,
-      );
-    }
     const rotated = [5, 6, 7, 8].includes(metadata.orientation ?? 1);
 
     return {
@@ -193,16 +236,9 @@ export function createImageProcessor(
         4,
         3,
       ),
-      birthTime: exif.DateTimeOriginal ?? fileStat.birthtime,
+      birthTime: exif?.shotTime ?? fileStat.birthtime,
       modifiedTime: fileStat.mtime,
-      exif: {
-        shotTime: exif.DateTimeOriginal,
-        cameraMake: exif.Make,
-        cameraModel: exif.Model,
-        iso: exif.ISO !== undefined && exif.ISO <= 32767 ? exif.ISO : undefined,
-        gpsLatitude: exif.latitude,
-        gpsLongitude: exif.longitude,
-      },
+      exif: exif ?? {},
       thumbnails,
     };
   };

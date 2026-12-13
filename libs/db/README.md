@@ -105,6 +105,23 @@ pnpm exec tsc --project libs/db/tsconfig.spec.json --noEmit
 
 DAO unit tests mock Prisma delegates and do not connect to a database.
 
+## Capture metadata
+
+`Exif.exposureTime` stores positive exposure seconds (for example, `0.008`
+for `1/125 s`); `Exif.fNumber` stores the positive f-number (`2.8` for `f/2.8`).
+Both are nullable. `metadataVersion` defaults to `0` for existing rows; successful
+extraction writes `EXIF_METADATA_VERSION`, including when the original has no
+EXIF. Increase that constant when adding extraction fields/rules requiring a
+backfill. Failed extraction must not advance the version.
+
+Before deploying these fields, back up the database and apply
+[`prisma/changes/add-exposure-metadata.sql`](./prisma/changes/add-exposure-metadata.sql)
+once using your database administration tool, then regenerate the Prisma client.
+Like the attribute change below, this is additive SQL, not a new Prisma Migrate
+history. Do not blindly rerun DDL after a failure. Deploy API, worker and web
+together; use Settings > Content sources > Update capture metadata to backfill
+old photos. Database schema generation alone does not apply this SQL.
+
 ## Photo ratings and tags
 
 `Photo.rating` is nullable (unrated) or an integer from 1 to 5. `Tag` stores

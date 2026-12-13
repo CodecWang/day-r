@@ -46,7 +46,16 @@ function multiple<T extends z.ZodType<string>>(item: T) {
     .optional();
 }
 const cameraName = z.string().min(1).max(50);
+const positiveNumber = z.coerce.number().positive();
+const exposureTimeFilter = z.preprocess((value) => {
+  if (typeof value !== 'string') return value;
+  const fraction = /^1\s*\/\s*(\d+(?:\.\d+)?)$/.exec(value.trim());
+  return fraction ? 1 / Number(fraction[1]) : value;
+}, positiveNumber);
 export const photoFilterOptionsDtoSchema = z.strictObject({
+  iso: z.array(z.number().int().min(1).max(32767)),
+  exposureTime: z.array(z.number().positive()),
+  fNumber: z.array(z.number().positive()),
   cameras: z.array(
     z.strictObject({
       make: cameraName,
@@ -62,6 +71,10 @@ const filterFields = z.strictObject({
   cameraModel: multiple(cameraName),
   isoMin: z.coerce.number().int().min(1).max(32767).optional(),
   isoMax: z.coerce.number().int().min(1).max(32767).optional(),
+  exposureTimeMin: exposureTimeFilter.optional(),
+  exposureTimeMax: exposureTimeFilter.optional(),
+  fNumberMin: positiveNumber.optional(),
+  fNumberMax: positiveNumber.optional(),
   rating: multiple(ratingFilterSchema),
   tagIds: multiple(idSchema).refine((ids) => !ids || ids.length <= 100),
   tagMatch: z.enum(['any', 'all']).optional(),
@@ -81,6 +94,8 @@ function validateFilterRanges(value: z.infer<typeof filterFields>, ctx: z.Refine
   for (const [from, to] of [
     ['birthFrom', 'birthTo'],
     ['isoMin', 'isoMax'],
+    ['exposureTimeMin', 'exposureTimeMax'],
+    ['fNumberMin', 'fNumberMax'],
   ] as const) {
     if (value[from] !== undefined && value[to] !== undefined && value[from] > value[to]) {
       ctx.addIssue({ code: 'custom', path: [to], message: 'End must not precede start' });
@@ -145,6 +160,8 @@ export const photoDetailDtoSchema = photoDtoSchema.extend({
       cameraMake: z.string().nullable(),
       cameraModel: z.string().nullable(),
       iso: z.number().int().nullable(),
+      exposureTime: z.number().positive().nullable(),
+      fNumber: z.number().positive().nullable(),
       gpsLatitude: z.number().nullable(),
       gpsLongitude: z.number().nullable(),
     })

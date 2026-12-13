@@ -42,7 +42,7 @@ export function createIngestionQueue(
   onError: (error: Error) => void,
 ): IngestionQueue {
   const redis = connection(config, false, onError);
-  const queue = new Queue<IngestionJob, IngestionResult, 'scan' | 'upload'>(queueName, {
+  const queue = new Queue<IngestionJob, IngestionResult, IngestionJob['type']>(queueName, {
     connection: redis.client,
     prefix: queuePrefix,
     defaultJobOptions: {
@@ -78,7 +78,7 @@ export function createIngestionWorker(
   onError: (error: Error) => void,
 ) {
   const redis = connection(config, true, onError);
-  const worker = new Worker<IngestionJob, IngestionResult, 'scan' | 'upload'>(
+  const worker = new Worker<IngestionJob, IngestionResult, IngestionJob['type']>(
     queueName,
     (job) =>
       processor(ingestionJobSchema.parse(job.data), {

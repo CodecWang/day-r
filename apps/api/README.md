@@ -76,6 +76,7 @@ All resource endpoints are under `/api/v1`.
 | DELETE | `/tags/:tagId`                        | Delete the tag and associations, keeping photos           |
 | DELETE | `/photos`                             | Delete photo database records by `{ photoIds }`           |
 | POST   | `/photos/scan`                        | Scan all sources or an explicit configured subset; returns 202 |
+| POST   | `/photos/metadata-refresh`            | Update outdated capture metadata of indexed photos; returns 202 |
 | GET    | `/photos/scan/:taskId`                | Read scan progress                                        |
 | POST   | `/photos/upload`                      | Stream multipart files and enqueue ingestion; returns 202 |
 | GET    | `/photos/upload/:taskId`              | Read upload progress                                      |
@@ -96,6 +97,16 @@ All resource endpoints are under `/api/v1`.
 
 Photo queries support:
 
+- `GET /photos/filter-options` and `GET /albums/:albumId/photos/filter-options`
+  return `cameras` plus sorted distinct positive `iso`, `exposureTime` and
+  `fNumber` arrays from the complete requested scope, independent of active
+  filters. Empty arrays mean no known values. The web range sliders map positions
+  to these exact values and omit unrestricted bounds.
+- `exposureTimeMin` / `exposureTimeMax`: inclusive positive exposure seconds,
+  accepting decimals or reciprocal notation such as `1/125`.
+- `fNumberMin` / `fNumberMax`: inclusive positive aperture f-numbers, such as `2.8`.
+  Both exposure filters also apply to album photos and timeline queries.
+  Unknown values do not match a supplied range.
 - `timeline`: `none` (default), `year`, `month`, `day`.
 - `orderBy`: `birthTime` (default), `createdAt`.
 - `order`: `desc` (default), `asc`.
@@ -124,6 +135,11 @@ remain authoritative because arbitrary nonnegative `skip` values are supported.
 An overview can request `take=1` from each list and use `total` without loading
 the entire library.
 Photo details never expose internal numeric IDs, hashes, or filesystem paths.
+EXIF details include nullable `exposureTime` (seconds) and `fNumber`.
+`POST /photos/metadata-refresh` accepts no body (or `{}`), requires configured
+content sources and queues only a metadata update, not a scan. Track it through
+`GET /photos/tasks/:taskId`, activity, or task lists with `type=metadata-refresh`.
+Apply the [database change](../../libs/db/README.md#capture-metadata) before deploying.
 Batch mutations return `{ count }`.
 
 ### Organization attributes

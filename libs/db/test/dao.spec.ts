@@ -99,16 +99,25 @@ describe('DAO', () => {
 
   it('groups camera values in the requested scope and excludes empty values', async () => {
     const groupBy = vi.spyOn(client.exif, 'groupBy').mockResolvedValue([
-      { cameraMake: 'Nikon', cameraModel: 'Z 6' },
-      { cameraMake: 'Canon', cameraModel: 'EOS' },
-      { cameraMake: 'Canon', cameraModel: 'EOS R' },
-      { cameraMake: 'Canon', cameraModel: '' },
-      { cameraMake: 'Only brand', cameraModel: null },
-      { cameraMake: null, cameraModel: 'Unknown brand model' },
-      { cameraMake: '  ', cameraModel: null },
+      { cameraMake: 'Nikon', cameraModel: 'Z 6', iso: 800, exposureTime: 1, fNumber: 8 },
+      { cameraMake: 'Canon', cameraModel: 'EOS', iso: 100, exposureTime: 0.008, fNumber: 2.8 },
+      { cameraMake: 'Canon', cameraModel: 'EOS R', iso: 100, exposureTime: 0.008, fNumber: 2.8 },
+      { cameraMake: 'Canon', cameraModel: '', iso: null, exposureTime: null, fNumber: null },
+      { cameraMake: 'Only brand', cameraModel: null, iso: null, exposureTime: null, fNumber: null },
+      {
+        cameraMake: null,
+        cameraModel: 'Unknown brand model',
+        iso: 160,
+        exposureTime: 0.001,
+        fNumber: 1.78,
+      },
+      { cameraMake: '  ', cameraModel: null, iso: 0, exposureTime: null, fNumber: null },
     ]);
     const where = { AlbumPhoto: { some: { albumId: 'album001' } } };
     expect(await createPhotoDao(client).listCameraOptions(where)).toEqual({
+      iso: [100, 160, 800],
+      exposureTime: [0.001, 0.008, 1],
+      fNumber: [1.78, 2.8, 8],
       cameras: [
         { make: 'Canon', models: ['EOS', 'EOS R'] },
         { make: 'Nikon', models: ['Z 6'] },
@@ -116,7 +125,7 @@ describe('DAO', () => {
       ],
     });
     expect(groupBy).toHaveBeenCalledExactlyOnceWith({
-      by: ['cameraMake', 'cameraModel'],
+      by: ['cameraMake', 'cameraModel', 'iso', 'exposureTime', 'fNumber'],
       where: { Photo: where },
     });
   });
@@ -333,7 +342,7 @@ describe('DAO', () => {
     expect(upsert).toHaveBeenCalledExactlyOnceWith({
       where: { photoId: 'photo001' },
       create: { ...data, photoId: 'photo001' },
-      update: data,
+      update: { ...data, updatedAt: expect.any(Date) },
     });
   });
 

@@ -79,7 +79,7 @@ async function mockApi(
   let task:
     | {
         taskId: string;
-        type: 'scan' | 'upload';
+        type: 'scan' | 'upload' | 'metadata-refresh';
         status: 'running' | 'completed';
         total: number;
         processed: number;
@@ -191,11 +191,19 @@ async function mockApi(
         body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${240 * scale}" viewBox="0 0 ${width} 240"><rect width="100%" height="100%" fill="hsl(${hue} 25% 80%)"/><circle cx="${width * 0.7}" cy="60" r="20" fill="#fff9"/><path d="M0 180L${width * 0.3} 70L${width * 0.7} 190L${width} 110V240H0Z" fill="hsl(${hue} 20% 35%)"/><path d="M0 210L${width * 0.45} 145L${width} 210V240H0Z" fill="hsl(${hue} 15% 23%)"/></svg>`,
       });
     }
-    if (path === '/photos/upload' || path === '/photos/scan') {
+    if (
+      path === '/photos/upload' ||
+      path === '/photos/scan' ||
+      path === '/photos/metadata-refresh'
+    ) {
       polls = 0;
       task = {
         taskId: 'task0001',
-        type: path.endsWith('/scan') ? 'scan' : 'upload',
+        type: path.endsWith('/scan')
+          ? 'scan'
+          : path.endsWith('/metadata-refresh')
+            ? 'metadata-refresh'
+            : 'upload',
         status: 'running',
         total: 1,
         processed: 0,
@@ -210,6 +218,9 @@ async function mockApi(
     if (/^(\/albums\/[^/]+)?\/photos\/timeline$/.test(path)) return respond([]);
     if (/^(\/albums\/[^/]+)?\/photos\/filter-options$/.test(path)) {
       return respond({
+        iso: [100, 160, 800, 1600],
+        exposureTime: [1 / 8000, 1 / 1000, 1 / 125, 1],
+        fNumber: [1.78, 2.8, 8, 16],
         cameras: [
           { make: 'Canon', models: ['EOS'] },
           { make: 'Nikon', models: ['Z 6'] },
@@ -221,7 +232,7 @@ async function mockApi(
         polls += 1;
         if (polls > 1) {
           task = { ...task, status: 'completed', processed: 1, success: 1 };
-          if (!imported) {
+          if (!imported && task.type !== 'metadata-refresh') {
             photos.push(photo(photos.length + 1));
             imported = true;
           }
@@ -446,6 +457,8 @@ async function mockApi(
               cameraMake: 'Test',
               cameraModel: 'Camera',
               iso: 100,
+              exposureTime: 0.008,
+              fNumber: 2.8,
               gpsLatitude: 0,
               gpsLongitude: 0,
             },
@@ -3051,6 +3064,8 @@ test('resizes the viewer with its details sidebar and dismisses only the active 
   await expect(page).toHaveURL(/photo=p0000002/);
   await expect(viewer.locator('[data-viewer-image="p0000002"]')).toBeVisible();
   await expect(panel.getByText('Test Camera', { exact: true })).toBeVisible();
+  await expect(panel.getByText('1/125 s', { exact: true })).toBeAttached();
+  await expect(panel.getByText('f/2.8', { exact: true })).toBeAttached();
   await viewer.getByRole('button', { name: '加入相册', exact: true }).click();
   const picker = page.getByRole('dialog', { name: '加入相册', exact: true });
   await expect(picker.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
@@ -3074,10 +3089,30 @@ test('resizes the viewer with its details sidebar and dismisses only the active 
 
 test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally dark', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 360 });
   await mockApi(page);
+  await page.route('**/api/v1/photos/p0000001', (route) =>
+    route.fulfill({
+      json: {
+        ...photo(1),
+        rating: null,
+        tags: [],
+        modifiedTime: date,
+        exif: {
+          shotTime: date,
+          cameraMake: 'Test',
+          cameraModel: 'Camera',
+          fNumber: 1.7799999713880652,
+          exposureTime: 1 / 50,
+          iso: 160,
+          gpsLatitude: 0,
+          gpsLongitude: 0,
+        },
+      },
+    }),
+  );
   await page.goto('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   const viewer = page
@@ -3090,7 +3125,7 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
   });
   await trigger.click();
   const sheet = page.locator('[data-slot="sheet-content"]');
-  for (const width of [390, 800, 1280, 390]) {
+  for (const width of [320, 390, 800, 1280, 390]) {
     await page.setViewportSize({ width, height: 360 });
     const panel = width >= 1024 ? page.locator('[data-slot="photo-details-panel"]') : sheet;
     const expectedWidth = width >= 1024 ? 320 : width >= 640 ? 384 : width;
@@ -3103,6 +3138,37 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
       .toBeCloseTo(width - expectedWidth, 0);
     await expect(panel.getByRole('heading', { name: '照片信息', exact: true })).toBeVisible();
     await expect(panel.getByText('Test Camera', { exact: true })).toBeVisible();
+    const exposure = panel.locator('[data-slot="photo-exposure"]');
+    await expect(exposure.locator('dt')).toHaveText(['光圈', '快门', 'ISO']);
+    await expect(exposure.locator('dd')).toHaveText(['f/1.78', '1/50 s', '160']);
+    await expect(exposure.locator('svg.lucide-sun')).toHaveCount(1);
+    await expect(exposure.locator('svg[aria-hidden="true"]')).toHaveCount(3);
+    await expect(exposure.locator('[data-orientation="vertical"]')).toHaveCount(2);
+    const metrics = await exposure.evaluate((row) => ({
+      width: row.clientWidth,
+      contentWidth: row.scrollWidth,
+      available: row.parentElement!.clientWidth,
+      valueHeights: Array.from(row.querySelectorAll('dl dd')).map((value) => ({
+        height: value.getBoundingClientRect().height,
+        lineHeight: Number.parseFloat(getComputedStyle(value).lineHeight),
+      })),
+      values: Array.from(row.querySelectorAll('dl')).map((item) => {
+        const rect = item.getBoundingClientRect();
+        return { x: rect.x, y: rect.y };
+      }),
+    }));
+    expect(metrics.contentWidth).toBeLessThanOrEqual(metrics.width);
+    expect(metrics.width).toBeLessThan(metrics.available - 16);
+    for (const value of metrics.valueHeights) expect(value.height).toBeCloseTo(value.lineHeight, 0);
+    expect(
+      Math.max(...metrics.values.map(({ y }) => y)) - Math.min(...metrics.values.map(({ y }) => y)),
+    ).toBeLessThan(1);
+    expect(metrics.values[0].x).toBeLessThan(metrics.values[1].x);
+    expect(metrics.values[1].x).toBeLessThan(metrics.values[2].x);
+    if (width === 320 || width === 1280) {
+      await exposure.scrollIntoViewIfNeeded();
+      await panel.screenshot({ path: testInfo.outputPath(`exposure-row-${width}.png`) });
+    }
     expect(await panel.evaluate((element) => !!element.closest('.dark'))).toBe(true);
     await expect(page.locator('html')).not.toHaveClass(/dark/);
     const close = panel.getByRole('button', { name: '关闭', exact: true });
@@ -4128,7 +4194,7 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
     animations: 'disabled',
   });
   await navigation.getByRole('link', { name: '任务中心', exact: true }).click();
-  await expect(page.locator('[data-task-type]')).toHaveCount(2);
+  await expect(page.locator('[data-task-type]')).toHaveCount(3);
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   await preferences.click();
   await expect(page).toHaveURL(/\/settings\/appearance$/);
@@ -5428,6 +5494,55 @@ for (const appearance of [
   });
 }
 
+for (const width of [390, 1280]) {
+  test(`metadata refresh submits independently and appears in task center on ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({
+      reducedMotion: 'reduce',
+      colorScheme: width === 390 ? 'dark' : 'light',
+    });
+    await mockApi(page);
+    let attempts = 0;
+    await page.route('**/api/v1/photos/metadata-refresh', async (route) => {
+      attempts++;
+      if (attempts === 1) {
+        await route.fulfill({
+          status: 503,
+          json: { error: { code: 'QUEUE_UNAVAILABLE', message: 'Metadata queue unavailable' } },
+        });
+      } else await route.fallback();
+    });
+    const scans: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/photos/scan')) scans.push(request.url());
+    });
+    await page.goto('/settings/sources');
+    const refresh = page.getByRole('button', { name: '补齐照片拍摄信息', exact: true });
+    await refresh.click();
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Metadata queue unavailable' }),
+    ).toBeVisible();
+    await refresh.click();
+    await expect(
+      page.getByText('拍摄信息更新已提交，可在任务中心或任务栏查看进度。'),
+    ).toBeVisible();
+    expect(scans).toEqual([]);
+    await page.goto('/settings/tasks');
+    const card = page.locator('[data-task-type="metadata-refresh"]');
+    await expect(card.getByRole('button', { name: '拍摄信息更新', exact: true })).toBeVisible();
+    await card.getByRole('button', { name: '拍摄信息更新', exact: true }).click();
+    await card.getByRole('link', { name: /拍摄信息更新 · task0001/ }).click();
+    await expect(page).toHaveURL(/\/settings\/tasks\/task0001$/);
+    await expect(page.getByText('拍摄信息更新', { exact: true })).toBeVisible();
+    await expect(page.getByText('已完成', { exact: true }).first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });
+}
+
 test('task center discovers server history, expands details and recovers pagination errors', async ({
   page,
 }, testInfo) => {
@@ -5462,7 +5577,7 @@ test('task center discovers server history, expands details and recovers paginat
     });
   });
   await page.goto('/settings/tasks');
-  await expect(page.locator('[data-task-type]')).toHaveCount(2);
+  await expect(page.locator('[data-task-type]')).toHaveCount(3);
   await expect(page.locator('[data-slot="task-bar"]')).toHaveCount(0);
   await expect(
     page.locator('[data-task-type="scan"]').getByText('100%', { exact: true }),
@@ -6263,17 +6378,122 @@ for (const appearance of [
       0,
     );
     await expect(panel.getByRole('status')).toHaveText('匹配 10 张照片');
-    await panel.getByRole('spinbutton', { name: 'ISO 起始', exact: true }).fill('800');
-    await panel.getByRole('spinbutton', { name: 'ISO 截止', exact: true }).fill('100');
-    await expect(panel.getByRole('alert')).toBeVisible();
-    await expect(trigger).toHaveAttribute('aria-label', '筛选照片（2 组条件）');
-    expect(
-      requests.some(
-        (url) =>
-          url.searchParams.get('isoMin') === '800' && url.searchParams.get('isoMax') === '100',
+    const shutterMin = panel.getByRole('slider', { name: '快门 起始', exact: true });
+    const shutterMax = panel.getByRole('slider', { name: '快门 截止', exact: true });
+    for (const name of ['ISO', '快门', '光圈']) {
+      const field = panel.getByRole('group', { name, exact: true });
+      await expect(field.locator('p[id$="-range"]')).toHaveText('不限');
+      const labelBox = (await field.locator('[data-slot="field-label"]').boundingBox())!;
+      const valueBox = (await field.locator('p[id$="-range"]').boundingBox())!;
+      expect(labelBox.x + labelBox.width).toBeLessThan(valueBox.x);
+      expect(
+        Math.abs(labelBox.y + labelBox.height / 2 - valueBox.y - valueBox.height / 2),
+      ).toBeLessThanOrEqual(1);
+      await expect(field.locator('[data-slot="slider-track"]')).toHaveCSS('height', '4px');
+      for (const thumb of await field.getByRole('slider').all()) {
+        await expect(thumb).toHaveCSS('width', '12px');
+        await expect(thumb).toHaveCSS('height', '12px');
+      }
+    }
+    const exposureBoxes = await Promise.all(
+      ['ISO', '快门', '光圈'].map((name) =>
+        panel.getByRole('group', { name, exact: true }).boundingBox(),
       ),
-    ).toBe(false);
+    );
+    for (let index = 1; index < exposureBoxes.length; index++) {
+      const previous = exposureBoxes[index - 1]!;
+      expect(exposureBoxes[index]!.y - previous.y - previous.height).toBeCloseTo(28);
+    }
+    await expect(panel.locator('[id$="-exposureTimeMin-hint"]')).toHaveCount(0);
+    await shutterMax.press('ArrowLeft');
+    await expect(shutterMax).toBeFocused();
+    await expect(shutterMax).toHaveAttribute('aria-valuetext', '1 s');
+    await expect
+      .poll(() => requests.some((url) => url.searchParams.get('exposureTimeMax') === '1'))
+      .toBe(true);
+    await shutterMax.press('ArrowRight');
+    await shutterMin.press('ArrowRight');
+    await shutterMax.press('ArrowLeft');
+    await shutterMin.press('ArrowRight');
+    await shutterMax.press('ArrowLeft');
+    await panel.getByRole('slider', { name: '光圈 起始', exact: true }).press('ArrowRight');
+    await panel.getByRole('slider', { name: '光圈 起始', exact: true }).press('ArrowRight');
+    await expect(shutterMin).toHaveAttribute('aria-valuetext', '1/1000 s');
+    await expect(shutterMax).toHaveAttribute('aria-valuetext', '1/125 s');
+    await expect
+      .poll(() =>
+        requests.some(
+          (url) =>
+            url.searchParams.get('exposureTimeMin') === '0.001' &&
+            url.searchParams.get('exposureTimeMax') === '0.008' &&
+            url.searchParams.get('fNumberMin') === '2.8',
+        ),
+      )
+      .toBe(true);
+    await shutterMin.press('ArrowLeft');
+    await shutterMax.press('ArrowRight');
+    await shutterMin.press('ArrowLeft');
+    await shutterMax.press('ArrowRight');
+    await panel.getByRole('slider', { name: '光圈 起始', exact: true }).press('ArrowLeft');
+    await panel.getByRole('slider', { name: '光圈 起始', exact: true }).press('ArrowLeft');
+    await expect(panel.getByRole('button', { name: '重置拍摄设备分组', exact: true })).toHaveCount(
+      0,
+    );
+    const isoMin = panel.getByRole('slider', { name: 'ISO 起始', exact: true });
+    const isoMax = panel.getByRole('slider', { name: 'ISO 截止', exact: true });
+    const isoRange = panel.locator('p[id$="-isoMin-range"]');
+    await expect(isoRange).toHaveText('不限');
+    await expect(panel.getByText('不限', { exact: true })).toHaveCount(3);
+    await isoMin.scrollIntoViewIfNeeded();
+    const minBox = (await isoMin.boundingBox())!;
+    const maxBox = (await isoMax.boundingBox())!;
+    const requestCountBeforeDrag = requests.filter(
+      (url) => url.pathname === `/api/v1${path}`,
+    ).length;
+    await page.mouse.move(minBox.x + minBox.width / 2, minBox.y - 4);
+    await page.mouse.down();
+    await page.mouse.move(
+      minBox.x + minBox.width / 2 + (maxBox.x - minBox.x) / 3,
+      minBox.y + minBox.height / 2,
+      { steps: 5 },
+    );
+    await expect(isoMin).toHaveAttribute('aria-valuetext', '160');
+    await expect(isoRange).toHaveText('160 - 不限');
+    expect(requests.filter((url) => url.pathname === `/api/v1${path}`)).toHaveLength(
+      requestCountBeforeDrag,
+    );
+    await page.mouse.up();
+    await expect(isoMin).toHaveAttribute('aria-valuetext', '160');
+    await expect
+      .poll(() =>
+        requests.some(
+          (url) =>
+            url.searchParams.get('isoMin') === '160' &&
+            !url.searchParams.has('exposureTimeMin') &&
+            !url.searchParams.has('exposureTimeMax') &&
+            !url.searchParams.has('fNumberMin'),
+        ),
+      )
+      .toBe(true);
+    await isoMax.press('ArrowLeft');
+    await isoMax.press('ArrowLeft');
+    await expect(isoMax).toHaveAttribute('aria-valuetext', '800');
+    await expect(isoMax).toBeFocused();
+    await expect(trigger).toHaveAttribute('aria-label', '筛选照片（2 组条件）');
+    await isoMax.press('ArrowLeft');
+    await expect(isoRange).toHaveText('160');
+    await expect
+      .poll(() =>
+        requests.some(
+          (url) =>
+            url.searchParams.get('isoMin') === '160' && url.searchParams.get('isoMax') === '160',
+        ),
+      )
+      .toBe(true);
     await panel.getByRole('button', { name: '重置拍摄设备分组', exact: true }).click();
+    await expect(isoMin).toHaveAttribute('aria-valuetext', '不限');
+    await expect(isoMax).toHaveAttribute('aria-valuetext', '不限');
+    await expect(isoRange).toHaveText('不限');
     await expect(panel.getByRole('alert')).toHaveCount(0);
     if (appearance.width >= 1024) await trigger.click();
     else await panel.getByRole('button', { name: '关闭', exact: true }).click();
@@ -6326,7 +6546,14 @@ test('photo filter camera options use the album scope and recover from loading e
     return route.fulfill(
       failed
         ? { status: 500, json: { error: { message: 'Camera options unavailable' } } }
-        : { json: { cameras: [{ make: 'Album only', models: [] }] } },
+        : {
+            json: {
+              cameras: [{ make: 'Album only', models: [] }],
+              iso: [160],
+              exposureTime: [],
+              fNumber: [],
+            },
+          },
     );
   });
   await page.goto('/albums/album001');
@@ -6341,6 +6568,14 @@ test('photo filter camera options use the album scope and recover from loading e
     panel.getByRole('toolbar', { name: '相机品牌' }).getByRole('button', { name: 'Album only' }),
   ).toBeVisible();
   await expect(panel.getByRole('toolbar', { name: '相机型号' })).toHaveCount(0);
+  await expect(panel.getByText('不限', { exact: true })).toHaveCount(1);
+  const isoMin = panel.getByRole('slider', { name: 'ISO 起始', exact: true });
+  const isoMax = panel.getByRole('slider', { name: 'ISO 截止', exact: true });
+  await expect(isoMin).toHaveAttribute('aria-valuetext', '不限');
+  await expect(isoMax).toHaveAttribute('aria-valuetext', '不限');
+  await isoMin.press('ArrowRight');
+  await expect(isoMin).toHaveAttribute('aria-valuetext', '160');
+  await expect(panel.getByText('当前范围暂无此拍摄参数。')).toHaveCount(2);
   await panel
     .getByRole('toolbar', { name: '相机品牌' })
     .getByRole('button', { name: 'Album only' })

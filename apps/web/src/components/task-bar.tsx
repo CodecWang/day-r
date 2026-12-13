@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { taskLabels } from '@/lib/task-state';
 import { cn } from '@/lib/utils';
 import type { TaskDto } from '@day-r/dto';
 
@@ -37,7 +38,7 @@ function TaskLinkCard({ task }: { task: TaskDto }) {
               href={`/settings/tasks/${task.taskId}`}
               className="wrap-break-word after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring"
             >
-              {t(task.type === 'scan' ? 'scan' : 'upload')} · {task.taskId}
+              {t(taskLabels[task.type])} · {task.taskId}
             </Link>
           </DialogClose>
         </CardTitle>

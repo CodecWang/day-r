@@ -72,10 +72,20 @@ pnpm exec nx serve api
   (2048) WebP bounding boxes without enlargement, and a 4x3 BlurHash. Decode
   input is limited to 100 million pixels. Animated images use the first frame.
   HEIC/HEIF support depends on the installed Sharp/libvips decoder.
-- **Metadata:** shot time, camera make/model, ISO and GPS are extracted from
+- **Metadata:** shot time, camera make/model, ISO, exposure time in seconds,
+  aperture f-number and GPS are extracted from
   Sharp's EXIF buffer, avoiding filesystem-reader compatibility issues on newer
   Node versions. Missing EXIF is valid; malformed EXIF is logged and the image
   is imported using filesystem dates.
+- **Metadata refresh:** the independent `metadata-refresh` job updates indexed
+  photos whose EXIF extraction version is outdated or absent. It reuses the
+  ingestion extractor without rendering previews, modifying originals or
+  changing photo dates, ratings, tags, albums or file indexes. Each original is
+  checked against the storage allowlist and indexed content hash; alternate
+  indexed paths are tried if a file is unavailable. Unreadable, changed or
+  malformed originals retain their previous EXIF/version and are reported as
+  failures in task counts and worker logs. A new refresh task can retry them.
+  Valid images without EXIF are marked current so repeated updates skip them.
 - **Persistence:** each photo, its metadata/file path and requested album
   memberships are committed in one database transaction. Upload associations
   set an album cover only if it is currently empty.
@@ -85,8 +95,10 @@ pnpm exec nx serve api
   original files are retained.
 
 Task counters satisfy `processed = success + failed + skipped`.
-`skipped` means content was already indexed, even if an additional path or album
-membership was recorded. Terminal status is `completed`, `partial`, or `failed`;
+For ingestion, `skipped` means content was already indexed, even if an additional
+path or album membership was recorded. Metadata refresh counts updated photos
+as successes and skips candidates already updated or removed before saving.
+Terminal status is `completed`, `partial`, or `failed`;
 invalid image files are counted and logged without hiding partial failures.
 
 Infrastructure errors are thrown back to BullMQ, which retries up to 3 attempts

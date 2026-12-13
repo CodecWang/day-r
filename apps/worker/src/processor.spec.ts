@@ -19,7 +19,7 @@ import type { Library } from '@day-r/db';
 import type { JobContext } from '@day-r/queue';
 
 import { collectImages } from './files.ts';
-import { createImageProcessor, type WorkerLogger } from './image.ts';
+import { createImageProcessor, hashFile, readImageExif, type WorkerLogger } from './image.ts';
 import { createProcessor } from './processor.ts';
 import type { WorkerRepository } from './repository.ts';
 
@@ -83,6 +83,8 @@ describe('image ingestion', () => {
         .fn<WorkerRepository['saveImage']>()
         .mockResolvedValue({ photoId: 'photo001', created: true, obsoleteThumbnails: [] }),
       filesWithin: vi.fn<WorkerRepository['filesWithin']>().mockResolvedValue([]),
+      metadataCandidates: vi.fn<WorkerRepository['metadataCandidates']>().mockResolvedValue([]),
+      saveMetadata: vi.fn<WorkerRepository['saveMetadata']>().mockResolvedValue(true),
     };
   }
 
@@ -91,13 +93,22 @@ describe('image ingestion', () => {
     await sharp({ create: { width: 80, height: 40, channels: 3, background: '#00ff00' } })
       .jpeg()
       .withMetadata({ orientation: 6 })
-      .withExif({ IFD0: { Make: 'Test Camera', Model: 'Test Model' } })
+      .withExif({
+        IFD0: { Make: 'Test Camera', Model: 'Test Model' },
+        IFD2: { ExposureTime: '1/125', FNumber: '28/10' },
+      })
       .toFile(source);
     const original = await readFile(source);
     const result = await createImageProcessor(join(directory, 'media'), logger)(source);
 
     expect(result.ratio).toBe(0.5);
-    expect(result.exif).toMatchObject({ cameraMake: 'Test Camera', cameraModel: 'Test Model' });
+    expect(result.exif).toMatchObject({
+      cameraMake: 'Test Camera',
+      cameraModel: 'Test Model',
+      exposureTime: 1 / 125,
+      fNumber: 2.8,
+      metadataVersion: 1,
+    });
     expect(result.blurHash).toHaveLength(28);
     expect(result.thumbnails.map(({ type }) => type)).toEqual(['sm']);
     for (const thumbnail of result.thumbnails) {
@@ -113,6 +124,86 @@ describe('image ingestion', () => {
     expect(logger.warn).not.toHaveBeenCalled();
     const scan = await collectImages([directory], [join(directory, 'media', 'thumbnails')]);
     expect(scan.files).toEqual([source]);
+  });
+
+  it('updates only metadata, tries another indexed original, and reports unreadable photos', async () => {
+    const source = await image();
+    const hash = await hashFile(source);
+    const repo = repository();
+    vi.mocked(repo.metadataCandidates).mockResolvedValue([
+      {
+        photoId: 'photo001',
+        hash,
+        PhotoFile: [{ filePath: join(directory, 'missing.jpg') }, { filePath: source }],
+      },
+      { photoId: 'photo002', hash: '0'.repeat(32), PhotoFile: [{ filePath: source }] },
+    ]);
+    const result = await createProcessor(
+      repo,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    )(
+      { type: 'metadata-refresh', taskId: 'task0001', photoDirs: [directory] },
+      { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
+    );
+    expect(result).toEqual({ total: 2, processed: 2, success: 1, failed: 1, skipped: 0 });
+    expect(repo.saveMetadata).toHaveBeenCalledExactlyOnceWith(
+      'photo001',
+      hash,
+      expect.objectContaining({
+        exposureTime: null,
+        fNumber: null,
+        metadataVersion: 1,
+      }),
+    );
+    expect(repo.saveImage).not.toHaveBeenCalled();
+    expect(repo.library.reconcile).not.toHaveBeenCalled();
+    expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
+    expect(await readdir(directory)).toEqual(['image.png']);
+    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', { status: 'partial' });
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.any(Error),
+      'Metadata refresh failed: photo002',
+    );
+  });
+
+  it('rejects symlink originals and preserves failed metadata instead of marking it extracted', async () => {
+    const source = await image();
+    const link = join(directory, 'linked.png');
+    await symlink(source, link);
+    await expect(readImageExif(link, await hashFile(source), logger)).rejects.toThrow(
+      'Cannot read image metadata',
+    );
+    const repo = repository();
+    vi.mocked(repo.metadataCandidates).mockResolvedValue([
+      { photoId: 'photo001', hash: await hashFile(source), PhotoFile: [{ filePath: link }] },
+    ]);
+    const result = await createProcessor(
+      repo,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    )(
+      { type: 'metadata-refresh', taskId: 'task0001', photoDirs: [directory] },
+      { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
+    );
+    expect(result.failed).toBe(1);
+    expect(repo.saveMetadata).not.toHaveBeenCalled();
+    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', { status: 'failed' });
+  });
+
+  it('completes an empty metadata update without reading or rewriting photos', async () => {
+    const repo = repository();
+    const result = await createProcessor(
+      repo,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    )(
+      { type: 'metadata-refresh', taskId: 'task0001', photoDirs: [directory] },
+      { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
+    );
+    expect(result).toEqual({ total: 0, processed: 0, success: 0, failed: 0, skipped: 0 });
+    expect(repo.saveMetadata).not.toHaveBeenCalled();
+    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', { status: 'completed' });
   });
 
   it('generates the four AVIF bounding boxes for large input', async () => {

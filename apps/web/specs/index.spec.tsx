@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { photoListDtoSchema, type PhotoDto, type ThumbnailDto, type TaskDto } from '@day-r/dto';
 import { selectPreview } from '../src/lib/photo-previews';
 import { ApiError, api, mergePhotoPages, nextPageOffset, request } from '../src/lib/api';
+import { formatExposureTime } from '../src/lib/exposure';
 import { useAppStore } from '../src/lib/store';
 import { taskPercentage } from '../src/lib/task-state';
 import { timelineEntryAtOffset } from '../src/lib/photo-timeline';
@@ -19,6 +20,43 @@ const photo = (photoId: string): PhotoDto => ({
 });
 
 describe('photo filter requests', () => {
+  it('normalizes fractional exposure filters and resets them with camera filters', () => {
+    const { result, unmount } = renderHook(() => usePhotoFilters());
+    try {
+      act(() =>
+        result.current.change({
+          exposureTimeMin: '1/1000',
+          exposureTimeMax: '1/125',
+          fNumberMin: '2.8',
+        }),
+      );
+      expect(result.current.filters).toEqual({
+        exposureTimeMin: 0.001,
+        exposureTimeMax: 0.008,
+        fNumberMin: 2.8,
+      });
+      expect(result.current.count).toBe(1);
+      act(() => result.current.change({ exposureTimeMin: '1/125', exposureTimeMax: '1/1000' }));
+      expect(result.current.errors).toContain('exposureTimeMax');
+      expect(result.current.filters.exposureTimeMin).toBe(0.001);
+      act(() => result.current.resetGroup(filterGroups[2]));
+      expect(result.current.filters).toEqual({});
+    } finally {
+      unmount();
+    }
+  });
+
+  it.each([
+    [0.008, '1/125 s'],
+    [0.000125, '1/8000 s'],
+    [0.3, '0.3 s'],
+    [1.5, '1.5 s'],
+    [30, '30 s'],
+  ])(
+    'formats exposure %s without rounding non-reciprocal times to the wrong shutter speed',
+    (seconds, display) => expect(formatExposureTime(Number(seconds))).toBe(display),
+  );
+
   it.each([
     ['gte', ['3', '4', '5']],
     ['eq', ['3']],

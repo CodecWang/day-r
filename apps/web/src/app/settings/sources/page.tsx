@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Folder, ScanLine, Trash2 } from 'lucide-react';
+import { Folder, RefreshCw, ScanLine, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/album-dialogs';
 import { DirectoryPicker } from '@/components/directory-picker';
 import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
+import { useTaskActivity } from '@/components/tasks';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import type { SettingsDto } from '@day-r/dto';
@@ -16,6 +17,7 @@ import type { SettingsDto } from '@day-r/dto';
 function DirectorySettings({ settings }: { settings: SettingsDto }) {
   const t = useTranslations();
   const client = useQueryClient();
+  const activity = useTaskActivity();
   const initial = settings.photoDirs;
   const directories =
     Array.isArray(initial) && initial.every((item) => typeof item === 'string')
@@ -47,9 +49,14 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
     mutationFn: (photoDirs: string[] | undefined) => api.scan(photoDirs),
     onSuccess: () => client.invalidateQueries({ queryKey: ['tasks'] }),
   });
+  const refresh = useMutation({
+    mutationFn: api.refreshMetadata,
+    onSuccess: () => client.invalidateQueries({ queryKey: ['tasks'] }),
+  });
+  const refreshing = activity.data?.tasks.some((task) => task.type === 'metadata-refresh');
   if (initial !== undefined && !directories)
     return <ErrorNotice error={new Error(t('invalidDirectories'))} />;
-  const busy = save.isPending || scan.isPending;
+  const busy = save.isPending || scan.isPending || refresh.isPending;
 
   return (
     <section
@@ -122,6 +129,25 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
         )}
       </div>
       <ErrorNotice error={scan.error} />
+      <div className="flex flex-col items-start gap-3">
+        <p id="metadata-refresh-hint" className="text-sm text-muted-foreground">
+          {t('metadataRefreshTaskHint')}
+        </p>
+        <Button
+          variant="outline"
+          className="rounded-full"
+          aria-describedby="metadata-refresh-hint"
+          disabled={busy || refreshing || paths.length === 0}
+          onClick={() => refresh.mutate()}
+        >
+          <RefreshCw data-icon="inline-start" />
+          {t(refresh.isPending ? 'loading' : 'metadataRefreshAction')}
+        </Button>
+        {refresh.isSuccess && (
+          <output className="text-sm text-muted-foreground">{t('metadataRefreshSubmitted')}</output>
+        )}
+        <ErrorNotice error={refresh.error} />
+      </div>
       {save.data && save.data.cleanupPending > 0 && (
         <ErrorNotice
           error={new Error(t('cleanupPending', { count: save.data.cleanupPending }))}

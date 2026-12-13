@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -7,11 +7,19 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { PrismaClient } from '@day-r/db';
-import { albumDtoSchema, taskAcceptedSchema, taskDtoSchema } from '@day-r/dto';
+
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import sharp from 'sharp';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+
+import { PrismaClient } from '@day-r/db';
+import {
+  albumDtoSchema,
+  photoDetailDtoSchema,
+  photoListDtoSchema,
+  taskAcceptedSchema,
+  taskDtoSchema,
+} from '@day-r/dto';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const redisUrl = process.env.TEST_REDIS_URL;
@@ -70,12 +78,14 @@ async function request(path: string, options?: RequestInit) {
   });
 }
 
-async function finish(path: 'scan' | 'upload', response: Response) {
+async function finish(path: 'scan' | 'upload' | 'metadata-refresh', response: Response) {
   expect(response.status).toBe(202);
   const accepted = taskAcceptedSchema.parse(await response.json());
   taskIds.push(accepted.taskId);
   return waitFor(async () => {
-    const response = await request(`/photos/${path}/${accepted.taskId}`);
+    const response = await request(
+      `/photos/${path === 'metadata-refresh' ? 'tasks' : path}/${accepted.taskId}`,
+    );
     expect(response.status).toBe(200);
     const task = taskDtoSchema.parse(await response.json());
     return ['pending', 'running'].includes(task.status) ? undefined : task;
@@ -109,6 +119,90 @@ beforeAll(async () => {
     const response = await fetch(`${baseUrl}/health`, { signal: AbortSignal.timeout(500) });
     return response.ok && logs.includes('Photo ingestion worker ready') ? true : undefined;
   }, 'API and worker startup');
+});
+
+it('refreshes exposure metadata without regenerating previews and preserves failures for retry', async () => {
+  expect(
+    (
+      await request('/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ photoDirs: [scanRoot] }),
+      })
+    ).status,
+  ).toBe(200);
+  const bytes = await sharp({
+    create: { width: 70, height: 50, channels: 3, background: '#ffaa00' },
+  })
+    .jpeg()
+    .withExif({
+      IFD0: { Make: 'Metadata Test' },
+      IFD2: { ExposureTime: '1/125', FNumber: '28/10' },
+    })
+    .toBuffer();
+  const hash = createHash('md5').update(bytes).digest('hex');
+  const body = new FormData();
+  body.append('files', new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }), 'metadata.jpg');
+  body.append('targetDir', scanRoot);
+  expect(
+    await finish('upload', await request('/photos/upload', { method: 'POST', body })),
+  ).toMatchObject({ status: 'completed', success: 1 });
+  const imported = await prisma.photo.findUniqueOrThrow({
+    where: { hash },
+    include: { Exif: true, Thumbnail: true, PhotoFile: true },
+  });
+  expect(imported.Exif).toMatchObject({ exposureTime: 0.008, fNumber: 2.8, metadataVersion: 1 });
+  const photoId = imported.photoId;
+  await prisma.photo.update({ where: { photoId }, data: { rating: 4 } });
+  await prisma.exif.update({
+    where: { photoId },
+    data: { exposureTime: null, fNumber: null, metadataVersion: 0 },
+  });
+  const before = await prisma.photo.findUniqueOrThrow({
+    where: { photoId },
+    include: { Thumbnail: true, PhotoFile: true, PhotoTag: true },
+  });
+  const previewBytes = await Promise.all(
+    before.Thumbnail.map((thumbnail) =>
+      readFile(join(mediaRoot, 'thumbnails', thumbnail.filePath)),
+    ),
+  );
+  const run = async () =>
+    finish('metadata-refresh', await request('/photos/metadata-refresh', { method: 'POST' }));
+  expect(await run()).toMatchObject({ status: 'completed', total: 1, success: 1, failed: 0 });
+  expect(
+    await prisma.photo.findUniqueOrThrow({
+      where: { photoId },
+      include: { Thumbnail: true, PhotoFile: true, PhotoTag: true },
+    }),
+  ).toEqual(before);
+  expect(
+    await Promise.all(
+      before.Thumbnail.map((thumbnail) =>
+        readFile(join(mediaRoot, 'thumbnails', thumbnail.filePath)),
+      ),
+    ),
+  ).toEqual(previewBytes);
+  const detail = await request(`/photos/${photoId}`);
+  expect(detail.status).toBe(200);
+  expect(photoDetailDtoSchema.parse(await detail.json()).exif).toMatchObject({ exposureTime: 0.008, fNumber: 2.8 });
+  const matches = await request(
+    '/photos?exposureTimeMin=1/125&exposureTimeMax=1/125&fNumberMin=2.8&fNumberMax=2.8',
+  );
+  expect(photoListDtoSchema.parse(await matches.json()).total).toBe(1);
+  const excluded = await request('/photos?exposureTimeMax=1/1000');
+  expect(photoListDtoSchema.parse(await excluded.json()).total).toBe(0);
+  expect(await run()).toMatchObject({ status: 'completed', total: 0, success: 0 });
+
+  await prisma.exif.update({ where: { photoId }, data: { metadataVersion: 0 } });
+  const previousExif = await prisma.exif.findUniqueOrThrow({ where: { photoId } });
+  await writeFile(before.PhotoFile[0].filePath, 'changed original');
+  expect(await run()).toMatchObject({ status: 'failed', total: 1, failed: 1, success: 0 });
+  expect(await prisma.exif.findUniqueOrThrow({ where: { photoId } })).toEqual(previousExif);
+  await writeFile(before.PhotoFile[0].filePath, bytes);
+  expect(await run()).toMatchObject({ status: 'completed', total: 1, success: 1 });
+  await prisma.photo.delete({ where: { photoId } });
+  await rm(before.PhotoFile[0].filePath);
 });
 
 afterAll(async () => {

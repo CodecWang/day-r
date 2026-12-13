@@ -137,6 +137,8 @@ export function createPhotoService(database: Database) {
                 cameraMake: photo.Exif.cameraMake,
                 cameraModel: photo.Exif.cameraModel,
                 iso: photo.Exif.iso,
+                exposureTime: photo.Exif.exposureTime,
+                fNumber: photo.Exif.fNumber,
                 gpsLatitude: photo.Exif.gpsLatitude,
                 gpsLongitude: photo.Exif.gpsLongitude,
               },

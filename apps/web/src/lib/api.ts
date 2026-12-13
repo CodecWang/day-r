@@ -198,6 +198,8 @@ export const api = {
     ),
   upload: (body: FormData) =>
     request('/photos/upload', taskAcceptedSchema, { method: 'POST', body }),
+  refreshMetadata: () =>
+    request('/photos/metadata-refresh', taskAcceptedSchema, { method: 'POST' }),
   task: (type: 'scan' | 'upload', id: string, signal?: AbortSignal) =>
     request(`/photos/${type}/${encodeURIComponent(id)}`, taskDtoSchema, { signal }),
   tasks: (query: TaskListQuery, signal?: AbortSignal) =>

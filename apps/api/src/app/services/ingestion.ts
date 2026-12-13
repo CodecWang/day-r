@@ -106,6 +106,15 @@ export function createIngestionService(
       };
     },
 
+    async refreshMetadata(): Promise<TaskAccepted> {
+      const configured = photoDirectoriesSchema.safeParse(await readPhotoDirs());
+      if (!configured.success)
+        throw new BadRequestError('Configure photoDirs before refreshing metadata');
+      const taskId = randomBytes(6).toString('base64url');
+      await tasks.create({ taskId, type: 'metadata-refresh' });
+      return enqueue({ type: 'metadata-refresh', taskId, photoDirs: configured.data });
+    },
+
     async scan(selectedDirs?: string[], confirmEmpty = false): Promise<TaskAccepted> {
       const configured = photoDirectoriesSchema.safeParse(await readPhotoDirs());
       if (!configured.success) throw new BadRequestError('Configure photoDirs before scanning');

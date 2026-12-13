@@ -7,6 +7,11 @@ import { idSchema } from '@day-r/dto';
 const absolutePath = z.string().min(1).refine(isAbsolute, 'An absolute path is required');
 export const ingestionJobSchema = z.discriminatedUnion('type', [
   z.strictObject({
+    type: z.literal('metadata-refresh'),
+    taskId: idSchema,
+    photoDirs: z.array(absolutePath).min(1),
+  }),
+  z.strictObject({
     type: z.literal('scan'),
     taskId: idSchema,
     photoDirs: z.array(absolutePath).min(1),

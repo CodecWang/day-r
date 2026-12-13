@@ -1,8 +1,8 @@
 'use client';
 
 import { ChevronDown, RotateCcw } from 'lucide-react';
-import { useTranslations } from 'next-intl';
-import { useState, type RefObject } from 'react';
+import { useFormatter, useTranslations } from 'next-intl';
+import { useMemo, useState, type RefObject } from 'react';
 
 import { usePhotoFilterOptions } from '@/hooks/use-library';
 import {
@@ -11,6 +11,7 @@ import {
   modelsForCameraMakes,
   type usePhotoFilters,
 } from '@/hooks/use-photo-filters';
+import { formatExposureTime } from '@/lib/exposure';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
@@ -23,9 +24,112 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collap
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from './ui/field';
 import { Input } from './ui/input';
 import { Separator } from './ui/separator';
+import { Slider } from './ui/slider';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 
 type FilterState = ReturnType<typeof usePhotoFilters>;
+type RangeField = Extract<(typeof filterGroups)[2]['fields'][number], { type: 'range' }>;
+
+function ExposureRange({
+  field,
+  state,
+  options,
+  id,
+}: {
+  field: RangeField;
+  state: FilterState;
+  options: ReturnType<typeof usePhotoFilterOptions>;
+  id: string;
+}) {
+  const t = useTranslations('photoFilters');
+  const format = useFormatter();
+  const [minKey, maxKey] = field.keys;
+  const label = t(`fields.${field.label}`);
+  const min = state.filters[minKey];
+  const max = state.filters[maxKey];
+  const values = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...(options.data?.[field.label] ?? []),
+          ...[min, max].filter((value) => value !== undefined),
+        ]),
+      ].sort((a, b) => a - b),
+    [max, min, options.data, field.label],
+  );
+  const selectedIndices: [number, number] = [
+    min === undefined ? 0 : values.indexOf(min) + 1,
+    max === undefined ? values.length + 1 : values.indexOf(max) + 1,
+  ];
+  const sliderKey = JSON.stringify([values, min, max]);
+  const [sliderState, setSliderState] = useState<{
+    key: string;
+    indices: [number, number];
+  } | null>(null);
+  const sliderIndices = sliderState?.key === sliderKey ? sliderState.indices : selectedIndices;
+  const fieldLabel = (
+    <FieldLabel id={`${id}-label`} htmlFor={id} className="shrink-0">
+      {label}
+    </FieldLabel>
+  );
+  if (!options.data) return fieldLabel;
+  if (!values.length)
+    return (
+      <>
+        {fieldLabel}
+        <FieldDescription>{t('noExposureValues')}</FieldDescription>
+      </>
+    );
+  const display = (value: number) =>
+    field.label === 'exposureTime'
+      ? formatExposureTime(value)
+      : field.label === 'fNumber'
+        ? `f/${format.number(value, { maximumFractionDigits: 2, useGrouping: false })}`
+        : format.number(value, { useGrouping: false });
+  const sliderValueText = (index: number) =>
+    index === 0 || index === values.length + 1 ? t('unrestricted') : display(values[index - 1]);
+  const valueTexts = sliderIndices.map(sliderValueText);
+  const unrestricted = sliderIndices[0] === 0 && sliderIndices[1] === values.length + 1;
+  const description =
+    unrestricted || sliderIndices[0] === sliderIndices[1] ? valueTexts[0] : valueTexts.join(' - ');
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        {fieldLabel}
+        <p id={`${id}-range`} className="text-right text-sm tabular-nums text-muted-foreground">
+          {description}
+        </p>
+      </div>
+      <Slider
+        id={id}
+        min={0}
+        max={values.length + 1}
+        step={1}
+        value={sliderIndices}
+        disabled={options.isFetching || options.isError}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-range`}
+        thumbLabels={[`${label} ${t('from')}`, `${label} ${t('to')}`]}
+        thumbValueTexts={valueTexts}
+        onValueChange={(next) =>
+          setSliderState({
+            key: sliderKey,
+            indices: [Math.min(next[0], values.length), Math.max(1, next[1])],
+          })
+        }
+        onValueCommit={([lower, upper]) => {
+          setSliderState(null);
+          state.change({
+            ...state.draft,
+            [minKey]: lower === 0 ? undefined : String(values[Math.min(lower, values.length) - 1]),
+            [maxKey]:
+              upper === values.length + 1 ? undefined : String(values[Math.max(1, upper) - 1]),
+          });
+        }}
+      />
+    </>
+  );
+}
 
 function AttributeFilters({ state, albumId }: { state: FilterState; albumId?: string }) {
   const t = useTranslations('photoAttributes');
@@ -212,17 +316,28 @@ function FilterFields({
                       <Field
                         key={field.label}
                         data-invalid={invalid}
+                        aria-labelledby={field.type === 'range' ? `${firstId}-label` : undefined}
                         className={cn(
                           field.label === 'orientation' && '*:data-[slot=toggle-group]:w-fit',
+                          field.type === 'range' && field.label !== 'iso' && 'mt-3',
                         )}
                       >
-                        <FieldLabel
-                          id={`${firstId}-label`}
-                          htmlFor={field.type === 'multiple' ? undefined : firstId}
-                        >
-                          {label}
-                        </FieldLabel>
-                        {field.type === 'multiple' ? (
+                        {field.type !== 'range' && (
+                          <FieldLabel
+                            id={`${firstId}-label`}
+                            htmlFor={field.type === 'date' ? firstId : undefined}
+                          >
+                            {label}
+                          </FieldLabel>
+                        )}
+                        {field.type === 'range' ? (
+                          <ExposureRange
+                            field={field}
+                            state={state}
+                            options={options}
+                            id={firstId}
+                          />
+                        ) : field.type === 'multiple' ? (
                           <>
                             <ToggleGroup
                               type="multiple"
@@ -300,7 +415,6 @@ function FilterFields({
                                   aria-describedby={invalid ? `${firstId}-error` : undefined}
                                   type={field.type}
                                   className="min-w-0 px-2"
-                                  {...(field.type === 'number' && { min: 1, max: 32767, step: 1 })}
                                   placeholder={t(
                                     index === 0 ? 'photoFilters.from' : 'photoFilters.to',
                                   )}

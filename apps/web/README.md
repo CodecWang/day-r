@@ -94,6 +94,21 @@ container network. Existing MySQL/Redis connection ports are unchanged.
   Choosing a parent of existing sources requires confirmation, then atomically
   replaces only the listed child sources, preserving unrelated sources and files.
 - Chinese/English UI and light/dark/system themes.
+- Capture details show shutter speed and aperture. Camera filters use shadcn
+  dual-thumb sliders for ISO, shutter and aperture, with stops drawn from actual
+  values in the library or current album independently of active filters.
+  Shutter values run from shorter to longer exposure. Each slider has explicit
+  unrestricted endpoint stops in addition to the actual numeric values, and
+  applies filters after the interaction is committed. Returning both handles to
+  the ends clears that range. Empty values show a message.
+  A field header pairs the label on the left with the live range on the right,
+  above the slider. The unrestricted range shows a single "Any"; the range
+  updates during dragging and shows one value when the thumbs coincide, without
+  redundant fixed endpoint captions.
+  Date filtering retains calendar inputs.
+- Settings > Content sources includes Update capture metadata for older indexed
+  photos. Task center has a separate capture-metadata card; progress, failures
+  and completion use the shared task bar. No previews or originals are rewritten.
 
 ## State and UI
 

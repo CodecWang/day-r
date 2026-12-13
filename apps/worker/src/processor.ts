@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 
 import {
   getAppDataPaths,
@@ -11,10 +12,16 @@ import {
   type JobContext,
   cleanupResources,
   containsPath,
+  StorageAccessError,
 } from '@day-r/queue';
 
 import { collectImages, missingFiles } from './files.ts';
-import { createImageProcessor, ImageInputError, type WorkerLogger } from './image.ts';
+import {
+  createImageProcessor,
+  ImageInputError,
+  readImageExif,
+  type WorkerLogger,
+} from './image.ts';
 import type { WorkerRepository } from './repository.ts';
 
 export function createProcessor(
@@ -32,7 +39,9 @@ export function createProcessor(
   return async (data: IngestionJob, context: JobContext): Promise<IngestionResult> => {
     const cleanupFailures = new Set<number>();
     const cleanup = () =>
-      cleanupResources(repository.library, paths.root, logger.warn, cleanupFailures);
+      data.type === 'metadata-refresh'
+        ? Promise.resolve(0)
+        : cleanupResources(repository.library, paths.root, logger.warn, cleanupFailures);
     const task = await repository.findTask(data.taskId);
     if (!task) throw new Error(`Queue task ${data.taskId} does not exist`);
 
@@ -54,6 +63,62 @@ export function createProcessor(
 
     const counts: IngestionResult = { total: 0, processed: 0, success: 0, failed: 0, skipped: 0 };
     try {
+      if (data.type === 'metadata-refresh') {
+        const candidates = await repository.metadataCandidates();
+        counts.total = candidates.length;
+        await repository.updateTask(data.taskId, { ...counts, status: 'running' });
+        for (const photo of candidates) {
+          try {
+            const updated = await repository.library.exclusive(async () => {
+              await repository.library.assertSources(data.photoDirs);
+              let exif: Awaited<ReturnType<typeof readImageExif>> | undefined;
+              const errors: unknown[] = [];
+              for (const { filePath } of photo.PhotoFile) {
+                try {
+                  if (!data.photoDirs.some((source) => containsPath(source, filePath)))
+                    throw new ImageInputError('Metadata source is no longer configured');
+                  const directory = await resolveStorageDirectory(storageConfig, dirname(filePath));
+                  exif = await readImageExif(
+                    join(directory, basename(filePath)),
+                    photo.hash,
+                    logger,
+                  );
+                  break;
+                } catch (error) {
+                  if (!(error instanceof ImageInputError) && !(error instanceof StorageAccessError))
+                    throw error;
+                  errors.push(error);
+                  logger.warn(error, `Metadata source could not be read: ${filePath}`);
+                }
+              }
+              if (!exif)
+                throw new ImageInputError(`No readable original for ${photo.photoId}`, {
+                  cause: new AggregateError(errors),
+                });
+              await repository.library.assertSources(data.photoDirs);
+              return repository.saveMetadata(photo.photoId, photo.hash, exif);
+            });
+            if (updated) counts.success++;
+            else counts.skipped++;
+          } catch (error) {
+            if (!(error instanceof ImageInputError)) throw error;
+            counts.failed++;
+            logger.error(error, `Metadata refresh failed: ${photo.photoId}`);
+          }
+          counts.processed++;
+          await repository.updateTask(data.taskId, counts);
+          await context.progress({ ...counts });
+        }
+        await repository.updateTask(data.taskId, {
+          status:
+            counts.failed === 0
+              ? 'completed'
+              : counts.failed === counts.total
+                ? 'failed'
+                : 'partial',
+        });
+        return counts;
+      }
       let sourcePaths: string[];
       if (data.type === 'scan') sourcePaths = data.photoDirs;
       else {

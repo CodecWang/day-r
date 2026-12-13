@@ -45,7 +45,7 @@ export function createPhotoDao(
 
     async listCameraOptions(where?: Prisma.PhotoWhereInput) {
       const cameras = await client.exif.groupBy({
-        by: ['cameraMake', 'cameraModel'],
+        by: ['cameraMake', 'cameraModel', 'iso', 'exposureTime', 'fNumber'],
         where: { Photo: where },
       });
       const byMake = new Map<string, Set<string>>();
@@ -55,7 +55,19 @@ export function createPhotoDao(
         if (cameraModel?.trim()) models.add(cameraModel);
         byMake.set(cameraMake, models);
       }
+      const values = (field: 'iso' | 'exposureTime' | 'fNumber') =>
+        [
+          ...new Set(
+            cameras.flatMap((camera) => {
+              const value = camera[field];
+              return value !== null && value > 0 ? [value] : [];
+            }),
+          ),
+        ].sort((a, b) => a - b);
       return {
+        iso: values('iso'),
+        exposureTime: values('exposureTime'),
+        fNumber: values('fNumber'),
         cameras: [...byMake.keys()].sort().map((make) => ({
           make,
           models: [...byMake.get(make)!].sort(),

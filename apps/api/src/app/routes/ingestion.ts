@@ -70,6 +70,17 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
       reply.code(202).send(await service.scan(request.body?.photoDirs, request.body?.confirmEmpty)),
   );
 
+  api.post(
+    '/metadata-refresh',
+    {
+      schema: {
+        body: z.strictObject({}).nullish(),
+        response: { 202: taskAcceptedSchema, ...errorResponses },
+      },
+    },
+    async (_request, reply) => reply.code(202).send(await service.refreshMetadata()),
+  );
+
   for (const type of ['scan', 'upload'] as const) {
     api.get(
       `/${type}/:taskId`,

@@ -31,7 +31,9 @@ export const filterGroups = [
     fields: [
       { label: 'cameraMake', keys: ['cameraMake'], type: 'multiple' },
       { label: 'cameraModel', keys: ['cameraModel'], type: 'multiple' },
-      { label: 'iso', keys: ['isoMin', 'isoMax'], type: 'number' },
+      { label: 'iso', keys: ['isoMin', 'isoMax'], type: 'range' },
+      { label: 'exposureTime', keys: ['exposureTimeMin', 'exposureTimeMax'], type: 'range' },
+      { label: 'fNumber', keys: ['fNumberMin', 'fNumberMax'], type: 'range' },
     ],
   },
   {
@@ -76,9 +78,7 @@ export function parsePhotoFilters(draft: FilterDraft) {
 export function usePhotoFilters(initialTagIds: string[] = []) {
   const initialDraft: FilterDraft = initialTagIds.length ? { tagIds: initialTagIds } : {};
   const initialFilters = parsePhotoFilters(initialDraft);
-  const [draft, setDraft] = useState<FilterDraft>(
-    initialFilters.success ? initialDraft : {},
-  );
+  const [draft, setDraft] = useState<FilterDraft>(initialFilters.success ? initialDraft : {});
   const [filters, setFilters] = useState<PhotoFilters>(
     initialFilters.success ? initialFilters.data : {},
   );

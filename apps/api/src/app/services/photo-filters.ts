@@ -49,17 +49,23 @@ export function photoFilterWhere(
     and.push({ Exif: { is: { cameraMake: { in: filters.cameraMake } } } });
   if (filters.cameraModel?.length)
     and.push({ Exif: { is: { cameraModel: { in: filters.cameraModel } } } });
-  if (filters.isoMin !== undefined || filters.isoMax !== undefined) {
-    and.push({
-      Exif: {
-        is: {
-          iso: {
-            ...(filters.isoMin !== undefined && { gte: filters.isoMin }),
-            ...(filters.isoMax !== undefined && { lte: filters.isoMax }),
+  for (const [field, min, max] of [
+    ['iso', filters.isoMin, filters.isoMax],
+    ['exposureTime', filters.exposureTimeMin, filters.exposureTimeMax],
+    ['fNumber', filters.fNumberMin, filters.fNumberMax],
+  ] as const) {
+    if (min !== undefined || max !== undefined) {
+      and.push({
+        Exif: {
+          is: {
+            [field]: {
+              ...(min !== undefined && { gte: min }),
+              ...(max !== undefined && { lte: max }),
+            },
           },
         },
-      },
-    });
+      });
+    }
   }
   return and.length > 1 ? { AND: and } : and[0];
 }

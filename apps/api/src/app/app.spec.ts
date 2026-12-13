@@ -79,6 +79,9 @@ function createTestDatabase() {
       addTags: vi.fn<ApiDaos['photo']['addTags']>().mockResolvedValue(),
       removeTags: vi.fn<ApiDaos['photo']['removeTags']>().mockResolvedValue({ count: 1 }),
       listCameraOptions: vi.fn<ApiDaos['photo']['listCameraOptions']>().mockResolvedValue({
+        iso: [100, 160, 800],
+        exposureTime: [0.001, 0.008, 1],
+        fNumber: [1.78, 2.8, 8],
         cameras: [
           { make: 'Canon', models: ['EOS'] },
           { make: 'Nikon', models: ['Z 6'] },
@@ -623,6 +626,59 @@ describe('API', () => {
       expect(options.daos.queueTask.create).not.toHaveBeenCalled();
     });
 
+    it('queues metadata updates and exposes their independent task history', async () => {
+      vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
+        key: 'photoDirs',
+        value: JSON.stringify([photoPath()]),
+      });
+      vi.mocked(options.queue.add).mockResolvedValue({ jobId: 'task0001' });
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/v1/photos/metadata-refresh',
+      });
+      expect(response.statusCode).toBe(202);
+      expect(options.queue.add).toHaveBeenCalledWith({
+        type: 'metadata-refresh',
+        taskId: response.json().taskId,
+        photoDirs: [photoPath()],
+      });
+      expect(options.daos.queueTask.create).toHaveBeenCalledWith({
+        taskId: response.json().taskId,
+        type: 'metadata-refresh',
+      });
+      vi.mocked(options.daos.queueTask.list).mockResolvedValue([
+        { ...task, type: 'metadata-refresh' },
+      ]);
+      const history = await server.inject('/api/v1/photos/tasks?type=metadata-refresh');
+      expect(history.statusCode).toBe(200);
+      expect(history.json().tasks[0].type).toBe('metadata-refresh');
+      vi.mocked(options.queue.add).mockRejectedValueOnce(new Error('Redis unavailable'));
+      expect(
+        (await server.inject({ method: 'POST', url: '/api/v1/photos/metadata-refresh' }))
+          .statusCode,
+      ).toBe(503);
+      expect(options.daos.queueTask.update).toHaveBeenLastCalledWith(expect.any(String), {
+        status: 'failed',
+      });
+    });
+
+    it('rejects metadata updates without sources and rejects custom job scope', async () => {
+      expect(
+        (await server.inject({ method: 'POST', url: '/api/v1/photos/metadata-refresh' }))
+          .statusCode,
+      ).toBe(400);
+      expect(
+        (
+          await server.inject({
+            method: 'POST',
+            url: '/api/v1/photos/metadata-refresh',
+            payload: { photoDirs: ['/elsewhere'] },
+          })
+        ).statusCode,
+      ).toBe(400);
+      expect(options.queue.add).not.toHaveBeenCalled();
+    });
+
     it('persists enqueue failure and returns 503 when Redis is unavailable', async () => {
       vi.mocked(database.daos.setting.findByKey).mockResolvedValue({
         key: 'photoDirs',
@@ -1078,6 +1134,10 @@ describe('API', () => {
         cameraModel: 'EOS',
         isoMin: '100',
         isoMax: '800',
+        exposureTimeMin: '1/1000',
+        exposureTimeMax: '1/125',
+        fNumberMin: '2.8',
+        fNumberMax: '8',
       });
       filters.append('orientation', 'landscape');
       filters.append('cameraMake', 'Nikon');
@@ -1093,6 +1153,8 @@ describe('API', () => {
         { Exif: { is: { cameraMake: { in: ['Canon', 'Nikon'] } } } },
         { Exif: { is: { cameraModel: { in: ['EOS', 'Z 6'] } } } },
         { Exif: { is: { iso: { gte: 100, lte: 800 } } } },
+        { Exif: { is: { exposureTime: { gte: 0.001, lte: 0.008 } } } },
+        { Exif: { is: { fNumber: { gte: 2.8, lte: 8 } } } },
       ];
       vi.mocked(database.daos.photo.count).mockResolvedValue(27);
       const response = await server.inject(`/api/v1${scope}/photos?${filters}&skip=10`);
@@ -1155,6 +1217,9 @@ describe('API', () => {
       const response = await server.inject(`/api/v1${scope}/photos/filter-options`);
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({
+        iso: [100, 160, 800],
+        exposureTime: [0.001, 0.008, 1],
+        fNumber: [1.78, 2.8, 8],
         cameras: [
           { make: 'Canon', models: ['EOS'] },
           { make: 'Nikon', models: ['Z 6'] },
@@ -1235,6 +1300,32 @@ describe('API', () => {
     expect(response.body).not.toContain('/private/');
     expect(response.json()).not.toHaveProperty('id');
     expect(response.json()).not.toHaveProperty('hash');
+  });
+
+  it('returns exposure values without exposing extraction bookkeeping', async () => {
+    const stored = (await database.daos.photo.findByPhotoId('photo001'))!;
+    vi.mocked(database.daos.photo.findByPhotoId).mockResolvedValueOnce({
+      ...stored,
+      Exif: {
+        id: 1,
+        photoId: 'photo001',
+        shotTime: photo.birthTime,
+        cameraMake: 'Camera',
+        cameraModel: 'Model',
+        iso: 100,
+        exposureTime: 0.008,
+        fNumber: 2.8,
+        metadataVersion: 1,
+        gpsLatitude: null,
+        gpsLongitude: null,
+        createdAt: photo.birthTime,
+        updatedAt: photo.birthTime,
+      },
+    });
+    const response = await server.inject('/api/v1/photos/photo001');
+    expect(response.statusCode).toBe(200);
+    expect(response.json().exif).toMatchObject({ exposureTime: 0.008, fNumber: 2.8 });
+    expect(response.json().exif).not.toHaveProperty('metadataVersion');
   });
 
   it('includes safe preview metadata in photo lists and album covers', async () => {

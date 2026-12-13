@@ -23,6 +23,7 @@ export {
 export type { AlbumListOptions } from './album.js';
 export type { DaoClient } from './client.js';
 export type { ExifData } from './exif.js';
+export { EXIF_METADATA_VERSION } from './exif.js';
 export type { PhotoListOptions } from './photo.js';
 
 export function createDaos(client: DaoClient) {

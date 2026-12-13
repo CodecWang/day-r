@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { idSchema, paginationDtoSchema, paginationSchema } from './common.js';
 
-export const taskTypeSchema = z.enum(['scan', 'upload']);
+export const taskTypeSchema = z.enum(['scan', 'upload', 'metadata-refresh']);
 
 export const taskParamsSchema = z.strictObject({ taskId: idSchema });
 export const taskAcceptedSchema = z.strictObject({ taskId: idSchema, jobId: idSchema });

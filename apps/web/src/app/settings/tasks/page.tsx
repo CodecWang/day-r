@@ -1,7 +1,7 @@
 'use client';
 
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, ScanLine, Upload } from 'lucide-react';
+import { ChevronDown, ChevronRight, RefreshCw, ScanLine, Upload } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Collapsible } from 'radix-ui';
@@ -12,7 +12,7 @@ import { InfiniteScroll } from '@/components/infinite-scroll';
 import { TaskStatus, TaskSummary, TaskUpdatedAt, useTaskActivity } from '@/components/tasks';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { api, nextPageOffset } from '@/lib/api';
-import { taskPercentage } from '@/lib/task-state';
+import { taskHints, taskLabels, taskPercentage } from '@/lib/task-state';
 import { cn } from '@/lib/utils';
 import type { TaskDto } from '@day-r/dto';
 
@@ -34,7 +34,7 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
       history.data?.pages.flatMap((page) => page.tasks).map((task) => [task.taskId, task]),
     ).values(),
   ];
-  const Icon = type === 'scan' ? ScanLine : Upload;
+  const Icon = { scan: ScanLine, upload: Upload, 'metadata-refresh': RefreshCw }[type];
   const latest = active.at(-1) ?? history.data?.pages[0]?.tasks[0];
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} asChild>
@@ -44,7 +44,7 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
             <h3 className="flex items-center gap-3">
               <Icon aria-hidden="true" className="size-5 shrink-0" />
               <Collapsible.Trigger className="text-left after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
-                {t(type === 'scan' ? 'scan' : 'upload')}
+                {t(taskLabels[type])}
               </Collapsible.Trigger>
               <ChevronDown
                 aria-hidden="true"
@@ -55,9 +55,7 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
               />
             </h3>
           </CardTitle>
-          <CardDescription>
-            {t(type === 'scan' ? 'scanTaskHint' : 'uploadTaskHint')}
-          </CardDescription>
+          <CardDescription>{t(taskHints[type])}</CardDescription>
           <div className="mt-3 flex flex-col gap-3">
             {active.length > 1 && (
               <p className="text-xs text-muted-foreground">
@@ -88,7 +86,7 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
                 <li key={task.taskId}>
                   <Link
                     href={`/settings/tasks/${task.taskId}`}
-                    aria-label={`${t(type === 'scan' ? 'scan' : 'upload')} · ${task.taskId} · ${t(task.status)}`}
+                    aria-label={`${t(taskLabels[type])} · ${task.taskId} · ${t(task.status)}`}
                     className="flex items-center gap-3 rounded-sm py-4 transition-colors hover:bg-muted"
                   >
                     <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -127,7 +125,7 @@ export default function TasksPage() {
       </header>
       <ErrorNotice error={activity.error} retry={() => void activity.refetch()} />
       <div className="flex flex-col gap-4">
-        {(['scan', 'upload'] as const).map((type) => (
+        {(['scan', 'upload', 'metadata-refresh'] as const).map((type) => (
           <TaskTypeCard key={type} type={type} />
         ))}
       </div>

@@ -298,9 +298,43 @@ for document scrolling with manually calculated toolbar transforms.
   An empty selection
   is unrestricted; values within one field are ORed and different fields ANDed.
   Send repeated query parameters and match complete camera values, not substrings.
-- Apply controls immediately. Validate ranges
-  visibly; invalid edits retain the last valid results. Filter the server-side
-  list, total and time index together. Never filter only loaded photos.
+- Apply non-slider controls immediately and commit slider ranges when the
+  interaction completes. Validate ranges visibly; invalid edits retain the last
+  valid results. Filter the server-side list, total and time index together.
+  Never filter only loaded photos.
+- Keep ISO, shutter and aperture ranges in the camera group as shadcn dual-thumb
+  Sliders. Use sorted distinct positive values from the full library or current
+  album, not fixed photography stops or the currently filtered subset. Positions
+  represent indices into those values, so small exposures remain selectable.
+  Add an explicit unrestricted stop at each end, separate from the lowest and
+  highest numeric stops. Follow the official Controlled example: a header row
+  with `FieldLabel` on the left and the live range on the right, followed by the
+  slider, all inside the existing `Field` and `FieldGroup`. Keep errors in that
+  field, omit the redundant shutter explanation, and use 28px spacing between
+  the three exposure fields. Show a single "Any" when both bounds are unrestricted,
+  including after resetting; otherwise show the live bounds during dragging.
+  Reduce the summary to one value when the thumbs coincide.
+  The shared Slider uses the current official demo's 4px track, 12px thumb and
+  expanded invisible thumb hit area instead of the older new-york dimensions.
+  Omit fixed endpoint captions and
+  custom thumb-following labels: the current shadcn/Radix Slider does not provide
+  built-in value-label collision handling. Returning both thumbs to the ends
+  clears the filter and includes unknown values. Use controlled `value` and
+  `onValueChange` for live positions and text, but apply filters only through
+  `onValueCommit`. Preserve thumb focus across commits.
+  Label each thumb and expose its actual value to assistive technology.
+  Empty fields show an explanation instead of a fabricated range; a single
+  actual value remains selectable between the unrestricted endpoints. Keep date
+  inputs unchanged.
+  Shutter values run from shorter to longer exposure.
+  Viewer details display reciprocal shutter speeds where exact, otherwise
+  decimal seconds, and aperture as `f/2.8`. Missing values use the existing dash.
+  Group aperture, shutter and ISO in that order on one compact horizontal row,
+  each with a muted icon and its value, separated by vertical Separators.
+  Retain localized screen-reader labels and hover titles without visible headings.
+  Use a Sun icon for ISO. Keep the row content-sized and left-aligned, and format
+  aperture with at most two decimal places without trailing zeros. Do not shrink
+  or break individual values; on exceptionally narrow layouts wrap whole items.
 - Show matching photo totals. Show the count of changed filter groups inline
   beside the toolbar filter icon, like the task pill's count, not in a corner badge.
   Multiple changed fields in one group count once. Show a group's reset action
@@ -460,7 +494,7 @@ for document scrolling with manually calculated toolbar transforms.
 - Material preview cards are left-aligned and capped at 14.5rem each. Keep both
   cards in one row, shrinking them equally to fit narrower content areas.
 - Keep server-backed task history at `/settings/tasks`, with one persistent
-  expandable card per implemented type (scan and upload). Do not show placeholder
+  expandable card per implemented type (scan, upload and capture-metadata update). Do not show placeholder
   categories for future processors. Scanning includes indexing, preview generation,
   and missing-file reconciliation, not deletion of originals.
   Cards show the newest active task when present, otherwise the latest historical
@@ -468,6 +502,11 @@ for document scrolling with manually calculated toolbar transforms.
   Successful completion is 100%, including empty scans. Queued work and unknown
   totals remain indeterminate; percentages measure processing, not success.
   Never replace partial/failed status with success just because progress is 100%.
+- Place the manual capture-metadata update below Scan all sources on Content
+  sources. Explain that it only updates outdated metadata, preserves existing
+  data on read failure and does not regenerate previews or alter originals,
+  photo dates, ratings or tags. Submit into the shared task system; disable
+  repeated submissions while an update is pending or active.
 - Expanded task categories contain a simple linked list of records, not nested
   disclosures. Each record opens `/settings/tasks/{taskId}` for counts, timestamps,
   and error information. Keep the task-center category selected on detail routes;

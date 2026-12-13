@@ -1,5 +1,17 @@
 import type { TaskDto } from '@day-r/dto';
 
+export const taskLabels = {
+  scan: 'scan',
+  upload: 'upload',
+  'metadata-refresh': 'metadataRefresh',
+} as const satisfies Record<TaskDto['type'], string>;
+
+export const taskHints = {
+  scan: 'scanTaskHint',
+  upload: 'uploadTaskHint',
+  'metadata-refresh': 'metadataRefreshTaskHint',
+} as const satisfies Record<TaskDto['type'], string>;
+
 export function isTaskActive(task: Pick<TaskDto, 'status'>) {
   return task.status === 'pending' || task.status === 'running';
 }

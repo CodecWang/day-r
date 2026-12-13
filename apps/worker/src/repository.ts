@@ -1,6 +1,7 @@
 import {
   createDaos,
   createLibrary,
+  EXIF_METADATA_VERSION,
   pruneOrphanPhotos,
   Prisma,
   type ExifData,
@@ -42,6 +43,14 @@ export interface WorkerRepository {
     albumIds: string[],
   ): Promise<{ photoId: string; created: boolean; obsoleteThumbnails: string[] }>;
   filesWithin(prefix: string): Promise<{ filePath: string }[]>;
+  metadataCandidates(): Promise<
+    {
+      photoId: string;
+      hash: string;
+      PhotoFile: { filePath: string }[];
+    }[]
+  >;
+  saveMetadata(photoId: string, hash: string, exif: ExifData): Promise<boolean>;
 }
 
 export function createWorkerRepository(client: PrismaClient): WorkerRepository {
@@ -57,6 +66,32 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
     findTask: (taskId) => dao.queueTask.findByTaskId(taskId),
     async updateTask(taskId, data) {
       await dao.queueTask.update(taskId, data);
+    },
+    metadataCandidates: () =>
+      client.photo.findMany({
+        where: {
+          OR: [{ Exif: null }, { Exif: { metadataVersion: { lt: EXIF_METADATA_VERSION } } }],
+        },
+        orderBy: { id: 'asc' },
+        select: { photoId: true, hash: true, PhotoFile: { select: { filePath: true } } },
+      }),
+    async saveMetadata(photoId, hash, exif) {
+      return client.$transaction(async (tx) => {
+        const dao = createDaos(tx);
+        await dao.photo.lockByPhotoIds([photoId]);
+        const photo = await tx.photo.findUnique({
+          where: { photoId },
+          select: { hash: true, Exif: { select: { metadataVersion: true } } },
+        });
+        if (
+          !photo ||
+          photo.hash !== hash ||
+          (photo.Exif?.metadataVersion ?? 0) >= EXIF_METADATA_VERSION
+        )
+          return false;
+        await dao.exif.upsertByPhotoId(photoId, exif);
+        return true;
+      });
     },
     async saveImage(image, albumIds) {
       const persist = () =>

@@ -1,7 +1,17 @@
 'use client';
 
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ChevronLeft, ChevronRight, Info, Star, Trash2 } from 'lucide-react';
+import {
+  Aperture,
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  Star,
+  Sun,
+  Timer,
+  Trash2,
+} from 'lucide-react';
 import { AnimatePresence, usePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useFormatter, useTranslations } from 'next-intl';
@@ -11,6 +21,7 @@ import { usePhotoAttributesMutation } from '@/hooks/use-library';
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
 import { api } from '@/lib/api';
+import { formatExposureTime } from '@/lib/exposure';
 import { selectPreview } from '@/lib/photo-previews';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDto, Rating } from '@day-r/dto';
@@ -626,8 +637,53 @@ export function PhotoViewer({
                           </dd>
                         </div>
                         <div>
-                          <dt className="mb-1 text-xs text-muted-foreground">ISO</dt>
-                          <dd>{photo.exif.iso ?? '—'}</dd>
+                          <dt className="sr-only">
+                            {t('photoFilters.fields.fNumber')} /{' '}
+                            {t('photoFilters.fields.exposureTime')} / ISO
+                          </dt>
+                          <dd
+                            data-slot="photo-exposure"
+                            className="flex w-fit max-w-full flex-wrap items-center gap-2 text-xs tabular-nums"
+                          >
+                            {[
+                              {
+                                label: t('photoFilters.fields.fNumber'),
+                                Icon: Aperture,
+                                value:
+                                  photo.exif.fNumber === null
+                                    ? '—'
+                                    : `f/${format.number(photo.exif.fNumber, { maximumFractionDigits: 2, useGrouping: false })}`,
+                              },
+                              {
+                                label: t('photoFilters.fields.exposureTime'),
+                                Icon: Timer,
+                                value:
+                                  photo.exif.exposureTime === null
+                                    ? '—'
+                                    : formatExposureTime(photo.exif.exposureTime),
+                              },
+                              { label: 'ISO', Icon: Sun, value: photo.exif.iso ?? '—' },
+                            ].map(({ label, Icon, value }, index) => (
+                              <div key={label} className="flex shrink-0 items-center gap-2">
+                                {index > 0 && (
+                                  <Separator
+                                    orientation="vertical"
+                                    className="data-[orientation=vertical]:h-4"
+                                  />
+                                )}
+                                <dl className="flex shrink-0 items-center gap-1.5" title={label}>
+                                  <dt className="shrink-0">
+                                    <Icon
+                                      aria-hidden="true"
+                                      className="size-4 text-muted-foreground"
+                                    />
+                                    <span className="sr-only">{label}</span>
+                                  </dt>
+                                  <dd className="whitespace-nowrap">{value}</dd>
+                                </dl>
+                              </div>
+                            ))}
+                          </dd>
                         </div>
                         {photo.exif.gpsLatitude !== null && photo.exif.gpsLongitude !== null && (
                           <div>

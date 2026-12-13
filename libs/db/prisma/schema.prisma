@@ -35,17 +35,20 @@ model AlbumPhoto {
 }
 
 model Exif {
-  id           Int       @id @default(autoincrement())
-  photoId      String    @unique(map: "photoId") @db.Char(8)
-  shotTime     DateTime? @db.DateTime(0)
-  cameraMake   String?   @db.VarChar(50)
-  cameraModel  String?   @db.VarChar(50)
-  iso          Int?      @db.SmallInt
-  gpsLatitude  Float?    @db.Float
-  gpsLongitude Float?    @db.Float
-  createdAt    DateTime  @default(now()) @db.DateTime(0)
-  updatedAt    DateTime  @default(now()) @db.DateTime(0)
-  Photo        Photo     @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "Exif_ibfk_1")
+  id              Int       @id @default(autoincrement())
+  photoId         String    @unique(map: "photoId") @db.Char(8)
+  shotTime        DateTime? @db.DateTime(0)
+  cameraMake      String?   @db.VarChar(50)
+  cameraModel     String?   @db.VarChar(50)
+  iso             Int?      @db.SmallInt
+  exposureTime    Float?    @db.Double
+  fNumber         Float?    @db.Double
+  metadataVersion Int       @default(0)
+  gpsLatitude     Float?    @db.Float
+  gpsLongitude    Float?    @db.Float
+  createdAt       DateTime  @default(now()) @db.DateTime(0)
+  updatedAt       DateTime  @default(now()) @db.DateTime(0)
+  Photo           Photo     @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "Exif_ibfk_1")
 }
 
 model Photo {
