@@ -27,6 +27,12 @@ type Preferences = GalleryPreferences & {
   taskNotifications: TaskDto[];
 };
 
+export const sortDefaults: Pick<Preferences, 'timeline' | 'orderBy' | 'order'> = {
+  timeline: 'none',
+  orderBy: 'birthTime',
+  order: 'desc',
+};
+
 type State = Preferences & {
   viewerActive: boolean;
   setViewerActive: (active: boolean) => void;
@@ -47,9 +53,7 @@ export const useAppStore = create<State>()(
       material: 'glass',
       viewerActive: false,
       setViewerActive: (viewerActive) => set({ viewerActive }),
-      timeline: 'none',
-      orderBy: 'birthTime',
-      order: 'desc',
+      ...sortDefaults,
       ...galleryDefaults,
       taskNotifications: [],
       selected: [],

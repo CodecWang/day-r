@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { galleryDefaults, useAppStore } from '@/lib/store';
+import { galleryDefaults, sortDefaults, useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 import { SelectField } from './form-controls';
@@ -85,6 +85,11 @@ function RangeField({
 export function PhotoLayoutDialog() {
   const t = useTranslations();
   const { arrangement, photoSize, photoSpacing, photoRadius, setPreferences } = useAppStore();
+  const changed =
+    arrangement !== galleryDefaults.arrangement ||
+    photoSize !== galleryDefaults.photoSize ||
+    photoSpacing !== galleryDefaults.photoSpacing ||
+    photoRadius !== galleryDefaults.photoRadius;
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -146,14 +151,16 @@ export function PhotoLayoutDialog() {
             step={4}
             onChange={(value) => setPreferences({ photoRadius: value })}
           />
-          <Button
-            variant="ghost"
-            className="w-full rounded-full text-muted-foreground"
-            onClick={() => setPreferences(galleryDefaults)}
-          >
-            <RotateCcw />
-            {t('resetLayout')}
-          </Button>
+          {changed && (
+            <Button
+              variant="ghost"
+              className="w-full rounded-full"
+              onClick={() => setPreferences(galleryDefaults)}
+            >
+              <RotateCcw data-icon="inline-start" />
+              {t('resetLayout')}
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -183,6 +190,10 @@ export function PhotoSortDialog() {
 function PhotoSortControls() {
   const t = useTranslations();
   const { timeline, orderBy, order, setPreferences } = useAppStore();
+  const changed =
+    timeline !== sortDefaults.timeline ||
+    orderBy !== sortDefaults.orderBy ||
+    order !== sortDefaults.order;
   return (
     <div className="flex flex-col gap-4">
       <SelectField
@@ -216,14 +227,16 @@ function PhotoSortControls() {
             setPreferences({ timeline: value });
         }}
       />
-      <Button
-        variant="outline"
-        className="rounded-full"
-        onClick={() => setPreferences({ timeline: 'none', orderBy: 'birthTime', order: 'desc' })}
-      >
-        <RotateCcw />
-        {t('resetLayout')}
-      </Button>
+      {changed && (
+        <Button
+          variant="ghost"
+          className="rounded-full"
+          onClick={() => setPreferences(sortDefaults)}
+        >
+          <RotateCcw data-icon="inline-start" />
+          {t('resetSortAndGroup')}
+        </Button>
+      )}
     </div>
   );
 }

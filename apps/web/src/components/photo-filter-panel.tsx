@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, type RefObject } from 'react';
 import { ChevronDown, RotateCcw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useState, type RefObject } from 'react';
+
+import { usePhotoFilterOptions } from '@/hooks/use-library';
 import {
   filterGroups,
   isPhotoFilterGroupActive,
@@ -10,18 +12,18 @@ import {
   type usePhotoFilters,
 } from '@/hooks/use-photo-filters';
 import { useAppStore } from '@/lib/store';
-import { usePhotoFilterOptions } from '@/hooks/use-library';
 import { cn } from '@/lib/utils';
+
 import { IconButton } from './icon-button';
+import { RatingControl } from './photo-attributes';
+import { ResponsiveSidePanel } from './responsive-side-panel';
+import { TagPicker } from './tag-picker';
 import { Button } from './ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from './ui/field';
 import { Input } from './ui/input';
-import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { Separator } from './ui/separator';
-import { ResponsiveSidePanel } from './responsive-side-panel';
-import { TagPicker } from './tag-picker';
-import { RatingControl } from './photo-attributes';
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 
 type FilterState = ReturnType<typeof usePhotoFilters>;
 
@@ -31,7 +33,11 @@ function AttributeFilters({ state, albumId }: { state: FilterState; albumId?: st
   const [removed, setRemoved] = useState(false);
   const removeDeletedTags = (valid: string[]) => {
     setRemoved(true);
-    state.change({ ...state.draft, tagIds: valid, tagMatch: valid.length ? state.draft.tagMatch : undefined });
+    state.change({
+      ...state.draft,
+      tagIds: valid,
+      tagMatch: valid.length ? state.draft.tagMatch : undefined,
+    });
   };
   return (
     <FieldGroup>
@@ -41,42 +47,70 @@ function AttributeFilters({ state, albumId }: { state: FilterState; albumId?: st
           <IconButton
             label={t(`ratingComparison.${comparison}`)}
             variant="outline"
-            onClick={() => state.change({
-              ...state.draft,
-              ratingComparison: comparison === 'gte' ? 'eq' : comparison === 'eq' ? 'lte' : 'gte',
-            })}
+            onClick={() =>
+              state.change({
+                ...state.draft,
+                ratingComparison: comparison === 'gte' ? 'eq' : comparison === 'eq' ? 'lte' : 'gte',
+              })
+            }
           >
             <span aria-hidden="true">{{ gte: '≥', eq: '=', lte: '≤' }[comparison]}</span>
           </IconButton>
           <RatingControl
             value={state.draft.rating?.length ? Number(state.draft.rating[0]) : null}
-            onChange={(rating) => state.change({
-              ...state.draft,
-              rating: rating === null ? [] : [String(rating)],
-              ratingComparison: comparison,
-            })}
+            onChange={(rating) =>
+              state.change({
+                ...state.draft,
+                rating: rating === null ? [] : [String(rating)],
+                ratingComparison: comparison,
+              })
+            }
           />
         </div>
       </Field>
       <Field>
         <FieldLabel>{t('tags')}</FieldLabel>
-        <ToggleGroup type="single" variant="outline" value={state.draft.untagged ?? ''}
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          value={state.draft.untagged ?? ''}
           aria-label={t('noTags')}
-          onValueChange={(untagged) => state.change({
-            ...state.draft, untagged, tagIds: [], tagMatch: undefined,
-          })}>
+          onValueChange={(untagged) =>
+            state.change({
+              ...state.draft,
+              untagged,
+              tagIds: [],
+              tagMatch: undefined,
+            })
+          }
+        >
           <ToggleGroupItem value="true">{t('noTags')}</ToggleGroupItem>
         </ToggleGroup>
-        <TagPicker albumId={albumId} value={state.draft.tagIds ?? []} searchable={false}
+        <TagPicker
+          albumId={albumId}
+          value={state.draft.tagIds ?? []}
+          searchable={false}
           onSelectionReconciled={removeDeletedTags}
-          onChange={(tagIds) => state.change({
-            ...state.draft, tagIds, untagged: undefined,
-            tagMatch: tagIds.length ? state.draft.tagMatch ?? 'any' : undefined,
-          })} />
+          onChange={(tagIds) =>
+            state.change({
+              ...state.draft,
+              tagIds,
+              untagged: undefined,
+              tagMatch: tagIds.length ? (state.draft.tagMatch ?? 'any') : undefined,
+            })
+          }
+        />
         {(state.draft.tagIds?.length ?? 0) >= 2 && (
-          <ToggleGroup type="single" value={state.draft.tagMatch ?? 'any'} variant="outline"
-            aria-label={t('matchMode')} className="flex-wrap"
-            onValueChange={(tagMatch) => { if (tagMatch) state.change({ ...state.draft, tagMatch }); }}>
+          <ToggleGroup
+            type="single"
+            value={state.draft.tagMatch ?? 'any'}
+            variant="outline"
+            aria-label={t('matchMode')}
+            className="flex-wrap"
+            onValueChange={(tagMatch) => {
+              if (tagMatch) state.change({ ...state.draft, tagMatch });
+            }}
+          >
             <ToggleGroupItem value="any">{t('matchAny')}</ToggleGroupItem>
             <ToggleGroupItem value="all">{t('matchAll')}</ToggleGroupItem>
           </ToggleGroup>
@@ -87,7 +121,12 @@ function AttributeFilters({ state, albumId }: { state: FilterState; albumId?: st
   );
 }
 
-function FilterFields({ state, id, options, albumId }: {
+function FilterFields({
+  state,
+  id,
+  options,
+  albumId,
+}: {
   state: FilterState;
   id: string;
   options: ReturnType<typeof usePhotoFilterOptions>;
@@ -113,7 +152,14 @@ function FilterFields({ state, id, options, albumId }: {
                   variant="ghost"
                   className="group min-w-0 flex-1 justify-between rounded-full"
                 >
-                  {groupLabel}
+                  <span className="flex items-center gap-2">
+                    {groupLabel}
+                    {group.name === 'dates' && (
+                      <span className="text-xs text-muted-foreground">
+                        {t('photoFilters.dateTimeZone')}
+                      </span>
+                    )}
+                  </span>
                   <ChevronDown
                     data-icon="inline-end"
                     className="group-data-[state=open]:rotate-180"
@@ -121,30 +167,39 @@ function FilterFields({ state, id, options, albumId }: {
                 </Button>
               </CollapsibleTrigger>
               {changed && (
-                <IconButton
-                  label={t('photoFilters.resetGroup', { name: groupLabel })}
-                  size="icon-sm"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="rounded-full"
+                  aria-label={t('photoFilters.resetGroup', { name: groupLabel })}
                   onClick={() => state.resetGroup(group)}
                 >
-                  <RotateCcw />
-                </IconButton>
+                  <RotateCcw data-icon="inline-start" />
+                  {t('reset')}
+                </Button>
               )}
             </div>
             <CollapsibleContent className="px-1 pb-3 pt-2">
-              {group.name === 'attributes' ? <AttributeFilters state={state} albumId={albumId} /> : (
+              {group.name === 'attributes' ? (
+                <AttributeFilters state={state} albumId={albumId} />
+              ) : (
                 <FieldGroup className="gap-4">
-                  {group.name === 'camera' && (
-                    options.isError ? (
+                  {group.name === 'camera' &&
+                    (options.isError ? (
                       <div role="alert" className="flex items-center justify-between gap-2">
                         {t('error')}
-                        <Button variant="outline" size="sm" disabled={options.isFetching} onClick={() => options.refetch()}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={options.isFetching}
+                          onClick={() => options.refetch()}
+                        >
                           {t('retry')}
                         </Button>
                       </div>
                     ) : options.isPending ? (
                       <output className="text-sm text-muted-foreground">{t('loading')}</output>
-                    ) : null
-                  )}
+                    ) : null)}
                   {group.fields.map((field) => {
                     if (field.label === 'cameraModel' && !makes.length) return null;
                     const label =
@@ -157,7 +212,9 @@ function FilterFields({ state, id, options, albumId }: {
                       <Field
                         key={field.label}
                         data-invalid={invalid}
-                        className={cn(field.label === 'orientation' && '[&>[data-slot=toggle-group]]:w-fit')}
+                        className={cn(
+                          field.label === 'orientation' && '*:data-[slot=toggle-group]:w-fit',
+                        )}
                       >
                         <FieldLabel
                           id={`${firstId}-label`}
@@ -172,7 +229,9 @@ function FilterFields({ state, id, options, albumId }: {
                               variant="outline"
                               aria-labelledby={`${firstId}-label`}
                               spacing={field.label === 'orientation' ? 0 : 2}
-                              className={cn(field.label !== 'orientation' && 'w-full flex-wrap justify-start')}
+                              className={cn(
+                                field.label !== 'orientation' && 'w-full flex-wrap justify-start',
+                              )}
                               value={state.draft[field.keys[0]] ?? []}
                               onValueChange={(value) => {
                                 if (field.label === 'cameraMake') {
@@ -180,7 +239,9 @@ function FilterFields({ state, id, options, albumId }: {
                                   state.change({
                                     ...state.draft,
                                     cameraMake: value,
-                                    cameraModel: state.draft.cameraModel?.filter((model) => models.includes(model)),
+                                    cameraModel: state.draft.cameraModel?.filter((model) =>
+                                      models.includes(model),
+                                    ),
                                   });
                                   return;
                                 }
@@ -192,24 +253,38 @@ function FilterFields({ state, id, options, albumId }: {
                             >
                               {(field.label === 'orientation'
                                 ? [
-                                    { value: 'landscape', label: t('photoFilters.options.landscape') },
-                                    { value: 'portrait', label: t('photoFilters.options.portrait') },
+                                    {
+                                      value: 'landscape',
+                                      label: t('photoFilters.options.landscape'),
+                                    },
+                                    {
+                                      value: 'portrait',
+                                      label: t('photoFilters.options.portrait'),
+                                    },
                                     { value: 'square', label: t('photoFilters.options.square') },
                                   ]
-                                : cameraChoices[field.label].map((value) => ({ value, label: value }))
+                                : cameraChoices[field.label].map((value) => ({
+                                    value,
+                                    label: value,
+                                  }))
                               ).map((option) => (
                                 <ToggleGroupItem
                                   key={option.value}
                                   value={option.value}
-                                  className={cn(field.label !== 'orientation' && 'h-auto min-h-9 max-w-full whitespace-normal wrap-break-word')}
+                                  className={cn(
+                                    field.label !== 'orientation' &&
+                                      'h-auto min-h-9 max-w-full whitespace-normal wrap-break-word',
+                                  )}
                                 >
                                   {option.label}
                                 </ToggleGroupItem>
                               ))}
                             </ToggleGroup>
-                            {field.label !== 'orientation' && options.isSuccess && !cameraChoices[field.label].length && (
-                              <FieldDescription>{t('photoFilters.noOptions')}</FieldDescription>
-                            )}
+                            {field.label !== 'orientation' &&
+                              options.isSuccess &&
+                              !cameraChoices[field.label].length && (
+                                <FieldDescription>{t('photoFilters.noOptions')}</FieldDescription>
+                              )}
                           </>
                         ) : (
                           <div className="grid min-w-0 grid-cols-2 gap-2">
@@ -226,7 +301,9 @@ function FilterFields({ state, id, options, albumId }: {
                                   type={field.type}
                                   className="min-w-0 px-2"
                                   {...(field.type === 'number' && { min: 1, max: 32767, step: 1 })}
-                                  placeholder={t(index === 0 ? 'photoFilters.from' : 'photoFilters.to')}
+                                  placeholder={t(
+                                    index === 0 ? 'photoFilters.from' : 'photoFilters.to',
+                                  )}
                                   value={state.draft[key] ?? ''}
                                   onChange={(event) =>
                                     state.change({ ...state.draft, [key]: event.target.value })
@@ -304,15 +381,12 @@ export function PhotoFilterPanel({
         </output>
       }
       footer={
-        <Button
-          variant="outline"
-          className="w-full rounded-full"
-          disabled={state.count === 0}
-          onClick={state.reset}
-        >
-          <RotateCcw data-icon="inline-start" />
-          {t('photoFilters.resetAll')}
-        </Button>
+        state.count > 0 && (
+          <Button variant="ghost" className="w-full rounded-full" onClick={state.reset}>
+            <RotateCcw data-icon="inline-start" />
+            {t('photoFilters.resetAll')}
+          </Button>
+        )
       }
     >
       <FilterFields state={state} id={id} options={options} albumId={albumId} />

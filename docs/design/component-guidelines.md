@@ -41,6 +41,20 @@ visible and collect select-all, cover, remove, and delete in the toolbar's
 overflow menu without reducing their hit areas. Rating and tag editing are in
 More on every screen size, in both library and album selection toolbars.
 
+### Reset Actions
+
+- Use a rounded ghost Button with a leading `RotateCcw` icon and visible text
+  for layout, sorting/grouping, filter, and album-picker draft resets, including
+  the filtered empty state. Keep the standard button foreground.
+- Show resets only when their scope differs from its defaults or editing
+  baseline; hide them again after resetting or manually restoring that state.
+  Keep a visible reset disabled while its existing save operation is pending.
+- Name the affected scope: sorting/grouping must not reuse "Reset layout".
+  Filter-group headers use the compact visible label "Reset" with a full
+  accessible name identifying the group.
+- Resetting presentation or a draft is not clearing saved photo metadata,
+  clearing selection, or confirming discarded edits; retain those distinct actions.
+
 ### Accepted Motion Exceptions
 
 Numeric radii on the existing animated surfaces are accepted exceptions:
@@ -221,7 +235,8 @@ for document scrolling with manually calculated toolbar transforms.
   selection mode at every viewport width; clear selection to access it again.
 - Keep collapsible capture date, image, camera, and organization sections. Date range
   endpoints share a row; use the gallery's Shanghai calendar and include both
-  end dates. Keep ISO ranges, but no import/modified dates, metadata-presence,
+  end dates. Show the UTC+8 note in the date section header, not in the general
+  filter description. Keep ISO ranges, but no import/modified dates, metadata-presence,
   file-path or album-membership filters in the UI or API.
 - Preserve sorting and date grouping as a separate toolbar dialog with its
   existing toolbar morph. Use multiple-selection ToggleGroups for orientation,

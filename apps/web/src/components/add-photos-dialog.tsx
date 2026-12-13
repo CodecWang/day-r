@@ -1,7 +1,7 @@
 'use client';
 
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { ImagePlus } from 'lucide-react';
+import { ImagePlus, RotateCcw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -227,6 +227,7 @@ function AlbumPhotoPicker({
                     mutation.reset();
                   }}
                 >
+                  <RotateCcw data-icon="inline-start" />
                   {t('resetChanges')}
                 </Button>
               )}

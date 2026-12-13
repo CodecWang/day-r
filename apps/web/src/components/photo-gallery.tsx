@@ -5,11 +5,11 @@ import {
   ImageIcon,
   ImageMinus,
   ListFilter,
-  SquareDashed,
+  RotateCcw,
   SquareDashedMousePointer,
+  SquareDashedXCorner,
   Trash2,
   Upload,
-  X,
   Star,
   Tags,
 } from 'lucide-react';
@@ -17,15 +17,7 @@ import { AnimatePresence } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 
 import {
   useLibraryMutation,
@@ -129,8 +121,8 @@ export function PhotoGallery({
     ]),
   );
   const resolvedTagIds = routeTags.hasTagNames
-    ? (routeTags.tagNames ?? []).map(
-        (name) => tagsByName.get(name.normalize('NFC').trim().toLowerCase()),
+    ? (routeTags.tagNames ?? []).map((name) =>
+        tagsByName.get(name.normalize('NFC').trim().toLowerCase()),
       )
     : [];
   if (resolvedTagIds.some((tagId) => !tagId)) {
@@ -279,11 +271,7 @@ function PhotoGalleryContent({
     const next = new URLSearchParams(params);
     if (id) next.set('photo', id);
     else next.delete('photo');
-    const href = photoGalleryHref(
-      pathname,
-      next,
-      selectedTagsReady ? selectedTagNames : undefined,
-    );
+    const href = photoGalleryHref(pathname, next, selectedTagsReady ? selectedTagNames : undefined);
     if (replace) router.replace(href, { scroll: false });
     else router.push(href, { scroll: false });
   };
@@ -346,10 +334,7 @@ function PhotoGalleryContent({
                   <SquareDashedMousePointer />
                 </IconButton>
                 <IconButton label={t('clear')} onClick={clear}>
-                  <span className="relative size-4" aria-hidden="true">
-                    <SquareDashed className="size-4" />
-                    <X className="absolute -bottom-0.5 -right-0.5 size-3 bg-background" />
-                  </span>
+                  <SquareDashedXCorner />
                 </IconButton>
                 <span className="whitespace-nowrap px-1 text-xs tabular-nums text-muted-foreground sm:px-2 sm:text-sm">
                   {t('selectedCount', { count: selected.length })}
@@ -551,7 +536,8 @@ function PhotoGalleryContent({
                   description={t(filter.count ? 'photoFilters.emptyHint' : 'emptyPhotosHint')}
                 >
                   {filter.count > 0 ? (
-                    <Button variant="outline" className="rounded-full" onClick={filter.reset}>
+                    <Button variant="ghost" className="rounded-full" onClick={filter.reset}>
+                      <RotateCcw data-icon="inline-start" />
                       {t('photoFilters.resetAll')}
                     </Button>
                   ) : (
