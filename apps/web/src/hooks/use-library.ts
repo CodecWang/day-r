@@ -6,10 +6,12 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 
-import { api, ApiError, nextPageOffset, PAGE_SIZE } from '@/lib/api';
+import { api, ApiError, mergeAlbumPages, nextPageOffset, PAGE_SIZE } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 import {
   tagNameSchema,
+  type AlbumGroupDto,
+  type AlbumListQuery,
   type PhotoAttributesBody,
   type PhotoDetailDto,
   type PhotoConditions,
@@ -61,13 +63,33 @@ export function usePhotoTimeline(albumId?: string, filters: PhotoConditions = {}
   });
 }
 
-export function useAlbums(groupBy: 'none' | 'year' = 'none') {
+export function useAlbums(
+  groupBy: AlbumListQuery['groupBy'] = 'none',
+  sort?: AlbumListQuery['sort'],
+) {
   return useInfiniteQuery({
-    queryKey: ['albums', groupBy],
+    queryKey: ['albums', groupBy, sort],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) =>
-      api.albums({ groupBy, skip: pageParam, take: PAGE_SIZE }, signal),
+      api.albums({ groupBy, ...(sort && { sort }), skip: pageParam, take: PAGE_SIZE }, signal),
     getNextPageParam: nextPageOffset,
+  });
+}
+
+export function useFeaturedAlbums(groupBy: AlbumListQuery['groupBy'], enabled: boolean) {
+  return useQuery({
+    queryKey: ['albums', 'featured', groupBy],
+    enabled,
+    queryFn: async ({ signal }) => {
+      const pages: AlbumGroupDto[][] = [];
+      let skip: number | undefined = 0;
+      while (skip !== undefined) {
+        const page = await api.albums({ groupBy, scope: 'featured', skip, take: 100 }, signal);
+        pages.push(page.groups);
+        skip = nextPageOffset(page);
+      }
+      return mergeAlbumPages(pages);
+    },
   });
 }
 

@@ -1,5 +1,7 @@
 import {
   albumDtoSchema,
+  albumDatesSchema,
+  type AlbumCreateBody,
   albumListDtoSchema,
   albumPhotoPickerDtoSchema,
   albumPhotosPatchResultSchema,
@@ -187,7 +189,9 @@ export const api = {
       { signal },
     ),
   album: (id: string) => request(`/albums/${encodeURIComponent(id)}`, albumDtoSchema),
-  createAlbum: (title: string) => request('/albums', albumDtoSchema, json('POST', { title })),
+  createAlbum: (body: AlbumCreateBody) => request('/albums', albumDtoSchema, json('POST', body)),
+  albumCaptureRange: (id: string) =>
+    request(`/albums/${encodeURIComponent(id)}/capture-range`, albumDatesSchema),
   updateAlbum: (id: string, body: AlbumUpdateBody) =>
     request(`/albums/${encodeURIComponent(id)}`, albumDtoSchema, json('PUT', body)),
   deleteAlbum: (id: string) =>

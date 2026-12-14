@@ -1,60 +1,48 @@
 'use client';
 
-import { Images, Pin } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 import { AlbumActions } from '@/components/album-actions';
 import { AlbumTitleDialog } from '@/components/album-dialogs';
+import { AlbumPreview } from '@/components/album-preview';
+import { AlbumShowcase } from '@/components/album-showcase';
 import { EmptyState, ErrorNotice, ErrorState } from '@/components/feedback';
 import { SelectField } from '@/components/form-controls';
 import { InfiniteScroll } from '@/components/infinite-scroll';
 import { AlbumGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
-import { PhotoImage } from '@/components/photo-image';
 import { ActionToolbar } from '@/components/ui/action-toolbar';
-import { useAlbums } from '@/hooks/use-library';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Separator } from '@/components/ui/separator';
+import { useAlbums, useFeaturedAlbums } from '@/hooks/use-library';
 import { mergeAlbumPages } from '@/lib/api';
-import type { AlbumSummaryDto } from '@day-r/dto';
+import { useAppStore } from '@/lib/store';
+import { cn } from '@/lib/utils';
+import type { AlbumGroupDto, AlbumSummaryDto } from '@day-r/dto';
 
-function AlbumCard({ album, compact = false }: { album: AlbumSummaryDto; compact?: boolean }) {
+function AlbumCard({
+  album,
+  variant = 'regular',
+}: {
+  album: AlbumSummaryDto;
+  variant?: 'regular' | 'featured';
+}) {
   const t = useTranslations();
   return (
     <div className="group relative min-w-0">
       <Link
         href={`/albums/${album.albumId}`}
-        className="block"
-        aria-label={`${album.title} ${t('photoCount', { count: album.photosCount })}`}
+        className="relative flex h-full flex-col rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        title={album.title}
+        aria-label={`${album.title} ${t('photoCount', { count: album.photosCount })}${album.featured ? ` ${t('featuredAlbum')}` : ''}`}
       >
-        <div className="relative aspect-square overflow-hidden rounded-2xl bg-muted">
-          {album.cover ? (
-            <PhotoImage
-              id={album.cover.photoId}
-              hash={album.cover.blurHash}
-              thumbnails={album.cover.thumbnails}
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center">
-              <Images className="size-8 text-muted-foreground/30" />
-            </div>
-          )}
-          {album.pinned && !compact && (
-            <span className="glass absolute bottom-2 left-2 p-1.5" aria-label={t('pinned')}>
-              <Pin className="size-3" />
-            </span>
-          )}
-        </div>
-        {!compact && (
-          <div className="flex flex-col gap-1 px-1 py-2 sm:px-2">
-            <h3 className="truncate text-sm font-medium">{album.title}</h3>
-            <p className="text-xs text-muted-foreground">
-              {t('photoCount', { count: album.photosCount })}
-            </p>
-          </div>
-        )}
+        <AlbumPreview album={album} variant={variant} />
       </Link>
-      {!compact && (
+      {variant !== 'featured' && (
         <div className="absolute top-2 right-2 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
           <AlbumActions album={album} className="glass" morphFrom="shell" />
         </div>
@@ -63,11 +51,67 @@ function AlbumCard({ album, compact = false }: { album: AlbumSummaryDto; compact
   );
 }
 
+function AlbumGrid({
+  group,
+  featured,
+  leadRight = false,
+}: {
+  group: AlbumGroupDto;
+  featured?: AlbumSummaryDto[];
+  leadRight?: boolean;
+}) {
+  const { albums, title } = group;
+  const slides = featured?.length ? featured : albums.filter((album) => album.featured);
+  const gridRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid || !leadRight) return;
+    const measure = () => {
+      // A previous explicit placement can create implicit tracks after a resize.
+      grid.style.removeProperty('--lead-end');
+      const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+      if (columns > albums.length + 2) {
+        grid.style.setProperty('--lead-end', String(albums.length + 3));
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(grid);
+    return () => {
+      observer.disconnect();
+      grid.style.removeProperty('--lead-end');
+    };
+  }, [leadRight, albums.length]);
+
+  return (
+    <div
+      ref={gridRef}
+      className={cn(
+        'grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]',
+        leadRight && '[&>:first-child]:col-end-[var(--lead-end,-1)]',
+      )}
+    >
+      {albums.length >= 3 && (
+        <AlbumShowcase
+          group={title}
+          albums={slides.length ? slides : [albums.find((album) => album.cover) ?? albums[0]]}
+        />
+      )}
+      {albums.map((album) => (
+        <AlbumCard key={album.albumId} album={album} />
+      ))}
+    </div>
+  );
+}
+
 export default function AlbumsPage() {
   const t = useTranslations();
-  const [groupBy, setGroupBy] = useState<'none' | 'year'>('year');
+  const groupBy = useAppStore((state) => state.albumGroupBy);
+  const setPreferences = useAppStore((state) => state.setPreferences);
   const query = useAlbums(groupBy);
   const groups = mergeAlbumPages(query.data?.pages.map((page) => page.groups) ?? []);
+  const featured = useFeaturedAlbums(groupBy, query.hasNextPage);
+  const leadYears = groups.filter((group) => group.albums.length >= 3);
   const hasAlbums = groups.some((group) => group.albums.length > 0);
   const pinned = groups.flatMap((group) => group.albums).filter((album) => album.pinned);
   return (
@@ -82,7 +126,7 @@ export default function AlbumsPage() {
             value={groupBy}
             className="border-0 bg-transparent"
             onValueChange={(value) => {
-              if (value === 'none' || value === 'year') setGroupBy(value);
+              if (value === 'none' || value === 'year') setPreferences({ albumGroupBy: value });
             }}
             options={(['none', 'year'] as const).map((value) => ({
               value,
@@ -91,7 +135,7 @@ export default function AlbumsPage() {
           />
         </ActionToolbar>
       </PageHeader>
-      <div className="empty-fill space-y-6 p-4">
+      <div className="empty-fill flex flex-col gap-6 p-4">
         {query.isPending && <AlbumGridSkeleton grouped={groupBy === 'year'} />}
         {!query.data ? (
           <ErrorState
@@ -114,26 +158,62 @@ export default function AlbumsPage() {
           </EmptyState>
         )}
         {pinned.length > 0 && (
-          <section aria-label={t('pinned')} className="overflow-x-auto rounded-2xl bg-muted p-4">
-            <div className="flex w-max gap-4">
+          <section aria-label={t('pinned')} className="min-w-0">
+            <div className="-mx-1 flex snap-x snap-proximity gap-3 overflow-x-auto overscroll-x-contain p-1">
               {pinned.map((album) => (
-                <div key={album.albumId} className="w-24">
-                  <AlbumCard album={album} compact />
+                <div key={album.albumId} className="w-52 shrink-0 snap-start sm:w-64">
+                  <AlbumCard album={album} variant="featured" />
                 </div>
               ))}
             </div>
           </section>
         )}
-        {groups.map((group) => (
-          <section key={group.title} className="space-y-4">
-            {group.title && <h2 className="text-sm font-medium">{group.title}</h2>}
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] sm:gap-x-4">
-              {group.albums.map((album) => (
-                <AlbumCard key={album.albumId} album={album} />
-              ))}
-            </div>
-          </section>
-        ))}
+        {query.hasNextPage && (
+          <ErrorNotice error={featured.error} retry={() => void featured.refetch()} />
+        )}
+        {groups.map((group, index) => {
+          const grid = (
+            <AlbumGrid
+              group={group}
+              featured={
+                query.hasNextPage
+                  ? featured.data?.find((item) => item.title === group.title)?.albums
+                  : undefined
+              }
+              leadRight={leadYears.indexOf(group) % 2 === 1}
+            />
+          );
+          return group.title ? (
+            <Collapsible key={group.title} defaultOpen>
+              <h2 aria-label={group.title} className="mb-1">
+                <CollapsibleTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    className="group -ml-2 h-10 rounded-full pr-3 pl-2 font-normal motion-reduce:transition-none"
+                  >
+                    <ChevronRight
+                      aria-hidden
+                      className="text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+                    />
+                    <span className="text-base tabular-nums">{group.title}</span>
+                    <span className="ml-1 text-sm text-muted-foreground">
+                      {t(
+                        query.hasNextPage && index === groups.length - 1
+                          ? 'loadedAlbumCount'
+                          : 'albumCount',
+                        { count: group.albums.length },
+                      )}
+                    </span>
+                  </Button>
+                </CollapsibleTrigger>
+              </h2>
+              <Separator />
+              <CollapsibleContent className="pt-2">{grid}</CollapsibleContent>
+            </Collapsible>
+          ) : (
+            <section key={group.title}>{grid}</section>
+          );
+        })}
         <InfiniteScroll query={query} />
       </div>
     </div>

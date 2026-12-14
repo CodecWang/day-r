@@ -455,7 +455,7 @@ export function UploadProvider({
             </DialogClose>
             {!settings.isError && settings.data?.length === 0 ? (
               <Button asChild className="rounded-full">
-                <Link href="/settings/sources">{t('contentSources')}</Link>
+                <Link href="/settings/sources">{t('settings')}</Link>
               </Button>
             ) : (
               <>

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Suspense, use } from 'react';
 
 import { AlbumActions } from '@/components/album-actions';
+import { AlbumDates } from '@/components/album-preview';
 import { ErrorNotice, ErrorState } from '@/components/feedback';
 import { PhotoGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
@@ -68,6 +69,7 @@ export default function AlbumPage({ params }: { params: Promise<{ albumId: strin
           <PhotoGallery
             albumId={albumId}
             title={album.title}
+            subtitle={album.startDate && <AlbumDates album={album} />}
             actions={<AlbumActions album={album} onDeleted={() => router.push('/albums')} />}
           />
         </Suspense>

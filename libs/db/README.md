@@ -4,6 +4,13 @@ This library was generated with [Nx](https://nx.dev).
 
 ## Building
 
+Before deploying album dates and featured covers, back up the database,
+resolve duplicate album titles, and apply
+[`prisma/changes/add-album-details.sql`](./prisma/changes/add-album-details.sql)
+once to existing installations. The unique index follows the title column's
+collation. The script does not delete or rename albums. Regenerate Prisma
+and restart the API after migration.
+
 Before deploying the people feature, back up the database and apply
 [`prisma/changes/add-people.sql`](./prisma/changes/add-people.sql) once to existing
 databases. Match the character set and collation of `Photo.photoId` before applying.

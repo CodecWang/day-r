@@ -197,6 +197,15 @@ describe('request DTOs', () => {
     },
   );
 
+  it.each([
+    { endDate: '2020-02-29' },
+    { startDate: '2020-03-01', endDate: '2020-02-29' },
+    { startDate: '2019-02-29' },
+  ])('rejects invalid album dates %j', (dates) => {
+    expect(albumCreateBodySchema.safeParse({ title: 'Trip', ...dates }).success).toBe(false);
+    expect(albumUpdateBodySchema.safeParse(dates).success).toBe(false);
+  });
+
   it('trims titles and rejects empty updates or unexpected fields', () => {
     expect(albumCreateBodySchema.parse({ title: '  Travel  ' })).toEqual({ title: 'Travel' });
     expect(albumCreateBodySchema.safeParse({ title: '  ' }).success).toBe(false);

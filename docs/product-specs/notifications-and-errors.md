@@ -46,7 +46,7 @@ with `/photos`. Missing resources on known routes keep their contextual recovery
 | --- | --- |
 | Error alert | Neutral surface with an error icon, wrapping message and optional retry. Appears in dialogs, popovers, settings, sidebars and for secondary requests. Failed pagination retains loaded items and offers retry at the failed edge. |
 | Warning alert | Album selection exceeds 1,000 changes, some faces failed to process, cleanup is pending or a task partially failed. Cleanup keeps its retry action even if a retry fails. |
-| Field error | Invalid album or tag names, duplicate tags, invalid filter ranges and oversized upload selections show local guidance without a toast. |
+| Field error | Invalid or duplicate album and tag names, invalid album dates or filter ranges, and oversized upload selections show local guidance without a toast. |
 | Media error | Failed tiles keep their size and offer a local retry. Viewer failures offer retry inside the viewer. No per-image toasts. |
 
 Failed optimistic ratings roll back only the affected photo, with retry

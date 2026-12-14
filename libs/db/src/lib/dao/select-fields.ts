@@ -6,6 +6,9 @@ export const albumSelect = {
   title: true,
   coverId: true,
   pinned: true,
+  featured: true,
+  startDate: true,
+  endDate: true,
 } as const satisfies Prisma.AlbumSelect;
 
 export const photoSelect = {

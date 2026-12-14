@@ -156,6 +156,9 @@ describe('DAO', () => {
         title: true,
         coverId: true,
         pinned: true,
+        featured: true,
+        startDate: true,
+        endDate: true,
         createdAt: true,
         _count: { select: { AlbumPhoto: true } },
         Photo: { select: previewSelect },
@@ -167,6 +170,9 @@ describe('DAO', () => {
         title: string;
         coverId: string | null;
         pinned: boolean;
+        featured: boolean;
+        startDate: Date | null;
+        endDate: Date | null;
         createdAt: Date;
         _count: { AlbumPhoto: number };
         Photo: PreviewPhoto | null;
@@ -252,7 +258,15 @@ describe('DAO', () => {
     expect(updateCover).toHaveBeenCalledExactlyOnceWith({
       where: { albumId: 'album001' },
       data: { coverId: 'photo001' },
-      select: { albumId: true, title: true, coverId: true, pinned: true },
+      select: {
+        albumId: true,
+        title: true,
+        coverId: true,
+        pinned: true,
+        featured: true,
+        startDate: true,
+        endDate: true,
+      },
     });
     expect(rootAddPhotos).not.toHaveBeenCalled();
     expect(rootUpdateCover).not.toHaveBeenCalled();

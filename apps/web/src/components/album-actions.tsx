@@ -1,6 +1,6 @@
 'use client';
 
-import { Ellipsis, ImageOff, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
+import { Ellipsis, ImageOff, Pencil, Pin, PinOff, Star, StarOff, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
@@ -35,27 +35,27 @@ export function AlbumActions({
   const t = useTranslations();
   const notify = useNotify();
   const pinId = `pin:${album.albumId}`;
+  const featureId = `feature:${album.albumId}`;
   const coverId = `cover:${album.albumId}`;
-  const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeDialog = () => {
     setDialog(null);
     triggerRef.current?.focus();
   };
   const pin = useLibraryMutation((pinned: boolean) => api.updateAlbum(album.albumId, { pinned }));
+  const feature = useLibraryMutation((featured: boolean) =>
+    api.updateAlbum(album.albumId, { featured }),
+  );
   const cover = useLibraryMutation(() => api.cover(album.albumId, null));
+  const busy = pin.isPending || feature.isPending || cover.isPending;
 
   return (
     <div className="relative">
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <IconButton
-            ref={triggerRef}
-            label={t('more')}
-            className={className}
-            aria-busy={pin.isPending || cover.isPending}
-          >
-            <ActionIcon busy={pin.isPending || cover.isPending} icon={Ellipsis} />
+          <IconButton ref={triggerRef} label={t('more')} className={className} aria-busy={busy}>
+            <ActionIcon busy={busy} icon={Ellipsis} />
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -77,9 +77,21 @@ export function AlbumActions({
             {album.pinned ? <PinOff /> : <Pin />}
             {t(album.pinned ? 'unpin' : 'pin')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setDialog('rename')}>
+          <DropdownMenuItem
+            disabled={feature.isPending}
+            onSelect={() =>
+              feature.mutate(!album.featured, {
+                onError: (error) => notify.error(featureId, t('errors.feature'), error),
+                onSuccess: () => notify.dismiss(featureId),
+              })
+            }
+          >
+            {album.featured ? <StarOff /> : <Star />}
+            {t(album.featured ? 'unfeatureAlbum' : 'featureAlbum')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDialog('edit')}>
             <Pencil />
-            {t('rename')}
+            {t('editAlbum')}
           </DropdownMenuItem>
           {album.coverId && (
             <DropdownMenuItem
@@ -102,10 +114,9 @@ export function AlbumActions({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {dialog === 'rename' && (
+      {dialog === 'edit' && (
         <AlbumTitleDialog
-          albumId={album.albumId}
-          initialTitle={album.title}
+          album={album}
           defaultOpen
           hideTrigger
           morphFrom={morphFrom}

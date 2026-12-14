@@ -3,6 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
   albumCoverBodySchema,
   albumCreateBodySchema,
+  albumDatesSchema,
   albumDeleteBodySchema,
   albumDtoSchema,
   albumListDtoSchema,
@@ -95,6 +96,17 @@ export const albumRoutes: FastifyPluginAsyncZod<{
       },
     },
     (request) => service.setCover(request.params.albumId, request.body.photoId),
+  );
+
+  api.get(
+    '/:albumId/capture-range',
+    {
+      schema: {
+        params: albumParamsSchema,
+        response: { 200: albumDatesSchema, ...errorResponses },
+      },
+    },
+    (request) => service.captureRange(request.params.albumId),
   );
 
   api.get(

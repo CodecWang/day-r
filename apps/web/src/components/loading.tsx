@@ -157,18 +157,36 @@ export function PhotoGridSkeleton({ picker = false }: { picker?: boolean }) {
   );
 }
 
-export function AlbumGridSkeleton({ grouped }: { grouped: boolean }) {
+export function AlbumGridSkeleton({
+  grouped,
+  gridClassName,
+}: {
+  grouped: boolean;
+  gridClassName?: string;
+}) {
   return (
     <Group>
-      {grouped && <Skeleton className="mb-4 h-5 w-14" />}
-      <div className="grid max-h-dvh grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-3 overflow-hidden sm:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] sm:gap-x-4">
-        {tiles.slice(0, 16).map((i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <Skeleton className="aspect-square rounded-2xl" />
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-3 w-1/3" />
-          </div>
-        ))}
+      {grouped && <Skeleton className="mt-3 mb-7 h-5 w-32" />}
+      <div
+        className={
+          gridClassName ??
+          'grid max-h-dvh grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-3 overflow-hidden sm:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]'
+        }
+      >
+        {tiles.slice(0, 16).map((i) =>
+          !gridClassName && i === 0 ? (
+            <Skeleton
+              key={i}
+              className="col-span-2 row-span-2 min-h-44 rounded-2xl before:block before:aspect-2/1"
+            />
+          ) : (
+            <div key={i} className="flex flex-col gap-2">
+              <Skeleton className="aspect-square rounded-2xl" />
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-1/3" />
+            </div>
+          ),
+        )}
       </div>
     </Group>
   );

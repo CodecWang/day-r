@@ -126,7 +126,7 @@ export function PersonFilter({ ids, onChange }: Selection) {
             {t('add')}
           </Button>
         </DialogTrigger>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto" morphFrom="shell">
           <DialogHeader>
             <DialogTitle>{t('add')}</DialogTitle>
             <DialogDescription>{t('matchAny')}</DialogDescription>

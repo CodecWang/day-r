@@ -9,6 +9,7 @@ import { IconButton } from './icon-button';
 
 export function PageHeader({
   title,
+  subtitle,
   backHref,
   onBackNavigate,
   backButton,
@@ -16,6 +17,7 @@ export function PageHeader({
   children,
 }: {
   title: string;
+  subtitle?: React.ReactNode;
   backHref?: string;
   onBackNavigate?: React.ComponentProps<typeof Link>['onNavigate'];
   backButton?: React.ReactNode;
@@ -39,9 +41,12 @@ export function PageHeader({
             </Link>
           </IconButton>
         )}
-        <h1 className="max-w-[35vw] truncate text-base font-medium sm:text-xl" title={title}>
-          {title}
-        </h1>
+        <div className="max-w-[35vw] min-w-0">
+          <h1 className="truncate text-base font-medium sm:text-xl" title={title}>
+            {title}
+          </h1>
+          {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+        </div>
       </div>
       {center && <div className="absolute left-1/2 hidden -translate-x-1/2 md:block">{center}</div>}
       <div className="flex shrink-0 items-center gap-1">{children}</div>

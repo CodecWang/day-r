@@ -21,8 +21,9 @@ is an `outline` pill linking directly to `/settings/sources` in both galleries.
 Filter reset stays a `ghost` pill with a reset icon. Keep filters accessible.
 Do not duplicate toolbar controls that are unrelated to recovery.
 
-The album toolbar retains its ghost trigger and toolbar origin. Nested creation
-inside another dialog stays independent. Cancel and Save use outline and primary
+The album toolbar retains its ghost trigger and toolbar origin. In the
+[album chooser](album-picker.md#add-to-album), creation is a second step in
+the same dialog. Cancel and Save use outline and primary
 pills in the responsive dialog footer. Dismissal restores focus to the initiating
 control when it still exists.
 

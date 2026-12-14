@@ -11,9 +11,12 @@ datasource db {
 model Album {
   id         Int          @id @default(autoincrement())
   albumId    String       @unique(map: "albumId") @db.Char(8)
-  title      String       @db.Char(64)
+  title      String       @unique(map: "Album_title_key") @db.Char(64)
   coverId    String?      @db.Char(8)
   pinned     Boolean      @default(false)
+  featured   Boolean      @default(false)
+  startDate  DateTime?    @db.Date
+  endDate    DateTime?    @db.Date
   createdAt  DateTime     @default(now()) @db.DateTime(0)
   updatedAt  DateTime     @default(now()) @db.DateTime(0)
   Photo      Photo?       @relation(fields: [coverId], references: [photoId], map: "Album_ibfk_1")

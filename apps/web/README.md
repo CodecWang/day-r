@@ -84,10 +84,13 @@ container network. Existing MySQL/Redis connection ports are unchanged.
   restores focus and keeps the viewer mounted until the transition completes.
   Missing/unready targets fall back to a fade; direct links and reduced motion
   do not invent a thumbnail origin. Image failures expose an explicit retry.
-- Paginated albums with year grouping, pinned albums, creation, renaming,
+- Paginated albums with year grouping, independent pins and featured covers,
+  unique titles, optional dates and manual EXIF date suggestions, creation, editing,
   deletion, and cover selection/clearing. Choose photos in the library to add
   them to an existing or newly created album; uploads inside an album also
-  attach to that album.
+  attach to that album. Each group of three or more albums has one manual
+  showcase; use arrows, swipe, or the left/right keys to switch featured
+  albums. Every album remains in the chronological grid.
 - Upload submission and scan task polling, progress/counts, partial/failure
   states, and cache invalidation when a task finishes. Task IDs survive reloads;
   failed polling has an explicit retry. Dismiss finished/unavailable tasks.

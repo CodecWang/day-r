@@ -3,7 +3,7 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, RotateCcw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
@@ -92,6 +92,14 @@ function AlbumPhotoPicker({
   const [changes, setChanges] = useState<Map<string, boolean>>(() => new Map());
   const [confirmation, setConfirmation] = useState<'remove' | 'discard' | null>(null);
   const confirmationTriggerRef = useRef<HTMLElement | null>(null);
+  const confirmationTitleRef = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (confirmation) confirmationTitleRef.current?.focus();
+    else {
+      confirmationTriggerRef.current?.focus({ preventScroll: true });
+      confirmationTriggerRef.current = null;
+    }
+  }, [confirmation]);
   const completedRef = useRef(false);
   const handoffRef = useRef(false);
   const query = useInfiniteQuery({
@@ -129,9 +137,14 @@ function AlbumPhotoPicker({
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setConfirmation(value);
   };
+  const cancelConfirmation = () => {
+    mutation.reset();
+    setConfirmation(null);
+  };
   const requestClose = () => {
     if (mutation.isPending) return;
-    if (changes.size) showConfirmation('discard');
+    if (confirmation) cancelConfirmation();
+    else if (changes.size) showConfirmation('discard');
     else setOpen(false);
   };
   const save = () => {
@@ -159,8 +172,9 @@ function AlbumPhotoPicker({
     >
       <DialogContent
         morphFrom={morphFrom}
-        morphFrameClassName="w-[64rem]"
-        className="p-0 sm:max-w-5xl"
+        morphResize
+        morphFrameClassName={confirmation ? undefined : 'w-[64rem]'}
+        className={confirmation ? undefined : 'p-0 sm:max-w-5xl'}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (handoffRef.current) return;
@@ -168,11 +182,16 @@ function AlbumPhotoPicker({
           if (completedRef.current) void invalidateLibraryQueries(client);
         }}
       >
-        <div className="flex h-[calc(100dvh-6rem)] min-h-0 min-w-0 flex-col sm:h-[min(48rem,calc(100dvh-6rem))]">
-          <DialogHeader className="shrink-0 p-6 pr-12">
-            <DialogTitle>{t('addPhotosTo', { title: albumTitle })}</DialogTitle>
-            <DialogDescription>{t('addPhotosHint')}</DialogDescription>
-          </DialogHeader>
+        <div
+          hidden={!!confirmation}
+          className="flex h-[calc(100dvh-6rem)] min-h-0 min-w-0 flex-col sm:h-[min(48rem,calc(100dvh-6rem))]"
+        >
+          {!confirmation && (
+            <DialogHeader className="shrink-0 p-6 pr-12">
+              <DialogTitle>{t('addPhotosTo', { title: albumTitle })}</DialogTitle>
+              <DialogDescription>{t('addPhotosHint')}</DialogDescription>
+            </DialogHeader>
+          )}
           <div
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2"
             data-slot="photo-picker-scroll"
@@ -210,7 +229,7 @@ function AlbumPhotoPicker({
             <InfiniteScroll query={query} />
           </div>
           <div className="flex shrink-0 flex-col gap-3 border-t p-4">
-            <ErrorNotice error={mutation.error} />
+            {!confirmation && <ErrorNotice error={mutation.error} />}
             {overLimit && <Alert variant="warning">{t('albumPhotoChangeLimit')}</Alert>}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <output className="text-sm text-muted-foreground">
@@ -268,20 +287,10 @@ function AlbumPhotoPicker({
             </div>
           </div>
         </div>
-        <Dialog
-          open={confirmation !== null}
-          onOpenChange={(value) => {
-            if (!value) setConfirmation(null);
-          }}
-        >
-          <DialogContent
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              confirmationTriggerRef.current?.focus();
-            }}
-          >
+        {confirmation && (
+          <>
             <DialogHeader>
-              <DialogTitle>
+              <DialogTitle ref={confirmationTitleRef} tabIndex={-1}>
                 {t(confirmation === 'discard' ? 'discardChanges' : 'confirmAlbumPhotoRemoval')}
               </DialogTitle>
               <DialogDescription>
@@ -293,28 +302,30 @@ function AlbumPhotoPicker({
                     })}
               </DialogDescription>
             </DialogHeader>
+            <ErrorNotice error={mutation.error} />
             <DialogFooter>
               <Button
                 variant="outline"
                 className="rounded-full"
-                onClick={() => setConfirmation(null)}
+                disabled={mutation.isPending}
+                onClick={cancelConfirmation}
               >
                 {t('cancel')}
               </Button>
-              <Button
+              <ActionButton
+                busy={mutation.isPending}
                 variant="destructive"
                 className="rounded-full"
                 onClick={() => {
                   if (confirmation === 'discard') setOpen(false);
                   else mutation.mutate(undefined);
-                  setConfirmation(null);
                 }}
               >
                 {t(confirmation === 'discard' ? 'discardChanges' : 'confirmAndSave')}
-              </Button>
+              </ActionButton>
             </DialogFooter>
-          </DialogContent>
-        </Dialog>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

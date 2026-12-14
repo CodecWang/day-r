@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
+import { PHOTO_DATE_TIME_ZONE } from '@day-r/dto';
 import type {
   AlbumCreateBody,
   AlbumDto,
@@ -16,6 +17,33 @@ import { NotFoundError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
 import { photoPreview } from './photo-preview.ts';
 
+const captureDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: PHOTO_DATE_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+function albumDto(album: Awaited<ReturnType<typeof requireAlbum>>): AlbumDto {
+  return {
+    albumId: album.albumId,
+    title: album.title,
+    coverId: album.coverId,
+    pinned: album.pinned,
+    featured: album.featured,
+    startDate: album.startDate?.toISOString().slice(0, 10) ?? null,
+    endDate: album.endDate?.toISOString().slice(0, 10) ?? null,
+  };
+}
+
+function albumDates({ startDate, endDate }: AlbumUpdateBody) {
+  if (startDate === undefined) return {};
+  return {
+    startDate: startDate ? new Date(startDate) : null,
+    endDate: endDate && endDate !== startDate ? new Date(endDate) : null,
+  };
+}
+
 async function requireAlbum(dao: ApiDaos, albumId: string) {
   const album = await dao.album.findByAlbumId(albumId);
   if (!album) {
@@ -27,49 +55,74 @@ async function requireAlbum(dao: ApiDaos, albumId: string) {
 export function createAlbumService(database: Database) {
   return {
     async list(query: AlbumListQuery): Promise<AlbumListDto> {
+      const featuredOnly = query.scope === 'featured';
+      const where = featuredOnly ? { featured: true } : undefined;
       const [albums, total] = await Promise.all([
-        database.daos.album.list({
-          orderBy: { createdAt: 'desc' },
-          skip: query.skip,
-          take: query.take,
-        }),
-        database.daos.album.count(),
+        query.sort === 'pinned'
+          ? database.daos.album.list({
+              where,
+              orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }, { albumId: 'desc' }],
+              skip: query.skip,
+              take: query.take,
+            })
+          : database.daos.album.listByDate(query.skip, query.take, featuredOnly),
+        database.daos.album.count(where),
       ]);
-      const groups = groupByDate(albums, (album) => album.createdAt, query.groupBy, 'desc').map(
-        ({ title, items }) => ({
-          title,
-          albums: items.map(({ _count, createdAt, Photo, ...album }) => ({
-            ...album,
-            createdAt: createdAt.toISOString(),
-            photosCount: _count.AlbumPhoto,
-            cover: Photo ? photoPreview(Photo) : null,
-          })),
-        }),
-      );
+      const groups = groupByDate(
+        albums,
+        (album) => album.startDate ?? album.createdAt,
+        query.groupBy,
+        'desc',
+      ).map(({ title, items }) => ({
+        title,
+        albums: items.map(({ _count, createdAt, Photo, ...album }) => ({
+          ...albumDto(album),
+          createdAt: createdAt.toISOString(),
+          photosCount: _count.AlbumPhoto,
+          cover: Photo ? photoPreview(Photo) : null,
+        })),
+      }));
       return { groups, total, skip: query.skip, take: query.take };
     },
 
-    findByAlbumId(albumId: string): Promise<AlbumDto> {
-      return requireAlbum(database.daos, albumId);
+    async findByAlbumId(albumId: string): Promise<AlbumDto> {
+      return albumDto(await requireAlbum(database.daos, albumId));
     },
 
-    create(body: AlbumCreateBody): Promise<AlbumDto> {
-      return database.daos.album.create({
-        title: body.title,
-        albumId: randomBytes(6).toString('base64url'),
-      });
+    async captureRange(albumId: string) {
+      await requireAlbum(database.daos, albumId);
+      const { _min, _max } = await database.daos.album.captureRange(albumId);
+      const startDate = _min.shotTime ? captureDay.format(_min.shotTime) : null;
+      const endDate = _max.shotTime ? captureDay.format(_max.shotTime) : null;
+      return { startDate, endDate: endDate === startDate ? null : endDate };
     },
 
-    update(albumId: string, body: AlbumUpdateBody): Promise<AlbumDto> {
-      return database.daos.album.update(albumId, body);
+    async create(body: AlbumCreateBody): Promise<AlbumDto> {
+      return albumDto(
+        await database.daos.album.create({
+          title: body.title,
+          ...albumDates(body),
+          albumId: randomBytes(6).toString('base64url'),
+        }),
+      );
+    },
+
+    async update(albumId: string, body: AlbumUpdateBody): Promise<AlbumDto> {
+      const { startDate, endDate, ...fields } = body;
+      return albumDto(
+        await database.daos.album.update(albumId, {
+          ...fields,
+          ...albumDates({ startDate, endDate }),
+        }),
+      );
     },
 
     deleteByAlbumIds(albumIds: string[]): Promise<BatchResult> {
       return database.daos.album.deleteByAlbumIds(albumIds);
     },
 
-    setCover(albumId: string, photoId: string | null): Promise<AlbumDto> {
-      return database.daos.album.setCover(albumId, photoId);
+    async setCover(albumId: string, photoId: string | null): Promise<AlbumDto> {
+      return albumDto(await database.daos.album.setCover(albumId, photoId));
     },
 
     addPhotos(albumId: string, photoIds: string[]): Promise<BatchResult> {

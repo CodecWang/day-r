@@ -6,4 +6,4 @@ Photos, album, tag and person details, and [search results](search.md) share the
 - **Viewer:** Clicking a photo opens a linkable preview. Left and right arrow keys navigate. Moving the pointer near an edge reveals the corresponding navigation button unless the viewer is at that end. `Esc` closes details before exiting the viewer.
 - **Details:** Inspect filenames, storage locations, file size, original dimensions, capture metadata and visible [people](people.md). Edit [ratings and tags](ratings-and-tags.md). Each file copy has its own filename and path. Expand the list for more than three copies. Hover to see the full directory; copying includes the filename.
 
-Add photos to albums from the gallery or viewer. Inside an album, select one photo to set its cover. Use the [album picker](album-picker.md) to add and remove members together.
+Use [Add to album](album-picker.md#add-to-album) from the gallery or viewer to choose a destination. Inside an [album](albums.md), select one photo to set its cover or use [Add photos](album-picker.md#add-photos) to add and remove members together.

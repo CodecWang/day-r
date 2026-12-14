@@ -88,10 +88,11 @@ All resource endpoints are under `/api/v1`.
 | GET    | `/photos/upload/:taskId`              | Read upload progress                                      |
 | GET    | `/photos/:photoId/thumbnails?type=md` | Stream an sm/md/lg thumbnail                              |
 | GET    | `/albums`                             | List/group albums with photo counts                       |
-| POST   | `/albums`                             | Create an album with `{ title }`; returns 201             |
+| POST   | `/albums`                             | Create with `{ title, startDate?, endDate? }`; returns 201 |
 | DELETE | `/albums`                             | Delete albums by `{ albumIds }`                           |
 | GET    | `/albums/:albumId`                    | Read an album                                             |
-| PUT    | `/albums/:albumId`                    | Update `{ title?, pinned? }`; at least one required       |
+| PUT    | `/albums/:albumId`                    | Update title, dates, pinned or featured (at least one)    |
+| GET    | `/albums/:albumId/capture-range`      | Suggest dates from non-null EXIF shot times without saving |
 | PUT    | `/albums/:albumId/cover`              | Set/clear cover with `{ photoId: string \| null }`        |
 | GET    | `/albums/:albumId/photos`             | List/group photos restricted to that album                |
 | POST   | `/albums/:albumId/photos`             | Add `{ photoIds }` and use the first as cover             |
@@ -120,13 +121,23 @@ Photo queries support:
 - `take`: integer from `1` to `100`, default `50`.
 
 Album queries support `groupBy=none|year` (default `none`), `skip`, and `take`.
-Albums are ordered by creation time descending. Dates in DTOs are UTC ISO
-strings; group titles use `Asia/Shanghai`. Grouping happens **after pagination**,
+`scope=featured` restricts both results and total to featured albums before
+pagination, independently of pinning.
+The album picker uses `sort=pinned` to put pinned albums first before pagination,
+newest created first within each section. Otherwise albums sort descending by
+start date, falling back to creation time, before pagination. Year grouping
+uses the same start or creation date; cross-year albums appear only once.
+`startDate` and `endDate` are nullable `YYYY-MM-DD` calendar dates; timestamps
+remain UTC ISO strings. Use just a start for a single day. Send both dates
+to replace a range, or a null start to clear it. An end requires a start in
+the request and cannot precede it. Missing EXIF dates yield null suggestions.
+Group titles and capture dates use `Asia/Shanghai`. Grouping happens **after pagination**,
 so groups contain only the current page. Ungrouped nonempty results use one
 group with `title: ""`; empty results are `[]`.
 
 IDs contain 8 URL-safe characters. ID batches accept 1–1000 entries. Album
-titles are trimmed and must contain 1–64 characters. Request objects reject
+titles are trimmed, must contain 1–64 characters and are unique under the
+database collation (409 on conflict). Request objects reject
 unknown fields.
 
 Photo and album lists return `{ groups, total, skip, take }`. The `groups` array

@@ -9,17 +9,32 @@ export const albumParamsSchema = z.strictObject({ albumId: idSchema });
 export const albumListQuerySchema = paginationSchema
   .extend({
     groupBy: z.enum(['none', 'year']).default('none'),
+    sort: z.literal('pinned').optional(),
+    scope: z.literal('featured').optional(),
   })
   .strict();
-export const albumCreateBodySchema = z.strictObject({ title: titleSchema });
+const albumDate = z.iso
+  .date()
+  .refine((date) => date >= '1000-01-01')
+  .nullable();
+export const albumDatesSchema = z.strictObject({ startDate: albumDate, endDate: albumDate });
+const dates = albumDatesSchema.partial().shape;
+function validDates({ startDate, endDate }: Partial<z.infer<typeof albumDatesSchema>>) {
+  return !endDate || (!!startDate && startDate <= endDate);
+}
+export const albumCreateBodySchema = z
+  .strictObject({ title: titleSchema, ...dates })
+  .refine(validDates);
 export const albumUpdateBodySchema = z
   .strictObject({
     title: titleSchema.optional(),
     pinned: z.boolean().optional(),
+    featured: z.boolean().optional(),
+    ...dates,
   })
-  .refine((value) => value.title !== undefined || value.pinned !== undefined, {
-    message: 'Provide title or pinned',
-  });
+  .refine((value) => Object.values(value).some((field) => field !== undefined))
+  .refine((value) => value.endDate === undefined || value.startDate !== undefined)
+  .refine(validDates);
 export const albumDeleteBodySchema = z.strictObject({ albumIds: idListSchema });
 export const albumPhotosBodySchema = z.strictObject({ photoIds: idListSchema });
 export const albumPhotoPickerDtoSchema = photoListDtoSchema.extend({
@@ -50,6 +65,8 @@ export const albumDtoSchema = z.strictObject({
   title: titleSchema,
   coverId: idSchema.nullable(),
   pinned: z.boolean(),
+  featured: z.boolean(),
+  ...albumDatesSchema.shape,
 });
 export const albumSummaryDtoSchema = albumDtoSchema.extend({
   createdAt: z.iso.datetime(),

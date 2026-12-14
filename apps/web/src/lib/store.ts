@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 import { defaultLocale, type AppLocale } from '@/i18n/config';
-import type { PhotoListQuery, TaskDto } from '@day-r/dto';
+import type { AlbumListQuery, PhotoListQuery, TaskDto } from '@day-r/dto';
 
 type GalleryPreferences = {
   arrangement: 'rows' | 'columns' | 'masonry' | 'grid' | 'square';
@@ -21,6 +21,7 @@ export const galleryDefaults: GalleryPreferences = {
 type Preferences = GalleryPreferences & {
   language: AppLocale;
   material: 'glass' | 'solid';
+  albumGroupBy: AlbumListQuery['groupBy'];
   timeline: PhotoListQuery['timeline'];
   orderBy: PhotoListQuery['orderBy'];
   order: PhotoListQuery['order'];
@@ -35,6 +36,8 @@ export const sortDefaults: Pick<Preferences, 'timeline' | 'orderBy' | 'order'> =
 };
 
 type State = Preferences & {
+  albumSlides: Record<string, string>;
+  setAlbumSlide: (group: string, albumId: string) => void;
   viewerActive: boolean;
   setViewerActive: (active: boolean) => void;
   selected: string[];
@@ -54,6 +57,10 @@ export const useAppStore = create<State>()(
     (set) => ({
       language: defaultLocale,
       material: 'glass',
+      albumGroupBy: 'year',
+      albumSlides: {},
+      setAlbumSlide: (group, albumId) =>
+        set(({ albumSlides }) => ({ albumSlides: { ...albumSlides, [group]: albumId } })),
       viewerActive: false,
       setViewerActive: (viewerActive) => set({ viewerActive }),
       ...sortDefaults,
@@ -111,6 +118,7 @@ export const useAppStore = create<State>()(
       partialize: ({
         language,
         material,
+        albumGroupBy,
         timeline,
         orderBy,
         order,
@@ -123,6 +131,7 @@ export const useAppStore = create<State>()(
       }) => ({
         language,
         material,
+        albumGroupBy,
         timeline,
         orderBy,
         order,

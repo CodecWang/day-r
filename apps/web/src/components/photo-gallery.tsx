@@ -80,6 +80,7 @@ type GalleryProps = {
   albumId?: string;
   collection?: { scopeTagId: string } | { scopePersonId: string };
   title?: string;
+  subtitle?: React.ReactNode;
   actions?: React.ReactNode;
   search?: GallerySearch;
 };
@@ -93,7 +94,14 @@ export function PhotoGallery(props: GalleryProps) {
   );
 }
 
-function PhotoGalleryContent({ albumId, collection, title, actions, search }: GalleryProps) {
+function PhotoGalleryContent({
+  albumId,
+  collection,
+  title,
+  subtitle,
+  actions,
+  search,
+}: GalleryProps) {
   const t = useTranslations();
   const upload = useUploadController();
   const state = useAppStore();
@@ -309,6 +317,7 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
         >
           <PageHeader
             title={title ?? t('photos')}
+            subtitle={subtitle}
             backHref={backHref}
             onBackNavigate={backHref ? navigateBackFromCollection : undefined}
             backButton={search ? <SearchExitButton iconOnly /> : undefined}

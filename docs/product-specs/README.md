@@ -11,7 +11,8 @@ These documents describe how DayR works today.
 | [Photo search](search.md) | Find photos by text, tag or person, or open a matching album. |
 | [Photo filters](filters.md) | Combine filters and understand what clearing them preserves. |
 | [Ratings and tags](ratings-and-tags.md) | Edit attributes on one or many photos without losing existing tags. |
-| [Album picker](album-picker.md) | Add and remove library photos or upload new ones. |
+| [Albums](albums.md) | Organize albums by date, pin shortcuts and browse featured covers. |
+| [Album picker](album-picker.md) | Choose a destination album, edit membership or upload new photos. |
 | [Task center](task-center.md) | Track background work and review previous runs. |
 | [People](people.md) | Group faces locally, correct matches and find photos of specific people. |
 

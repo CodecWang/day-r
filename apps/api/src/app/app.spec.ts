@@ -21,7 +21,15 @@ import { app } from './app.ts';
 import type { ApiDaos, Database } from './database.ts';
 import type { IngestionOptions } from './services/ingestion.ts';
 
-const album = { albumId: 'album001', title: 'Travel', coverId: null, pinned: false };
+const album = {
+  albumId: 'album001',
+  title: 'Travel',
+  coverId: null,
+  pinned: false,
+  featured: false,
+  startDate: null,
+  endDate: null,
+};
 const photo = {
   photoId: 'photo001',
   ratio: 1.5,
@@ -45,7 +53,13 @@ function createTestDatabase() {
     album: {
       count: vi.fn<ApiDaos['album']['count']>().mockResolvedValue(1),
       findByAlbumId: vi.fn<ApiDaos['album']['findByAlbumId']>().mockResolvedValue(album),
-      list: vi.fn<ApiDaos['album']['list']>().mockResolvedValue([
+      captureRange: vi.fn<ApiDaos['album']['captureRange']>(),
+      list: vi
+        .fn<ApiDaos['album']['list']>()
+        .mockResolvedValue([
+          { ...album, createdAt: photo.birthTime, _count: { AlbumPhoto: 2 }, Photo: null },
+        ]),
+      listByDate: vi.fn<ApiDaos['album']['listByDate']>().mockResolvedValue([
         {
           ...album,
           createdAt: photo.birthTime,
@@ -1468,7 +1482,7 @@ describe('API', () => {
   });
 
   it('includes safe preview metadata in photo lists and album covers', async () => {
-    vi.mocked(database.daos.album.list).mockResolvedValue([
+    vi.mocked(database.daos.album.listByDate).mockResolvedValue([
       {
         ...album,
         coverId: photo.photoId,
@@ -1552,6 +1566,16 @@ describe('API', () => {
     expect(database.daos.photo.listByAlbumId).not.toHaveBeenCalled();
   });
 
+  it('orders pinned albums before paging the album picker', async () => {
+    const response = await server.inject('/api/v1/albums?sort=pinned&skip=2&take=1');
+    expect(response.statusCode).toBe(200);
+    expect(database.daos.album.list).toHaveBeenCalledWith({
+      orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }, { albumId: 'desc' }],
+      skip: 2,
+      take: 1,
+    });
+  });
+
   it('maps album counts and Shanghai year groups to DTOs', async () => {
     const response = await server.inject('/api/v1/albums?groupBy=year');
 
@@ -1569,6 +1593,72 @@ describe('API', () => {
         ],
       },
     ]);
+  });
+
+  it('groups a cross-year album by its start date and keeps creation time', async () => {
+    vi.mocked(database.daos.album.listByDate).mockResolvedValue([
+      {
+        ...album,
+        featured: true,
+        startDate: new Date('2019-12-31'),
+        endDate: new Date('2020-01-02'),
+        createdAt: photo.birthTime,
+        _count: { AlbumPhoto: 2 },
+        Photo: null,
+      },
+    ]);
+    const response = await server.inject('/api/v1/albums?groupBy=year&skip=10&take=5');
+    expect(database.daos.album.listByDate).toHaveBeenCalledWith(10, 5, false);
+    expect(response.json().groups).toMatchObject([
+      {
+        title: '2019',
+        albums: [
+          {
+            featured: true,
+            startDate: '2019-12-31',
+            endDate: '2020-01-02',
+            createdAt: photo.birthTime.toISOString(),
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('scopes both the album page and total to featured albums', async () => {
+    vi.mocked(database.daos.album.listByDate).mockResolvedValue([]);
+    vi.mocked(database.daos.album.count).mockResolvedValue(1);
+    const response = await server.inject(
+      '/api/v1/albums?scope=featured&groupBy=year&skip=1&take=1',
+    );
+    expect(response.json()).toEqual({ groups: [], total: 1, skip: 1, take: 1 });
+    expect(database.daos.album.listByDate).toHaveBeenCalledWith(1, 1, true);
+    expect(database.daos.album.count).toHaveBeenCalledWith({ featured: true });
+  });
+
+  it('suggests Shanghai capture dates without saving them', async () => {
+    vi.mocked(database.daos.album.captureRange).mockResolvedValue({
+      _min: { shotTime: new Date('2021-12-31T16:00:00Z') },
+      _max: { shotTime: new Date('2022-01-03T15:59:59Z') },
+    });
+    const response = await server.inject('/api/v1/albums/album001/capture-range');
+    expect(response.json()).toEqual({ startDate: '2022-01-01', endDate: '2022-01-03' });
+    expect(database.daos.album.update).not.toHaveBeenCalled();
+  });
+
+  it('saves a single album date and explicitly clears dates without changing the pin', async () => {
+    for (const startDate of ['2020-02-29', null]) {
+      const response = await server.inject({
+        method: 'PUT',
+        url: '/api/v1/albums/album001',
+        payload: { featured: true, startDate },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(database.daos.album.update).toHaveBeenLastCalledWith('album001', {
+        featured: true,
+        startDate: startDate ? new Date(startDate) : null,
+        endDate: null,
+      });
+    }
   });
 
   it('creates albums with a generated ID and a validated title', async () => {
@@ -1820,7 +1910,7 @@ describe('API', () => {
     vi.mocked(database.daos.photo.count).mockResolvedValue(totals.photosCount);
     vi.mocked(database.daos.album.count).mockResolvedValue(totals.albumsCount);
     vi.mocked(database.daos.photo.list).mockResolvedValue([]);
-    vi.mocked(database.daos.album.list).mockResolvedValue([]);
+    vi.mocked(database.daos.album.listByDate).mockResolvedValue([]);
 
     const photos = await server.inject('/api/v1/photos?skip=2000&take=1');
     const albums = await server.inject('/api/v1/albums?skip=2000&take=1');

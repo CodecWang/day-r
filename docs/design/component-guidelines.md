@@ -156,13 +156,17 @@ for document scrolling with manually calculated toolbar transforms.
   filter or details sidebar shifts the toolbar. Reuse `alignToolbar` rather
   than applying a fixed sidebar offset; preserve the closing morph and focus.
   Apply this to selection-mode album picking, deletion and removal dialogs too,
-  in both the library and album galleries. Nested album creation remains a
-  separate normal dialog rather than taking over the toolbar again.
+  in both the library and album galleries. New album is a `morphResize` step
+  inside the album picker. Focus the title input on entry; on dismissal or
+  successful creation return to the grid and focus New album. Keep New album
+  above the scrolling grid. Show pinned albums first, then newest first, with
+  square covers, names and photo counts. Use two or three columns depending
+  on panel space, up to a 480px panel. Selecting a tile adds photos directly.
   Resolve the toolbar offset before mounting the morph frame, so the first
   opening uses the same layout measurements as subsequent openings.
   The viewer enables this for desktop sidebars; narrow-screen modal details
   do not shift its toolbar, so retain the existing viewport-edge placement.
-  Album rename and delete dialogs reuse the same components: album
+  Album edit and delete dialogs reuse the same components: album
   list actions explicitly use the Shell bar, while album-detail actions retain
   their toolbar origin and align with its actual bounds when filters shift it.
   Defer album-list refresh until the delete panel has
@@ -320,7 +324,11 @@ for document scrolling with manually calculated toolbar transforms.
   expands within viewport bounds. The empty-album entry explicitly uses the
   Shell bar, expanding upward and restoring focus to its page trigger on
   dismissal. Panel size alone does not change the toolbar entry's origin.
-  Nested confirmations use normal dialogs.
+  Discard and removal confirmations resize the same dialog to a compact
+  step, keeping its original anchor. Focus the confirmation heading. Cancel,
+  Escape and dismiss return to the picker with scroll, edits and focus intact.
+  Failed removals stay on confirmation for retry. Discard or successful save
+  closes directly to the original bar.
   Keep the picker's content grid item shrinkable (`min-width: 0`) so measured
   photo layouts cannot retain a previous wide viewport's intrinsic width.
   Validate resizing an already-open picker in both directions, including
@@ -576,11 +584,48 @@ Use a primary pill for the empty list's New album action, matching Upload
 and Add photos in empty galleries. Settings is a secondary outline pill.
 New album opens from the Shell bar here, but remains a ghost action with
 a toolbar origin in the header. Use the shared responsive dialog footer
-with outline Cancel and primary Save pills for album titles.
+with outline Cancel and primary Save pills for album details. Retain the
+draft on a title conflict. Both dialogs describe the 1–64 character title
+limit. Align date fields and guidance to the trigger's 12px horizontal inset
+with 12px below the header, as in the filter panel. Put date guidance, inputs and the editor's ghost capture-date
+action inside an initially collapsed section. Resize the same panel when
+toggling dates and summarize any valid date range when collapsed.
+The optional start date determines the year,
+falling back to creation time. Show dates on leads and in album details.
+Only fill dates from photo capture metadata on explicit request; do not
+persist suggestions until Save or overwrite dates when membership changes.
 
 Use an auto-filling grid for regular albums, with a minimum cover width of
-100px on narrow screens and 140px from the `sm` breakpoint. Keep sparse
-groups aligned with full rows. Pinned albums retain their compact 96px strip.
+100px on narrow screens and 140px from the `sm` breakpoint. Use 12px gaps
+in the album grid, pinned row and add-to-album picker. Remember the album
+grouping preference locally, independently of photo grouping; default to year.
+In groups of three or more, one showcase spans two columns and two rows,
+with a wide cover when no cards fit alongside it. Keep smaller groups square.
+Keep every album in the chronological grid, including starred albums. Show
+all featured albums in the showcase independently of loaded grid pages and
+pinning. When none are featured, prefer the first album with a cover, otherwise
+the first album. Use a single showcase for the ungrouped view.
+Alternate the lead cover left and right across eligible years, starting on the
+left. In sparse rows, put the right lead directly after the small cards,
+not against the viewport edge. Collapsing a year does not change the positions of the other covers.
+Overlay title, count and dates on the cover. Never auto-advance. For multiple
+slides show glass arrows on hover or focus (always on touch), accept horizontal
+swipes and focused arrow keys, and keep the grid still. Slide the incoming
+cover over the slower outgoing image, with a short delayed caption reveal.
+Keep controls fixed and move the active marker between clickable dots
+through five slides and a position counter above five. Respect reduced motion
+and remember each group's active album for the current browsing session.
+Keep the add-to-album picker uniform.
+Give pinned albums a separate, horizontally
+scrollable row of landscape covers with titles and photo counts. Label the
+region for assistive technology without a visible heading or tinted container.
+Keep them in their original year as well.
+
+Year sections start expanded. Use a compact ghost pill around the persistent
+chevron, normal-weight body-size year and localized album count. Keep the
+rest of the row inert and the divider full width. Rotate the chevron unless motion is reduced.
+Label the last year's count as loaded while more pages may extend that year.
+Keep the ungrouped grid free of year controls.
 
 ## Incremental Lists
 
