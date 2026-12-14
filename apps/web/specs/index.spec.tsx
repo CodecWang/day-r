@@ -9,7 +9,9 @@ import { timelineEntryAtOffset } from '../src/lib/photo-timeline';
 import { getApiOrigin, getWebPort } from '../src/lib/server-config.mjs';
 import { GET as proxyGet, POST as proxyPost } from '../src/app/api/v1/[...path]/route';
 import { countPhotoFilters, filterGroups, modelsForCameraMakes, parsePhotoFilters, usePhotoFilters } from '../src/hooks/use-photo-filters';
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import { PhotoViewerLoading } from '../src/components/photo-viewer/photo-viewer-loading';
 
 const photo = (photoId: string): PhotoDto => ({
   photoId,
@@ -17,6 +19,51 @@ const photo = (photoId: string): PhotoDto => ({
   ratio: 1.5,
   birthTime: '2026-01-01T00:00:00.000Z',
   thumbnails: [],
+});
+
+describe('viewer loading feedback', () => {
+  const feedback = (pending: boolean) => (
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ loading: 'Loading' }}>
+      {pending && <PhotoViewerLoading />}
+    </NextIntlClientProvider>
+  );
+
+  it('waits 200ms without restarting the delay on a pending rerender', () => {
+    vi.useFakeTimers();
+    const view = render(feedback(true));
+    try {
+      act(() => vi.advanceTimersByTime(199));
+      expect(view.queryByRole('status')).toBeNull();
+      view.rerender(feedback(true));
+      act(() => vi.advanceTimersByTime(1));
+      expect(view.getByRole('status').textContent).toBe('Loading');
+      expect(view.getByText('Loading').classList.contains('sr-only')).toBe(true);
+      view.rerender(feedback(false));
+      expect(view.queryByRole('status')).toBeNull();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels fast waits and gives the next wait its own full delay', () => {
+    vi.useFakeTimers();
+    const view = render(feedback(true));
+    try {
+      act(() => vi.advanceTimersByTime(150));
+      view.rerender(feedback(false));
+      act(() => vi.advanceTimersByTime(100));
+      expect(view.queryByRole('status')).toBeNull();
+      view.rerender(feedback(true));
+      act(() => vi.advanceTimersByTime(199));
+      expect(view.queryByRole('status')).toBeNull();
+      act(() => vi.advanceTimersByTime(1));
+      expect(view.getByRole('status').textContent).toBe('Loading');
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('photo filter requests', () => {

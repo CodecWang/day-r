@@ -635,6 +635,12 @@ function PhotoGalleryContent({
             id={viewerId}
             ids={photos.map((photo) => photo.photoId)}
             photos={photos}
+            offsets={offsets}
+            total={total}
+            hasNextPage={query.hasNextPage}
+            isFetchingNextPage={query.isFetchingNextPage}
+            nextPageError={query.isFetchNextPageError ? query.error : null}
+            onLoadNextPage={() => void query.fetchNextPage({ cancelRefetch: false })}
             origin={openingSource?.thumbnail?.id === viewerId ? openingSource : null}
             getSource={getSource}
             onDisplayChange={setHiddenPhoto}

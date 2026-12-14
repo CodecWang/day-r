@@ -1,5 +1,3 @@
-'use client';
-
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Aperture,
@@ -41,6 +39,7 @@ import {
   type ImageOrigin,
   type ViewerFrame,
 } from './photo-viewer-image';
+import { PhotoViewerLoading } from './photo-viewer-loading';
 
 import styles from './photo-viewer.module.css';
 
@@ -53,6 +52,12 @@ export function PhotoViewer({
   origin,
   getSource,
   onDisplayChange,
+  offsets,
+  total,
+  hasNextPage,
+  isFetchingNextPage,
+  nextPageError,
+  onLoadNextPage,
 }: {
   id: string;
   ids: string[];
@@ -62,6 +67,12 @@ export function PhotoViewer({
   origin: ImageOrigin | null;
   getSource: (id: string, scroll?: boolean) => ImageOrigin | null;
   onDisplayChange: (id: string | null) => void;
+  offsets: ReadonlyMap<string, number>;
+  total: number | undefined;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  nextPageError: Error | null;
+  onLoadNextPage: () => void;
 }) {
   const t = useTranslations();
   const format = useFormatter();
@@ -98,6 +109,7 @@ export function PhotoViewer({
   const [bounds, setBounds] = useState<ImageBounds | null>(null);
   const [closingOrigin, setClosingOrigin] = useState<ImageOrigin | null | undefined>();
   const closeRequestedRef = useRef(false);
+  const pendingNextRef = useRef(false);
   const [transitioning, setTransitioning] = useState(false);
   const finishClose = () => {
     onDisplayChange(null);
@@ -143,10 +155,16 @@ export function PhotoViewer({
     queryKey: ['photo', displayedId],
     queryFn: ({ signal }) => api.photo(displayedId, signal),
   });
-  const index = ids.indexOf(displayedId);
+  const photoOffset = offsets.get(displayedId);
   const requestedIndex = ids.indexOf(id);
   const previous = requestedIndex > 0 ? ids[requestedIndex - 1] : undefined;
   const next = requestedIndex >= 0 ? ids[requestedIndex + 1] : undefined;
+  const canLoadNext = requestedIndex >= 0 && !next && hasNextPage;
+  const loading =
+    present &&
+    ((canLoadNext && isFetchingNextPage) ||
+      (query.isPending && !showDetails) ||
+      (imageQuery.isPending && !metadataQuery.isError));
   const close = () => {
     if (!present || closeRequestedRef.current) return;
     closeRequestedRef.current = true;
@@ -163,16 +181,40 @@ export function PhotoViewer({
     const position = ids.indexOf(requestedRef.current);
     const target = position >= 0 ? ids[position + direction] : undefined;
     if (target) {
+      pendingNextRef.current = false;
       clearTimeout(ratingTimerRef.current);
       setRatingFeedback(null);
       requestedRef.current = target;
       onNavigate(target);
+    } else if (direction > 0 && position >= 0 && hasNextPage) {
+      pendingNextRef.current = true;
+      if (!isFetchingNextPage) onLoadNextPage();
     }
   };
 
   useEffect(() => {
     requestedRef.current = id;
+    pendingNextRef.current = false;
   }, [id]);
+
+  useEffect(() => {
+    if (!pendingNextRef.current) return;
+    if (!present || closeRequestedRef.current) {
+      pendingNextRef.current = false;
+      return;
+    }
+    const position = ids.indexOf(requestedRef.current);
+    const target = position >= 0 ? ids[position + 1] : undefined;
+    if (target) {
+      pendingNextRef.current = false;
+      clearTimeout(ratingTimerRef.current);
+      setRatingFeedback(null);
+      requestedRef.current = target;
+      onNavigate(target);
+    } else if (!hasNextPage && !isFetchingNextPage) {
+      pendingNextRef.current = false;
+    }
+  }, [ids, hasNextPage, isFetchingNextPage, onNavigate, present]);
 
   useEffect(() => {
     if (present) closeRequestedRef.current = false;
@@ -325,7 +367,7 @@ export function PhotoViewer({
               event.preventDefault();
               navigate(-1);
             }
-            if (event.key === 'ArrowRight' && next) {
+            if (event.key === 'ArrowRight' && (next || canLoadNext)) {
               event.preventDefault();
               navigate(1);
             }
@@ -463,58 +505,66 @@ export function PhotoViewer({
                 animate={{ opacity: present ? 1 : 0 }}
                 transition={{ duration: reduced ? 0 : 0.15 }}
               >
-                <div className="absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex justify-center">
-                  {activeRatingFeedback ? (
-                    <m.output
-                      data-slot="viewer-rating"
-                      data-rating={activeRatingFeedback.rating ?? 0}
-                      data-visible={activeRatingFeedback.visible}
-                      aria-busy={ratingMutation.isPending}
-                      aria-hidden={!activeRatingFeedback.visible}
-                      className="glass flex items-center gap-1 px-3 py-1.5"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: activeRatingFeedback.visible ? 1 : 0 }}
-                      transition={{
-                        duration: reduced ? 0 : activeRatingFeedback.visible ? 0.12 : 0.35,
-                        ease: activeRatingFeedback.visible ? 'easeOut' : 'easeInOut',
-                      }}
-                      onAnimationComplete={() => {
-                        if (!activeRatingFeedback.visible) {
-                          setRatingFeedback((current) =>
-                            current?.visible === false ? null : current,
-                          );
-                        }
-                      }}
-                    >
-                      <span className="sr-only">
-                        {activeRatingFeedback.rating === null
-                          ? t('photoAttributes.unrated')
-                          : t('photoAttributes.stars', { count: activeRatingFeedback.rating })}
-                      </span>
-                      {[1, 2, 3, 4, 5].map((value) => (
-                        <Star
-                          key={value}
-                          aria-hidden="true"
-                          className="size-4"
-                          fill={
-                            activeRatingFeedback.rating !== null &&
-                            value <= activeRatingFeedback.rating
-                              ? 'currentColor'
-                              : 'none'
-                          }
-                        />
-                      ))}
-                    </m.output>
-                  ) : (
-                    <span
-                      data-slot="viewer-counter"
-                      className={`${styles.chrome} glass px-3 py-1.5 text-xs text-foreground tabular-nums`}
-                    >
-                      {index >= 0
-                        ? `${format.number(index + 1)} / ${format.number(ids.length)}`
-                        : displayedId}
-                    </span>
+                <div className="absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-2">
+                  {nextPageError && canLoadNext && (
+                    <div className="pointer-events-auto w-full max-w-xl px-4">
+                      <ErrorNotice error={nextPageError} retry={onLoadNextPage} />
+                    </div>
                   )}
+                  {loading && <PhotoViewerLoading />}
+                  <div className="flex justify-center">
+                    {activeRatingFeedback ? (
+                      <m.output
+                        data-slot="viewer-rating"
+                        data-rating={activeRatingFeedback.rating ?? 0}
+                        data-visible={activeRatingFeedback.visible}
+                        aria-busy={ratingMutation.isPending}
+                        aria-hidden={!activeRatingFeedback.visible}
+                        className="glass flex items-center gap-1 px-3 py-1.5"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: activeRatingFeedback.visible ? 1 : 0 }}
+                        transition={{
+                          duration: reduced ? 0 : activeRatingFeedback.visible ? 0.12 : 0.35,
+                          ease: activeRatingFeedback.visible ? 'easeOut' : 'easeInOut',
+                        }}
+                        onAnimationComplete={() => {
+                          if (!activeRatingFeedback.visible) {
+                            setRatingFeedback((current) =>
+                              current?.visible === false ? null : current,
+                            );
+                          }
+                        }}
+                      >
+                        <span className="sr-only">
+                          {activeRatingFeedback.rating === null
+                            ? t('photoAttributes.unrated')
+                            : t('photoAttributes.stars', { count: activeRatingFeedback.rating })}
+                        </span>
+                        {[1, 2, 3, 4, 5].map((value) => (
+                          <Star
+                            key={value}
+                            aria-hidden="true"
+                            className="size-4"
+                            fill={
+                              activeRatingFeedback.rating !== null &&
+                              value <= activeRatingFeedback.rating
+                                ? 'currentColor'
+                                : 'none'
+                            }
+                          />
+                        ))}
+                      </m.output>
+                    ) : (
+                      <span
+                        data-slot="viewer-counter"
+                        className={`${styles.chrome} glass px-3 py-1.5 text-xs text-foreground tabular-nums`}
+                      >
+                        {photoOffset !== undefined && total !== undefined
+                          ? `${format.number(photoOffset + 1)} / ${format.number(total)}`
+                          : displayedId}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {previous && (
                   <div
@@ -532,25 +582,20 @@ export function PhotoViewer({
                     </IconButton>
                   </div>
                 )}
-                {next && (
+                {(next || canLoadNext) && (
                   <div
                     data-slot="viewer-navigation"
                     className={`${styles.navigation} pointer-events-auto absolute inset-y-0 right-0 z-10 flex w-32 items-center justify-end pr-3 sm:pr-4`}
                   >
                     <IconButton
-                      label={t('next')}
-                      disabled={!present}
+                      label={nextPageError && canLoadNext ? t('retry') : t('next')}
+                      disabled={!present || (canLoadNext && isFetchingNextPage)}
                       tabIndex={-1}
                       className="glass transition-opacity duration-150 motion-reduce:transition-none"
                       onClick={() => navigate(1)}
                     >
                       <ChevronRight />
                     </IconButton>
-                  </div>
-                )}
-                {((query.isPending && !showDetails) || imageQuery.isPending) && (
-                  <div className="absolute bottom-4 left-4">
-                    <Loading />
                   </div>
                 )}
                 {(imageQuery.error ||

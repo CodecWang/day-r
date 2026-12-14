@@ -179,6 +179,12 @@ for document scrolling with manually calculated toolbar transforms.
 - Place the current/total photo count at the bottom center of the preview,
   following the header's exact visibility, focus/hover exceptions, and fades.
   Keep it inside the resized preview and above the bottom safe area.
+- Show an icon-only loading indicator above the count at the bottom center,
+  after 200ms of waiting, with localized text for screen readers. Share this
+  indicator across pagination and image loading, keep it visible independently
+  of header auto-hide, and remove it when waiting ends. Keep navigation chevrons
+  unchanged; disable only the direction awaiting a page. Do not blank the
+  current photo or block returning and closing.
 - Number keys `1`–`5` set the displayed photo's rating; repeating its current
   rating clears it. Reuse the details editor's save/cache behavior and pending
   protection. Update the rating optimistically, without a loading spinner;
