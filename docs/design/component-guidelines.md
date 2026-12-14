@@ -536,6 +536,8 @@ groups aligned with full rows. Pinned albums retain their compact 96px strip.
 
 ## Incremental Lists
 
+- Keep each photo's BlurHash visible until the thumbnail can replace it at
+  full opacity. Do not expose the tile background between the two.
 - Photo galleries, album lists, and the album picker automatically request the
   next page when their bottom sentinel becomes visible or approaches the
   viewport. Use the shared InfiniteScroll component rather than a load-more

@@ -3,7 +3,7 @@
 import { decode, isBlurhashValid } from 'blurhash';
 import { useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
 import { thumbnailUrl } from '@/lib/api';
@@ -83,7 +83,7 @@ export function PhotoImage({
     };
   }, [id, src, visible, attempt, commit]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!hash) return;
     const validity = isBlurhashValid(hash);
     if (!validity.result) {
@@ -120,7 +120,8 @@ export function PhotoImage({
           loading={large ? 'eager' : 'lazy'}
           decoding="async"
           className={cn(
-            'relative h-full w-full transition-opacity',
+            'relative h-full w-full',
+            !hash && 'transition-opacity motion-reduce:transition-none',
             imageFit === 'contain' ? 'object-contain' : 'object-cover',
             !painted && 'opacity-0',
           )}

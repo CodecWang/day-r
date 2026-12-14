@@ -571,6 +571,56 @@ async function mockApi(
   return pagination;
 }
 
+test('refresh and shell navigation skip the startup label and keep thumbnails covered', async ({
+  page,
+}) => {
+  const { membership } = await mockApi(page, 20);
+  membership.clear();
+  membership.add('p0000001');
+  await page.goto('/photos');
+  const response = await page.reload();
+  expect(await response?.text()).not.toContain('DayR…');
+  const tiles = page.locator('[data-photo-id]');
+  await expect(tiles).toHaveCount(20);
+  const shell = await page.locator('[data-slot="shell-bar"]').elementHandle();
+  for (const path of ['/settings', '/explore', '/photos', '/albums']) {
+    await page.locator(`[data-slot="shell-bar"] a[href="${path}"]`).click();
+    await expect(page).toHaveURL(path);
+    expect(await shell.evaluate((element) => element.isConnected)).toBe(true);
+  }
+
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/albums/album001', async (route) => {
+    await pending;
+    await route.fallback();
+  });
+  await page.evaluate(() => {
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if (![...record.removedNodes].some((node) => node instanceof HTMLCanvasElement)) continue;
+        if (!(record.target instanceof Element) || !record.target.closest('[data-photo-id]'))
+          continue;
+        const image = record.target.querySelector('img');
+        if (!image) continue;
+        document.body.dataset.swapOpacity = getComputedStyle(image).opacity;
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  try {
+    await page.locator('a[href="/albums/album001"]').first().click();
+    await expect(tiles).toHaveCount(1);
+    await expect(tiles.locator('img')).toBeVisible();
+    await expect(page.locator('body')).toHaveAttribute('data-swap-opacity', '1');
+  } finally {
+    release();
+  }
+});
+
 test('people: offline activation, person details, suggestion links, viewer names and disable', async ({
   page,
 }) => {

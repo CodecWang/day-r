@@ -66,7 +66,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   const language = useAppStore((state) => state.language);
   const material = useAppStore((state) => state.material);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dataset.material = material;
   }, [language, material]);
@@ -82,9 +82,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         >
           <LazyMotion features={loadMotionFeatures} strict>
             <MotionConfig reducedMotion="user">
-              <TooltipProvider delayDuration={350}>
-                {ready ? children : <output className="block p-8">DayR…</output>}
-              </TooltipProvider>
+              <TooltipProvider delayDuration={350}>{ready ? children : null}</TooltipProvider>
             </MotionConfig>
           </LazyMotion>
         </NextIntlClientProvider>
