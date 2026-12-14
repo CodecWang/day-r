@@ -56,6 +56,8 @@ or opening photos. Direct search links without an origin return to Photos.
 Entering, reloading, or returning to search results activates the input mode
 without stealing focus or opening suggestions; explicit Shell search activation
 focuses the field. Users can still collapse it manually.
+Press `/` to open or refocus Shell search without changing the draft. Leave
+typing, IME composition, modified shortcuts, dialogs and the viewer alone.
 Keep "Exit search" in the result header rather than duplicating it in the empty
 state. The empty-state "Clear filters" action clears filters, not the query.
 Both search and the result toolbar use the same filter panel.

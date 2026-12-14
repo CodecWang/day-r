@@ -9,6 +9,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   Suspense,
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -122,12 +123,46 @@ function ShellDock({
   const dockRef = useRef<HTMLDivElement>(null);
   const navigationRef = useRef<HTMLDivElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef(false);
   const previousPathRef = useRef(pathname);
   const pendingSearchEntryRef = useRef(false);
   const pendingAlbumRef = useRef<string | null>(null);
   const viewingPhoto = params.has('photo');
   const searching = searchMode !== 'closed' && !expanded && !viewingPhoto;
+
+  useEffect(() => {
+    if (expanded || viewingPhoto) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== '/' ||
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      )
+        return;
+      const target = event.target;
+      if (
+        navigationRef.current?.closest('[inert], [aria-hidden="true"]') ||
+        (target instanceof HTMLElement &&
+          (target.isContentEditable ||
+            target.closest(
+              'input, textarea, select, [role="textbox"], [role="combobox"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]',
+            )))
+      )
+        return;
+      event.preventDefault();
+      if (searching) searchInputRef.current?.focus({ preventScroll: true });
+      else setSearchMode('focused');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [expanded, viewingPhoto, searching, setSearchMode]);
 
   useLayoutEffect(() => {
     if (previousPathRef.current !== pathname) {
@@ -229,6 +264,7 @@ function ShellDock({
             {searching ? (
               <ShellSearch
                 key="search"
+                inputRef={searchInputRef}
                 iconId={iconId}
                 focusOnOpen={searchMode === 'focused'}
                 filterOpen={onSearchPage && filterOpen}
@@ -341,6 +377,7 @@ function ShellNavigation({
       <IconButton
         ref={searchButtonRef}
         label={t('photoSearch.title')}
+        aria-keyshortcuts="/"
         aria-expanded={false}
         aria-current={pathname === SEARCH_PATH ? 'page' : undefined}
         variant={pathname === SEARCH_PATH ? 'secondary' : 'ghost'}

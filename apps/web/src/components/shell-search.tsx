@@ -1,5 +1,3 @@
-'use client';
-
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, History, Images, ListFilter, Search, Tag, X } from 'lucide-react';
 import { useIsPresent, useReducedMotion } from 'motion/react';
@@ -14,6 +12,7 @@ import {
   useState,
   type KeyboardEvent,
   type Ref,
+  type RefObject,
 } from 'react';
 
 import { api } from '@/lib/api';
@@ -29,6 +28,7 @@ import { morphTransition } from './ui/morph-origin';
 
 export function ShellSearch({
   ref,
+  inputRef,
   committed,
   iconId,
   focusOnOpen,
@@ -40,6 +40,7 @@ export function ShellSearch({
   onDismiss,
 }: {
   ref?: Ref<HTMLFormElement>;
+  inputRef: RefObject<HTMLInputElement | null>;
   committed: PhotoSearchQuery;
   iconId: string;
   focusOnOpen: boolean;
@@ -55,7 +56,6 @@ export function ShellSearch({
   const filter = useContext(SearchFilterContext);
   const reducedMotion = useReducedMotion();
   const present = useIsPresent();
-  const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const composingRef = useRef(false);
   const panelId = useId();
@@ -82,7 +82,7 @@ export function ShellSearch({
 
   useLayoutEffect(() => {
     if (focusOnOpen) inputRef.current?.focus({ preventScroll: true });
-  }, [focusOnOpen]);
+  }, [focusOnOpen, inputRef]);
   useEffect(() => {
     if (!term || !panelOpen) return;
     const timer = window.setTimeout(() => setDebounced(term), 180);
@@ -98,7 +98,7 @@ export function ShellSearch({
     };
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
-  }, [present, onDismiss]);
+  }, [present, onDismiss, inputRef]);
 
   const finish = (search: PhotoSearchQuery, tagName?: string) => {
     setDraft(search.q ?? '');
@@ -162,6 +162,7 @@ export function ShellSearch({
           <InputGroup className="h-9 rounded-full border-transparent bg-transparent shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-transparent has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-transparent">
             <InputGroupInput
               ref={inputRef}
+              aria-keyshortcuts="/"
               aria-label={t('title')}
               aria-controls={panelOpen ? panelId : undefined}
               placeholder={t('placeholder')}

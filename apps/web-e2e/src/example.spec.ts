@@ -674,6 +674,33 @@ test('photo search: resolves escaped tag names and never broadens invalid tag li
   await expect(photos).toHaveCount(0);
 });
 
+test('photo search: slash opens or refocuses search without intercepting typing', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  const input = page.getByRole('search').getByRole('textbox');
+  await expect(page.getByRole('button', { name: '搜索照片', exact: true })).toBeVisible();
+  await page.keyboard.press('Control+/');
+  await expect(input).toHaveCount(0);
+  await page.keyboard.press('/');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await input.press('/');
+  await expect(input).toHaveValue('/');
+  await input.fill('img_1');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/search\?q=img_1$/);
+  await page.getByRole('heading', { name: '「img_1」的搜索结果' }).click();
+  await page.keyboard.press('/');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('img_1');
+  await input.fill('draft');
+  await page.getByRole('heading', { name: '「img_1」的搜索结果' }).click();
+  await page.keyboard.press('/');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('draft');
+  await expect(page.locator('[data-slot="photo-search-suggestions"]')).toBeVisible();
+});
+
 test('photo search: cancels outside the Shell only away from search results', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
@@ -697,6 +724,7 @@ test('photo search: cancels outside the Shell only away from search results', as
     await expect(panel).toHaveCount(0);
     await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
     await expect(page.getByRole('dialog', { name: '照片信息', exact: true })).toBeFocused();
+    await page.keyboard.press('/');
     await expect(search).toHaveCount(0);
   }
   await page.goto('/photos');
