@@ -1,85 +1,359 @@
 'use client';
 
-import { useReducedMotion } from 'motion/react';
+import { Search } from 'lucide-react';
+import { AnimatePresence, LayoutGroup, useIsPresent, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useId, useMemo, useRef, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import {
+  Suspense,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 
+import {
+  SEARCH_PATH,
+  SearchFilterContext,
+  searchHref,
+  updateGalleryHistory,
+  withSearchQuery,
+} from '@/lib/photo-search';
 import { cn } from '@/lib/utils';
+import type { PhotoSearchQuery } from '@day-r/dto';
 
+import { IconButton } from './icon-button';
+import { SIDE_PANEL_WIDTH, useSidePanelDesktop } from './responsive-side-panel';
+import { ShellSearch } from './shell-search';
 import { TaskBar } from './task-bar';
 import { TaskProvider } from './tasks';
 import { morphTransition, ShellAnchorContext } from './ui/morph-origin';
 
-export function Shell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const t = useTranslations();
-  const layoutId = useId();
-  const navigationRef = useRef<HTMLElement>(null);
-  const reducedMotion = useReducedMotion();
+type SearchMode = 'closed' | 'idle' | 'focused';
 
+export function Shell({ children }: { children: React.ReactNode }) {
+  const layoutId = useId();
+  const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
-  const anchor = useMemo(() => ({ layoutId, setExpanded }), [layoutId]);
+  const [searchMode, setSearchMode] = useState<SearchMode>('closed');
+  const [filter, setFilter] = useState({ path: '', fromShell: false });
+  const filterOpen = filter.path === pathname;
+  const shellTriggerRef = useRef<HTMLButtonElement>(null);
+  const anchor = useMemo(
+    () => ({
+      layoutId,
+      setExpanded: (open: boolean) => {
+        setExpanded(open);
+        if (open) setSearchMode('closed');
+      },
+    }),
+    [layoutId],
+  );
+  const showFilter = useCallback(
+    (fromShell: boolean) => setFilter({ path: fromShell ? SEARCH_PATH : pathname, fromShell }),
+    [pathname],
+  );
+  const closeFilter = useCallback(
+    () => setFilter((previous) => (previous.path ? { ...previous, path: '' } : previous)),
+    [],
+  );
 
   return (
     <TaskProvider>
       <ShellAnchorContext value={anchor}>
-        <main className="min-h-dvh pb-[env(safe-area-inset-bottom)]">{children}</main>
-        <m.div
-          layout
-          layoutRoot
-          data-slot="shell-dock"
-          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2"
+        <SearchFilterContext
+          value={{
+            open: filterOpen,
+            fromShell: filter.fromShell && searchMode !== 'closed',
+            shellTriggerRef,
+            show: showFilter,
+            close: closeFilter,
+          }}
         >
-          <m.nav
-            ref={navigationRef}
-            tabIndex={-1}
-            layout
-            layoutRoot
-            data-slot="shell-bar"
-            data-expanded={expanded}
-            aria-label={t('library')}
-            className="relative isolate flex w-max items-center rounded-full border border-transparent p-1"
-          >
-            <m.div
-              data-slot="shell-surface"
-              layoutId={layoutId}
-              className="glass pointer-events-none absolute inset-0 -z-10 shadow-[0_8px_40px_-8px_#0003]"
-              style={{ borderRadius: 24 }}
-              transition={morphTransition}
-            />
-            <m.div
-              data-slot="shell-content"
-              className="flex items-center gap-1"
-              inert={expanded}
-              aria-hidden={expanded || undefined}
-              initial={false}
-              animate={{ opacity: expanded ? 0 : 1 }}
-              transition={{
-                duration: reducedMotion ? 0 : 0.12,
-                delay: reducedMotion || expanded ? 0 : 0.08,
-              }}
-            >
-              {(['photos', 'albums', 'settings'] as const).map((key) => (
-                <Link
-                  key={key}
-                  href={`/${key}`}
-                  aria-current={pathname.startsWith(`/${key}`) ? 'page' : undefined}
-                  className={cn(
-                    'flex h-9 items-center justify-center rounded-full px-2 text-sm transition-colors hover:bg-muted focus-visible:outline-offset-0 sm:px-4',
-                    pathname.startsWith(`/${key}`) && 'bg-muted font-medium',
-                  )}
-                >
-                  {t(key)}
-                </Link>
-              ))}
-            </m.div>
-          </m.nav>
-          <TaskBar onIdleClose={() => navigationRef.current?.focus()} />
-        </m.div>
+          <main className="min-h-dvh pb-[env(safe-area-inset-bottom)]">{children}</main>
+          <LayoutGroup>
+            <Suspense>
+              <ShellDock
+                layoutId={layoutId}
+                expanded={expanded}
+                filterOpen={filterOpen}
+                searchMode={searchMode}
+                setSearchMode={setSearchMode}
+                showFilter={showFilter}
+                closeFilter={closeFilter}
+              />
+            </Suspense>
+          </LayoutGroup>
+        </SearchFilterContext>
       </ShellAnchorContext>
     </TaskProvider>
+  );
+}
+
+function ShellDock({
+  layoutId,
+  expanded,
+  filterOpen,
+  searchMode,
+  setSearchMode,
+  showFilter,
+  closeFilter,
+}: {
+  layoutId: string;
+  expanded: boolean;
+  filterOpen: boolean;
+  searchMode: SearchMode;
+  setSearchMode: (mode: SearchMode) => void;
+  showFilter: (fromShell: boolean) => void;
+  closeFilter: () => void;
+}) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const router = useRouter();
+  const onSearchPage = pathname === SEARCH_PATH;
+  const desktop = useSidePanelDesktop();
+  const reducedMotion = useReducedMotion();
+  const iconId = useId();
+  const dockRef = useRef<HTMLDivElement>(null);
+  const navigationRef = useRef<HTMLDivElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef(false);
+  const previousPathRef = useRef(pathname);
+  const pendingSearchEntryRef = useRef(false);
+  const pendingAlbumRef = useRef<string | null>(null);
+  const viewingPhoto = params.has('photo');
+  const searching = searchMode !== 'closed' && !expanded && !viewingPhoto;
+
+  useLayoutEffect(() => {
+    if (previousPathRef.current !== pathname) {
+      if (pendingAlbumRef.current === pathname) {
+        window.history.replaceState({ albumDepth: 1 }, '');
+      }
+      pendingAlbumRef.current = null;
+    }
+    if (onSearchPage && pendingSearchEntryRef.current) {
+      pendingSearchEntryRef.current = false;
+      window.history.replaceState({ photoSearchDepth: 1 }, '');
+    }
+    const leavingGallery = previousPathRef.current !== pathname && !onSearchPage;
+    if (leavingGallery) closeFilter();
+    if (viewingPhoto || leavingGallery) {
+      setSearchMode('closed');
+    } else if (onSearchPage) {
+      setSearchMode('idle');
+    }
+    previousPathRef.current = pathname;
+  }, [pathname, onSearchPage, closeFilter, setSearchMode, viewingPhoto]);
+
+  useLayoutEffect(() => {
+    if (!searching && restoreFocusRef.current) {
+      restoreFocusRef.current = false;
+      searchButtonRef.current?.focus();
+    }
+  }, [searching]);
+
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const dock = dockRef.current;
+    if (!searching || !viewport || !dock) return;
+    const positionDock = () => {
+      const bottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      dock.style.setProperty('--shell-keyboard', `${bottom}px`);
+      dock.style.setProperty('--shell-viewport-height', `${viewport.height}px`);
+    };
+    positionDock();
+    viewport.addEventListener('resize', positionDock);
+    viewport.addEventListener('scroll', positionDock);
+    return () => {
+      viewport.removeEventListener('resize', positionDock);
+      viewport.removeEventListener('scroll', positionDock);
+      dock.style.removeProperty('--shell-keyboard');
+      dock.style.removeProperty('--shell-viewport-height');
+    };
+  }, [searching]);
+
+  const submit = (query: PhotoSearchQuery, tagName?: string) => {
+    if (!onSearchPage && !query.q && !tagName) return;
+    const current = new URLSearchParams(onSearchPage ? window.location.search : '');
+    const href = searchHref(withSearchQuery(current, query, tagName));
+    if (href !== window.location.pathname + window.location.search) {
+      if (onSearchPage) {
+        updateGalleryHistory('photoSearchDepth', href);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      } else {
+        pendingSearchEntryRef.current = true;
+        router.push(href);
+      }
+    }
+  };
+
+  return (
+    <m.div layout layoutRoot layoutScroll className="pointer-events-none fixed inset-0 z-40">
+      <m.div
+        ref={dockRef}
+        layout
+        transition={reducedMotion ? { duration: 0 } : morphTransition}
+        data-slot="shell-dock"
+        style={{ left: filterOpen && desktop ? `calc(50% - ${SIDE_PANEL_WIDTH / 2}px)` : '50%' }}
+        className={cn(
+          'pointer-events-auto absolute bottom-[calc(var(--shell-keyboard,0px)+max(1rem,env(safe-area-inset-bottom)))] flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-end gap-2',
+          searching && 'w-[min(34rem,calc(100%-2rem))]',
+        )}
+      >
+        <m.div
+          ref={navigationRef}
+          tabIndex={-1}
+          layout
+          layoutAnchor={{ x: 0, y: 1 }}
+          transition={reducedMotion ? { duration: 0 } : morphTransition}
+          data-slot="shell-bar"
+          data-expanded={expanded}
+          className={cn(
+            'group/shell relative isolate flex min-w-0 items-center rounded-full border border-transparent p-1',
+            searching ? 'flex-1' : 'w-max',
+          )}
+        >
+          <m.div
+            data-slot="shell-surface"
+            layoutId={layoutId}
+            className="glass pointer-events-none absolute inset-0 -z-10 shadow-[0_8px_40px_-8px_#0003] group-has-[[data-slot=input-group-control]:focus-visible]/shell:ring-2 group-has-[[data-slot=input-group-control]:focus-visible]/shell:ring-ring/50"
+            style={{ borderRadius: 24 }}
+            transition={reducedMotion ? { duration: 0 } : morphTransition}
+          />
+          <AnimatePresence initial={false} mode="popLayout">
+            {searching ? (
+              <ShellSearch
+                key="search"
+                iconId={iconId}
+                focusOnOpen={searchMode === 'focused'}
+                filterOpen={onSearchPage && filterOpen}
+                committed={
+                  onSearchPage
+                    ? {
+                        q: params.get('q') ?? undefined,
+                      }
+                    : {}
+                }
+                onSubmit={submit}
+                onDismiss={() => {
+                  if (!onSearchPage) setSearchMode('closed');
+                }}
+                onAlbum={(albumId) => {
+                  setSearchMode('closed');
+                  const href = `/albums/${encodeURIComponent(albumId)}`;
+                  if (href !== pathname) pendingAlbumRef.current = href;
+                  router.push(href);
+                }}
+                onFilter={() => {
+                  showFilter(true);
+                  if (!onSearchPage) {
+                    pendingSearchEntryRef.current = true;
+                    router.push(SEARCH_PATH);
+                  }
+                }}
+                onClose={() => {
+                  restoreFocusRef.current = true;
+                  setSearchMode('closed');
+                }}
+              />
+            ) : (
+              <ShellNavigation
+                key="navigation"
+                iconId={iconId}
+                pathname={pathname}
+                expanded={expanded}
+                onSearch={() => setSearchMode('focused')}
+                searchButtonRef={searchButtonRef}
+              />
+            )}
+          </AnimatePresence>
+        </m.div>
+        <TaskBar
+          onOpen={() => setSearchMode('closed')}
+          onIdleClose={() => navigationRef.current?.focus()}
+        />
+      </m.div>
+    </m.div>
+  );
+}
+
+function ShellNavigation({
+  ref,
+  iconId,
+  pathname,
+  expanded,
+  onSearch,
+  searchButtonRef,
+}: {
+  ref?: Ref<HTMLElement>;
+  iconId: string;
+  pathname: string;
+  expanded: boolean;
+  onSearch: () => void;
+  searchButtonRef: Ref<HTMLButtonElement>;
+}) {
+  const t = useTranslations();
+  const reducedMotion = useReducedMotion();
+  const present = useIsPresent();
+  const hidden = expanded || !present;
+  const navLink = (key: 'photos' | 'albums' | 'explore' | 'settings') => {
+    const active = pathname.startsWith(`/${key}`);
+    return (
+      <Link
+        key={key}
+        href={`/${key}`}
+        aria-current={active ? 'page' : undefined}
+        className={cn(
+          'flex h-9 items-center justify-center rounded-full px-2 text-sm transition-colors hover:bg-muted focus-visible:outline-offset-0 sm:px-4',
+          active && 'bg-muted font-medium',
+        )}
+      >
+        {t(key)}
+      </Link>
+    );
+  };
+  return (
+    <m.nav
+      ref={ref}
+      layout="position"
+      data-slot="shell-content"
+      aria-label={t('library')}
+      className="grid min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-1"
+      inert={hidden}
+      aria-hidden={hidden || undefined}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: expanded ? 0 : 1 }}
+      exit={{ opacity: 0 }}
+      transition={{
+        duration: reducedMotion ? 0 : 0.12,
+        delay: reducedMotion || hidden ? 0 : 0.08,
+      }}
+    >
+      <div className="grid grid-cols-2 items-center gap-1">
+        {navLink('photos')}
+        {navLink('albums')}
+      </div>
+      <IconButton
+        ref={searchButtonRef}
+        label={t('photoSearch.title')}
+        aria-expanded={false}
+        aria-current={pathname === SEARCH_PATH ? 'page' : undefined}
+        variant={pathname === SEARCH_PATH ? 'secondary' : 'ghost'}
+        onClick={onSearch}
+      >
+        <m.span layoutId={iconId} transition={reducedMotion ? { duration: 0 } : morphTransition}>
+          <Search />
+        </m.span>
+      </IconButton>
+      <div className="grid grid-cols-2 items-center gap-1">
+        {navLink('explore')}
+        {navLink('settings')}
+      </div>
+    </m.nav>
   );
 }

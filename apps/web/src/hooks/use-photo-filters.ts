@@ -75,13 +75,23 @@ export function parsePhotoFilters(draft: FilterDraft) {
   return result;
 }
 
-export function usePhotoFilters(initialTagIds: string[] = []) {
-  const initialDraft: FilterDraft = initialTagIds.length ? { tagIds: initialTagIds } : {};
+export function usePhotoFilters(
+  initialTagIds: string[] = [],
+  url?: { key: string; draft: FilterDraft },
+) {
+  const initialDraft: FilterDraft =
+    url?.draft ?? (initialTagIds.length ? { tagIds: initialTagIds } : {});
   const initialFilters = parsePhotoFilters(initialDraft);
   const [draft, setDraft] = useState<FilterDraft>(initialFilters.success ? initialDraft : {});
   const [filters, setFilters] = useState<PhotoFilters>(
     initialFilters.success ? initialFilters.data : {},
   );
+  const [urlKey, setUrlKey] = useState(url?.key);
+  if (url?.key !== urlKey) {
+    setUrlKey(url?.key);
+    setDraft(initialDraft);
+    if (initialFilters.success) setFilters(initialFilters.data);
+  }
   const parsed = parsePhotoFilters(draft);
   const change = (next: FilterDraft) => {
     setDraft(next);

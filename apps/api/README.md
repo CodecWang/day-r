@@ -134,7 +134,9 @@ page-aligned requests, the current page is `floor(skip / take) + 1`; offsets
 remain authoritative because arbitrary nonnegative `skip` values are supported.
 An overview can request `take=1` from each list and use `total` without loading
 the entire library.
-Photo details never expose internal numeric IDs, hashes, or filesystem paths.
+Photo details include the full file path for viewing and copying only when
+the file is under a configured content source. Unmatched paths are null.
+Internal numeric IDs, content hash fields and thumbnail paths are not returned.
 EXIF details include nullable `exposureTime` (seconds) and `fNumber`.
 `POST /photos/metadata-refresh` accepts no body (or `{}`), requires configured
 content sources and queues only a metadata update, not a scan. Track it through

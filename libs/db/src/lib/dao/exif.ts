@@ -1,7 +1,7 @@
 import type { Prisma } from '../../../generated/prisma/client.js';
 import type { DaoClient } from './client.js';
 
-export const EXIF_METADATA_VERSION = 1;
+export const EXIF_METADATA_VERSION = 2;
 
 export type ExifData = Pick<
   Prisma.ExifCreateInput,

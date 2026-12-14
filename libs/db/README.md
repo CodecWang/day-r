@@ -122,6 +122,29 @@ history. Do not blindly rerun DDL after a failure. Deploy API, worker and web
 together; use Settings > Content sources > Update capture metadata to backfill
 old photos. Database schema generation alone does not apply this SQL.
 
+## Original file details
+
+Back up the database and apply
+[`prisma/changes/add-original-metadata.sql`](./prisma/changes/add-original-metadata.sql)
+once before deploying. Regenerate the Prisma client, rebuild `db`, and deploy
+the worker, API and web together. Run Settings > Content sources > Update
+capture metadata to backfill older photos without regenerating thumbnails.
+Version 2 stores original byte length (`Photo.fileSize`) and orientation-corrected
+pixel dimensions (`Photo.width`, `Photo.height`) per content hash. They remain
+null until extraction succeeds. Names come from `PhotoFile.fileName` (see
+below); uploads stored under a hash use that on-disk name.
+
+## Photo search
+
+Before deploying, back up the database and apply
+[`prisma/changes/add-photo-search.sql`](./prisma/changes/add-photo-search.sql)
+once with your database administration tool. Regenerate the Prisma client,
+rebuild `db`, and deploy the API, worker, and web together. The virtual column
+derives filenames from existing and new file records; originals do not need
+to be rescanned.
+The API matches literal substrings of filenames and tag names, never directory
+names. Album titles are searched separately for suggestions.
+
 ## Photo ratings and tags
 
 `Photo.rating` is nullable (unrated) or an integer from 1 to 5. `Tag` stores

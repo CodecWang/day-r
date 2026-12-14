@@ -2,8 +2,10 @@ import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Aperture,
   ArrowLeft,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Info,
   Star,
   Sun,
@@ -22,7 +24,7 @@ import { api } from '@/lib/api';
 import { formatExposureTime } from '@/lib/exposure';
 import { selectPreview } from '@/lib/photo-previews';
 import { useAppStore } from '@/lib/store';
-import type { PhotoDto, Rating } from '@day-r/dto';
+import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
 
 import { AddToAlbumDialog, ConfirmDialog } from '../album-dialogs';
 import { ErrorNotice, Loading } from '../feedback';
@@ -30,6 +32,7 @@ import { IconButton } from '../icon-button';
 import { PhotoAttributes } from '../photo-attributes';
 import { ResponsiveSidePanel, useSidePanelDesktop } from '../responsive-side-panel';
 import { ActionToolbar } from '../ui/action-toolbar';
+import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { PortalScope } from '../ui/portal-scope';
 import { Separator } from '../ui/separator';
@@ -42,6 +45,109 @@ import {
 import { PhotoViewerLoading } from './photo-viewer-loading';
 
 import styles from './photo-viewer.module.css';
+
+function FileLocation({ file }: { file: PhotoDetailDto['files'][number] }) {
+  const t = useTranslations();
+  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useEffect(() => {
+    if (status !== 'copied') return;
+    const timer = setTimeout(() => setStatus('idle'), 1800);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  const { directory, fullPath, sourceNumber } = file;
+  if (!directory || !fullPath) return <span className="text-muted-foreground">—</span>;
+
+  const separator = fullPath.lastIndexOf(fullPath.startsWith('/') ? '/' : '\\');
+  const fullDirectory =
+    fullPath.slice(0, separator === 2 && fullPath[1] === ':' ? 3 : separator) || '/';
+  return (
+    <div className="group/location text-muted-foreground">
+      <div className="flex items-start justify-between gap-1">
+        <span className="min-w-0 self-center wrap-anywhere">
+          <span className="group-has-focus-visible/location:hidden group-hover/location:hidden">
+            {sourceNumber ? t('fileSource', { number: sourceNumber, directory }) : directory}
+          </span>
+          <span className="hidden select-text group-has-focus-visible/location:inline group-hover/location:inline">
+            {fullDirectory}
+          </span>
+        </span>
+        <IconButton
+          size="icon-xs"
+          label={t(status === 'copied' ? 'filePathCopied' : 'copyFilePath')}
+          className={
+            status === 'idle'
+              ? 'pointer-fine:opacity-0 group-hover/location:opacity-100 focus-visible:opacity-100'
+              : undefined
+          }
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(fullPath);
+              setStatus('copied');
+            } catch {
+              setStatus('failed');
+            }
+          }}
+        >
+          {status === 'copied' ? <Check /> : <Copy />}
+        </IconButton>
+      </div>
+      {status === 'failed' && (
+        <p role="alert" className="wrap-anywhere text-xs">
+          {t('filePathCopyFailed')} <span className="select-all">{fullPath}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PhotoFiles({ files }: Pick<PhotoDetailDto, 'files'>) {
+  const t = useTranslations();
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+
+  if (files.length <= 1) {
+    return (
+      <dl className="flex flex-col gap-6 wrap-anywhere text-sm">
+        <div>
+          <dt className="mb-1 text-xs text-muted-foreground">{t('fileName')}</dt>
+          <dd className="select-text">{files[0]?.name ?? '—'}</dd>
+        </div>
+        <div>
+          <dt className="mb-1 text-xs text-muted-foreground">{t('fileLocation')}</dt>
+          <dd>{files[0] ? <FileLocation file={files[0]} /> : '—'}</dd>
+        </div>
+      </dl>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-2 text-sm">
+      <p className="text-xs text-muted-foreground">{t('photoFiles', { count: files.length })}</p>
+      <ul id={listId} className="flex w-full flex-col gap-3 wrap-anywhere">
+        {(expanded ? files : files.slice(0, 3)).map((file, index) => (
+          <li key={file.fullPath ?? index}>
+            <div className="select-text">{file.name}</div>
+            <div className="text-xs">
+              <FileLocation file={file} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      {files.length > 3 && (
+        <Button
+          variant="link"
+          size="sm"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {t(expanded ? 'collapseFiles' : 'showAllFiles')}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export function PhotoViewer({
   id,
@@ -76,6 +182,15 @@ export function PhotoViewer({
 }) {
   const t = useTranslations();
   const format = useFormatter();
+  const formatFileSize = (bytes: number) => {
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let index = 0;
+    while (bytes >= 1000 && index < units.length - 1) {
+      bytes /= 1000;
+      index++;
+    }
+    return `${format.number(bytes, { maximumFractionDigits: 2 })} ${units[index]}`;
+  };
   const material = useAppStore((state) => state.material);
   const setViewerActive = useAppStore((state) => state.setViewerActive);
   useLayoutEffect(() => {
@@ -652,33 +767,22 @@ export function PhotoViewer({
               )}
               {photo && (
                 <div className="flex flex-col gap-6">
+                  <PhotoFiles key={`files-${photo.photoId}`} files={photo.files} />
+                  <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                    <div>
+                      <dt className="mb-1 text-xs text-muted-foreground">{t('fileSize')}</dt>
+                      <dd>{photo.fileSize === null ? '—' : formatFileSize(photo.fileSize)}</dd>
+                    </div>
+                    <div>
+                      <dt className="mb-1 text-xs text-muted-foreground">
+                        {t('originalDimensions')}
+                      </dt>
+                      <dd>
+                        {photo.width && photo.height ? `${photo.width} × ${photo.height}` : '—'}
+                      </dd>
+                    </div>
+                  </dl>
                   <dl className="flex flex-col gap-6 wrap-break-word text-sm">
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('birthTime')}</dt>
-                      <dd>
-                        {format.dateTime(new Date(photo.birthTime), {
-                          year: 'numeric',
-                          month: 'numeric',
-                          day: 'numeric',
-                          hour: 'numeric',
-                          minute: '2-digit',
-                          second: '2-digit',
-                        })}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('modified')}</dt>
-                      <dd>
-                        {format.dateTime(new Date(photo.modifiedTime), {
-                          year: 'numeric',
-                          month: 'numeric',
-                          day: 'numeric',
-                          hour: 'numeric',
-                          minute: '2-digit',
-                          second: '2-digit',
-                        })}
-                      </dd>
-                    </div>
                     {photo.exif ? (
                       <>
                         <div>
@@ -752,6 +856,32 @@ export function PhotoViewer({
                         <dd className="text-muted-foreground">{t('noExif')}</dd>
                       </div>
                     )}
+                    <div>
+                      <dt className="mb-1 text-xs text-muted-foreground">{t('birthTime')}</dt>
+                      <dd>
+                        {format.dateTime(new Date(photo.birthTime), {
+                          year: 'numeric',
+                          month: 'numeric',
+                          day: 'numeric',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="mb-1 text-xs text-muted-foreground">{t('modified')}</dt>
+                      <dd>
+                        {format.dateTime(new Date(photo.modifiedTime), {
+                          year: 'numeric',
+                          month: 'numeric',
+                          day: 'numeric',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </dd>
+                    </div>
                     <div>
                       <dt className="mb-1 text-xs text-muted-foreground">{t('dimensions')}</dt>
                       {photo.thumbnails.map((thumb) => (

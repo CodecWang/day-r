@@ -72,7 +72,9 @@ pnpm exec nx serve api
   (2048) WebP bounding boxes without enlargement, and a 4x3 BlurHash. Decode
   input is limited to 100 million pixels. Animated images use the first frame.
   HEIC/HEIF support depends on the installed Sharp/libvips decoder.
-- **Metadata:** shot time, camera make/model, ISO, exposure time in seconds,
+- **Metadata:** original byte length and orientation-corrected pixel dimensions
+  are stored on the deduplicated photo, even without EXIF. Shot time, camera
+  make/model, ISO, exposure time in seconds,
   aperture f-number and GPS are extracted from
   Sharp's EXIF buffer, avoiding filesystem-reader compatibility issues on newer
   Node versions. Missing EXIF is valid; malformed EXIF is logged and the image

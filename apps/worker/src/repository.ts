@@ -10,7 +10,14 @@ import {
 } from '@day-r/db';
 import type { IngestionResult } from '@day-r/queue';
 
-export interface ImportedImage {
+export interface ImageMetadata {
+  fileSize: bigint;
+  width: number;
+  height: number;
+  exif: ExifData;
+}
+
+export interface ImportedImage extends ImageMetadata {
   photoId: string;
   hash: string;
   filePath: string;
@@ -18,7 +25,6 @@ export interface ImportedImage {
   blurHash: string;
   birthTime: Date;
   modifiedTime: Date;
-  exif: ExifData;
   thumbnails: {
     filePath: string;
     type: string;
@@ -50,7 +56,7 @@ export interface WorkerRepository {
       PhotoFile: { filePath: string }[];
     }[]
   >;
-  saveMetadata(photoId: string, hash: string, exif: ExifData): Promise<boolean>;
+  saveMetadata(photoId: string, hash: string, metadata: ImageMetadata): Promise<boolean>;
 }
 
 export function createWorkerRepository(client: PrismaClient): WorkerRepository {
@@ -75,7 +81,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
         orderBy: { id: 'asc' },
         select: { photoId: true, hash: true, PhotoFile: { select: { filePath: true } } },
       }),
-    async saveMetadata(photoId, hash, exif) {
+    async saveMetadata(photoId, hash, { exif, ...original }) {
       return client.$transaction(async (tx) => {
         const dao = createDaos(tx);
         await dao.photo.lockByPhotoIds([photoId]);
@@ -89,6 +95,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           (photo.Exif?.metadataVersion ?? 0) >= EXIF_METADATA_VERSION
         )
           return false;
+        await tx.photo.update({ where: { photoId }, data: original });
         await dao.exif.upsertByPhotoId(photoId, exif);
         return true;
       });
@@ -103,6 +110,9 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           const photo = existing
             ? await dao.photo.update(existing.photoId, {
                 ratio: metadata.ratio,
+                width: metadata.width,
+                height: metadata.height,
+                fileSize: metadata.fileSize,
                 blurHash: metadata.blurHash,
                 Exif: { upsert: { create: exif, update: exif } },
                 Thumbnail: { deleteMany: {}, createMany: { data: thumbnails } },

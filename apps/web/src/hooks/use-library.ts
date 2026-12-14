@@ -13,6 +13,7 @@ import {
   type PhotoAttributesBody,
   type PhotoDetailDto,
   type PhotoFilters,
+  type PhotoSearchQuery,
   type TagDto,
   type TagListQuery,
 } from '@day-r/dto';
@@ -25,7 +26,11 @@ export function usePhotoFilterOptions(albumId: string | undefined, enabled: bool
   });
 }
 
-export function usePhotos(albumId?: string, start = 0, filters: PhotoFilters = {}) {
+export function usePhotos(
+  albumId?: string,
+  start = 0,
+  filters: PhotoFilters & PhotoSearchQuery = {},
+) {
   const timeline = useAppStore((state) => state.timeline);
   const orderBy = useAppStore((state) => state.orderBy);
   const order = useAppStore((state) => state.order);
@@ -52,7 +57,7 @@ export function usePhotos(albumId?: string, start = 0, filters: PhotoFilters = {
   });
 }
 
-export function usePhotoTimeline(albumId?: string, filters: PhotoFilters = {}) {
+export function usePhotoTimeline(albumId?: string, filters: PhotoFilters & PhotoSearchQuery = {}) {
   const orderBy = useAppStore((state) => state.orderBy);
   const order = useAppStore((state) => state.order);
   return useQuery({

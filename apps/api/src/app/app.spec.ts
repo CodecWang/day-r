@@ -96,6 +96,9 @@ function createTestDatabase() {
         PhotoTag: [],
         id: 1,
         hash: '0123456789abcdef0123456789abcdef',
+        fileSize: 4250000n,
+        width: 6000,
+        height: 3000,
         modifiedTime: photo.birthTime,
         createdAt: photo.birthTime,
         updatedAt: photo.birthTime,
@@ -119,6 +122,7 @@ function createTestDatabase() {
             id: 1,
             photoId: photo.photoId,
             filePath: '/private/photos/image.jpg',
+            fileName: 'image.jpg',
             createdAt: photo.birthTime,
             updatedAt: photo.birthTime,
           },
@@ -1123,6 +1127,47 @@ describe('API', () => {
     expect(database.daos.photo.listDates).toHaveBeenCalledExactlyOnceWith('birthTime', undefined);
   });
 
+  it('combines literal photo search with filters for page, count, and timeline', async () => {
+    const query = new URLSearchParams({ q: ' IMG_100% ', rating: '5', tagIds: 'tag00001' });
+    const where = {
+      AND: [
+        {
+          OR: [
+            { PhotoFile: { some: { fileName: { contains: 'IMG\\_100\\%' } } } },
+            { PhotoTag: { some: { Tag: { normalizedName: { contains: 'img\\_100\\%' } } } } },
+          ],
+        },
+        { OR: [{ rating: 5 }] },
+        { PhotoTag: { some: { tagId: { in: ['tag00001'] } } } },
+      ],
+    };
+    expect((await server.inject(`/api/v1/photos?${query}`)).statusCode).toBe(200);
+    expect((await server.inject(`/api/v1/photos/timeline?${query}`)).statusCode).toBe(200);
+    expect(database.daos.photo.list).toHaveBeenCalledWith(expect.objectContaining({ where }));
+    expect(database.daos.photo.count).toHaveBeenCalledWith(where);
+    expect(database.daos.photo.listDates).toHaveBeenCalledWith('birthTime', where);
+  });
+
+  it('returns only tag and album shortcuts from suggestions and rejects empty searches', async () => {
+    const path = '/api/v1/photos/search-suggestions';
+    const response = await server.inject(`${path}?q=tra`);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      tags: [{ tagId: 'tag00001', name: 'Travel' }],
+      albums: [{ albumId: album.albumId, title: album.title }],
+    });
+    expect(database.daos.tag.list).toHaveBeenCalledWith(
+      { normalizedName: { contains: 'tra' }, PhotoTag: { some: {} } },
+      0,
+      3,
+    );
+    expect(database.daos.album.list).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { title: { contains: 'tra' } }, take: 3 }),
+    );
+    expect(database.daos.photo.list).not.toHaveBeenCalled();
+    expect((await server.inject(`${path}?q=%20`)).statusCode).toBe(400);
+  });
+
   it.each(['', '/albums/album001'])(
     'shares all photo filters across list, total and timeline in %s',
     async (scope) => {
@@ -1286,6 +1331,12 @@ describe('API', () => {
     expect(response.statusCode).toBe(200);
     const detail = photoDetailDtoSchema.parse(response.json());
     expect(detail.photoId).toBe('photo001');
+    expect(detail).toMatchObject({
+      files: [{ name: 'image.jpg', directory: null, sourceNumber: null }],
+      fileSize: 4250000,
+      width: 6000,
+      height: 3000,
+    });
     expect(detail.exif).toBeNull();
     expect(detail.thumbnails).toEqual([
       {
@@ -1302,10 +1353,42 @@ describe('API', () => {
     expect(response.json()).not.toHaveProperty('hash');
   });
 
+  it('keeps duplicate names paired with their source-relative directories', async () => {
+    const stored = (await database.daos.photo.findByPhotoId('photo001'))!;
+    const file = stored.PhotoFile[0];
+    vi.mocked(database.daos.setting.findByKey).mockResolvedValueOnce({
+      key: 'photoDirs',
+      value: JSON.stringify(['/private/photos', '/private/backup']),
+    });
+    vi.mocked(database.daos.photo.findByPhotoId).mockResolvedValueOnce({
+      ...stored,
+      PhotoFile: [
+        file,
+        { ...file, id: 2, filePath: '/private/backup/2025/image.jpg' },
+        { ...file, id: 3, filePath: '/private/photos-old/2025/image.jpg' },
+      ],
+    });
+    const response = await server.inject('/api/v1/photos/photo001');
+    expect(photoDetailDtoSchema.parse(response.json()).files).toEqual([
+      { name: 'image.jpg', directory: '/', sourceNumber: 1, fullPath: '/private/photos/image.jpg' },
+      {
+        name: 'image.jpg',
+        directory: '/2025',
+        sourceNumber: 2,
+        fullPath: '/private/backup/2025/image.jpg',
+      },
+      { name: 'image.jpg', directory: null, sourceNumber: null, fullPath: null },
+    ]);
+    expect(response.body).not.toContain('/private/photos-old');
+  });
+
   it('returns exposure values without exposing extraction bookkeeping', async () => {
     const stored = (await database.daos.photo.findByPhotoId('photo001'))!;
     vi.mocked(database.daos.photo.findByPhotoId).mockResolvedValueOnce({
       ...stored,
+      fileSize: null,
+      width: null,
+      height: null,
       Exif: {
         id: 1,
         photoId: 'photo001',
@@ -1325,6 +1408,7 @@ describe('API', () => {
     const response = await server.inject('/api/v1/photos/photo001');
     expect(response.statusCode).toBe(200);
     expect(response.json().exif).toMatchObject({ exposureTime: 0.008, fNumber: 2.8 });
+    expect(response.json()).toMatchObject({ fileSize: null, width: null, height: null });
     expect(response.json().exif).not.toHaveProperty('metadataVersion');
   });
 

@@ -1,5 +1,7 @@
 import type { Prisma } from '@day-r/db';
-import type { PhotoFilters } from '@day-r/dto';
+import type { PhotoFilters, PhotoSearchQuery } from '@day-r/dto';
+
+import { literalLike, normalizeTagName } from './search-text.ts';
 
 // Dates follow the same Shanghai calendar as the gallery's date groups.
 function dateRange(from?: string, to?: string) {
@@ -10,10 +12,24 @@ function dateRange(from?: string, to?: string) {
 }
 
 export function photoFilterWhere(
-  filters: PhotoFilters,
+  filters: PhotoFilters & PhotoSearchQuery,
   albumId?: string,
 ): Prisma.PhotoWhereInput | undefined {
   const and: Prisma.PhotoWhereInput[] = [];
+  if (filters.q) {
+    and.push({
+      OR: [
+        { PhotoFile: { some: { fileName: { contains: literalLike(filters.q) } } } },
+        {
+          PhotoTag: {
+            some: {
+              Tag: { normalizedName: { contains: literalLike(normalizeTagName(filters.q)) } },
+            },
+          },
+        },
+      ],
+    });
+  }
   if (filters.rating?.length) {
     and.push({
       OR: filters.rating.map((rating) => ({

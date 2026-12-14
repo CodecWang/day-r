@@ -12,6 +12,44 @@ import { countPhotoFilters, filterGroups, modelsForCameraMakes, parsePhotoFilter
 import { act, render, renderHook } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { PhotoViewerLoading } from '../src/components/photo-viewer/photo-viewer-loading';
+import { readPhotoSearch, withSearchFilters, withSearchQuery } from '../src/lib/photo-search';
+import { parseTagNameList } from '../src/lib/tag-name-url';
+
+describe('photo search tag URLs', () => {
+  it('replaces a text search with an escaped tag filter and retains unrelated filters', () => {
+    const tagName = 'Family, friends\\2026';
+    const params = withSearchQuery(
+      new URLSearchParams('q=Family&photo=photo001&rating=5&untagged=true'),
+      {},
+      tagName,
+    );
+    expect(parseTagNameList(params.getAll('tags'))).toEqual([tagName]);
+    expect(params.has('q')).toBe(false);
+    expect(params.has('photo')).toBe(false);
+    expect(params.has('untagged')).toBe(false);
+    expect(params.get('rating')).toBe('5');
+    const search = readPhotoSearch(params, ['tag00001']);
+    expect(search).toEqual({ query: {}, draft: { rating: ['5'], tagIds: ['tag00001'] } });
+  });
+
+  it('keeps tag filters on subsequent queries and clears them with the filter reset', () => {
+    const params = withSearchFilters(
+      new URLSearchParams('q=old'),
+      { tagIds: ['tag00001', 'tag00002'], tagMatch: 'all', rating: ['3'], ratingComparison: 'gte' },
+      ['旅行', '风景'],
+    );
+    expect(params.has('tagIds')).toBe(false);
+    expect(readPhotoSearch(params, ['tag00001', 'tag00002'])).toEqual({
+      query: { q: 'old' },
+      draft: { tagIds: ['tag00001', 'tag00002'], tagMatch: 'all', rating: ['3'], ratingComparison: 'gte' },
+    });
+    const updated = withSearchQuery(params, { q: 'new' });
+    expect(parseTagNameList(updated.getAll('tags'))).toEqual(['旅行', '风景']);
+    expect(updated.get('tagMatch')).toBe('all');
+    expect(withSearchFilters(updated, {}, []).toString()).toBe('q=new');
+    expect(readPhotoSearch(new URLSearchParams('tags=旅行&untagged=true'), ['tag00001'])).toBeNull();
+  });
+});
 
 const photo = (photoId: string): PhotoDto => ({
   photoId,

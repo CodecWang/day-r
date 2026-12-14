@@ -25,6 +25,7 @@ type Preferences = GalleryPreferences & {
   orderBy: PhotoListQuery['orderBy'];
   order: PhotoListQuery['order'];
   taskNotifications: TaskDto[];
+  recentPhotoSearches: string[];
 };
 
 export const sortDefaults: Pick<Preferences, 'timeline' | 'orderBy' | 'order'> = {
@@ -44,6 +45,8 @@ type State = Preferences & {
   clearSelection: () => void;
   notifyTasks: (tasks: TaskDto[]) => void;
   acknowledgeTasks: (ids: string[]) => void;
+  rememberPhotoSearch: (term: string) => void;
+  forgetPhotoSearch: (term?: string) => void;
 };
 
 export const useAppStore = create<State>()(
@@ -56,6 +59,7 @@ export const useAppStore = create<State>()(
       ...sortDefaults,
       ...galleryDefaults,
       taskNotifications: [],
+      recentPhotoSearches: [],
       selected: [],
       selectionScope: '',
       setPreferences: (value) => set(value),
@@ -86,6 +90,17 @@ export const useAppStore = create<State>()(
             ? state
             : { taskNotifications: remaining };
         }),
+      rememberPhotoSearch: (term) =>
+        set(({ recentPhotoSearches }) => ({
+          recentPhotoSearches: [
+            term,
+            ...recentPhotoSearches.filter((item) => item.toLowerCase() !== term.toLowerCase()),
+          ].slice(0, 5),
+        })),
+      forgetPhotoSearch: (term) =>
+        set(({ recentPhotoSearches }) => ({
+          recentPhotoSearches: term ? recentPhotoSearches.filter((item) => item !== term) : [],
+        })),
     }),
     {
       name: 'day-r-preferences',
@@ -104,6 +119,7 @@ export const useAppStore = create<State>()(
         photoSpacing,
         photoRadius,
         taskNotifications,
+        recentPhotoSearches,
       }) => ({
         language,
         material,
@@ -115,6 +131,7 @@ export const useAppStore = create<State>()(
         photoSpacing,
         photoRadius,
         taskNotifications,
+        recentPhotoSearches,
       }),
     },
   ),

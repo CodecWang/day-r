@@ -8,6 +8,7 @@ import {
   photoDetailDtoSchema,
   photoFilterOptionsDtoSchema,
   photoListDtoSchema,
+  photoSuggestionsDtoSchema,
   photoTimelineDtoSchema,
   settingsDtoSchema,
   settingsSaveResultSchema,
@@ -133,6 +134,10 @@ export const api = {
       photoListDtoSchema,
       { signal },
     ),
+  photoSuggestions: (q: string, signal?: AbortSignal) =>
+    request(`/photos/search-suggestions?${queryString({ q })}`, photoSuggestionsDtoSchema, {
+      signal,
+    }),
   photo: (id: string, signal?: AbortSignal) =>
     request(`/photos/${encodeURIComponent(id)}`, photoDetailDtoSchema, { signal }),
   photoTimeline: (query: PhotoTimelineQuery, albumId?: string, signal?: AbortSignal) =>

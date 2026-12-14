@@ -103,6 +103,19 @@ function validateFilterRanges(value: z.infer<typeof filterFields>, ctx: z.Refine
   }
 }
 export const photoFiltersSchema = filterFields.superRefine(validateFilterRanges);
+export const PHOTO_SEARCH_MAX_LENGTH = 255;
+export const photoSearchTermSchema = z
+  .string()
+  .transform((term) => term.trim().normalize('NFC'))
+  .pipe(z.string().min(1).max(PHOTO_SEARCH_MAX_LENGTH));
+export const photoSearchQuerySchema = z.strictObject({
+  q: photoSearchTermSchema.optional(),
+});
+export const photoSuggestionsQuerySchema = z.strictObject({ q: photoSearchTermSchema });
+export const photoSuggestionsDtoSchema = z.strictObject({
+  tags: z.array(tagDtoSchema).max(3),
+  albums: z.array(z.strictObject({ albumId: idSchema, title: z.string() })).max(3),
+});
 const photoSortFields = {
   orderBy: z.enum(['createdAt', 'birthTime']).default('birthTime'),
   order: z.enum(['asc', 'desc']).default('desc'),
@@ -110,6 +123,7 @@ const photoSortFields = {
 export const photoListQuerySchema = paginationSchema
   .extend({
     ...filterFields.shape,
+    ...photoSearchQuerySchema.shape,
     ...photoSortFields,
     timeline: z.enum(['none', 'year', 'month', 'day']).default('none'),
   })
@@ -117,7 +131,7 @@ export const photoListQuerySchema = paginationSchema
   .superRefine(validateFilterRanges);
 export const photoDeleteBodySchema = z.strictObject({ photoIds: idListSchema });
 export const photoTimelineQuerySchema = filterFields
-  .extend(photoSortFields)
+  .extend({ ...photoSortFields, ...photoSearchQuerySchema.shape })
   .superRefine(validateFilterRanges);
 export const photoTimelineDtoSchema = z.array(
   z.strictObject({
@@ -151,6 +165,17 @@ export const photoGroupDtoSchema = z.strictObject({
 export const photoGroupsDtoSchema = z.array(photoGroupDtoSchema);
 export const photoListDtoSchema = paginationDtoSchema.extend({ groups: photoGroupsDtoSchema });
 export const photoDetailDtoSchema = photoDtoSchema.extend({
+  files: z.array(
+    z.strictObject({
+      name: z.string().min(1),
+      directory: z.string().nullable(),
+      sourceNumber: z.number().int().positive().nullable(),
+      fullPath: z.string().min(1).nullable(),
+    }),
+  ),
+  fileSize: z.number().int().nonnegative().nullable(),
+  width: z.number().int().positive().nullable(),
+  height: z.number().int().positive().nullable(),
   rating: ratingSchema,
   tags: z.array(tagDtoSchema),
   modifiedTime: z.iso.datetime(),
@@ -170,6 +195,8 @@ export const photoDetailDtoSchema = photoDtoSchema.extend({
 
 export type ThumbnailDto = z.infer<typeof thumbnailDtoSchema>;
 export type PhotoFilters = z.infer<typeof photoFiltersSchema>;
+export type PhotoSearchQuery = z.infer<typeof photoSearchQuerySchema>;
+export type PhotoSuggestionsDto = z.infer<typeof photoSuggestionsDtoSchema>;
 export type PhotoFilterOptionsDto = z.infer<typeof photoFilterOptionsDtoSchema>;
 export type PhotoListQuery = z.infer<typeof photoListQuerySchema>;
 export type PhotoTimelineQuery = z.infer<typeof photoTimelineQuerySchema>;

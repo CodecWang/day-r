@@ -19,7 +19,7 @@ import type { Library } from '@day-r/db';
 import type { JobContext } from '@day-r/queue';
 
 import { collectImages } from './files.ts';
-import { createImageProcessor, hashFile, readImageExif, type WorkerLogger } from './image.ts';
+import { createImageProcessor, hashFile, readImageMetadata, type WorkerLogger } from './image.ts';
 import { createProcessor } from './processor.ts';
 import type { WorkerRepository } from './repository.ts';
 
@@ -102,12 +102,13 @@ describe('image ingestion', () => {
     const result = await createImageProcessor(join(directory, 'media'), logger)(source);
 
     expect(result.ratio).toBe(0.5);
+    expect(result).toMatchObject({ width: 40, height: 80, fileSize: BigInt(original.length) });
     expect(result.exif).toMatchObject({
       cameraMake: 'Test Camera',
       cameraModel: 'Test Model',
       exposureTime: 1 / 125,
       fNumber: 2.8,
-      metadataVersion: 1,
+      metadataVersion: 2,
     });
     expect(result.blurHash).toHaveLength(28);
     expect(result.thumbnails.map(({ type }) => type)).toEqual(['sm']);
@@ -150,11 +151,12 @@ describe('image ingestion', () => {
     expect(repo.saveMetadata).toHaveBeenCalledExactlyOnceWith(
       'photo001',
       hash,
-      expect.objectContaining({
-        exposureTime: null,
-        fNumber: null,
-        metadataVersion: 1,
-      }),
+      {
+        width: 80,
+        height: 40,
+        fileSize: BigInt((await readFile(source)).length),
+        exif: expect.objectContaining({ exposureTime: null, fNumber: null, metadataVersion: 2 }),
+      },
     );
     expect(repo.saveImage).not.toHaveBeenCalled();
     expect(repo.library.reconcile).not.toHaveBeenCalled();
@@ -171,7 +173,7 @@ describe('image ingestion', () => {
     const source = await image();
     const link = join(directory, 'linked.png');
     await symlink(source, link);
-    await expect(readImageExif(link, await hashFile(source), logger)).rejects.toThrow(
+    await expect(readImageMetadata(link, await hashFile(source), logger)).rejects.toThrow(
       'Cannot read image metadata',
     );
     const repo = repository();

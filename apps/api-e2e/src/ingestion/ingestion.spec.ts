@@ -151,12 +151,17 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
     where: { hash },
     include: { Exif: true, Thumbnail: true, PhotoFile: true },
   });
-  expect(imported.Exif).toMatchObject({ exposureTime: 0.008, fNumber: 2.8, metadataVersion: 1 });
+  expect(imported.Exif).toMatchObject({ exposureTime: 0.008, fNumber: 2.8, metadataVersion: 2 });
+  const original = { fileSize: BigInt(bytes.length), width: 70, height: 50 };
+  expect(imported).toMatchObject(original);
   const photoId = imported.photoId;
-  await prisma.photo.update({ where: { photoId }, data: { rating: 4 } });
+  await prisma.photo.update({
+    where: { photoId },
+    data: { rating: 4, fileSize: null, width: null, height: null },
+  });
   await prisma.exif.update({
     where: { photoId },
-    data: { exposureTime: null, fNumber: null, metadataVersion: 0 },
+    data: { exposureTime: null, fNumber: null, metadataVersion: 1 },
   });
   const before = await prisma.photo.findUniqueOrThrow({
     where: { photoId },
@@ -175,7 +180,7 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
       where: { photoId },
       include: { Thumbnail: true, PhotoFile: true, PhotoTag: true },
     }),
-  ).toEqual(before);
+  ).toEqual({ ...before, ...original });
   expect(
     await Promise.all(
       before.Thumbnail.map((thumbnail) =>
@@ -185,7 +190,12 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
   ).toEqual(previewBytes);
   const detail = await request(`/photos/${photoId}`);
   expect(detail.status).toBe(200);
-  expect(photoDetailDtoSchema.parse(await detail.json()).exif).toMatchObject({ exposureTime: 0.008, fNumber: 2.8 });
+  expect(photoDetailDtoSchema.parse(await detail.json())).toMatchObject({
+    width: 70,
+    height: 50,
+    fileSize: bytes.length,
+    exif: { exposureTime: 0.008, fNumber: 2.8 },
+  });
   const matches = await request(
     '/photos?exposureTimeMin=1/125&exposureTimeMax=1/125&fNumberMin=2.8&fNumberMax=2.8',
   );

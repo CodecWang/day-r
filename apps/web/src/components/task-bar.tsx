@@ -50,7 +50,7 @@ function TaskLinkCard({ task }: { task: TaskDto }) {
   );
 }
 
-export function TaskBar({ onIdleClose }: { onIdleClose: () => void }) {
+export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClose: () => void }) {
   const t = useTranslations();
   const activity = useTaskActivity();
   const tasks = activity.data?.tasks ?? [];
@@ -94,6 +94,7 @@ export function TaskBar({ onIdleClose }: { onIdleClose: () => void }) {
         onOpenChange={(value) => {
           setOpen(value);
           if (value) {
+            onOpen();
             setRetained(true);
           } else {
             setViewed(results);

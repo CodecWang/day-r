@@ -56,6 +56,9 @@ model Photo {
   photoId      String       @unique(map: "photoId") @db.Char(8)
   hash         String       @unique(map: "hash") @db.Char(32)
   ratio        Float        @db.Float
+  fileSize     BigInt?      @db.UnsignedBigInt
+  width        Int?         @db.UnsignedInt
+  height       Int?         @db.UnsignedInt
   blurHash     String       @db.VarChar(32)
   birthTime    DateTime     @db.DateTime(0)
   modifiedTime DateTime     @db.DateTime(0)
@@ -97,6 +100,7 @@ model PhotoFile {
   id        Int      @id @default(autoincrement())
   photoId   String   @db.Char(8)
   filePath  String   @unique(map: "filePath") @db.VarChar(255)
+  fileName  String?  @default(dbgenerated()) @db.VarChar(255)
   createdAt DateTime @default(now()) @db.DateTime(0)
   updatedAt DateTime @default(now()) @db.DateTime(0)
   Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "PhotoFile_ibfk_1")

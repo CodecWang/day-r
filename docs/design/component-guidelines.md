@@ -33,6 +33,54 @@ An expanded toolbar panel is a dialog surface, not a pill-shaped action bar.
 The floating Shell bar overlays page content. Keep only device safe-area padding
 at the bottom of `main`, without extra spacing to avoid the bar.
 
+Photo search is a non-modal Shell mode. The search icon moves from the
+navigation to the leading edge of the input, without scaling the field or
+suggestion text. Suggestions and the bottom input row share a single Shell
+surface: no detached popover, gap, second border, shadow, or material layer.
+The surface grows upward from the resting bar, including an initial search
+hint when there is no history, and resizes with suggestions. Keep the input
+row anchored to the bottom and bound the suggestion body to the visible
+viewport when the on-screen keyboard opens. A stable viewport projection root
+allows the frame and surface to morph together without stretching controls.
+Keep the dock in a shared `LayoutGroup` so focus changes and asynchronous
+suggestions animate the outer frame even when only the search child renders.
+Anchor the bar's relative layout to the dock's bottom edge so nested resize
+animations cannot pull it down while suggestions collapse.
+The fixed viewport root also needs `layoutScroll` so route-driven document
+scroll resets do not replay as a bottom-entry animation.
+Keep the resting navigation's 36px controls, 4px padding, and 1px border.
+Do not put photo grids in this panel. Submit to the photo gallery, and keep
+the committed result when the bar collapses. "Exit search" returns to the
+history entry before the entire search session, including after query changes
+or opening photos. Direct search links without an origin return to Photos.
+Entering, reloading, or returning to search results activates the input mode
+without stealing focus or opening suggestions; explicit Shell search activation
+focuses the field. Users can still collapse it manually.
+Keep "Exit search" in the result header rather than duplicating it in the empty
+state. The empty-state "Clear filters" action clears filters, not the query.
+Both search and the result toolbar use the same filter panel.
+Tag suggestions set the existing `tags` URL filter by name, replacing the
+typed search and any previous tag selection. They appear in the filter panel
+and clear with its reset; later text searches retain the selected filters.
+Outside search results, a pointer action outside the search surface cancels
+the temporary search mode and discards its unsubmitted draft. On search
+results it only hides suggestions, keeping the input and draft available.
+Handle this centrally in Shell/Search without page-level dismissal handlers,
+blocking the clicked action, or moving focus back to Shell. Keyboard blur
+alone does not cancel search or interfere with its controls.
+Escape dismisses suggestions before collapsing search and restoring trigger
+focus. Existing modal Shell and task panels take precedence over search.
+Disable the gallery toolbar's layout and sort/group triggers when no photos
+are displayed, including empty libraries, albums, and search results. Keep
+filter controls enabled so users can recover from an empty filtered view.
+Hide the header's time grouping bar when the gallery has no photos.
+The desktop filter sidebar sits above Shell but below modal overlays. Center
+the dock in the remaining gallery width so its controls stay accessible.
+Drive both positions from the same route-scoped open state, not the presence
+of the fading panel in the DOM. Mobile sheets do not shift the dock.
+Album shortcuts return to the originating page, skipping album viewer entries.
+Direct album links without a known origin fall back to the album list.
+
 Place the selection button in the upper-left corner of each photo thumbnail.
 Keep bulk photo-selection actions in the sticky `ActionToolbar`, not in conditional
 rows above the photo list. In albums, show "Set as cover" only for a single
@@ -126,8 +174,9 @@ for document scrolling with manually calculated toolbar transforms.
   Failed saves stay on confirmation; successful saves close back to Shell
   without switching to the directory step during the closing animation.
 - Shared morph bodies scroll internally on short screens and preserve content
-  proportions. Keep both `layout` and `layoutRoot` on fixed morph frames and
-  the Shell bar. Multi-step dialogs use `morphResize` to move the projection root
+  proportions. Keep both `layout` and `layoutRoot` on fixed morph frames.
+  The Shell uses a stable viewport `layoutRoot`, with `layout` on its dock and
+  bar so integrated search can grow upward. Multi-step dialogs use `morphResize` to move the projection root
   to a stable viewport wrapper and animate frame and surface with the same
   transition, so step height changes stay anchored. Do not enable it on toolbar
   dialogs that need to remain still through unrelated page-scroll changes.
@@ -578,3 +627,8 @@ for document scrolling with manually calculated toolbar transforms.
 - For changes to these surfaces, check both glass and solid materials, including
   the viewer's local dark theme and nested overlays. Exercise toolbar-to-panel
   transitions when changing their geometry.
+- Photo details pair each file name with its muted, source-relative directory.
+  Show a single file as labeled fields. For multiple copies, preserve duplicate
+  names and show the first three pairs with a disclosure for additional files.
+  Hover or keyboard focus reveals the full directory. Only the location row
+  offers a copy button, which copies the full path including the file name.

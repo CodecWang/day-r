@@ -5,8 +5,7 @@ import type { TagListDto, TagListQuery, TagWriteBody } from '@day-r/dto';
 
 import type { Database } from '../database.ts';
 import { NotFoundError, TagNameConflictError } from '../http-errors.ts';
-
-const normalizeName = (name: string) => name.toLowerCase().normalize('NFC');
+import { normalizeTagName } from './search-text.ts';
 
 export function createTagService(database: Database) {
   return {
@@ -23,8 +22,8 @@ export function createTagService(database: Database) {
         }),
         ...((query.search || query.tagNames) && {
           normalizedName: {
-            ...(query.search && { contains: normalizeName(query.search) }),
-            ...(query.tagNames && { in: query.tagNames.map(normalizeName) }),
+            ...(query.search && { contains: normalizeTagName(query.search) }),
+            ...(query.tagNames && { in: query.tagNames.map(normalizeTagName) }),
           },
         }),
         ...(query.albumId && {
@@ -46,12 +45,12 @@ export function createTagService(database: Database) {
       return database.daos.tag.create(
         randomBytes(6).toString('base64url'),
         name,
-        normalizeName(name),
+        normalizeTagName(name),
       );
     },
     async update(tagId: string, { name }: TagWriteBody) {
       try {
-        return await database.daos.tag.update(tagId, name, normalizeName(name));
+        return await database.daos.tag.update(tagId, name, normalizeTagName(name));
       } catch (error) {
         // Renaming only changes name/normalizedName; the tag ID remains untouched.
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {

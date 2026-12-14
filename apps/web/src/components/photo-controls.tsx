@@ -82,7 +82,7 @@ function RangeField({
   );
 }
 
-export function PhotoLayoutDialog() {
+export function PhotoLayoutDialog({ disabled = false }: { disabled?: boolean }) {
   const t = useTranslations();
   const { arrangement, photoSize, photoSpacing, photoRadius, setPreferences } = useAppStore();
   const changed =
@@ -93,7 +93,7 @@ export function PhotoLayoutDialog() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <IconButton label={t('layout')}>
+        <IconButton label={t('layout')} disabled={disabled}>
           <SlidersHorizontal />
         </IconButton>
       </DialogTrigger>
@@ -167,12 +167,12 @@ export function PhotoLayoutDialog() {
   );
 }
 
-export function PhotoSortDialog() {
+export function PhotoSortDialog({ disabled = false }: { disabled?: boolean }) {
   const t = useTranslations();
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <IconButton label={t('sortAndGroup')}>
+        <IconButton label={t('sortAndGroup')} disabled={disabled}>
           <ArrowDownWideNarrow />
         </IconButton>
       </DialogTrigger>

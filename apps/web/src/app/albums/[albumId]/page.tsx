@@ -10,6 +10,7 @@ import { ErrorNotice, Loading } from '@/components/feedback';
 import { PageHeader } from '@/components/page-header';
 import { PhotoGallery } from '@/components/photo-gallery';
 import { api } from '@/lib/api';
+import { navigateBackFromAlbum } from '@/lib/photo-search';
 
 export default function AlbumPage({ params }: { params: Promise<{ albumId: string }> }) {
   const { albumId } = use(params);
@@ -20,7 +21,9 @@ export default function AlbumPage({ params }: { params: Promise<{ albumId: strin
 
   return (
     <>
-      {!album && <PageHeader title={t('albums')} backHref="/albums" />}
+      {!album && (
+        <PageHeader title={t('albums')} backHref="/albums" onBackNavigate={navigateBackFromAlbum} />
+      )}
       {query.isPending && (
         <div className="px-4">
           <Loading />

@@ -19,7 +19,7 @@ import { collectImages, missingFiles } from './files.ts';
 import {
   createImageProcessor,
   ImageInputError,
-  readImageExif,
+  readImageMetadata,
   type WorkerLogger,
 } from './image.ts';
 import type { WorkerRepository } from './repository.ts';
@@ -71,14 +71,14 @@ export function createProcessor(
           try {
             const updated = await repository.library.exclusive(async () => {
               await repository.library.assertSources(data.photoDirs);
-              let exif: Awaited<ReturnType<typeof readImageExif>> | undefined;
+              let metadata: Awaited<ReturnType<typeof readImageMetadata>> | undefined;
               const errors: unknown[] = [];
               for (const { filePath } of photo.PhotoFile) {
                 try {
                   if (!data.photoDirs.some((source) => containsPath(source, filePath)))
                     throw new ImageInputError('Metadata source is no longer configured');
                   const directory = await resolveStorageDirectory(storageConfig, dirname(filePath));
-                  exif = await readImageExif(
+                  metadata = await readImageMetadata(
                     join(directory, basename(filePath)),
                     photo.hash,
                     logger,
@@ -91,12 +91,12 @@ export function createProcessor(
                   logger.warn(error, `Metadata source could not be read: ${filePath}`);
                 }
               }
-              if (!exif)
+              if (!metadata)
                 throw new ImageInputError(`No readable original for ${photo.photoId}`, {
                   cause: new AggregateError(errors),
                 });
               await repository.library.assertSources(data.photoDirs);
-              return repository.saveMetadata(photo.photoId, photo.hash, exif);
+              return repository.saveMetadata(photo.photoId, photo.hash, metadata);
             });
             if (updated) counts.success++;
             else counts.skipped++;

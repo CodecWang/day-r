@@ -1,20 +1,26 @@
+import { basename, dirname, isAbsolute, normalize, relative, sep } from 'node:path';
+
+import { photoDirectoriesSchema } from '@day-r/dto';
 import type {
   BatchResult,
   PhotoDetailDto,
   PhotoFilterOptionsDto,
   PhotoListDto,
   PhotoListQuery,
+  PhotoSuggestionsDto,
   PhotoTimelineEntry,
   PhotoTimelineQuery,
   PhotoAttributesBody,
   PhotoAttributesDto,
 } from '@day-r/dto';
+import { containsPath } from '@day-r/queue';
 
 import type { ApiDaos, Database } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
 import { photoFilterWhere } from './photo-filters.ts';
 import { photoPreview } from './photo-preview.ts';
+import { literalLike, normalizeTagName } from './search-text.ts';
 
 export function createPhotoService(database: Database) {
   async function patchAttributes(dao: ApiDaos, photoIds: string[], body: PhotoAttributesBody) {
@@ -70,6 +76,28 @@ export function createPhotoService(database: Database) {
       return database.daos.photo.listCameraOptions(photoFilterWhere({}, albumId));
     },
 
+    async suggestions(q: string): Promise<PhotoSuggestionsDto> {
+      const [tags, albums] = await Promise.all([
+        database.daos.tag.list(
+          {
+            normalizedName: { contains: literalLike(normalizeTagName(q)) },
+            PhotoTag: { some: {} },
+          },
+          0,
+          3,
+        ),
+        database.daos.album.list({
+          where: { title: { contains: literalLike(q) } },
+          orderBy: [{ title: 'asc' }, { albumId: 'asc' }],
+          take: 3,
+        }),
+      ]);
+      return {
+        tags: tags.map(({ tagId, name }) => ({ tagId, name })),
+        albums: albums.map(({ albumId, title }) => ({ albumId, title })),
+      };
+    },
+
     async list(query: PhotoListQuery, albumId?: string): Promise<PhotoListDto> {
       const where = photoFilterWhere(query);
       const options = {
@@ -119,13 +147,36 @@ export function createPhotoService(database: Database) {
     },
 
     async findByPhotoId(photoId: string): Promise<PhotoDetailDto> {
-      const photo = await database.daos.photo.findByPhotoId(photoId);
+      const [photo, setting] = await Promise.all([
+        database.daos.photo.findByPhotoId(photoId),
+        database.daos.setting.findByKey('photoDirs'),
+      ]);
       if (!photo) {
         throw new NotFoundError('Photo');
       }
 
+      const sources = setting?.value
+        ? photoDirectoriesSchema.element.array().parse(JSON.parse(setting.value))
+        : [];
+      const files = [...photo.PhotoFile]
+        .sort((a, b) => a.id - b.id)
+        .map(({ fileName, filePath }) => {
+          const parent = dirname(filePath);
+          const index = sources.findIndex((root) => isAbsolute(root) && containsPath(root, parent));
+          return {
+            name: fileName || basename(filePath),
+            directory:
+              index < 0 ? null : '/' + relative(sources[index], parent).split(sep).join('/'),
+            sourceNumber: index >= 0 && sources.length > 1 ? index + 1 : null,
+            fullPath: index < 0 ? null : normalize(filePath),
+          };
+        });
       return {
         ...photoPreview(photo),
+        files,
+        fileSize: photo.fileSize === null ? null : Number(photo.fileSize),
+        width: photo.width,
+        height: photo.height,
         rating: photo.rating,
         tags: photo.PhotoTag.map(({ Tag }) => Tag),
         modifiedTime: photo.modifiedTime.toISOString(),

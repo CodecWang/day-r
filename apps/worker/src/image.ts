@@ -76,7 +76,17 @@ async function extractExif(rawExif: Buffer | undefined, filePath: string, logger
   };
 }
 
-export async function readImageExif(filePath: string, expectedHash: string, logger: WorkerLogger) {
+function originalMetadata(metadata: Metadata, size: number) {
+  const { width, height } = metadata.autoOrient;
+  if (!width || !height) throw new ImageInputError('Image dimensions are missing');
+  return { width, height, fileSize: BigInt(size) };
+}
+
+export async function readImageMetadata(
+  filePath: string,
+  expectedHash: string,
+  logger: WorkerLogger,
+) {
   try {
     const before = await lstat(filePath);
     if (!before.isFile()) throw new Error('Metadata source must be a regular file');
@@ -87,7 +97,7 @@ export async function readImageExif(filePath: string, expectedHash: string, logg
     const after = await stat(filePath);
     if (before.ino !== after.ino || before.size !== after.size || before.mtimeMs !== after.mtimeMs)
       throw new Error('Image changed during metadata extraction; retry is required');
-    return exif;
+    return { ...originalMetadata(metadata, after.size), exif };
   } catch (error) {
     throw new ImageInputError(`Cannot read image metadata: ${filePath}`, { cause: error });
   }
@@ -116,11 +126,11 @@ export function createImageProcessor(
       fileStat = await stat(filePath);
       hash = await hashFile(filePath);
       metadata = await sharp(filePath, { limitInputPixels: 100_000_000 }).metadata();
-      if (!metadata.width || !metadata.height) throw new Error('Image dimensions are missing');
     } catch (error) {
       throw new ImageInputError(`Cannot read image: ${filePath}`, { cause: error });
     }
 
+    const original = originalMetadata(metadata, fileStat.size);
     const base = sharp(filePath, { limitInputPixels: 100_000_000 }).rotate();
     async function render(image: Sharp) {
       try {
@@ -222,13 +232,12 @@ export function createImageProcessor(
     if (currentStat.size !== fileStat.size || currentStat.mtimeMs !== fileStat.mtimeMs) {
       throw new Error(`Image changed during import; retry is required: ${filePath}`);
     }
-    const rotated = [5, 6, 7, 8].includes(metadata.orientation ?? 1);
-
     return {
       photoId,
       hash,
       filePath: storedPath,
-      ratio: rotated ? metadata.height / metadata.width : metadata.width / metadata.height,
+      ...original,
+      ratio: original.width / original.height,
       blurHash: encode(
         new Uint8ClampedArray(preview.data),
         preview.info.width,

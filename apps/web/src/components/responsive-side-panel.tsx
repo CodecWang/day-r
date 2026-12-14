@@ -19,6 +19,7 @@ import { Separator } from './ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from './ui/sheet';
 
 const desktopQuery = '(min-width: 1024px)';
+export const SIDE_PANEL_WIDTH = 320;
 const subscribe = (callback: () => void) => {
   const media = window.matchMedia(desktopQuery);
   media.addEventListener('change', callback);
@@ -138,9 +139,9 @@ export function ResponsiveSidePanel({
   if (desktop)
     return (
       <m.div
-        className="sticky top-0 h-dvh shrink-0 overflow-hidden"
+        className="sticky top-0 h-dvh shrink-0 overflow-hidden has-[[data-slot=photo-filter-panel]]:z-45"
         initial={false}
-        animate={{ width: open ? 320 : 0 }}
+        animate={{ width: open ? SIDE_PANEL_WIDTH : 0 }}
         transition={reducedMotion ? { duration: 0 } : morphTransition}
         inert={!open || inactive}
         aria-hidden={!open || undefined}

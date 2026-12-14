@@ -96,6 +96,16 @@ async function mockApi(
     const path = url.pathname.replace('/api/v1', '');
     const method = request.method();
     const respond = (body: unknown, status = 200) => route.fulfill({ json: body, status });
+    if (path === '/photos/search-suggestions') {
+      const term = url.searchParams.get('q')?.toLowerCase() ?? '';
+      return respond({
+        tags: tags.filter((tag) => tag.name.toLowerCase().includes(term)).slice(0, 3),
+        albums: albums
+          .filter((album) => album.title.toLowerCase().includes(term))
+          .slice(0, 3)
+          .map(({ albumId, title }) => ({ albumId, title })),
+      });
+    }
     if (path === '/photos/attributes' || /^\/photos\/[^/]+\/attributes$/.test(path)) {
       const body = request.postDataJSON();
       const ids: string[] = path === '/photos/attributes' ? body.photoIds : [path.split('/')[2]];
@@ -397,7 +407,13 @@ async function mockApi(
         const rating = url.searchParams.getAll('rating');
         const tagIds = url.searchParams.getAll('tagIds');
         const attrs = getAttributes(item.photoId);
+        const q = url.searchParams.get('q')?.toLowerCase();
         return (
+          (!q ||
+            `img_${Number(item.photoId.slice(1))}.jpg`.includes(q) ||
+            tags.some(
+              (tag) => attrs.tagIds.includes(tag.tagId) && tag.name.toLowerCase().includes(q),
+            )) &&
           (!rating.length ||
             rating.includes(attrs.rating === null ? 'unrated' : String(attrs.rating))) &&
           (!url.searchParams.has('untagged') || !attrs.tagIds.length) &&
@@ -451,6 +467,17 @@ async function mockApi(
         ? respond({
             ...item,
             ...detailAttributes(item.photoId),
+            files: [
+              {
+                name: `IMG_${item.photoId}.jpg`,
+                directory: '/旅行',
+                sourceNumber: null,
+                fullPath: `/photos/旅行/IMG_${item.photoId}.jpg`,
+              },
+            ],
+            fileSize: null,
+            width: null,
+            height: null,
             modifiedTime: date,
             exif: {
               shotTime: date,
@@ -513,6 +540,597 @@ async function dispatchFileDrag(
     { ...file, position, type },
   );
 }
+
+test('photo search: submits from Shell, shares filters and restores results from the URL', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const fixtures = await mockApi(page, 3);
+  fixtures.setPhotoTags('p0000002', ['tag00001']);
+  await page.goto('/photos');
+  const open = page.getByRole('button', { name: '搜索照片', exact: true });
+  const search = page.getByRole('search', { name: '搜索照片' });
+  const input = search.getByRole('textbox');
+  const bar = page.locator('[data-slot="shell-bar"]');
+  const rest = (await bar.boundingBox())!;
+  const button = (await open.boundingBox())!;
+  expect(Math.abs(button.x + button.width / 2 - (rest.x + rest.width / 2))).toBeLessThan(2);
+  await open.click();
+  await expect(input).toBeFocused();
+  await expect
+    .poll(async () => {
+      const bounds = (await bar.boundingBox())!;
+      const leading = (await search.getByRole('button', { name: '提交照片搜索' }).boundingBox())!;
+      return leading.x - bounds.x;
+    })
+    .toBeLessThan(12);
+  await input.fill('img_1');
+  await expect(page.getByRole('button', { name: '搜索「img_1」' })).toBeVisible();
+  await expect(page).toHaveURL(/\/photos$/);
+  await input.dispatchEvent('compositionstart');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/photos$/);
+  await input.dispatchEvent('compositionend');
+  await input.press('Enter');
+  await expect(page.getByRole('heading', { name: '「img_1」的搜索结果' })).toBeVisible();
+  const matchingPhoto = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  await expect(matchingPhoto).toBeVisible();
+  await expect(page.getByRole('button', { name: '照片 p0000002', exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-slot="photo-search-suggestions"]')).toHaveCount(0);
+  await search.getByRole('button', { name: '筛选照片', exact: true }).click();
+  const filters = page.getByRole('complementary', { name: '筛选照片' });
+  await filters.getByRole('radio', { name: '5 星', exact: true }).click();
+  await expect(page).toHaveURL(/rating=5/);
+  await expect(page.getByRole('heading', { name: '没有找到匹配的照片' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '没有找到匹配的照片' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '退出搜索', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: '清除筛选', exact: true }).click();
+  await expect(page).toHaveURL(/\/search\?q=img_1$/);
+  await matchingPhoto.click();
+  await expect(page).toHaveURL(/q=img_1&photo=p0000001/);
+  await expect(page.getByRole('dialog', { name: '照片信息', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(matchingPhoto).toBeFocused();
+  await expect(page).toHaveURL(/\/search\?q=img_1$/);
+
+  await expect(input).toBeVisible();
+  await input.fill('旅');
+  await expect(page.getByRole('button', { name: '旅行 标签' })).toBeVisible();
+  await input.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`/search?${new URLSearchParams({ tags: '旅行' })}`);
+  await expect(page.getByRole('button', { name: '照片 p0000002', exact: true })).toBeVisible();
+  await expect(matchingPhoto).toHaveCount(0);
+  await page.goBack();
+  await expect(matchingPhoto).toBeVisible();
+});
+
+test('photo search: shares tag URL filters across suggestions, edits and reloads', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const fixtures = await mockApi(page, 3);
+  fixtures.setPhotoTags('p0000001', ['tag00001']);
+  fixtures.setPhotoTags('p0000002', ['tag00002']);
+  fixtures.setPhotoTags('p0000003', ['tag00001', 'tag00002']);
+  await page.goto(`/search?${new URLSearchParams({ tags: '旅行' })}`);
+  const first = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  const second = page.getByRole('button', { name: '照片 p0000002', exact: true });
+  const third = page.getByRole('button', { name: '照片 p0000003', exact: true });
+  await expect(first).toBeVisible();
+  await expect(second).toHaveCount(0);
+  await page.getByRole('button', { name: '筛选照片（1 组条件）', exact: true }).click();
+  const filters = page.getByRole('complementary', { name: '筛选照片' });
+  await expect(filters.getByRole('button', { name: '旅行', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await filters.getByRole('button', { name: '风景', exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe('旅行,风景');
+  await expect(second).toBeVisible();
+  await filters.getByRole('radio', { name: '匹配全部', exact: true }).click();
+  await expect(page).toHaveURL(/tagMatch=all/);
+  await expect(first).toHaveCount(0);
+  await expect(second).toHaveCount(0);
+  await expect(third).toBeVisible();
+  await page.reload();
+  await expect(third).toBeVisible();
+  await expect(first).toHaveCount(0);
+
+  const search = page.getByRole('search');
+  await expect(search).toBeVisible();
+  await search.getByRole('textbox').fill('img_3');
+  await search.getByRole('textbox').press('Enter');
+  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('img_3');
+  expect(new URL(page.url()).searchParams.get('tags')).toBe('旅行,风景');
+  await search.getByRole('button', { name: '筛选照片', exact: true }).click();
+  await filters.getByRole('button', { name: '重置全部筛选', exact: true }).click();
+  await expect(page).toHaveURL(/\/search\?q=img_3$/);
+  await expect(third).toBeVisible();
+});
+
+test('photo search: resolves escaped tag names and never broadens invalid tag links', async ({
+  page,
+}) => {
+  const fixtures = await mockApi(page, 2);
+  fixtures.addTag('tag00003', 'Travel, Places \\ 2026');
+  fixtures.setPhotoTags('p0000001', ['tag00003']);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  await page.getByRole('search').getByRole('textbox').fill('Travel');
+  await page.getByRole('button', { name: 'Travel, Places \\ 2026 标签', exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe('Travel\\, Places \\\\ 2026');
+  const photos = page.getByRole('button', { name: /^照片 p/ });
+  await expect(photos).toHaveCount(1);
+  await page.reload();
+  await expect(photos).toHaveCount(1);
+  await page.goto('/search?tags=Renamed');
+  await expect(page.getByText('搜索使用的标签已不存在。')).toBeVisible();
+  await expect(photos).toHaveCount(0);
+  await page.goto(`/search?${new URLSearchParams({ tags: 'Travel\\invalid' })}`);
+  await expect(page.getByText('此照片搜索链接无效。')).toBeVisible();
+  await expect(photos).toHaveCount(0);
+});
+
+test('photo search: cancels outside the Shell only away from search results', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  const open = page.getByRole('button', { name: '搜索照片', exact: true });
+  const search = page.getByRole('search');
+  const input = search.getByRole('textbox');
+  const panel = page.locator('[data-slot="photo-search-suggestions"]');
+  for (const draft of ['', 'not-submitted']) {
+    await page.goto('/photos');
+    await open.click();
+    await input.fill(draft);
+    await input.press('Tab');
+    await expect(search).toBeVisible();
+    await page.getByRole('heading', { name: '照片', exact: true }).click();
+    await expect(search).toHaveCount(0);
+    await expect(page).toHaveURL(/\/photos$/);
+    await open.click();
+    await expect(input).toHaveValue('');
+    await expect(page.getByText('最近搜索', { exact: true })).toHaveCount(0);
+    await input.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: '照片信息', exact: true })).toBeFocused();
+    await expect(search).toHaveCount(0);
+  }
+  await page.goto('/photos');
+  await open.click();
+  await input.fill('img_1');
+  await input.press('Enter');
+  const heading = page.getByRole('heading', { name: '「img_1」的搜索结果' });
+  await expect(heading).toBeVisible();
+  await input.fill('draft');
+  await heading.click();
+  await expect(panel).toHaveCount(0);
+  await expect(input).toHaveValue('draft');
+  await expect(page).toHaveURL(/\/search\?q=img_1$/);
+  await input.click();
+  await expect(panel).toBeVisible();
+  await search.getByRole('button', { name: '筛选照片', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: '筛选照片' })).toBeVisible();
+  await expect(search).toBeVisible();
+  await page.goto('/photos');
+  await open.click();
+  await search.getByRole('button', { name: '筛选照片', exact: true }).click();
+  await expect(page).toHaveURL(/\/search$/);
+  await expect(page.getByRole('complementary', { name: '筛选照片' })).toBeVisible();
+  await expect(search).toBeVisible();
+});
+
+touchTest(
+  'photo search: keeps a lightweight panel on phones and opens album suggestions',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+    await mockApi(page);
+    await page.goto('/photos');
+    const open = page.getByRole('button', { name: '搜索照片', exact: true });
+    const input = page.getByRole('search').getByRole('textbox');
+    await open.tap();
+    await input.fill('img_1');
+    await input.press('Enter');
+    await expect(page.getByRole('heading', { name: '「img_1」的搜索结果' })).toBeVisible();
+    await page.getByRole('button', { name: '清空搜索词' }).tap();
+    await expect(page.getByText('最近搜索')).toBeVisible();
+    await page.getByRole('button', { name: '从历史中移除「img_1」' }).tap();
+    await expect(page.getByText('最近搜索')).toHaveCount(0);
+    await input.fill('Week');
+    const album = page.getByRole('button', { name: 'Weekend 相册' });
+    await expect(album).toBeVisible();
+    const panel = page.locator('[data-slot="photo-search-suggestions"]');
+    const bounds = await panel.boundingBox();
+    expect(bounds?.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(375);
+    await input.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await input.press('Escape');
+    await expect(open).toBeFocused();
+    await expect(page).toHaveURL(/\/search\?q=img_1$/);
+    await open.tap();
+    await input.fill('Week');
+    await album.tap();
+    await expect(page).toHaveURL(/\/albums\/album001$/);
+    await expect(input).toHaveCount(0);
+    await page.getByRole('link', { name: '返回', exact: true }).tap();
+    await expect(page).toHaveURL(/\/search\?q=img_1$/);
+    await expect(input).toHaveValue('img_1');
+  },
+);
+
+test('photo search: album back skips viewer entries and preserves the search origin', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  const input = page.getByRole('search').getByRole('textbox');
+  await input.fill('img_1');
+  await input.press('Enter');
+  await expect(page.getByRole('heading', { name: '「img_1」的搜索结果' })).toBeVisible();
+  await input.fill('Week');
+  await page.getByRole('button', { name: 'Weekend 相册' }).click();
+  await expect(page).toHaveURL(/\/albums\/album001$/);
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '照片信息', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/albums\/album001$/);
+  await page.reload();
+  const back = page.getByRole('link', { name: '返回', exact: true });
+  await back.click();
+  await expect(page).toHaveURL(/\/search\?q=img_1$/);
+  await expect(input).toHaveValue('img_1');
+  await page.getByRole('button', { name: '退出搜索', exact: true }).click();
+  await expect(page).toHaveURL(/\/photos$/);
+  await page.goto('/albums/album001');
+  await back.click();
+  await expect(page).toHaveURL(/\/albums$/);
+});
+
+for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
+  test(`filter motion: dock follows both directions and reversals in ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await mockApi(page);
+    await page.goto(path);
+    await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+    const trigger = page.locator('[data-slot="action-toolbar"]').getByRole('button', {
+      name: '筛选照片',
+    });
+    const sample = (reverse: boolean) =>
+      trigger.evaluate(async (button, reverse) => {
+        if (!(button instanceof HTMLButtonElement)) throw new Error('Expected filter button');
+        const dock = document.querySelector('[data-slot="shell-dock"]')!;
+        const center = () => {
+          const rect = dock.getBoundingClientRect();
+          return rect.left + rect.width / 2;
+        };
+        const positions = [center()];
+        button.click();
+        for (let i = 0; i < 45; i++) {
+          await new Promise(requestAnimationFrame);
+          positions.push(center());
+          if (reverse && i === 6) button.click();
+        }
+        return positions;
+      }, reverse);
+    for (const [reverse, end] of [[false, 480], [false, 640], [true, 640]] as const) {
+      const positions = await sample(reverse);
+      expect(positions.at(-1)).toBeCloseTo(end, 0);
+      expect(positions.filter((x) => x > 482 && x < 638).length).toBeGreaterThan(3);
+      const steps = positions.slice(1).map((x, i) => Math.abs(x - positions[i]));
+      expect(Math.max(...steps)).toBeLessThan(80);
+    }
+  });
+}
+
+test('photo search: desktop filters sit above the dock without covering its controls', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockApi(page);
+  await page.goto('/search?q=img');
+  const trigger = page.getByRole('search').getByRole('button', { name: '筛选照片' });
+  await trigger.click();
+  const panel = page.getByRole('complementary', { name: '筛选照片' });
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('..')).toHaveCSS('width', '320px');
+  const dock = page.locator('[data-slot="shell-dock"]');
+  await expect.poll(async () => {
+    const bounds = (await dock.boundingBox())!;
+    return bounds.x + bounds.width;
+  }).toBeLessThanOrEqual((await panel.boundingBox())!.x);
+  const shellLayer = await dock.evaluate((node) => Number(getComputedStyle(node.parentElement!).zIndex));
+  const panelLayer = await panel.evaluate((node) => Number(getComputedStyle(node.parentElement!).zIndex));
+  expect(panelLayer).toBeGreaterThan(shellLayer);
+  await trigger.click();
+  await expect(panel).toHaveCount(0);
+});
+
+test('photo search: exits the entire search session back to the original album', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page, 25);
+  await page.goto('/albums/album001');
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  const filters = page.getByRole('complementary', { name: '筛选照片' });
+  await filters.getByRole('button', { name: '旅行', exact: true }).click();
+  await filters.getByRole('button', { name: '关闭', exact: true }).click();
+  const origin = page.url();
+  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  const input = page.getByRole('search').getByRole('textbox');
+  await input.fill('img_1');
+  await input.press('Enter');
+  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '照片信息', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(input).toBeVisible();
+  await input.fill('does-not-exist');
+  await input.press('Enter');
+  await expect(page.getByRole('heading', { name: '没有找到匹配的照片' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: '退出搜索', exact: true }).click();
+  await expect(page).toHaveURL(origin);
+  await expect(page.getByRole('heading', { name: 'Weekend' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '搜索照片', exact: true })).toBeVisible();
+  await expect(page.getByRole('search')).toHaveCount(0);
+  await page.goForward();
+  await expect(page).toHaveURL(/\/search\?q=img_1$/);
+  await page.getByRole('button', { name: '退出搜索', exact: true }).click();
+  await expect(page).toHaveURL(origin);
+
+  await page.goto('/search?q=does-not-exist');
+  await page.getByRole('button', { name: '退出搜索', exact: true }).click();
+  await expect(page).toHaveURL(/\/photos$/);
+});
+
+for (const width of [1280, 375]) {
+  test(`photo search: activates input on direct entry, reload and Back at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mockApi(page);
+    await page.goto('/search?q=img_1');
+    const search = page.getByRole('search');
+    const input = search.getByRole('textbox');
+    const panel = page.locator('[data-slot="photo-search-suggestions"]');
+    await expect(input).toHaveValue('img_1');
+    await expect(input).not.toBeFocused();
+    await expect(panel).toHaveCount(0);
+    await page.reload();
+    await expect(input).toHaveValue('img_1');
+    await expect(input).not.toBeFocused();
+    await search.getByRole('button', { name: '收起搜索' }).click();
+    const open = page.getByRole('button', { name: '搜索照片', exact: true });
+    await expect(open).toBeFocused();
+    await page.getByRole('link', { name: '照片', exact: true }).click();
+    await expect(page).toHaveURL(/\/photos$/);
+    await page.goBack();
+    await expect(input).toHaveValue('img_1');
+    await expect(input).not.toBeFocused();
+    await expect(panel).toHaveCount(0);
+    await input.click();
+    await expect(panel).toBeVisible();
+    await search.getByRole('button', { name: '收起搜索' }).click();
+    await open.click();
+    await expect(input).toBeFocused();
+  });
+}
+
+for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
+  test(`empty gallery disables presentation controls and re-enables them after reset in ${path}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mockApi(page, 2);
+    await page.goto(path);
+    const toolbar = page.locator('[data-slot="action-toolbar"]');
+    const layout = toolbar.getByRole('button', { name: '照片布局', exact: true });
+    const sort = toolbar.getByRole('button', { name: '排序和分组', exact: true });
+    const grouping = page.getByRole('group', { name: '时间分组' });
+    await expect(grouping).toBeVisible();
+    await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+    await expect(layout).toBeEnabled();
+    await expect(sort).toBeEnabled();
+    await toolbar.getByRole('button', { name: '筛选照片', exact: true }).click();
+    const filters = page.getByRole('complementary', { name: '筛选照片' });
+    await filters.getByRole('radio', { name: '5 星', exact: true }).click();
+    await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(0);
+    await expect(layout).toBeDisabled();
+    await expect(sort).toBeDisabled();
+    await expect(toolbar.getByRole('button', { name: /^筛选照片/ })).toBeEnabled();
+    await filters.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(grouping).toHaveCount(0);
+    const reset = page.getByRole('button', {
+      name: path.startsWith('/search') ? '清除筛选' : '重置全部筛选',
+      exact: true,
+    });
+    await reset.click();
+    await expect(grouping).toBeVisible();
+    await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+    await expect(layout).toBeEnabled();
+    await expect(sort).toBeEnabled();
+    if (path.startsWith('/search')) await expect(page).toHaveURL(/\/search\?q=img$/);
+  });
+}
+
+for (const appearance of [
+  { width: 1280, theme: 'light', material: 'glass', reducedMotion: 'no-preference' },
+  { width: 375, theme: 'dark', material: 'solid', reducedMotion: 'reduce' },
+] as const) {
+  test(`photo search: morphs one integrated surface at ${appearance.width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: appearance.width, height: 800 });
+    await page.emulateMedia({ reducedMotion: appearance.reducedMotion });
+    await page.addInitScript(({ theme, material }) => {
+      localStorage.setItem('theme', theme);
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { material }, version: 0 }),
+      );
+    }, appearance);
+    await mockApi(page);
+    await page.goto('/photos');
+    const bar = page.locator('[data-slot="shell-bar"]');
+    const surface = bar.locator('[data-slot="shell-surface"]');
+    const open = page.getByRole('button', { name: '搜索照片', exact: true });
+    await expect(open).toBeVisible();
+    const rest = (await bar.boundingBox())!;
+    const restSurface = (await surface.boundingBox())!;
+    expect(rest.height).toBe(46);
+    await page.getByRole('link', { name: '探索', exact: true }).click();
+    await expect(page).toHaveURL(/\/explore$/);
+    await expect(page.getByRole('heading', { name: '探索', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: '照片', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '照片', exact: true })).toBeVisible();
+    const frames = await page.evaluate(async () => {
+      const bar = document.querySelector<HTMLElement>('[data-slot="shell-bar"]')!;
+      bar.querySelector<HTMLButtonElement>('[aria-label="搜索照片"]')!.click();
+      const frames: { height: number; bottom: number; inputHeight: number }[] = [];
+      for (let index = 0; index < 35; index++) {
+        await new Promise(requestAnimationFrame);
+        const bounds = bar.getBoundingClientRect();
+        const input = bar.querySelector('input');
+        frames.push({
+          height: bounds.height,
+          bottom: bounds.bottom,
+          inputHeight: input?.getBoundingClientRect().height ?? 0,
+        });
+      }
+      return frames;
+    });
+    const input = page.getByRole('search').getByRole('textbox');
+    await expect(input).toBeFocused();
+    const panel = page.locator('[data-slot="photo-search-suggestions"]');
+    await expect(panel).toBeVisible();
+    await expect(surface).toHaveCSS('transform', 'none');
+    const expanded = (await surface.boundingBox())!;
+    const suggestions = (await panel.boundingBox())!;
+    const field = (await input.boundingBox())!;
+    expect(expanded.height).toBeGreaterThan(rest.height);
+    expect(suggestions.y).toBeGreaterThanOrEqual(expanded.y);
+    expect(suggestions.y + suggestions.height).toBeLessThanOrEqual(field.y + 2);
+    expect(expanded.y + expanded.height).toBeCloseTo(restSurface.y + restSurface.height, 0);
+    await expect(panel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(panel).toHaveCSS('box-shadow', 'none');
+    expect(frames.every((frame) => Math.abs(frame.bottom - rest.y - rest.height) < 2)).toBe(true);
+    const finalInputHeight = field.height;
+    expect(
+      frames
+        .filter((frame) => frame.inputHeight > 0)
+        .every((frame) => Math.abs(frame.inputHeight - finalInputHeight) < 2),
+    ).toBe(true);
+    if (appearance.reducedMotion === 'no-preference') {
+      expect(
+        frames.some(
+          (frame) => frame.height > rest.height + 2 && frame.height < expanded.height - 2,
+        ),
+      ).toBe(true);
+    }
+    const blurFrames = await input.evaluate(async (element) => {
+      const bar = element.closest('[data-slot="shell-bar"]')!;
+      element.blur();
+      const frames: { height: number; bottom: number; inputHeight: number }[] = [];
+      for (let index = 0; index < 35; index++) {
+        await new Promise(requestAnimationFrame);
+        const bounds = bar.getBoundingClientRect();
+        frames.push({
+          height: bounds.height,
+          bottom: bounds.bottom,
+          inputHeight: element.getBoundingClientRect().height,
+        });
+      }
+      return frames;
+    });
+    await expect(panel).toHaveCount(0);
+    await expect(surface).toHaveCSS('transform', 'none');
+    expect((await bar.boundingBox())!.height).toBe(rest.height);
+    const refocusFrames = await input.evaluate(async (element) => {
+      const bar = element.closest('[data-slot="shell-bar"]')!;
+      element.focus({ preventScroll: true });
+      const frames: { height: number; bottom: number; inputHeight: number }[] = [];
+      for (let index = 0; index < 35; index++) {
+        await new Promise(requestAnimationFrame);
+        const bounds = bar.getBoundingClientRect();
+        frames.push({
+          height: bounds.height,
+          bottom: bounds.bottom,
+          inputHeight: element.getBoundingClientRect().height,
+        });
+      }
+      return frames;
+    });
+    for (const [phase, frames] of [['blur', blurFrames], ['refocus', refocusFrames]] as const) {
+      expect(
+        Math.max(...frames.map((frame) => Math.abs(frame.bottom - rest.y - rest.height))),
+        `${phase} bottom position`,
+      ).toBeLessThan(2);
+      expect(frames.every((frame) => Math.abs(frame.inputHeight - finalInputHeight) < 2)).toBe(true);
+      if (appearance.reducedMotion === 'no-preference') {
+        expect(
+          frames.filter(
+            (frame) => frame.height > rest.height + 2 && frame.height < expanded.height - 2,
+          ).length,
+        ).toBeGreaterThan(2);
+      }
+    }
+    await input.fill('旅');
+    await expect(page.getByRole('button', { name: '旅行 标签' })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('integrated-photo-search.png') });
+    await page.getByRole('button', { name: '收起搜索' }).click();
+    await expect(open).toBeFocused();
+    await expect(surface).toHaveCSS('transform', 'none');
+    expect((await bar.boundingBox())!.height).toBe(rest.height);
+  });
+}
+
+test('photo search: keeps the dock anchored when submitting from a scrolled gallery', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await mockApi(page, 100);
+  await page.goto('/photos');
+  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 500));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  const input = page.getByRole('search').getByRole('textbox');
+  await input.fill('does-not-exist');
+  const surface = page.locator('[data-slot="shell-surface"]');
+  await expect(surface).toHaveCSS('transform', 'none');
+  const frames = await input.evaluate(async (element) => {
+    const bar = element.closest('[data-slot="shell-bar"]')!;
+    const bottom = bar.getBoundingClientRect().bottom;
+    element.closest('form')!.requestSubmit();
+    const frames: { bottom: number; connected: boolean; inputHeight: number }[] = [];
+    for (let index = 0; index < 90; index++) {
+      await new Promise(requestAnimationFrame);
+      frames.push({
+        bottom: bar.getBoundingClientRect().bottom,
+        connected: bar.isConnected,
+        inputHeight: element.getBoundingClientRect().height,
+      });
+    }
+    return { bottom, frames };
+  });
+  await expect(page.getByRole('heading', { name: '没有找到匹配的照片' })).toBeVisible();
+  expect(frames.frames.every((frame) => frame.connected)).toBe(true);
+  expect(
+    Math.max(...frames.frames.map((frame) => Math.abs(frame.bottom - frames.bottom))),
+  ).toBeLessThan(2);
+  expect(frames.frames.every((frame) => Math.abs(frame.inputHeight - 36) < 2)).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
 
 test('photo attributes: edits details, preserves the viewer after filtering out, and isolates keyboard navigation', async ({
   page,
@@ -3271,6 +3889,10 @@ test('resizes the viewer with its details sidebar and dismisses only the active 
   await expect(page).toHaveURL(/photo=p0000002/);
   await expect(viewer.locator('[data-viewer-image="p0000002"]')).toBeVisible();
   await expect(panel.getByText('Test Camera', { exact: true })).toBeVisible();
+  await expect(panel.getByText('存储位置', { exact: true })).toBeVisible();
+  await expect(panel.getByText('IMG_p0000002.jpg', { exact: true })).toBeVisible();
+  await expect(panel.getByText('IMG_p0000001.jpg', { exact: true })).toHaveCount(0);
+  await expect(panel.getByText('/旅行', { exact: true })).toBeVisible();
   await expect(panel.getByText('1/125 s', { exact: true })).toBeAttached();
   await expect(panel.getByText('f/2.8', { exact: true })).toBeAttached();
   await viewer.getByRole('button', { name: '加入相册', exact: true }).click();
@@ -3306,6 +3928,30 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
         ...photo(1),
         rating: null,
         tags: [],
+        files: [
+          {
+            name: 'IMG_1001.jpg',
+            directory: '/旅行/东京',
+            sourceNumber: 1,
+            fullPath: '/photos/旅行/东京/IMG_1001.jpg',
+          },
+          {
+            name: 'IMG_1001.jpg',
+            directory: '/备份',
+            sourceNumber: 2,
+            fullPath: '/archive/备份/IMG_1001.jpg',
+          },
+          {
+            name: 'Vacation.jpg',
+            directory: '/精选',
+            sourceNumber: 1,
+            fullPath: '/photos/精选/Vacation.jpg',
+          },
+          { name: 'Copy.jpg', directory: '/', sourceNumber: 2, fullPath: '/archive/Copy.jpg' },
+        ],
+        fileSize: 4250000,
+        width: 6000,
+        height: 4000,
         modifiedTime: date,
         exif: {
           shotTime: date,
@@ -3345,6 +3991,38 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
       .toBeCloseTo(width - expectedWidth, 0);
     await expect(panel.getByRole('heading', { name: '照片信息', exact: true })).toBeVisible();
     await expect(panel.getByText('Test Camera', { exact: true })).toBeVisible();
+    for (const value of ['文件 (4)', 'Vacation.jpg', '4.25 MB', '6000 × 4000']) {
+      await expect(panel.getByText(value, { exact: true })).toBeVisible();
+    }
+    const copies = panel.getByRole('listitem').filter({ hasText: 'IMG_1001.jpg' });
+    await expect(copies).toHaveCount(2);
+    await expect(copies.first()).toContainText('内容源 1 · /旅行/东京');
+    await expect(copies.last()).toContainText('内容源 2 · /备份');
+    if (width === 1280) {
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: async (text: string) => sessionStorage.setItem('copied', text) },
+        });
+      });
+      const row = copies.last();
+      await page.mouse.move(0, 0);
+      await row.getByText('内容源 2 · /备份', { exact: true }).locator('..').hover({ timeout: 4000 });
+      await expect(row.getByText('/archive/备份', { exact: true })).toBeVisible();
+      const copy = row.getByRole('button', { name: '复制完整文件路径' });
+      await expect(copy).toHaveCSS('opacity', '1');
+      await copy.click({ timeout: 4000 });
+      await expect(row.getByRole('button', { name: '已复制文件路径' })).toBeVisible();
+      expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toBe(
+        '/archive/备份/IMG_1001.jpg',
+      );
+      await page.mouse.move(0, 0);
+      await expect(row.getByText('内容源 2 · /备份', { exact: true })).toBeVisible();
+    }
+    await expect(panel.getByText('Copy.jpg')).toHaveCount(0);
+    await panel.getByRole('button', { name: '显示全部', exact: true }).click();
+    await expect(panel.getByText('Copy.jpg')).toBeVisible();
+    await panel.getByRole('button', { name: '收起', exact: true }).click();
+    await expect(panel.getByText('Copy.jpg')).toHaveCount(0);
     const exposure = panel.locator('[data-slot="photo-exposure"]');
     await expect(exposure.locator('dt')).toHaveText(['光圈', '快门', 'ISO']);
     await expect(exposure.locator('dd')).toHaveText(['f/1.78', '1/50 s', '160']);

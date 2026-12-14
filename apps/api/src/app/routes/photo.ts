@@ -8,6 +8,8 @@ import {
   photoListDtoSchema,
   photoListQuerySchema,
   photoParamsSchema,
+  photoSuggestionsDtoSchema,
+  photoSuggestionsQuerySchema,
   photoTimelineDtoSchema,
   photoTimelineQuerySchema,
   photoAttributesBodySchema,
@@ -63,6 +65,17 @@ export const photoRoutes: FastifyPluginAsyncZod<{ service: PhotoService }> = asy
       },
     },
     (request) => service.timeline(request.query),
+  );
+
+  api.get(
+    '/search-suggestions',
+    {
+      schema: {
+        querystring: photoSuggestionsQuerySchema,
+        response: { 200: photoSuggestionsDtoSchema, ...errorResponses },
+      },
+    },
+    (request) => service.suggestions(request.query.q),
   );
 
   api.get(
