@@ -73,7 +73,7 @@ function ManagedTagChip({
       }
     >
       <>
-        <span className="min-w-0 whitespace-normal wrap-break-word">{tag.name}</span>
+        <span className="min-w-0 wrap-break-word whitespace-normal">{tag.name}</span>
         <span className="shrink-0 text-muted-foreground">
           {t('photoCount', { count: tag.photosCount })}
         </span>

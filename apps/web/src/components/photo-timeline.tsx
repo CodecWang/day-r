@@ -237,7 +237,7 @@ export function PhotoTimeline({
     >
       <Slider.Root
         ref={railRef}
-        className="relative flex h-full w-full touch-none cursor-ns-resize select-none flex-col items-end pr-1.5"
+        className="relative flex h-full w-full cursor-ns-resize touch-none flex-col items-end pr-1.5 select-none"
         orientation="vertical"
         inverted
         max={max}
@@ -300,7 +300,7 @@ export function PhotoTimeline({
           {yearLabels.map(({ month, offset }) => (
             <span
               key={month}
-              className="absolute right-0 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-sm bg-background/90 px-1 text-xs tabular-nums text-muted-foreground"
+              className="absolute right-0 flex -translate-y-1/2 items-center gap-1 rounded-sm bg-background/90 px-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
               style={{ top: `${(offset / max) * 100}%` }}
             >
               {month.slice(0, 4)}
@@ -316,7 +316,7 @@ export function PhotoTimeline({
         <span
           data-slot="photo-timeline-label"
           aria-hidden="true"
-          className="pointer-events-none absolute right-5 -translate-y-1/2 whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm"
+          className="pointer-events-none absolute right-5 -translate-y-1/2 rounded-md border bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-sm"
           style={{ top: `${(active / max) * 100}%` }}
         >
           {label(active)}

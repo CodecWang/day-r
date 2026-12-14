@@ -66,10 +66,10 @@ function FileLocation({ file }: { file: PhotoDetailDto['files'][number] }) {
     <div className="group/location text-muted-foreground">
       <div className="flex items-start justify-between gap-1">
         <span className="min-w-0 self-center wrap-anywhere">
-          <span className="group-has-focus-visible/location:hidden group-hover/location:hidden">
+          <span className="group-hover/location:hidden group-has-focus-visible/location:hidden">
             {sourceNumber ? t('fileSource', { number: sourceNumber, directory }) : directory}
           </span>
-          <span className="hidden select-text group-has-focus-visible/location:inline group-hover/location:inline">
+          <span className="hidden select-text group-hover/location:inline group-has-focus-visible/location:inline">
             {fullDirectory}
           </span>
         </span>
@@ -78,7 +78,7 @@ function FileLocation({ file }: { file: PhotoDetailDto['files'][number] }) {
           label={t(status === 'copied' ? 'filePathCopied' : 'copyFilePath')}
           className={
             status === 'idle'
-              ? 'pointer-fine:opacity-0 group-hover/location:opacity-100 focus-visible:opacity-100'
+              ? 'group-hover/location:opacity-100 focus-visible:opacity-100 pointer-fine:opacity-0'
               : undefined
           }
           onClick={async () => {
@@ -94,7 +94,7 @@ function FileLocation({ file }: { file: PhotoDetailDto['files'][number] }) {
         </IconButton>
       </div>
       {status === 'failed' && (
-        <p role="alert" className="wrap-anywhere text-xs">
+        <p role="alert" className="text-xs wrap-anywhere">
           {t('filePathCopyFailed')} <span className="select-all">{fullPath}</span>
         </p>
       )}
@@ -109,7 +109,7 @@ function PhotoFiles({ files }: Pick<PhotoDetailDto, 'files'>) {
 
   if (files.length <= 1) {
     return (
-      <dl className="flex flex-col gap-6 wrap-anywhere text-sm">
+      <dl className="flex flex-col gap-6 text-sm wrap-anywhere">
         <div>
           <dt className="mb-1 text-xs text-muted-foreground">{t('fileName')}</dt>
           <dd className="select-text">{files[0]?.name ?? '—'}</dd>
@@ -545,7 +545,7 @@ export function PhotoViewer({
               <div
                 ref={setStage}
                 data-slot="viewer-stage"
-                className="absolute inset-0 [container-type:size]"
+                className="[container-type:size] absolute inset-0"
               >
                 <AnimatePresence
                   initial={!!origin}
@@ -783,7 +783,7 @@ export function PhotoViewer({
                       </dd>
                     </div>
                   </dl>
-                  <dl className="flex flex-col gap-6 wrap-break-word text-sm">
+                  <dl className="flex flex-col gap-6 text-sm wrap-break-word">
                     {photo.exif ? (
                       <>
                         <div>

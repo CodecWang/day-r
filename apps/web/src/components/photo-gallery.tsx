@@ -312,7 +312,7 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
                 <IconButton label={t('clear')} onClick={clear}>
                   <SquareDashedXCorner />
                 </IconButton>
-                <span className="whitespace-nowrap px-1 text-xs tabular-nums text-muted-foreground sm:px-2 sm:text-sm">
+                <span className="px-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:px-2 sm:text-sm">
                   {t('selectedCount', { count: selected.length })}
                 </span>
                 <hr
@@ -483,7 +483,7 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
           {(search || filter.count > 0) && (!filterOpen || search) && (
             <output
               aria-live="polite"
-              className="block px-4 pb-2 text-sm tabular-nums text-muted-foreground"
+              className="block px-4 pb-2 text-sm text-muted-foreground tabular-nums"
             >
               {filter.errors.length
                 ? t('photoFilters.invalidHint')
@@ -501,7 +501,7 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
             ref={gallery}
             data-slot="photo-gallery"
             tabIndex={-1}
-            className="min-w-0 flex-1 px-1 sm:px-0 [overflow-anchor:none]"
+            className="min-w-0 flex-1 px-1 [overflow-anchor:none] sm:px-0"
           >
             <div className="px-4">
               <ErrorNotice error={dropError} />

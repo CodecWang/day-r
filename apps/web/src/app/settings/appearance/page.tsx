@@ -22,15 +22,15 @@ function MaterialSettings() {
         {(['glass', 'solid'] as const).map((value) => (
           <label
             key={value}
-            className="min-w-0 max-w-58 flex-1 cursor-pointer rounded-2xl border p-2 transition-colors has-checked:border-primary has-focus-visible:ring-2 has-focus-visible:ring-ring"
+            className="max-w-58 min-w-0 flex-1 cursor-pointer rounded-2xl border p-2 transition-colors has-checked:border-primary has-focus-visible:ring-2 has-focus-visible:ring-ring"
           >
             <div
               data-material={value}
               aria-hidden="true"
-              className="pointer-events-none relative isolate h-28 overflow-hidden rounded-xl bg-gradient-to-br from-sky-300 via-violet-300 to-rose-300"
+              className="pointer-events-none relative isolate h-28 overflow-hidden rounded-xl bg-linear-to-br from-sky-300 via-violet-300 to-rose-300"
             >
               <div className="absolute -bottom-6 -left-2 size-28 rounded-full bg-amber-300" />
-              <div className="absolute -right-4 -top-4 size-24 rounded-full bg-emerald-500" />
+              <div className="absolute -top-4 -right-4 size-24 rounded-full bg-emerald-500" />
               <div className="glass absolute inset-x-2 bottom-4 flex items-center justify-around py-2">
                 <Images className="size-4" />
                 <LayoutGrid className="size-4" />

@@ -2,5 +2,9 @@
   "singleQuote": true,
   "sortImports": {
     "internalPattern": ["@/", "@day-r/"]
+  },
+  "sortTailwindcss": {
+    "stylesheet": "./apps/web/src/app/global.css",
+    "functions": ["cn", "clsx", "cva", "twMerge"]
   }
 }

@@ -41,7 +41,7 @@ export default function TaskDetailPage() {
         <h2 id="task-detail-title" className="text-xl font-medium">
           {t('taskDetails')}
         </h2>
-        <p className="break-all font-mono text-sm text-muted-foreground">{taskId}</p>
+        <p className="font-mono text-sm break-all text-muted-foreground">{taskId}</p>
       </header>
       {query.isPending && <Loading />}
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />

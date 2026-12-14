@@ -19,7 +19,7 @@ function SearchResults() {
   const parsedNames = tagListQuerySchema.shape.tagNames.safeParse(
     rawTagNames.length ? parseTagNameList(rawTagNames) : undefined,
   );
-  const tagNames = parsedNames.success ? parsedNames.data ?? [] : [];
+  const tagNames = parsedNames.success ? (parsedNames.data ?? []) : [];
   const tags = useTagsByNames(tagNames);
   if (!parsedNames.success)
     return (

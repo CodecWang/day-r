@@ -89,7 +89,7 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
           {paths.map((path) => (
             <li key={path} className="flex items-center gap-3 py-3">
               <Folder aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 break-all font-mono text-sm">{path}</span>
+              <span className="min-w-0 flex-1 font-mono text-sm break-all">{path}</span>
               <div className="flex shrink-0 gap-1">
                 <IconButton
                   label={t('scanSourceLabel', { path })}

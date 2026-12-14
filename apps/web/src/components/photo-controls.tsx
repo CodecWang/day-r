@@ -68,7 +68,7 @@ function RangeField({
     <div className="space-y-4">
       <div className="flex items-center justify-between text-sm">
         <span>{label}</span>
-        <output className="text-xs tabular-nums text-muted-foreground">{value}px</output>
+        <output className="text-xs text-muted-foreground tabular-nums">{value}px</output>
       </div>
       <Slider
         aria-label={label}

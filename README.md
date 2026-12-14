@@ -62,8 +62,13 @@ libraries on their own platform or from `platform:shared`; shared libraries can
 only import other shared libraries. This does not change E2E task dependencies.
 
 Oxfmt groups and sorts JavaScript and TypeScript imports, treating `@day-r/` and
-`@/` as internal. This runs with VS Code's format-on-save. To format a file
-manually, run `pnpm exec oxfmt path/to/file.ts`.
+`@/` as internal. It also sorts Tailwind CSS classes in `class`/`className`,
+`@apply`, and `cn`, `clsx`, `cva`, and `twMerge` calls, using the web app's
+Tailwind v4 stylesheet at `apps/web/src/app/global.css`. This runs with VS Code's
+format-on-save. To format a file manually, run
+`pnpm exec oxfmt path/to/file.ts`. To format existing frontend classes, run
+`pnpm exec oxfmt 'apps/web/src/**/*.{tsx,css}'`; add `--check` to verify formatting
+without writing files.
 
 To run the dev server for your app, use:
 

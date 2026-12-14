@@ -108,7 +108,7 @@ export function TagSearch({
             <ComboboxCollection>
               {(item: TagSearchItem) => (
                 <ComboboxItem key={item.id} value={item} disabled={item.disabled}>
-                  <span className="min-w-0 whitespace-normal wrap-break-word">{item.name}</span>
+                  <span className="min-w-0 wrap-break-word whitespace-normal">{item.name}</span>
                 </ComboboxItem>
               )}
             </ComboboxCollection>

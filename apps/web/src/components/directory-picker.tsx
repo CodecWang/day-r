@@ -140,7 +140,7 @@ export function DirectoryPicker({
               </IconButton>
             </div>
             {path !== null && (
-              <p className="break-all font-mono text-sm" aria-live="polite">
+              <p className="font-mono text-sm break-all" aria-live="polite">
                 {path}
               </p>
             )}
@@ -164,7 +164,7 @@ export function DirectoryPicker({
                         onClick={() => navigate(entry.path)}
                       >
                         <Folder data-icon="inline-start" />
-                        <span className="min-w-0 flex-1 whitespace-normal break-all text-left">
+                        <span className="min-w-0 flex-1 text-left break-all whitespace-normal">
                           {entry.name}
                         </span>
                         <ChevronRight data-icon="inline-end" />
@@ -175,7 +175,7 @@ export function DirectoryPicker({
               )}
             </div>
             {coveringSource !== undefined && !alreadyAdded && (
-              <output className="break-all text-sm text-muted-foreground">
+              <output className="text-sm break-all text-muted-foreground">
                 {t('sourceCoveredBy', { path: coveringSource })}
               </output>
             )}
@@ -239,7 +239,7 @@ export function DirectoryPicker({
               className="flex max-h-48 flex-col gap-2 overflow-y-auto"
             >
               {replacement.replacePaths.map((source) => (
-                <li key={source} className="break-all font-mono text-sm">
+                <li key={source} className="font-mono text-sm break-all">
                   <span className="text-muted-foreground">
                     {source.slice(0, parentPrefixLength)}
                   </span>

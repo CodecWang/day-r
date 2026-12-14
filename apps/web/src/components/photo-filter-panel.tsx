@@ -97,7 +97,7 @@ function ExposureRange({
     <>
       <div className="flex items-center justify-between gap-2">
         {fieldLabel}
-        <p id={`${id}-range`} className="text-right text-sm tabular-nums text-muted-foreground">
+        <p id={`${id}-range`} className="text-right text-sm text-muted-foreground tabular-nums">
           {description}
         </p>
       </div>
@@ -393,7 +393,7 @@ function FilterFields({
                                   value={option.value}
                                   className={cn(
                                     field.label !== 'orientation' &&
-                                      'h-auto min-h-9 max-w-full whitespace-normal wrap-break-word',
+                                      'h-auto min-h-9 max-w-full wrap-break-word whitespace-normal',
                                   )}
                                 >
                                   {option.label}
@@ -489,7 +489,7 @@ export function PhotoFilterPanel({
       inactive={viewerActive}
       slot="photo-filter-panel"
       status={
-        <output aria-live="polite" className="text-sm tabular-nums text-muted-foreground">
+        <output aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
           {state.errors.length
             ? t('photoFilters.invalidHint')
             : failed

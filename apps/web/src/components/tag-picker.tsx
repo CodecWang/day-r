@@ -233,7 +233,7 @@ export function TagPicker({
               key={tag.tagId}
               value={tag.tagId}
               disabled={busy || (value.length >= maxSelected && !value.includes(tag.tagId))}
-              className="h-auto min-h-9 max-w-full whitespace-normal wrap-break-word"
+              className="h-auto min-h-9 max-w-full wrap-break-word whitespace-normal"
             >
               {tag.name}
             </ToggleGroupItem>

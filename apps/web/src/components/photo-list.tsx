@@ -169,7 +169,7 @@ export function PhotoList({
               </Checkbox.Root>
             )}
             <h2 className="text-sm font-medium">{title}</h2>
-            <span className="text-xs tabular-nums text-muted-foreground">
+            <span className="text-xs text-muted-foreground tabular-nums">
               {group.photos.length}
             </span>
           </div>

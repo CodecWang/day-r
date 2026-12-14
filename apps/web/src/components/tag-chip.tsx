@@ -72,7 +72,7 @@ export function TagChip({
   }, [hovering, dismissed]);
 
   const labelClass = cn(
-    'flex min-h-(--tag-action-size) min-w-0 items-center self-stretch rounded-full px-3 py-1 whitespace-normal wrap-break-word',
+    'flex min-h-(--tag-action-size) min-w-0 items-center self-stretch rounded-full px-3 py-1 wrap-break-word whitespace-normal',
     labelClassName,
   );
   const labelContent = href ? (
