@@ -21,6 +21,16 @@ test('unmatched URLs return a localized 404 with a working library exit', async 
   await expect(page).toHaveURL('/photos');
 });
 
+test('task card playground is only available during development', async ({ page }) => {
+  const response = await page.goto('/dev/tasks');
+  if (process.env.CI) {
+    expect(response?.status()).toBe(404);
+    return;
+  }
+  await expect(page.getByRole('heading', { level: 1, name: /扫描卡片预览/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /扫描目录 [A-I] ·/ })).toHaveCount(9);
+});
+
 test('feedback playground is only available during development', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => {
@@ -35,6 +45,7 @@ test('feedback playground is only available during development', async ({ page }
   }
 
   await expect(title).toBeVisible();
+  await expect(page.locator('#scan-preview')).toHaveCount(0);
   const loading = page.getByRole('region', { name: '加载与进度' });
   await loading.getByRole('combobox', { name: '模拟请求时长' }).click();
   await page.getByRole('option', { name: '2000 ms' }).click();

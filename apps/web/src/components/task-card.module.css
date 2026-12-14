@@ -1,0 +1,124 @@
+.water {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: linear-gradient(to bottom, var(--foreground), var(--muted-foreground));
+  opacity: 0.1;
+}
+
+.number {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  right: 0.14em;
+  bottom: -0.13em;
+  font-size: min(18cqi, 8.5rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+}
+
+.number span,
+.compact::after {
+  grid-area: 1 / 1;
+  text-align: right;
+  padding-right: 0.08em;
+  background: linear-gradient(var(--ink, var(--foreground)) 32%, transparent 94%);
+  background-clip: text;
+  color: transparent;
+  transform-origin: right center;
+}
+
+.number span:nth-child(2) {
+  --ink: var(--success);
+  opacity: 0;
+  transform: translateY(12%);
+}
+
+[data-done='true'] .water,
+[data-done='true'] .number:not(.compact) span:first-child {
+  opacity: 0;
+}
+
+[data-done='true'] .number span:nth-child(2) {
+  opacity: 1;
+  transform: none;
+}
+
+.compact {
+  right: -0.17em;
+  bottom: -0.2em;
+  font-size: clamp(4rem, 12cqi + 2rem, 6rem);
+  mask-image: linear-gradient(to right, rgb(0 0 0 / 25%), black 75%);
+}
+
+.compact span,
+.compact::after {
+  background-image: linear-gradient(var(--ink, var(--foreground)) 10%, transparent 94%);
+  opacity: 0.64;
+  transform: translateY(2%);
+}
+
+.compact::after {
+  content: attr(data-percent);
+  --ink: var(--success);
+  opacity: 0;
+  transform: translateY(14%);
+}
+
+.compact[data-variant='partial']::after {
+  --ink: var(--warning);
+}
+
+.compact[data-variant='failed']::after {
+  --ink: var(--destructive);
+}
+
+.compact[data-variant='cancelled']::after {
+  --ink: var(--muted-foreground);
+}
+
+[data-done='true'] .compact span {
+  opacity: 0;
+}
+
+[data-done='true'] .compact::after {
+  opacity: 0.64;
+  transform: translateY(2%);
+}
+
+@container card-header (width < 22rem) {
+  .number:not(.compact) {
+    position: relative;
+    font-size: 30cqi;
+    margin-block: -0.2em -1.25rem;
+    right: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .water {
+    transition:
+      transform 100ms linear,
+      opacity 360ms ease-out;
+  }
+
+  [data-done='true'] .water {
+    transition:
+      transform 160ms ease-out,
+      opacity 320ms ease-out 100ms;
+  }
+
+  .number span,
+  .compact::after {
+    transition:
+      opacity 280ms ease-out,
+      transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  [data-done='true'] .compact::after {
+    transition-delay: 100ms;
+  }
+}

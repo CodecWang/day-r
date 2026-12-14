@@ -7535,15 +7535,22 @@ test('task center discovers server history, expands details and recovers paginat
   await expect(
     page.locator('[data-task-type="scan"]').getByText('100%', { exact: true }),
   ).toBeVisible();
-  await expect(page.locator('[data-task-type="scan"]').locator('time')).toHaveAttribute(
-    'datetime',
-    date,
-  );
+  await expect(
+    page.locator('[data-task-type="scan"] [data-slot="card-header"] time'),
+  ).toHaveAttribute('datetime', date);
   await page.screenshot({ path: testInfo.outputPath('task-center.png'), animations: 'disabled' });
   const scan = page.getByRole('button', { name: '扫描目录', exact: true });
+  await expect(page.locator('[data-task-type="scan"] h3')).toContainText('部分失败');
+  await expect(page.locator('[data-task-type="scan"]')).toContainText('资源清理未完成');
+  await expect(scan).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-task-type] button[aria-expanded="true"]')).toHaveCount(1);
   await scan.focus();
   await scan.press('Enter');
+  await expect(scan).toHaveAttribute('aria-expanded', 'false');
+  await scan.press('Enter');
   await expect(scan).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('link', { name: /扫描目录 · scan0000/ })).not.toContainText('100%');
+  await expect(page.getByRole('link', { name: /扫描目录 · scan0001/ })).not.toContainText('100%');
   await page.getByRole('link', { name: /扫描目录 · scan0000 · 部分失败/ }).click();
   await expect(page).toHaveURL(/\/settings\/tasks\/scan0000$/);
   await expect(page.getByRole('link', { name: '任务中心', exact: true })).toHaveAttribute(
@@ -7555,8 +7562,25 @@ test('task center discovers server history, expands details and recovers paginat
   await page.reload();
   await expect(page.getByRole('heading', { name: '任务详情' })).toBeVisible();
   await page.getByRole('link', { name: '返回任务中心', exact: true }).click();
-  await scan.click();
-  await page.getByRole('link', { name: /扫描目录 · scan0019/ }).scrollIntoViewIfNeeded();
+  await expect(scan).toHaveAttribute('aria-expanded', 'true');
+  const historyViewport = page.locator('[data-task-type="scan"] ul').locator('..');
+  await expect(historyViewport.getByRole('link')).toHaveCount(20);
+  const visibleRows = await historyViewport.evaluate(
+    (viewport) =>
+      viewport.clientHeight / viewport.querySelector('li')!.getBoundingClientRect().height,
+  );
+  expect(visibleRows).toBeGreaterThanOrEqual(3);
+  expect(visibleRows).toBeLessThanOrEqual(5);
+  await expect
+    .poll(() =>
+      page
+        .getByRole('main')
+        .evaluate((main) => document.documentElement.scrollHeight - main.offsetHeight),
+    )
+    .toBeLessThanOrEqual(1);
+  await historyViewport.evaluate((viewport) => {
+    viewport.scrollTop = viewport.scrollHeight;
+  });
   const paginationError = page.getByRole('alert').filter({ hasText: '服务暂时不可用' });
   await expect(paginationError).toBeVisible();
   await expect(page.getByRole('link', { name: /扫描目录 · scan0000/ })).toHaveCount(1);
@@ -7567,7 +7591,7 @@ test('task center discovers server history, expands details and recovers paginat
   await page.getByRole('button', { name: '上传照片', exact: true }).click();
   await expect(page.getByRole('heading', { name: '暂无任务记录', exact: true })).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: '扫描目录', exact: true }).click();
+  await expect(scan).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('link', { name: /扫描目录 · scan0000/ })).toBeVisible();
 });
 
@@ -7648,6 +7672,48 @@ test('face recognition appears in the task bar and retains its task center histo
   await expect(card.getByRole('link', { name: /人物识别 · face0001 · 已完成/ })).toBeVisible();
 });
 
+test('scan results distinguish file outcomes from processing progress', async ({ page }) => {
+  await mockApi(page);
+  const scan = page.locator('[data-task-type="scan"]');
+  for (const [status, success, failed, skipped, summary] of [
+    ['partial', 1, 1, 0, '1 个成功 · 1 个失败'],
+    ['partial', 0, 1, 1, '1 个失败 · 1 个跳过'],
+    ['failed', 0, 2, 0, '2 个文件处理失败'],
+    ['failed', 1, 0, 0, '已处理 1 / 2'],
+  ] as const) {
+    const processed = success + failed + skipped;
+    const record = {
+      taskId: 'scan0001',
+      type: 'scan',
+      status,
+      success,
+      failed,
+      skipped,
+      processed,
+      total: 2,
+      createdAt: date,
+      updatedAt: date,
+    };
+    await page.route('**/api/v1/photos/tasks?**', (route) => {
+      const tasks =
+        new URL(route.request().url()).searchParams.get('type') === 'scan' ? [record] : [];
+      return route.fulfill({ json: { tasks, total: tasks.length, skip: 0, take: 20 } });
+    });
+    await page.goto('/settings/tasks');
+    await expect(scan.getByText(summary, { exact: true })).toBeVisible();
+    await expect(scan.getByRole('progressbar')).toHaveAttribute(
+      'value',
+      processed === 2 ? '100' : '50',
+    );
+    await expect(scan.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+    const row = scan.getByRole('link', { name: /scan0001/ });
+    await expect(row).toBeVisible();
+    if (processed === 2) await expect(row).not.toContainText('100%');
+    else await expect(row).toContainText('50%');
+    await page.unroute('**/api/v1/photos/tasks?**');
+  }
+});
+
 test('task summaries prefer active work and retain the latest completed result when idle', async ({
   page,
 }) => {
@@ -7691,11 +7757,12 @@ test('task summaries prefer active work and retain the latest completed result w
   await page.goto('/settings/tasks');
   const card = page.locator('[data-task-type="scan"]');
   await expect(card.getByText('40%', { exact: true })).toBeVisible();
-  await expect(card.getByText('处理中', { exact: true })).toBeVisible();
+  await expect(card.getByRole('progressbar')).toHaveAttribute('value', '40');
+  await expect(card.getByText('已处理 4 / 10')).toBeVisible();
   await expect(card.getByRole('button')).toHaveAttribute('aria-expanded', 'false');
   running = false;
   await expect(card.getByText('100%', { exact: true })).toBeVisible();
-  await expect(card.getByText('已完成', { exact: true })).toBeVisible();
+  await expect(card.getByText('已处理 0 个文件')).toBeVisible();
   await expect(card.locator('time')).toHaveAttribute('datetime', latest.updatedAt);
   await page.reload();
   await expect(card.getByText('100%', { exact: true })).toBeVisible();

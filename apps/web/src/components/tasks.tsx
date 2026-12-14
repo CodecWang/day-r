@@ -104,7 +104,15 @@ export function useTaskActivity() {
   return query;
 }
 
-export function TaskStatus({ status }: { status: TaskDto['status'] }) {
+export function TaskStatus({
+  status,
+  iconOnly = false,
+  compact = false,
+}: {
+  status: TaskDto['status'];
+  iconOnly?: boolean;
+  compact?: boolean;
+}) {
   const t = useTranslations();
   const Icon = {
     pending: Clock3,
@@ -116,15 +124,17 @@ export function TaskStatus({ status }: { status: TaskDto['status'] }) {
   }[status];
   return (
     <span
+      title={iconOnly ? t(status) : undefined}
       className={cn(
-        'inline-flex items-center gap-2 text-sm',
+        'inline-flex items-center',
+        compact ? 'gap-1 text-xs font-medium' : 'gap-2 text-sm',
         status === 'completed' && 'text-success',
         status === 'partial' && 'text-warning',
         status === 'failed' && 'text-destructive',
       )}
     >
-      <Icon aria-hidden="true" className="size-4 shrink-0" />
-      {t(status)}
+      <Icon aria-hidden="true" className={cn('shrink-0', compact ? 'size-3.5' : 'size-4')} />
+      {iconOnly ? <span className="sr-only">{t(status)}</span> : t(status)}
     </span>
   );
 }

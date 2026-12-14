@@ -1,0 +1,41 @@
+.level[data-variant='level'] span:first-child {
+  background: none;
+  color: var(--foreground);
+  transform: translateY(-22%) scale(0.48);
+}
+
+.editorial {
+  --foreground: oklch(0.29 0.03 185);
+  --muted-foreground: oklch(0.4 0.025 185);
+  --success: oklch(0.43 0.08 165);
+  --border: color-mix(in oklab, var(--foreground) 15%, transparent);
+  color: var(--foreground);
+  background: linear-gradient(
+    115deg,
+    oklch(0.98 0.018 85),
+    oklch(0.94 0.03 52) 45%,
+    oklch(0.91 0.04 172)
+  );
+}
+
+.editorial [data-slot='card-title'] button {
+  font-family: Georgia, 'Songti SC', 'Noto Serif CJK SC', serif;
+  font-size: 1.35rem;
+  font-weight: 500;
+}
+
+.editorial [data-slot='card-title'] span {
+  letter-spacing: 0.12em;
+}
+
+.editorial [data-variant='editorial'] {
+  --ink: var(--muted-foreground);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-style: italic;
+  bottom: -0.06em;
+}
+
+.editorial [data-variant='editorial'] span {
+  background-image: linear-gradient(160deg, var(--ink) 38%, transparent 105%);
+}

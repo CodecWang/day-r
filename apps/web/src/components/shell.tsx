@@ -66,7 +66,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  if (process.env.NODE_ENV === 'development' && pathname === '/dev/feedback') {
+  if (
+    process.env.NODE_ENV === 'development' &&
+    (pathname === '/dev/feedback' || pathname === '/dev/tasks')
+  ) {
     return <main>{children}</main>;
   }
 

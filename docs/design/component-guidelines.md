@@ -702,9 +702,25 @@ Keep the ungrouped grid free of year controls.
   and missing-file reconciliation, not deletion of originals.
   Cards show the newest active task when present, otherwise the latest historical
   result, including percentage and last update time even while collapsed.
+  On entry, expand only cards whose displayed task is partial or failed.
+  Background updates must not change the expansion state.
   Successful completion is 100%, including empty scans. Queued work and unknown
   totals remain indeterminate; percentages measure processing, not success.
   Never replace partial/failed status with success just because progress is 100%.
+  Place `rounded-2xl` cards in two independently expanding columns that share
+  the available width equally. Wrap to one full-width column on narrow screens. All four task
+  cards show a water level only for determinate active tasks. Show
+  partial and failed outcomes beside its title, and a single file count on
+  success. For partial tasks, distinguish successful, failed and skipped files
+  from cleanup-only warnings. Show the failed count if all files failed, but
+  retain processed/total for interrupted tasks.
+  Layer the percentage behind the text and above the water without reserving
+  a separate row. Scale it continuously with the card between 4rem and 6rem,
+  fade its left edge, and clip it at the full-width history divider without a gap. Use accessible
+  status icons in the rows and omit 100% for every outcome, including failures.
+  Fade the water level into the terminal result without replaying on page
+  load. Keep each category's history heading visible while roughly four rows
+  scroll internally, including pagination and retry controls.
 - Place the manual capture-metadata update below Scan all sources on Content
   sources. Explain that it only updates outdated metadata, preserves existing
   data on read failure and does not regenerate previews or alter originals,

@@ -13,6 +13,13 @@ to exercise real empty states, delayed loading, progress, retries, alerts, toast
 media errors without the API or worker. Theme, language and material use the
 same browser preferences as DayR. The production route returns 404.
 
+The development-only [task card playground](http://localhost:1224/dev/tasks)
+compares nine scan cards (A–I) with shared progress and playback controls.
+D and F morph into dialogs; the others expand within their own column.
+H and I initially show partial and failed results. Replay animates their
+transitions to partial completion at 100% and failure at 42%.
+The preview uses simulated history and never starts a scan.
+
 Start the API and worker as described in the [root README](../../README.md).
 The browser uses same-origin `/api/v1` requests. A server-side Route Handler
 streams them to `API_ORIGIN`, or `http://127.0.0.1:${API_PORT}` when it is unset
