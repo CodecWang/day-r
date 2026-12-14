@@ -592,6 +592,7 @@ test('refresh and shell navigation skip the startup label and keep thumbnails co
   expect(await response?.text()).not.toContain('DayR…');
   const tiles = page.locator('[data-photo-id]');
   await expect(tiles).toHaveCount(20);
+  await expect(tiles.first().locator('img')).toHaveAttribute('loading', 'eager');
   const shell = await page.locator('[data-slot="shell-bar"]').elementHandle();
   for (const path of ['/settings', '/explore', '/photos', '/albums']) {
     await page.locator(`[data-slot="shell-bar"] a[href="${path}"]`).click();
@@ -3036,6 +3037,8 @@ test('pinned album shortcuts remain visible when individual album years collapse
   await expect(pinned.getByText('旅行')).toBeVisible();
   await expect(pinned.getByText('0 张照片')).toBeVisible();
   const year = page.getByRole('button', { name: '2026 2 个相册' });
+  const content = page.locator('[data-slot="collapsible-content"]').first();
+  await expect(content).toHaveCSS('animation-name', 'none');
   const arrow = year.locator('svg');
   await expect(arrow).toBeVisible();
   await expect(arrow).toHaveCSS('rotate', '90deg');
@@ -3045,15 +3048,24 @@ test('pinned album shortcuts remain visible when individual album years collapse
   await expect(year).toHaveAttribute('aria-expanded', 'true');
   await year.click();
   await expect(year).toHaveAttribute('aria-expanded', 'false');
+  await expect(content).toBeHidden();
   await expect(arrow).toHaveCSS('rotate', 'none');
+  await page.reload();
+  await expect(year).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('link', { name: /Weekend/ })).toHaveCount(1);
   await expect(pinned.getByText('Weekend')).toBeVisible();
   await expect(page.getByRole('link', { name: /Family/ })).toBeVisible();
   await year.press('Space');
+  await expect(content).toHaveCSS('animation-duration', '0.2s');
+  await page.reload();
+  await expect(year).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('link', { name: /Weekend/ })).toHaveCount(2);
   await page.setViewportSize({ width: 320, height: 640 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(arrow).toHaveCSS('transition-property', 'none');
+  await year.click();
+  await expect(content).toBeHidden();
+  await expect(content).toHaveCSS('animation-name', 'none');
   await pinned.getByRole('link').last().scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
@@ -3254,6 +3266,10 @@ test('album editor preserves duplicate drafts, validates ranges and fills captur
     await expect(dialog).toHaveAccessibleDescription('请输入 1–64 个字符的相册名称。');
     await dates.click();
     await expect(start).toBeVisible();
+    await expect(dialog.locator('[data-slot="collapsible-content"]')).toHaveCSS(
+      'animation-duration',
+      '0.2s',
+    );
     await expect
       .poll(() =>
         dates.evaluate((trigger) => {
@@ -3562,6 +3578,18 @@ test('keeps loaded photos after a next-page error and waits for an explicit retr
   expect(attempts).toBe(2);
 });
 
+test('clears photo selection when leaving the gallery and navigating back', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await expect(page.getByText('已选择：1', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '相册', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '相册', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
+  await expect(page.getByText(/^已选择/)).toHaveCount(0);
+});
+
 test('keeps loaded-photo selection in the toolbar and adapts upload to viewport width', async ({
   page,
 }) => {
@@ -3697,7 +3725,7 @@ for (const material of ['glass', 'solid']) {
           const toolbar = page.locator('[data-slot="action-toolbar"]');
           await expect(toolbar.getByRole('button', { name: '上传照片' })).toBeDisabled();
           await expect(toolbar.getByRole('button', { name: '筛选照片' })).toBeDisabled();
-          await expect(placeholders).toHaveCSS('animation-name', 'skeleton');
+          await expect(placeholders).toHaveCSS('animation-iteration-count', 'infinite');
           expect(
             await placeholders.evaluate(
               (element) => element.getAnimations({ subtree: true }).length,

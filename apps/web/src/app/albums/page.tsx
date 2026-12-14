@@ -87,8 +87,8 @@ function AlbumGrid({
     <div
       ref={gridRef}
       className={cn(
-        'grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]',
-        leadRight && '[&>:first-child]:col-end-[var(--lead-end,-1)]',
+        'grid grid-cols-[repeat(auto-fill,minmax(6.625rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]',
+        leadRight && '*:first:col-end-(--lead-end,-1)',
       )}
     >
       {albums.length >= 3 && (
@@ -107,6 +107,7 @@ function AlbumGrid({
 export default function AlbumsPage() {
   const t = useTranslations();
   const groupBy = useAppStore((state) => state.albumGroupBy);
+  const collapsedYears = useAppStore((state) => state.collapsedAlbumYears);
   const setPreferences = useAppStore((state) => state.setPreferences);
   const query = useAlbums(groupBy);
   const groups = mergeAlbumPages(query.data?.pages.map((page) => page.groups) ?? []);
@@ -184,7 +185,17 @@ export default function AlbumsPage() {
             />
           );
           return group.title ? (
-            <Collapsible key={group.title} defaultOpen>
+            <Collapsible
+              key={group.title}
+              open={!collapsedYears.includes(group.title)}
+              onOpenChange={(open) =>
+                setPreferences({
+                  collapsedAlbumYears: open
+                    ? collapsedYears.filter((year) => year !== group.title)
+                    : [...collapsedYears, group.title],
+                })
+              }
+            >
               <h2 aria-label={group.title} className="mb-1">
                 <CollapsibleTrigger asChild>
                   <Button
@@ -208,7 +219,9 @@ export default function AlbumsPage() {
                 </CollapsibleTrigger>
               </h2>
               <Separator />
-              <CollapsibleContent className="pt-2">{grid}</CollapsibleContent>
+              <CollapsibleContent>
+                <div className="pt-2">{grid}</div>
+              </CollapsibleContent>
             </Collapsible>
           ) : (
             <section key={group.title}>{grid}</section>

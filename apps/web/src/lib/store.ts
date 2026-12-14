@@ -22,6 +22,7 @@ type Preferences = GalleryPreferences & {
   language: AppLocale;
   material: 'glass' | 'solid';
   albumGroupBy: AlbumListQuery['groupBy'];
+  collapsedAlbumYears: string[];
   timeline: PhotoListQuery['timeline'];
   orderBy: PhotoListQuery['orderBy'];
   order: PhotoListQuery['order'];
@@ -58,6 +59,7 @@ export const useAppStore = create<State>()(
       language: defaultLocale,
       material: 'glass',
       albumGroupBy: 'year',
+      collapsedAlbumYears: [],
       albumSlides: {},
       setAlbumSlide: (group, albumId) =>
         set(({ albumSlides }) => ({ albumSlides: { ...albumSlides, [group]: albumId } })),
@@ -119,6 +121,7 @@ export const useAppStore = create<State>()(
         language,
         material,
         albumGroupBy,
+        collapsedAlbumYears,
         timeline,
         orderBy,
         order,
@@ -132,6 +135,7 @@ export const useAppStore = create<State>()(
         language,
         material,
         albumGroupBy,
+        collapsedAlbumYears,
         timeline,
         orderBy,
         order,

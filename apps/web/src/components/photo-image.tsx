@@ -119,7 +119,7 @@ export function PhotoImage({
           fill
           unoptimized
           alt={t('photoLabel', { id })}
-          loading={large ? 'eager' : 'lazy'}
+          loading="eager"
           decoding="async"
           className={cn(
             'relative h-full w-full',

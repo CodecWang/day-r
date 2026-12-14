@@ -92,12 +92,19 @@ Album, tag and person details return to the originating page, skipping their vie
 Direct links fall back to Albums, tag management and Explore respectively.
 
 Place the selection button in the upper-left corner of each photo thumbnail.
+Clear the selection when leaving its gallery so returning starts in browsing mode.
 Keep bulk photo-selection actions in the sticky `ActionToolbar`, not in conditional
 rows above the photo list. In albums, show "Set as cover" only for a single
 selected photo. On small screens, keep add-to-album and clear-selection actions
 visible and collect select-all, cover, remove, and delete in the toolbar's
 overflow menu without reducing their hit areas. Rating and tag editing are in
 More on every screen size, in both library and album selection toolbars.
+
+### Collapsible Sections
+
+Shared Collapsible content animates height and opacity on toggle (200ms open,
+160ms close), not on initial render or with reduced motion. Put vertical padding
+inside the animated element so it can shrink to zero.
 
 ### Reset Actions
 
@@ -365,7 +372,9 @@ for document scrolling with manually calculated toolbar transforms.
   Filtering does not morph or hide the toolbar. Hide the filter toggle in
   selection mode at every viewport width; clear selection to access it again.
 - Order collapsible sections as organization, camera, image, then capture date.
-  Only organization starts expanded; the other three start collapsed. Date range
+  Only organization starts expanded; the other three start collapsed.
+  Animate chevron rotation as in the album date section unless motion is reduced.
+  Date range
   endpoints share a row; use the gallery's Shanghai calendar and include both
   end dates. Show the UTC+8 note in the date section header, not in the general
   filter description. Keep ISO ranges, but no import/modified dates, metadata-presence,
@@ -596,7 +605,7 @@ Only fill dates from photo capture metadata on explicit request; do not
 persist suggestions until Save or overwrite dates when membership changes.
 
 Use an auto-filling grid for regular albums, with a minimum cover width of
-100px on narrow screens and 140px from the `sm` breakpoint. Use 12px gaps
+106px on narrow screens and 152px from the `sm` breakpoint. Use 12px gaps
 in the album grid, pinned row and add-to-album picker. Remember the album
 grouping preference locally, independently of photo grouping; default to year.
 In groups of three or more, one showcase spans two columns and two rows,
@@ -621,9 +630,11 @@ scrollable row of landscape covers with titles and photo counts. Label the
 region for assistive technology without a visible heading or tinted container.
 Keep them in their original year as well.
 
-Year sections start expanded. Use a compact ghost pill around the persistent
+Year sections start expanded. Remember collapsed years locally across reloads.
+Use a compact ghost pill around the persistent
 chevron, normal-weight body-size year and localized album count. Keep the
-rest of the row inert and the divider full width. Rotate the chevron unless motion is reduced.
+rest of the row inert and the divider full width. Rotate the chevron unless
+motion is reduced and use the shared Collapsible animation for the whole grid.
 Label the last year's count as loaded while more pages may extend that year.
 Keep the ungrouped grid free of year controls.
 

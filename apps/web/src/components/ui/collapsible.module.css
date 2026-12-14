@@ -1,0 +1,36 @@
+@media (prefers-reduced-motion: no-preference) {
+  .content[data-state='open'] {
+    animation: expand 200ms ease-out;
+  }
+
+  .content[data-state='closed'] {
+    animation: collapse 160ms ease-in;
+  }
+}
+
+/* Radix needs distinct animation names to defer unmounting until the exit ends. */
+@keyframes expand {
+  from {
+    height: 0;
+    opacity: 0;
+    overflow: clip;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+    overflow: clip;
+  }
+}
+
+@keyframes collapse {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+    overflow: clip;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+    overflow: clip;
+  }
+}

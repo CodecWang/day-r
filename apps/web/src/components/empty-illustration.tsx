@@ -1,4 +1,4 @@
-import './empty-illustration.css';
+import styles from './empty-illustration.module.css';
 
 export type Illustration =
   | 'photos'
@@ -31,7 +31,7 @@ function Print() {
     <>
       <rect x="55" y="29" width="90" height="89" rx="8" fill="var(--card)" />
       <rect x="63" y="37" width="74" height="63" rx="4" fill="var(--sky)" stroke="none" />
-      <circle className="empty-sun" cx="114" cy="55" r="8" fill="var(--sun)" stroke="none" />
+      <circle className={styles.sun} cx="114" cy="55" r="8" fill="var(--sun)" stroke="none" />
       <path
         d="M63 87 84 62Q87 59 90 62L122 100H67Q63 100 63 96Z"
         fill="var(--ridge)"
@@ -49,12 +49,12 @@ function Albums() {
       <Layer>
         <rect x="39" y="40" width="122" height="81" rx="10" fill="var(--ridge)" />
       </Layer>
-      <Layer className="empty-peek">
+      <Layer className={styles.peek}>
         <g transform="translate(9 -7) rotate(10 100 90) scale(.91)">
           <Print />
         </g>
       </Layer>
-      <Layer className="empty-cover">
+      <Layer className={styles.cover}>
         <rect x="39" y="61" width="122" height="61" rx="9" fill="var(--sky)" />
         <path d="M57 62v59" />
         <path d="M34 77h11m-11 14h11m-11 14h11" strokeWidth="5" />
@@ -68,7 +68,7 @@ function Albums() {
 function Cat() {
   return (
     <>
-      <Layer className="empty-tail">
+      <Layer className={styles.tail}>
         <path d="M123 116Q176 120 160 70" strokeWidth="16" />
         <path d="M123 116Q176 120 160 70" stroke="var(--ridge)" strokeWidth="11" />
       </Layer>
@@ -89,7 +89,7 @@ function Cat() {
 
 function CatFace() {
   return (
-    <div className="empty-peek">
+    <div className={styles.peek}>
       <Layer>
         <path
           d="M56 62 58 30Q59 24 64 28L84 43Q98 40 108 43L129 28Q134 24 135 31L137 62C151 114 39 114 56 62Z"
@@ -98,7 +98,7 @@ function CatFace() {
         <path d="m66 50 1-12 10 9m40 0 10-9 1 12" fill="var(--sun)" stroke="none" />
         <path d="m93 73 3 2 3-2m-10 5q3 5 7-2 3 7 7 2M44 71l19 3m-17 8 17-3m67-5 19-3m-19 8 17 3" />
       </Layer>
-      <Layer className="empty-eyes">
+      <Layer className={styles.eyes}>
         <ellipse cx="77" cy="68" rx="2" ry="4" fill="var(--ink)" />
         <ellipse cx="115" cy="68" rx="2" ry="4" fill="var(--ink)" />
       </Layer>
@@ -125,14 +125,14 @@ function LostPage() {
         <circle cx="100" cy="84" r="31" fill="var(--card)" />
         <circle cx="100" cy="84" r="26" fill="var(--ridge)" />
       </Layer>
-      <div className="empty-lens">
+      <div className={styles.lens}>
         <CatFace />
       </div>
       <Layer>
         <ellipse cx="89" cy="108" rx="6" ry="4" fill="var(--sky)" />
         <ellipse cx="111" cy="108" rx="6" ry="4" fill="var(--sky)" />
       </Layer>
-      <Layer className="empty-flash">
+      <Layer className={styles.flash}>
         <path d="M113 30v-9m10 13 7-9m0 17 10-4" stroke="var(--sun)" strokeWidth="4" />
       </Layer>
     </>
@@ -141,13 +141,13 @@ function LostPage() {
 
 export function EmptyIllustration({ name }: { name: Illustration }) {
   return (
-    <div className="empty-art" data-illustration={name} aria-hidden="true">
+    <div className={styles.art} data-illustration={name} aria-hidden="true">
       <Layer>
         <ellipse cx="100" cy="132" rx="61" ry="5" fill="var(--ink)" opacity=".12" stroke="none" />
       </Layer>
       {name === 'photos' && (
         <>
-          <Layer className="empty-fan">
+          <Layer className={styles.fan}>
             <rect
               transform="rotate(-14 100 92)"
               x="41"
@@ -158,7 +158,7 @@ export function EmptyIllustration({ name }: { name: Illustration }) {
               fill="var(--ridge)"
             />
           </Layer>
-          <Layer className="empty-peek">
+          <Layer className={styles.peek}>
             <g transform="rotate(8 100 85) translate(8 -3)">
               <Print />
             </g>
@@ -169,7 +169,7 @@ export function EmptyIllustration({ name }: { name: Illustration }) {
       {name === 'cat' && <Cat />}
       {name === 'not-found' && <LostPage />}
       {name === 'offline' && (
-        <Layer className="empty-peek">
+        <Layer className={styles.peek}>
           <path d="M63 108a24 24 0 0 1-3-48 38 38 0 0 1 74 6 21 21 0 0 1 2 42Z" fill="var(--sky)" />
           <path d="M77 71q23-19 46 0M86 82q14-12 28 0" strokeWidth="5" />
           <circle cx="100" cy="92" r="3" fill="var(--ink)" />
@@ -179,7 +179,7 @@ export function EmptyIllustration({ name }: { name: Illustration }) {
       )}
       {name === 'broken-link' && (
         <>
-          <Layer className="empty-peek">
+          <Layer className={styles.peek}>
             <path
               d="m110 49 10-10a25 25 0 0 1 36 36l-17 17a25 25 0 0 1-35 0l10-10a11 11 0 0 0 15 0l17-17a11 11 0 0 0-16-16l-10 10Z"
               fill="var(--ridge)"
@@ -201,20 +201,20 @@ export function EmptyIllustration({ name }: { name: Illustration }) {
               <Print />
             </g>
           </Layer>
-          <Layer className="empty-scan">
+          <Layer className={styles.scan}>
             <path d="m138 94 24 25" strokeWidth="13" />
             <path d="m138 94 24 25" stroke="var(--ridge)" strokeWidth="7" />
             <circle cx="118" cy="73" r="32" strokeWidth="5" fill="var(--card)" fillOpacity=".94" />
             <path d="M96 68q2-11 13-15" stroke="var(--ridge)" strokeWidth="4" />
             <path
-              className="empty-question"
+              className={styles.question}
               d="M111 68a8 8 0 1 1 12 6q-5 3-5 7m0 7v.5"
               strokeWidth="4"
             />
           </Layer>
         </>
       )}
-      <Layer className="empty-glint">
+      <Layer className={styles.glint}>
         <g fill="var(--sun)" stroke="none">
           <path d="M166 20q1 10 10 11-9 1-10 11-1-10-10-11 9-1 10-11" />
           <circle cx="25" cy="91" r="3" />

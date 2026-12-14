@@ -187,6 +187,12 @@ function PhotoGalleryContent({
     ? `search:${JSON.stringify(conditions)}`
     : (albumId ?? (collection ? pathname : 'library'));
   const selected = state.selectionScope === scope ? state.selected : [];
+  useEffect(() => {
+    return () => {
+      const current = useAppStore.getState();
+      if (current.selectionScope === scope) current.clearSelection();
+    };
+  }, [scope]);
   const overflows = useGalleryOverflow(gallery);
   const showTimeline =
     entries.length > 0 &&

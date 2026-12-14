@@ -11,6 +11,8 @@ import { Button } from './ui/button';
 import { Skeleton } from './ui/skeleton';
 import { Spinner } from './ui/spinner';
 
+import styles from './loading.module.css';
+
 export function useLoadingDelay(delay = 200) {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -94,7 +96,7 @@ function Group({ children, className }: { children: ReactNode; className?: strin
   return (
     <div
       data-slot="loading-skeleton"
-      className={cn(visible ? 'motion-safe:animate-skeleton' : 'invisible', className)}
+      className={cn(visible ? styles.skeleton : 'invisible', className)}
     >
       {visible && <output className="sr-only">{t('loading')}</output>}
       {children}
@@ -170,7 +172,7 @@ export function AlbumGridSkeleton({
       <div
         className={
           gridClassName ??
-          'grid max-h-dvh grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-3 overflow-hidden sm:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]'
+          'grid max-h-dvh grid-cols-[repeat(auto-fill,minmax(6.625rem,1fr))] gap-3 overflow-hidden sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]'
         }
       >
         {tiles.slice(0, 16).map((i) =>

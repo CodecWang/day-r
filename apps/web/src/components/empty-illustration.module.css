@@ -1,4 +1,4 @@
-.empty-art {
+.art {
   --ink: color-mix(in oklab, var(--foreground) 64%, var(--background));
   --sky: color-mix(in oklab, var(--background) 80%, oklch(70% 0.08 235));
   --ridge: color-mix(in oklab, var(--background) 32%, oklch(67% 0.07 230));
@@ -9,18 +9,18 @@
   aspect-ratio: 4 / 3;
 }
 
-.empty-art[data-illustration='not-found'] {
+.art[data-illustration='not-found'] {
   width: clamp(13rem, 50vw, 18rem);
 }
 
-.empty-art .empty-lens {
+.art .lens {
   position: absolute;
   inset: 34% 24% 16% 26%;
   clip-path: circle(29% at 48% 44%);
 }
 
-.empty-art svg,
-.empty-art .empty-peek {
+.art svg,
+.art .peek {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -28,47 +28,47 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .empty-art > :where(svg[class], .empty-peek) {
+  .art > :where(svg[class], .peek) {
     animation: empty-lift 2.6s cubic-bezier(0.32, 0, 0.2, 1) both;
   }
-  .empty-art .empty-sun,
-  .empty-art .empty-question {
+  .art .sun,
+  .art .question {
     animation: empty-reveal 1s ease-out both;
   }
-  .empty-art .empty-question {
+  .art .question {
     animation-delay: 1.3s;
   }
-  .empty-art .empty-fan {
+  .art .fan {
     animation-name: empty-fan;
     transform-origin: 43% 79%;
   }
-  .empty-art .empty-cover {
+  .art .cover {
     animation-name: empty-open;
     transform-origin: 50% 81%;
   }
-  .empty-art .empty-scan {
+  .art .scan {
     animation-name: empty-scan;
   }
-  .empty-art .empty-glint {
+  .art .glint {
     animation-name: empty-glint;
     animation-delay: 0.35s;
   }
-  .empty-art .empty-tail {
+  .art .tail {
     animation-name: empty-sway;
     transform-origin: 61.5% 77%;
   }
-  .empty-art .empty-eyes {
+  .art .eyes {
     animation: empty-blink 280ms ease-in-out 800ms;
     transform-origin: 50% 45.33%;
   }
-  .empty-lens .empty-peek {
+  .lens .peek {
     animation: empty-find 2.6s ease-in-out both;
     transform-origin: 48% 70%;
   }
-  .empty-art .empty-flash {
+  .art .flash {
     animation: empty-reveal 0.3s 1.6s both;
   }
-  .empty-lens .empty-eyes {
+  .lens .eyes {
     animation-delay: 1.65s;
   }
 }

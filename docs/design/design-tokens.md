@@ -9,6 +9,8 @@ For standard token meanings, mappings, and usage, follow
 [global.css](../../apps/web/src/app/global.css) is the source of truth for theme
 values and their Tailwind CSS v4 mappings. Keep values there, not in this
 document or a parallel theme file.
+Keep page- and component-specific selectors and keyframes in colocated CSS
+Modules rather than registering them as global theme utilities.
 
 The core light/dark palette and radius scale follow the
 [shadcn/ui Neutral defaults](https://ui.shadcn.com/docs/theming#default-theme-css).

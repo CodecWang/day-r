@@ -198,62 +198,64 @@ function AlbumTitleForm({
               />
             </Button>
           </CollapsibleTrigger>
-          <CollapsibleContent className="@container flex min-w-0 flex-col gap-3 px-3 pt-3 text-sm [&_input]:text-sm [&_label:not([data-invalid=true]_*)]:text-muted-foreground">
-            <FieldDescription className="nth-last-2:mt-0">{t('albumDateHint')}</FieldDescription>
-            <div className="grid min-w-0 grid-cols-1 gap-3 @min-[21rem]:grid-cols-2">
-              <Field className="min-w-0">
-                <Label htmlFor="album-start">{t('albumStart')}</Label>
-                <Input
-                  id="album-start"
-                  className="px-2"
-                  type="date"
-                  min="1000-01-01"
-                  max="9999-12-31"
-                  value={startDate}
-                  disabled={busy}
-                  onChange={(event) => {
-                    setStartDate(event.target.value);
-                    fill.reset();
-                  }}
-                />
-              </Field>
-              <Field className="min-w-0" data-invalid={invalidDates}>
-                <Label htmlFor="album-end">{t('albumEnd')}</Label>
-                <Input
-                  id="album-end"
-                  className="px-2"
-                  type="date"
-                  min={startDate || '1000-01-01'}
-                  max="9999-12-31"
-                  value={endDate}
-                  disabled={busy}
-                  aria-invalid={invalidDates}
-                  aria-describedby={invalidDates ? 'album-date-error' : undefined}
-                  onChange={(event) => {
-                    setEndDate(event.target.value);
-                    fill.reset();
-                  }}
-                />
-              </Field>
+          <CollapsibleContent>
+            <div className="@container flex min-w-0 flex-col gap-3 px-3 pt-3 text-sm [&_input]:text-sm [&_label:not([data-invalid=true]_*)]:text-muted-foreground">
+              <FieldDescription className="nth-last-2:mt-0">{t('albumDateHint')}</FieldDescription>
+              <div className="grid min-w-0 grid-cols-1 gap-3 @min-[21rem]:grid-cols-2">
+                <Field className="min-w-0">
+                  <Label htmlFor="album-start">{t('albumStart')}</Label>
+                  <Input
+                    id="album-start"
+                    className="px-2"
+                    type="date"
+                    min="1000-01-01"
+                    max="9999-12-31"
+                    value={startDate}
+                    disabled={busy}
+                    onChange={(event) => {
+                      setStartDate(event.target.value);
+                      fill.reset();
+                    }}
+                  />
+                </Field>
+                <Field className="min-w-0" data-invalid={invalidDates}>
+                  <Label htmlFor="album-end">{t('albumEnd')}</Label>
+                  <Input
+                    id="album-end"
+                    className="px-2"
+                    type="date"
+                    min={startDate || '1000-01-01'}
+                    max="9999-12-31"
+                    value={endDate}
+                    disabled={busy}
+                    aria-invalid={invalidDates}
+                    aria-describedby={invalidDates ? 'album-date-error' : undefined}
+                    onChange={(event) => {
+                      setEndDate(event.target.value);
+                      fill.reset();
+                    }}
+                  />
+                </Field>
+              </div>
+              {album && (
+                <>
+                  <ActionButton
+                    type="button"
+                    variant="ghost"
+                    className="h-auto min-h-9 max-w-full self-start rounded-full whitespace-normal"
+                    busy={fill.isPending}
+                    disabled={mutation.isPending}
+                    onClick={() => fill.mutate(album.albumId)}
+                  >
+                    {t('albumFillDates')}
+                  </ActionButton>
+                  {fill.isSuccess && !fill.data.startDate && (
+                    <EmptyText>{t('albumNoDates')}</EmptyText>
+                  )}
+                  <ErrorNotice error={fill.error} />
+                </>
+              )}
             </div>
-            {album && (
-              <>
-                <ActionButton
-                  type="button"
-                  variant="ghost"
-                  className="h-auto min-h-9 max-w-full self-start rounded-full whitespace-normal"
-                  busy={fill.isPending}
-                  disabled={mutation.isPending}
-                  onClick={() => fill.mutate(album.albumId)}
-                >
-                  {t('albumFillDates')}
-                </ActionButton>
-                {fill.isSuccess && !fill.data.startDate && (
-                  <EmptyText>{t('albumNoDates')}</EmptyText>
-                )}
-                <ErrorNotice error={fill.error} />
-              </>
-            )}
           </CollapsibleContent>
           {invalidDates && (
             <FieldError id="album-date-error" className="px-3">

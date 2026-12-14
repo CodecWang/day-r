@@ -273,7 +273,7 @@ function FilterFields({
                   </span>
                   <ChevronDown
                     data-icon="inline-end"
-                    className="group-data-[state=open]:rotate-180"
+                    className="transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
                   />
                 </Button>
               </CollapsibleTrigger>
@@ -290,154 +290,156 @@ function FilterFields({
                 </Button>
               )}
             </div>
-            <CollapsibleContent className="px-3 pt-3 text-sm [&_:is(button,input,label,p,output,[role=alert])]:text-(length:--text-sm) [&_label:not([data-invalid=true]_*)]:text-muted-foreground">
-              {group.name === 'attributes' ? (
-                <AttributeFilters state={state} albumId={albumId} />
-              ) : (
-                <FieldGroup className="gap-4">
-                  {group.name === 'camera' &&
-                    (options.isError ? (
-                      <ErrorNotice
-                        error={options.error}
-                        busy={options.isFetching}
-                        retry={() => void options.refetch()}
-                      />
-                    ) : options.isPending ? (
-                      <InlineLoading compact />
-                    ) : null)}
-                  {group.fields.map((field) => {
-                    if (field.label === 'cameraModel' && !makes.length) return null;
-                    const label =
-                      field.label === 'birthTime'
-                        ? t(field.label)
-                        : t(`photoFilters.fields.${field.label}`);
-                    const invalid = field.keys.some((key) => state.errors.includes(key));
-                    const firstId = `${id}-${field.keys[0]}`;
-                    return (
-                      <Field
-                        key={field.label}
-                        data-invalid={invalid}
-                        aria-labelledby={field.type === 'range' ? `${firstId}-label` : undefined}
-                        className={cn(
-                          field.label === 'orientation' && '*:data-[slot=toggle-group]:w-fit',
-                          field.type === 'range' && field.label !== 'iso' && 'mt-3',
-                        )}
-                      >
-                        {field.type !== 'range' && (
-                          <FieldLabel
-                            id={`${firstId}-label`}
-                            htmlFor={field.type === 'date' ? firstId : undefined}
-                          >
-                            {label}
-                          </FieldLabel>
-                        )}
-                        {field.type === 'range' ? (
-                          <ExposureRange
-                            field={field}
-                            state={state}
-                            options={options}
-                            id={firstId}
-                          />
-                        ) : field.type === 'multiple' ? (
-                          <>
-                            <ToggleGroup
-                              type="multiple"
-                              variant="outline"
-                              aria-labelledby={`${firstId}-label`}
-                              spacing={field.label === 'orientation' ? 0 : 2}
-                              className={cn(
-                                field.label !== 'orientation' && 'w-full flex-wrap justify-start',
-                              )}
-                              value={state.draft[field.keys[0]] ?? []}
-                              onValueChange={(value) => {
-                                if (field.label === 'cameraMake') {
-                                  const models = modelsForCameraMakes(cameras, value);
+            <CollapsibleContent>
+              <div className="px-3 pt-3 text-sm [&_:is(button,input,label,p,output,[role=alert])]:text-(length:--text-sm) [&_label:not([data-invalid=true]_*)]:text-muted-foreground">
+                {group.name === 'attributes' ? (
+                  <AttributeFilters state={state} albumId={albumId} />
+                ) : (
+                  <FieldGroup className="gap-4">
+                    {group.name === 'camera' &&
+                      (options.isError ? (
+                        <ErrorNotice
+                          error={options.error}
+                          busy={options.isFetching}
+                          retry={() => void options.refetch()}
+                        />
+                      ) : options.isPending ? (
+                        <InlineLoading compact />
+                      ) : null)}
+                    {group.fields.map((field) => {
+                      if (field.label === 'cameraModel' && !makes.length) return null;
+                      const label =
+                        field.label === 'birthTime'
+                          ? t(field.label)
+                          : t(`photoFilters.fields.${field.label}`);
+                      const invalid = field.keys.some((key) => state.errors.includes(key));
+                      const firstId = `${id}-${field.keys[0]}`;
+                      return (
+                        <Field
+                          key={field.label}
+                          data-invalid={invalid}
+                          aria-labelledby={field.type === 'range' ? `${firstId}-label` : undefined}
+                          className={cn(
+                            field.label === 'orientation' && '*:data-[slot=toggle-group]:w-fit',
+                            field.type === 'range' && field.label !== 'iso' && 'mt-3',
+                          )}
+                        >
+                          {field.type !== 'range' && (
+                            <FieldLabel
+                              id={`${firstId}-label`}
+                              htmlFor={field.type === 'date' ? firstId : undefined}
+                            >
+                              {label}
+                            </FieldLabel>
+                          )}
+                          {field.type === 'range' ? (
+                            <ExposureRange
+                              field={field}
+                              state={state}
+                              options={options}
+                              id={firstId}
+                            />
+                          ) : field.type === 'multiple' ? (
+                            <>
+                              <ToggleGroup
+                                type="multiple"
+                                variant="outline"
+                                aria-labelledby={`${firstId}-label`}
+                                spacing={field.label === 'orientation' ? 0 : 2}
+                                className={cn(
+                                  field.label !== 'orientation' && 'w-full flex-wrap justify-start',
+                                )}
+                                value={state.draft[field.keys[0]] ?? []}
+                                onValueChange={(value) => {
+                                  if (field.label === 'cameraMake') {
+                                    const models = modelsForCameraMakes(cameras, value);
+                                    state.change({
+                                      ...state.draft,
+                                      cameraMake: value,
+                                      cameraModel: state.draft.cameraModel?.filter((model) =>
+                                        models.includes(model),
+                                      ),
+                                    });
+                                    return;
+                                  }
                                   state.change({
                                     ...state.draft,
-                                    cameraMake: value,
-                                    cameraModel: state.draft.cameraModel?.filter((model) =>
-                                      models.includes(model),
-                                    ),
+                                    [field.keys[0]]: value,
                                   });
-                                  return;
-                                }
-                                state.change({
-                                  ...state.draft,
-                                  [field.keys[0]]: value,
-                                });
-                              }}
-                            >
-                              {(field.label === 'orientation'
-                                ? [
-                                    {
-                                      value: 'landscape',
-                                      label: t('photoFilters.options.landscape'),
-                                    },
-                                    {
-                                      value: 'portrait',
-                                      label: t('photoFilters.options.portrait'),
-                                    },
-                                    { value: 'square', label: t('photoFilters.options.square') },
-                                  ]
-                                : cameraChoices[field.label].map((value) => ({
-                                    value,
-                                    label: value,
-                                  }))
-                              ).map((option) => (
-                                <ToggleGroupItem
-                                  key={option.value}
-                                  value={option.value}
-                                  className={cn(
-                                    field.label !== 'orientation' &&
-                                      'h-auto min-h-9 max-w-full wrap-break-word whitespace-normal',
-                                  )}
-                                >
-                                  {option.label}
-                                </ToggleGroupItem>
+                                }}
+                              >
+                                {(field.label === 'orientation'
+                                  ? [
+                                      {
+                                        value: 'landscape',
+                                        label: t('photoFilters.options.landscape'),
+                                      },
+                                      {
+                                        value: 'portrait',
+                                        label: t('photoFilters.options.portrait'),
+                                      },
+                                      { value: 'square', label: t('photoFilters.options.square') },
+                                    ]
+                                  : cameraChoices[field.label].map((value) => ({
+                                      value,
+                                      label: value,
+                                    }))
+                                ).map((option) => (
+                                  <ToggleGroupItem
+                                    key={option.value}
+                                    value={option.value}
+                                    className={cn(
+                                      field.label !== 'orientation' &&
+                                        'h-auto min-h-9 max-w-full wrap-break-word whitespace-normal',
+                                    )}
+                                  >
+                                    {option.label}
+                                  </ToggleGroupItem>
+                                ))}
+                              </ToggleGroup>
+                              {field.label !== 'orientation' &&
+                                options.isSuccess &&
+                                !cameraChoices[field.label].length && (
+                                  <FieldDescription>{t('photoFilters.noOptions')}</FieldDescription>
+                                )}
+                            </>
+                          ) : (
+                            <div className="grid min-w-0 grid-cols-2 gap-2">
+                              {field.keys.map((key, index) => (
+                                <Field key={key} className="min-w-0 gap-1">
+                                  <FieldLabel htmlFor={`${id}-${key}`}>
+                                    {t(index === 0 ? 'photoFilters.from' : 'photoFilters.to')}
+                                  </FieldLabel>
+                                  <Input
+                                    id={`${id}-${key}`}
+                                    aria-label={`${label} ${t(index === 0 ? 'photoFilters.from' : 'photoFilters.to')}`}
+                                    aria-invalid={invalid}
+                                    aria-describedby={invalid ? `${firstId}-error` : undefined}
+                                    type={field.type}
+                                    className="min-w-0 px-2"
+                                    placeholder={t(
+                                      index === 0 ? 'photoFilters.from' : 'photoFilters.to',
+                                    )}
+                                    value={state.draft[key] ?? ''}
+                                    onChange={(event) =>
+                                      state.change({ ...state.draft, [key]: event.target.value })
+                                    }
+                                  />
+                                </Field>
                               ))}
-                            </ToggleGroup>
-                            {field.label !== 'orientation' &&
-                              options.isSuccess &&
-                              !cameraChoices[field.label].length && (
-                                <FieldDescription>{t('photoFilters.noOptions')}</FieldDescription>
-                              )}
-                          </>
-                        ) : (
-                          <div className="grid min-w-0 grid-cols-2 gap-2">
-                            {field.keys.map((key, index) => (
-                              <Field key={key} className="min-w-0 gap-1">
-                                <FieldLabel htmlFor={`${id}-${key}`}>
-                                  {t(index === 0 ? 'photoFilters.from' : 'photoFilters.to')}
-                                </FieldLabel>
-                                <Input
-                                  id={`${id}-${key}`}
-                                  aria-label={`${label} ${t(index === 0 ? 'photoFilters.from' : 'photoFilters.to')}`}
-                                  aria-invalid={invalid}
-                                  aria-describedby={invalid ? `${firstId}-error` : undefined}
-                                  type={field.type}
-                                  className="min-w-0 px-2"
-                                  placeholder={t(
-                                    index === 0 ? 'photoFilters.from' : 'photoFilters.to',
-                                  )}
-                                  value={state.draft[key] ?? ''}
-                                  onChange={(event) =>
-                                    state.change({ ...state.draft, [key]: event.target.value })
-                                  }
-                                />
-                              </Field>
-                            ))}
-                          </div>
-                        )}
-                        {invalid && (
-                          <FieldError id={`${firstId}-error`}>
-                            {t('photoFilters.invalidRange')}
-                          </FieldError>
-                        )}
-                      </Field>
-                    );
-                  })}
-                </FieldGroup>
-              )}
+                            </div>
+                          )}
+                          {invalid && (
+                            <FieldError id={`${firstId}-error`}>
+                              {t('photoFilters.invalidRange')}
+                            </FieldError>
+                          )}
+                        </Field>
+                      );
+                    })}
+                  </FieldGroup>
+                )}
+              </div>
             </CollapsibleContent>
             {index < filterGroups.length - 1 && <Separator className="mt-3" />}
           </Collapsible>
