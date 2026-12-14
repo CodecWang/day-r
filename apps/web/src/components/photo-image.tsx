@@ -10,6 +10,8 @@ import { thumbnailUrl } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { ThumbnailDto } from '@day-r/dto';
 
+import { MediaError } from './feedback';
+
 export function PhotoImage({
   id,
   hash,
@@ -133,22 +135,13 @@ export function PhotoImage({
         />
       )}
       {failed && (
-        <span
-          className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 p-2 text-center text-xs text-muted-foreground"
-          role="alert"
-        >
-          {t('imageError')}
-          <button
-            className="pointer-events-auto underline"
-            onClick={(event) => {
-              event.stopPropagation();
-              setFailure(undefined);
-              setAttempt((value) => value + 1);
-            }}
-          >
-            {t('retry')}
-          </button>
-        </span>
+        <MediaError
+          thumbnail
+          retry={() => {
+            setFailure(undefined);
+            setAttempt((value) => value + 1);
+          }}
+        />
       )}
     </div>
   );

@@ -10,6 +10,7 @@ import { messages } from '@/i18n/config';
 import { ApiError } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 
+import { Toaster } from './ui/sonner';
 import { TooltipProvider } from './ui/tooltip';
 
 const loadMotionFeatures = () => import('./ui/motion-features').then((module) => module.default);
@@ -83,6 +84,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           <LazyMotion features={loadMotionFeatures} strict>
             <MotionConfig reducedMotion="user">
               <TooltipProvider delayDuration={350}>{ready ? children : null}</TooltipProvider>
+              <Toaster />
             </MotionConfig>
           </LazyMotion>
         </NextIntlClientProvider>

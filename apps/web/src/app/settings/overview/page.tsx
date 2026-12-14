@@ -3,7 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useFormatter, useTranslations } from 'next-intl';
 
-import { ErrorNotice, Loading } from '@/components/feedback';
+import { ErrorNotice } from '@/components/feedback';
+import { SectionSkeleton } from '@/components/loading';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { api } from '@/lib/api';
 
@@ -54,7 +55,7 @@ export default function OverviewPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {query.isPending && <Loading />}
+              {query.isPending && <SectionSkeleton variant="count" />}
               <ErrorNotice error={query.error} retry={() => void query.refetch()} />
               {query.data && (
                 <p className="text-3xl font-semibold tabular-nums">

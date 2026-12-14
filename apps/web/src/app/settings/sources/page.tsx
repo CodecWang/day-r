@@ -7,14 +7,18 @@ import { useRef, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/album-dialogs';
 import { DirectoryPicker } from '@/components/directory-picker';
-import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
+import { EmptyState, ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
+import { ActionButton, ActionIcon, SectionSkeleton } from '@/components/loading';
 import { useTaskActivity } from '@/components/tasks';
-import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/alert';
+import { useNotify } from '@/components/ui/sonner';
 import { api } from '@/lib/api';
+import { errorKey } from '@/lib/error-message';
 import type { SettingsDto } from '@day-r/dto';
 
 function DirectorySettings({ settings }: { settings: SettingsDto }) {
+  const notify = useNotify();
   const t = useTranslations();
   const client = useQueryClient();
   const activity = useTaskActivity();
@@ -25,6 +29,8 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
       : undefined;
   const paths = directories ?? [];
   const [removing, setRemoving] = useState<string | null>(null);
+  const [cleanupPending, setCleanupPending] = useState(0);
+  const [cleanupError, setCleanupError] = useState<Error | null>(null);
   const sourcesHeadingRef = useRef<HTMLHeadingElement>(null);
   const removeTriggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -32,6 +38,8 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
     mutationFn: (photoDirs: string[]) => api.saveSettings({ photoDirs }),
     onMutate: () => client.cancelQueries({ queryKey: ['settings'] }),
     onSuccess: async (data) => {
+      setCleanupPending(data.cleanupPending);
+      setCleanupError(null);
       await client.cancelQueries({ queryKey: ['settings'] });
       client.setQueryData<SettingsDto>(['settings'], (previous) => ({
         ...previous,
@@ -47,15 +55,20 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
 
   const scan = useMutation({
     mutationFn: (photoDirs: string[] | undefined) => api.scan(photoDirs),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['tasks'] }),
+    onSuccess: () => {
+      notify.info('scan', t('scanSubmitted'));
+      return client.invalidateQueries({ queryKey: ['tasks'] });
+    },
   });
   const refresh = useMutation({
     mutationFn: api.refreshMetadata,
-    onSuccess: () => client.invalidateQueries({ queryKey: ['tasks'] }),
+    onSuccess: () => {
+      notify.info('metadata', t('metadataRefreshSubmitted'));
+      return client.invalidateQueries({ queryKey: ['tasks'] });
+    },
   });
   const refreshing = activity.data?.tasks.some((task) => task.type === 'metadata-refresh');
-  if (initial !== undefined && !directories)
-    return <ErrorNotice error={new Error(t('invalidDirectories'))} />;
+  if (initial !== undefined && !directories) return <Alert>{t('invalidDirectories')}</Alert>;
   const busy = save.isPending || scan.isPending || refresh.isPending;
 
   return (
@@ -83,7 +96,7 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
       <p className="text-sm text-muted-foreground">{t('sourcesHint')}</p>
       {paths.length >= 100 && <p className="text-sm text-muted-foreground">{t('sourceLimit')}</p>}
       {paths.length === 0 ? (
-        <EmptyState title={t('emptySources')} description={t('emptySourcesHint')} />
+        <EmptyState icon={Folder} title={t('emptySources')} description={t('emptySourcesHint')} />
       ) : (
         <ul aria-label={t('configuredSources')} className="flex flex-col divide-y">
           {paths.map((path) => (
@@ -93,10 +106,14 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
               <div className="flex shrink-0 gap-1">
                 <IconButton
                   label={t('scanSourceLabel', { path })}
+                  aria-busy={scan.isPending && scan.variables?.[0] === path}
                   disabled={busy}
                   onClick={() => scan.mutate([path])}
                 >
-                  <ScanLine />
+                  <ActionIcon
+                    busy={scan.isPending && scan.variables?.[0] === path}
+                    icon={ScanLine}
+                  />
                 </IconButton>
                 <IconButton
                   label={t('removeSourceLabel', { path })}
@@ -114,45 +131,59 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
         </ul>
       )}
       <div className="flex flex-wrap items-center gap-3" aria-live="polite">
-        <Button
+        <ActionButton
           variant="outline"
+          icon={ScanLine}
+          busy={scan.isPending && !scan.variables}
           className="rounded-full"
           disabled={busy || paths.length === 0}
           onClick={() => scan.mutate(undefined)}
         >
-          <ScanLine data-icon="inline-start" />
-          {t(scan.isPending ? 'loading' : 'scanAllSources')}
-        </Button>
-        {save.isSuccess && <output className="text-sm text-primary">{t('saved')}</output>}
-        {scan.isSuccess && (
-          <output className="text-sm text-muted-foreground">{t('scanSubmitted')}</output>
-        )}
+          {t('scanAllSources')}
+        </ActionButton>
       </div>
       <ErrorNotice error={scan.error} />
       <div className="flex flex-col items-start gap-3">
         <p id="metadata-refresh-hint" className="text-sm text-muted-foreground">
           {t('metadataRefreshTaskHint')}
         </p>
-        <Button
+        <ActionButton
           variant="outline"
+          icon={RefreshCw}
+          busy={refresh.isPending}
           className="rounded-full"
           aria-describedby="metadata-refresh-hint"
           disabled={busy || refreshing || paths.length === 0}
           onClick={() => refresh.mutate()}
         >
-          <RefreshCw data-icon="inline-start" />
-          {t(refresh.isPending ? 'loading' : 'metadataRefreshAction')}
-        </Button>
-        {refresh.isSuccess && (
-          <output className="text-sm text-muted-foreground">{t('metadataRefreshSubmitted')}</output>
-        )}
+          {t('metadataRefreshAction')}
+        </ActionButton>
         <ErrorNotice error={refresh.error} />
       </div>
-      {save.data && save.data.cleanupPending > 0 && (
-        <ErrorNotice
-          error={new Error(t('cleanupPending', { count: save.data.cleanupPending }))}
-          retry={() => save.mutate(paths)}
-        />
+      {cleanupPending > 0 && (
+        <Alert
+          variant={cleanupError ? 'error' : 'warning'}
+          action={
+            <ActionButton
+              type="button"
+              busy={save.isPending && save.variables === paths}
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              disabled={busy}
+              onClick={() =>
+                save.mutate(paths, {
+                  onError: setCleanupError,
+                })
+              }
+            >
+              {t('retry')}
+            </ActionButton>
+          }
+        >
+          {t('cleanupPending', { count: cleanupPending })}
+          {cleanupError && <p>{t(errorKey(cleanupError))}</p>}
+        </Alert>
       )}
       {removing !== null && (
         <ConfirmDialog
@@ -188,7 +219,7 @@ export default function SourcesPage() {
         </h2>
         <p className="text-sm text-muted-foreground">{t('contentSourcesHint')}</p>
       </header>
-      {query.isPending && <Loading />}
+      {query.isPending && <SectionSkeleton variant="list" />}
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />
       {query.data && <DirectorySettings settings={query.data} />}
     </section>

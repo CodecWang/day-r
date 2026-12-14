@@ -6,8 +6,9 @@ import { useFaceSettings, usePeople, usePerson } from '@/hooks/use-people';
 import type { PersonDto } from '@day-r/dto';
 
 import { FaceAvatar } from './face-avatar';
-import { ErrorNotice, Loading } from './feedback';
+import { EmptyText, ErrorNotice } from './feedback';
 import { InfiniteScroll } from './infinite-scroll';
+import { InlineLoading } from './loading';
 import { Button } from './ui/button';
 import {
   Dialog,
@@ -47,11 +48,13 @@ export function PersonPicker({
         />
       </Field>
       <div className="flex max-h-[35dvh] flex-col gap-1 overflow-y-auto overscroll-contain">
-        {query.isPending && <Loading />}
+        {query.isPending && <InlineLoading />}
         {!query.isFetchNextPageError && (
           <ErrorNotice error={query.error} retry={() => void query.refetch()} />
         )}
-        {query.isSuccess && !query.hasNextPage && !candidates?.length && <p>{t('empty')}</p>}
+        {query.isSuccess && !query.hasNextPage && !candidates?.length && (
+          <EmptyText>{t('empty')}</EmptyText>
+        )}
         {candidates?.map((person) => (
           <Button
             key={person.personId}

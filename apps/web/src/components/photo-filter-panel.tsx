@@ -15,7 +15,9 @@ import { formatExposureTime } from '@/lib/exposure';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
+import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
+import { InlineLoading } from './loading';
 import { PersonFilter } from './person-picker';
 import { RatingControl } from './photo-attributes';
 import { ResponsiveSidePanel } from './responsive-side-panel';
@@ -295,19 +297,13 @@ function FilterFields({
                 <FieldGroup className="gap-4">
                   {group.name === 'camera' &&
                     (options.isError ? (
-                      <div role="alert" className="flex items-center justify-between gap-2">
-                        {t('error')}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={options.isFetching}
-                          onClick={() => options.refetch()}
-                        >
-                          {t('retry')}
-                        </Button>
-                      </div>
+                      <ErrorNotice
+                        error={options.error}
+                        busy={options.isFetching}
+                        retry={() => void options.refetch()}
+                      />
                     ) : options.isPending ? (
-                      <output className="text-sm text-muted-foreground">{t('loading')}</output>
+                      <InlineLoading compact />
                     ) : null)}
                   {group.fields.map((field) => {
                     if (field.label === 'cameraModel' && !makes.length) return null;
@@ -460,7 +456,6 @@ export function PhotoFilterPanel({
   id,
   state,
   total,
-  busy,
   failed,
 }: {
   albumId?: string;
@@ -471,7 +466,6 @@ export function PhotoFilterPanel({
   id: string;
   state: FilterState;
   total?: number;
-  busy: boolean;
   failed: boolean;
 }) {
   const t = useTranslations();
@@ -490,13 +484,15 @@ export function PhotoFilterPanel({
       slot="photo-filter-panel"
       status={
         <output aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-          {state.errors.length
-            ? t('photoFilters.invalidHint')
-            : failed
-              ? t('error')
-              : busy || total === undefined
-                ? t('loading')
-                : t('photoFilters.matches', { count: total })}
+          {state.errors.length ? (
+            t('photoFilters.invalidHint')
+          ) : failed ? (
+            t('error')
+          ) : total === undefined ? (
+            <InlineLoading compact />
+          ) : (
+            t('photoFilters.matches', { count: total })
+          )}
         </output>
       }
       footer={

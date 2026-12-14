@@ -4,7 +4,8 @@ import { scanning, useFaceAction } from '@/hooks/use-people';
 import type { FaceSettings } from '@day-r/dto';
 
 import { ErrorNotice } from './feedback';
-import { Button } from './ui/button';
+import { ActionButton } from './loading';
+import { Alert } from './ui/alert';
 
 export function FaceProgress({ settings }: { settings: FaceSettings }) {
   const t = useTranslations('recognition');
@@ -24,21 +25,18 @@ export function FaceProgress({ settings }: { settings: FaceSettings }) {
           failed: settings.failed,
         })}
       </p>
-      {settings.error && (
-        <p role="alert" className="wrap-anywhere text-destructive">
-          {settings.error}
-        </p>
-      )}
+      {settings.error && !retry.error && <Alert>{common('errors.recognition')}</Alert>}
       <ErrorNotice error={retry.error} />
       {settings.enabled && (settings.error || settings.failed > 0) && (
-        <Button
+        <ActionButton
+          busy={retry.isPending}
           variant="outline"
           className="rounded-full"
-          disabled={retry.isPending || settings.busy}
+          disabled={settings.busy}
           onClick={() => retry.mutate({ action: 'retry' })}
         >
           {common('retry')}
-        </Button>
+        </ActionButton>
       )}
     </div>
   );

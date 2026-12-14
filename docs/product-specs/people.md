@@ -1,8 +1,8 @@
 # Offline face grouping and search
 
-**Status: first release, disabled by default.** Self-hosted libraries can group similar faces and name a person once to find their photos. Recognition processes still photos only. It never guesses real names or modifies originals, tags or albums. No GPU, cloud inference or Python service is required.
+Face recognition is disabled by default. Self-hosted libraries can group similar faces and name a person once to find their photos. Recognition processes still photos only. It never guesses real names or modifies originals, tags or albums. No GPU, cloud inference or Python service is required.
 
-## User flows and acceptance criteria
+## Using face recognition
 
 1. In Settings, select the standard or light profile and explicitly download the models or verify local files. Initial activation indexes existing photos. Scans and uploads trigger incremental recognition while enabled. Review each run in the [task center](task-center.md) or task bar. Photos without faces count as processed. Failed photos can be retried.
 2. Explore previews up to eight people in a single horizontal row, named people first. Each portrait has an album-style name and distinct photo count. More appears over the portrait on hover or keyboard focus and stays visible on touch and narrow screens. View all expands a searchable grid with separate groups for unnamed people appearing once and hidden people. Visible person cards, photo details and suggestions open `/people/:personId`. More offers naming, cover selection, correction, merging and hiding, not permanent deletion. Multiple file copies of one photo count once.
@@ -43,9 +43,7 @@ The separate BullMQ queue has global concurrency one. ONNX Runtime uses one thre
 
 Protect MySQL and backups as sensitive biometric data. Restrict access to the gallery and API. Hiding a person is not access control. Clearing the index cannot erase historical backups. Weights can be installed again independently.
 
-## Validation and limits
+## Scope
 
-- With real models, Redis and MySQL 8.4 on macOS ARM64, a public sample and its recompressed copy grouped together, a blank image had no faces, and switching from standard to light preserved the person's name, ID and cover. Database tests cover group photos, hiding, merging, corrections and reset.
-- In network-disabled Linux ARM64 and emulated x64 containers, both profiles returned one 128-dimensional vector for the sample and no faces for the blank image. The worker sets `ORT_DISABLE_TELEMETRY=1` before loading the [native runtime](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md).
-- Physical NAS performance and accuracy on large libraries remain unverified. Current thresholds are initial values. Evaluate on authorized, identity-disjoint samples covering groups, low light, profiles, aging and similar relatives. Report detection recall, grouping pair precision (target ≥99%), recall and fragmentation alongside throughput, peak memory, disk use and upload latency. Linear comparisons grow with the number of distinct people.
-- Object, scene and pet category search require separate image-text retrieval work. Individual pet recognition is a different problem. Video and selfie lookup are out of scope.
+Recognition groups human faces in still photos. It does not support object,
+scene or pet search, individual pet recognition, video or selfie lookup.

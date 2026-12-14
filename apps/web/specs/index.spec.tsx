@@ -6,6 +6,7 @@ import { photoListDtoSchema, type PhotoDto, type ThumbnailDto, type TaskDto } fr
 
 import { GET as proxyGet, POST as proxyPost } from '../src/app/api/v1/[...path]/route';
 import { FaceAvatar } from '../src/components/face-avatar';
+import { ActionButton, InlineLoading, SectionSkeleton } from '../src/components/loading';
 import { PhotoViewerLoading } from '../src/components/photo-viewer/photo-viewer-loading';
 import {
   countPhotoFilters,
@@ -114,6 +115,38 @@ const photo = (photoId: string): PhotoDto => ({
   ratio: 1.5,
   birthTime: '2026-01-01T00:00:00.000Z',
   thumbnails: [],
+});
+
+it('blocks repeat actions immediately, then reveals action and content feedback separately', () => {
+  vi.useFakeTimers();
+  const feedback = (busy: boolean) => (
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ loading: 'Loading' }}>
+      <ActionButton busy={busy}>Save</ActionButton>
+      {busy && <SectionSkeleton />}
+      {busy && <InlineLoading />}
+    </NextIntlClientProvider>
+  );
+  const view = render(feedback(true));
+  try {
+    const button = view.getByRole('button', { name: 'Save' });
+    expect(button.hasAttribute('disabled')).toBe(true);
+    act(() => vi.advanceTimersByTime(149));
+    expect(view.container.querySelector('[data-slot="spinner"]')).toBeNull();
+    view.rerender(feedback(true));
+    act(() => vi.advanceTimersByTime(1));
+    expect(button.querySelector('[data-slot="spinner"]')).not.toBeNull();
+    expect(view.getByRole('button', { name: 'Save' })).toBe(button);
+    act(() => vi.advanceTimersByTime(49));
+    expect(view.queryAllByText('Loading')).toHaveLength(0);
+    act(() => vi.advanceTimersByTime(1));
+    expect(view.getAllByText('Loading')).toHaveLength(2);
+    view.rerender(feedback(false));
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(view.container.querySelector('[data-slot="spinner"]')).toBeNull();
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
 });
 
 describe('viewer loading feedback', () => {

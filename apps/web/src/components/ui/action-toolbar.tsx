@@ -8,7 +8,12 @@ import { cn } from '@/lib/utils';
 
 import { morphTransition, ToolbarAnchorContext } from './morph-origin';
 
-export function ActionToolbar({ className, children, ...props }: React.ComponentProps<'div'>) {
+export function ActionToolbar({
+  className,
+  children,
+  disabled = false,
+  ...props
+}: React.ComponentProps<'div'> & { disabled?: boolean }) {
   const layoutId = useId();
   const toolbarRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
@@ -36,9 +41,10 @@ export function ActionToolbar({ className, children, ...props }: React.Component
           style={{ borderRadius: 24 }}
           transition={morphTransition}
         />
-        <m.div
+        <m.fieldset
           data-slot="toolbar-content"
-          className="flex items-center gap-[inherit]"
+          disabled={disabled}
+          className="flex min-w-0 items-center gap-[inherit] disabled:pointer-events-none"
           initial={false}
           animate={{ opacity: expanded ? 0 : 1 }}
           transition={{
@@ -47,7 +53,7 @@ export function ActionToolbar({ className, children, ...props }: React.Component
           }}
         >
           {children}
-        </m.div>
+        </m.fieldset>
       </div>
     </ToolbarAnchorContext>
   );

@@ -23,6 +23,7 @@ import { PHOTO_SEARCH_MAX_LENGTH, photoSearchTermSchema, type PhotoSearchQuery }
 import { FaceAvatar } from './face-avatar';
 import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
+import { InlineLoading } from './loading';
 import { Button } from './ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from './ui/input-group';
 import { morphTransition } from './ui/morph-origin';
@@ -271,6 +272,11 @@ export function ShellSearch({
                 >
                   <Search data-icon="inline-start" />
                   <span className="min-w-0 truncate">{t('searchFor', { term })}</span>
+                  {matching && suggestions.isLoading && (
+                    <span aria-hidden className="ms-auto">
+                      <InlineLoading key={debounced} compact />
+                    </span>
+                  )}
                 </Button>
                 {matching &&
                   suggestions.data?.people?.map(({ personId, name, cover }) => (

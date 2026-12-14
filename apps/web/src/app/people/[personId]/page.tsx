@@ -4,7 +4,8 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { Suspense, use } from 'react';
 
-import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
+import { EmptyState, ErrorState } from '@/components/feedback';
+import { PhotoGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
 import { PersonActions } from '@/components/person-actions';
 import { PhotoGallery } from '@/components/photo-gallery';
@@ -19,19 +20,23 @@ export default function PersonPage({ params }: { params: Promise<{ personId: str
   const person = query.data;
   if (!person)
     return (
-      <>
+      <div className="empty-page">
         <PageHeader
           title={t('title')}
           backHref="/explore"
           onBackNavigate={navigateBackFromCollection}
         />
-        {query.isPending && <Loading />}
-        {query.error && <ErrorNotice error={query.error} retry={() => void query.refetch()} />}
-        {query.isSuccess && <EmptyState title={t('missing')} />}
-      </>
+        {query.isPending && <PhotoGridSkeleton />}
+        <ErrorState
+          error={query.error}
+          busy={query.isFetching}
+          retry={() => void query.refetch()}
+        />
+        {query.isSuccess && <EmptyState illustration="broken-link" title={t('missing')} />}
+      </div>
     );
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<PhotoGridSkeleton />}>
       <PhotoGallery
         collection={{ scopePersonId: person.personId }}
         title={person.name ?? t('unnamed')}

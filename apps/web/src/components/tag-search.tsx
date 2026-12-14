@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { useCallback, useId, useState, type ReactNode, type RefObject } from 'react';
 
+import { InlineLoading } from './loading';
 import {
   Combobox,
   ComboboxCollection,
@@ -16,6 +17,7 @@ import { Field, FieldError } from './ui/field';
 type TagSearchItem = {
   id: string;
   name: string;
+  busy?: boolean;
   disabled: boolean;
   onSelect: () => void;
 };
@@ -107,8 +109,18 @@ export function TagSearch({
             </div>
             <ComboboxCollection>
               {(item: TagSearchItem) => (
-                <ComboboxItem key={item.id} value={item} disabled={item.disabled}>
+                <ComboboxItem
+                  key={item.id}
+                  value={item}
+                  disabled={item.disabled}
+                  aria-busy={item.busy}
+                >
                   <span className="min-w-0 wrap-break-word whitespace-normal">{item.name}</span>
+                  {item.busy && (
+                    <span aria-hidden>
+                      <InlineLoading compact />
+                    </span>
+                  )}
                 </ComboboxItem>
               )}
             </ComboboxCollection>

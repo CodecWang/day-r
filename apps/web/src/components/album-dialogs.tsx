@@ -8,18 +8,21 @@ import { useRef, useState } from 'react';
 import { invalidateLibraryQueries, useAlbums, useLibraryMutation } from '@/hooks/use-library';
 import { api, mergeAlbumPages } from '@/lib/api';
 
-import { ErrorNotice, Loading } from './feedback';
+import { EmptyText, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
 import { InfiniteScroll } from './infinite-scroll';
+import { ActionButton, SectionSkeleton } from './loading';
 import { Button } from './ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from './ui/dialog';
+import { Field, FieldError } from './ui/field';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import type { MorphOrigin } from './ui/morph-origin';
@@ -29,6 +32,7 @@ export function AlbumTitleDialog({
   initialTitle = '',
   defaultOpen = false,
   hideTrigger = false,
+  triggerVariant = 'ghost',
   onClose,
   morphFrom = 'toolbar',
   alignToolbar = false,
@@ -37,6 +41,7 @@ export function AlbumTitleDialog({
   initialTitle?: string;
   defaultOpen?: boolean;
   hideTrigger?: boolean;
+  triggerVariant?: 'default' | 'ghost';
   onClose?: () => void;
   morphFrom?: MorphOrigin;
   alignToolbar?: boolean;
@@ -47,6 +52,7 @@ export function AlbumTitleDialog({
     setInternalOpen(value);
   };
   const [title, setTitle] = useState(initialTitle);
+  const invalid = title.length > 0 && !title.trim();
   const mutation = useLibraryMutation(
     async (value: string) => {
       const trimmed = value.trim();
@@ -72,8 +78,8 @@ export function AlbumTitleDialog({
     >
       {!hideTrigger && (
         <DialogTrigger asChild>
-          <Button variant="ghost" className="rounded-full">
-            {!albumId && <Plus />}
+          <Button variant={triggerVariant} className="rounded-full">
+            {!albumId && <Plus data-icon="inline-start" />}
             {label}
           </Button>
         </DialogTrigger>
@@ -89,35 +95,53 @@ export function AlbumTitleDialog({
       >
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
-          <DialogDescription>{t('invalidTitle')}</DialogDescription>
+          <DialogDescription className={invalid ? 'sr-only' : undefined}>
+            {t('invalidTitle')}
+          </DialogDescription>
         </DialogHeader>
         <form
-          className="space-y-4"
+          className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             mutation.mutate(title);
           }}
         >
-          <Label htmlFor="album-title">{t('albumTitle')}</Label>
-          <Input
-            id="album-title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            maxLength={64}
-            required
-          />
+          <Field data-invalid={invalid}>
+            <Label htmlFor="album-title">{t('albumTitle')}</Label>
+            <Input
+              id="album-title"
+              aria-invalid={invalid}
+              aria-describedby={invalid ? 'album-title-error' : undefined}
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (mutation.isError) mutation.reset();
+              }}
+              maxLength={64}
+              required
+            />
+            {invalid && <FieldError id="album-title-error">{t('invalidTitle')}</FieldError>}
+          </Field>
           <ErrorNotice error={mutation.error} />
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
+              className="rounded-full"
               disabled={mutation.isPending}
               onClick={() => setOpen(false)}
             >
               {t('cancel')}
             </Button>
-            <Button disabled={mutation.isPending || !title.trim()}>{t('save')}</Button>
-          </div>
+            <ActionButton
+              type="submit"
+              className="rounded-full"
+              busy={mutation.isPending}
+              disabled={!title.trim()}
+            >
+              {t('save')}
+            </ActionButton>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -230,14 +254,14 @@ export function ConfirmDialog({
           >
             {t('cancel')}
           </Button>
-          <Button
+          <ActionButton
             className="rounded-full"
             variant="destructive"
-            disabled={mutation.isPending}
+            busy={mutation.isPending}
             onClick={() => mutation.mutate(undefined)}
           >
-            {mutation.isPending ? t('loading') : label}
-          </Button>
+            {label}
+          </ActionButton>
         </div>
       </DialogContent>
     </Dialog>
@@ -313,26 +337,29 @@ function AlbumPicker({ photoIds, onDone }: { photoIds: string[]; onDone: () => v
   );
   return (
     <div className="max-h-[60vh] space-y-2 overflow-y-auto">
-      {query.isPending && <Loading />}
+      {query.isPending && <SectionSkeleton variant="list" />}
       <ErrorNotice
         error={query.isFetchNextPageError ? null : query.error}
         retry={() => void query.refetch()}
       />
       <ErrorNotice error={mutation.error} />
       {albums.map((album) => (
-        <Button
+        <ActionButton
           key={album.albumId}
+          busy={mutation.isPending && mutation.variables === album.albumId}
           className="w-full justify-between"
           variant="outline"
           disabled={mutation.isPending}
           onClick={() => mutation.mutate(album.albumId)}
         >
-          {album.title}
-          <span>{album.photosCount}</span>
-        </Button>
+          <span className="flex w-full justify-between gap-2">
+            {album.title}
+            <span>{album.photosCount}</span>
+          </span>
+        </ActionButton>
       ))}
       {!query.isPending && !query.isError && !albums.length && (
-        <p className="py-4">{t('emptyAlbums')}</p>
+        <EmptyText>{t('emptyAlbums')}</EmptyText>
       )}
       <InfiniteScroll query={query} />
       <AlbumTitleDialog />

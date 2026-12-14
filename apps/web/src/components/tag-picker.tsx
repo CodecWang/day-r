@@ -7,9 +7,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelectedTags, useTagCreation, useTags } from '@/hooks/use-library';
 import type { TagDto } from '@day-r/dto';
 
-import { ErrorNotice, Loading } from './feedback';
+import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
 import { InfiniteScroll } from './infinite-scroll';
+import { InlineLoading } from './loading';
 import { TagChip } from './tag-chip';
 import { TagSearch } from './tag-search';
 import { FieldDescription, FieldGroup } from './ui/field';
@@ -84,6 +85,7 @@ export function TagPicker({
   const {
     name,
     exact,
+    conflict,
     mutation: create,
   } = useTagCreation(search, tags, (tag) => {
     onChange([...new Set([...value, tag.tagId])]);
@@ -115,7 +117,7 @@ export function TagPicker({
   );
   const results = (
     <>
-      {options.isPending && <Loading />}
+      {options.isPending && <InlineLoading />}
       <ErrorNotice
         error={options.isFetchNextPageError ? null : options.error}
         retry={() => void options.refetch()}
@@ -124,7 +126,7 @@ export function TagPicker({
         <FieldDescription>{t('noTagsFound')}</FieldDescription>
       )}
       {!searchable && <InfiniteScroll query={options} />}
-      <ErrorNotice error={create.error} />
+      {!conflict && <ErrorNotice error={create.error} />}
     </>
   );
 
@@ -187,10 +189,11 @@ export function TagPicker({
                 finishSelection();
               },
             })),
-            ...(allowCreate && name.success && !exact && options.isSuccess
+            ...(allowCreate && name.success && !exact && !conflict && options.isSuccess
               ? [
                   {
                     id: 'create',
+                    busy: create.isPending,
                     name: t('createAndSelect', { name: name.data }),
                     disabled: busy || value.length >= maxSelected,
                     onSelect: () => create.mutate(name.data),
@@ -205,7 +208,11 @@ export function TagPicker({
           value={search}
           disabled={busy}
           error={
-            allowCreate && search.length > 0 && !name.success ? t('invalidTagName') : undefined
+            conflict
+              ? t('tagNameExists')
+              : allowCreate && search.length > 0 && !name.success
+                ? t('invalidTagName')
+                : undefined
           }
           onChange={(value) => {
             setSearch(value);
@@ -215,7 +222,7 @@ export function TagPicker({
           {results}
         </TagSearch>
       )}
-      {searchable && value.length > 0 && !selectedTags && selected.isPending && <Loading />}
+      {searchable && value.length > 0 && !selectedTags && selected.isPending && <InlineLoading />}
       {searchable && <ErrorNotice error={selected.error} retry={() => void selected.refetch()} />}
       {!searchable && tags.length > 0 && (
         <ToggleGroup
@@ -242,7 +249,7 @@ export function TagPicker({
       )}
       {!searchable && results}
       {value.length >= maxSelected && <FieldDescription>{t('tagLimit')}</FieldDescription>}
-      {searchable && !open && <ErrorNotice error={create.error} />}
+      {searchable && !open && !conflict && <ErrorNotice error={create.error} />}
     </FieldGroup>
   );
 }

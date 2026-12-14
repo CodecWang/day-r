@@ -54,6 +54,8 @@ export class ApiError extends Error {
   }
 }
 
+export class NetworkError extends Error {}
+
 export async function request<T>(
   path: string,
   schema: { parse: (value: unknown) => T },
@@ -67,6 +69,11 @@ export async function request<T>(
         : {}),
       ...init?.headers,
     },
+  }).catch((error: unknown) => {
+    if (error instanceof TypeError && !init?.signal?.aborted) {
+      throw new NetworkError('Network request failed', { cause: error });
+    }
+    throw error;
   });
 
   if (!response.ok) {

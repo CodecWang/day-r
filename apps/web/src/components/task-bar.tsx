@@ -1,6 +1,13 @@
 'use client';
 
-import { CircleAlert, CircleCheck, CircleX, LoaderCircle, TriangleAlert } from 'lucide-react';
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleX,
+  ListChecks,
+  LoaderCircle,
+  TriangleAlert,
+} from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
@@ -181,8 +188,8 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
             <DialogDescription>{t('activeTasksHint')}</DialogDescription>
           </DialogHeader>
           <ErrorNotice error={activity.error} retry={() => void activity.refetch()} />
-          {!activity.isError && tasks.length === 0 && results.length === 0 && (
-            <EmptyState title={t('noActiveTasks')} />
+          {activity.isSuccess && tasks.length === 0 && results.length === 0 && (
+            <EmptyState icon={ListChecks} title={t('noActiveTasks')} />
           )}
           {tasks.length > 0 && <h3 className="text-sm font-medium">{t('activeTasks')}</h3>}
           {tasks.map((task) => (

@@ -4,7 +4,8 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
 import { FaceProgress } from '@/components/face-progress';
-import { ErrorNotice, Loading } from '@/components/feedback';
+import { ErrorNotice } from '@/components/feedback';
+import { ActionButton, SectionSkeleton } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -30,6 +31,7 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
   const mutation = useFaceAction();
   const installed = settings.installed.includes(model);
   const busy = settings.busy || mutation.isPending;
+  const pending = mutation.isPending ? mutation.variables : undefined;
   const enable = (download: boolean) => mutation.mutate({ action: 'enable', model, download });
   return (
     <>
@@ -74,28 +76,35 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
         </Field>
       </FieldGroup>
       <div className="flex flex-wrap gap-2">
-        <Button className="rounded-full" disabled={busy} onClick={() => enable(false)}>
+        <ActionButton
+          className="rounded-full"
+          busy={pending?.action === 'enable' && !pending.download}
+          disabled={busy}
+          onClick={() => enable(false)}
+        >
           {t(installed ? 'enable' : 'verify')}
-        </Button>
+        </ActionButton>
         {(!installed || settings.error) && (
-          <Button
+          <ActionButton
+            busy={pending?.action === 'enable' && pending.download}
             className="rounded-full"
             variant="outline"
             disabled={busy}
             onClick={() => enable(true)}
           >
             {t('download')}
-          </Button>
+          </ActionButton>
         )}
         {settings.enabled && (
-          <Button
+          <ActionButton
+            busy={pending?.action === 'disable'}
             className="rounded-full"
             variant="outline"
             disabled={mutation.isPending}
             onClick={() => mutation.mutate({ action: 'disable' })}
           >
             {t('disable')}
-          </Button>
+          </ActionButton>
         )}
       </div>
       {!confirm && <ErrorNotice error={mutation.error} />}
@@ -128,7 +137,8 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
                   {common('cancel')}
                 </Button>
               </DialogClose>
-              <Button
+              <ActionButton
+                busy={pending?.action === 'clear'}
                 className="rounded-full"
                 variant="destructive"
                 disabled={mutation.isPending}
@@ -137,19 +147,20 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
                 }
               >
                 {t('clear')}
-              </Button>
+              </ActionButton>
             </DialogFooter>
           </DialogContent>
         </Dialog>
         {!settings.enabled && (
-          <Button
+          <ActionButton
+            busy={pending?.action === 'uninstall'}
             className="rounded-full"
             variant="outline"
             disabled={busy}
             onClick={() => mutation.mutate({ action: 'uninstall' })}
           >
             {t('uninstall')}
-          </Button>
+          </ActionButton>
         )}
       </div>
     </>
@@ -167,7 +178,7 @@ export default function RecognitionPage() {
         </h2>
         <p className="text-sm text-muted-foreground">{t('privacy')}</p>
       </header>
-      {settings.isPending && <Loading />}
+      {settings.isPending && <SectionSkeleton />}
       <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
       {settings.data && <ModelControls settings={settings.data} />}
     </section>

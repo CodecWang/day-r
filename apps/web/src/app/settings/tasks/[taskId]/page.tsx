@@ -7,7 +7,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect } from 'react';
 
-import { ErrorNotice, Loading } from '@/components/feedback';
+import { ErrorNotice } from '@/components/feedback';
+import { SectionSkeleton } from '@/components/loading';
 import { TaskDetails, TaskProgress, TaskStatus, useTaskActivity } from '@/components/tasks';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -43,7 +44,7 @@ export default function TaskDetailPage() {
         </h2>
         <p className="font-mono text-sm break-all text-muted-foreground">{taskId}</p>
       </header>
-      {query.isPending && <Loading />}
+      {query.isPending && <SectionSkeleton />}
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />
       {task && (
         <Card>

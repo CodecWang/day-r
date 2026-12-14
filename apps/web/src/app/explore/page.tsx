@@ -7,10 +7,12 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 
 import { FaceAvatar } from '@/components/face-avatar';
-import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
+import { EmptyState, ErrorNotice, ErrorState } from '@/components/feedback';
 import { InfiniteScroll } from '@/components/infinite-scroll';
+import { PeopleSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
 import { PersonActions, PersonLink } from '@/components/person-actions';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -42,7 +44,7 @@ function People({ settings }: { settings: FaceSettings }) {
   const failed = !!settings.error || settings.failed > 0;
 
   return (
-    <section className="flex flex-col gap-3 px-4" aria-labelledby="people-heading">
+    <section className="empty-fill flex flex-col gap-3 px-4" aria-labelledby="people-heading">
       <header className="flex items-center justify-between">
         <h2 className="text-base font-medium" id="people-heading">
           {t('title')}
@@ -100,21 +102,35 @@ function People({ settings }: { settings: FaceSettings }) {
         </output>
       )}
       {failed && (
-        <Link className="text-sm text-destructive underline" href="/settings/people">
-          {t('failed')}
-        </Link>
+        <Alert variant="warning">
+          <Link className="underline" href="/settings/people">
+            {t('failed')}
+          </Link>
+        </Alert>
       )}
-      {query.isPending && <Loading />}
-      {!query.isFetchNextPageError && (
-        <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+      {query.isPending && <PeopleSkeleton expanded={expanded} />}
+      {!query.data ? (
+        <ErrorState
+          error={query.error}
+          busy={query.isFetching}
+          retry={() => void query.refetch()}
+        />
+      ) : (
+        !query.isFetchNextPageError && (
+          <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+        )
       )}
       {query.isSuccess && !people?.length && !active && !failed && (
-        <EmptyState title={t('empty')} description={!expanded ? t('emptyHint') : undefined} />
+        <EmptyState
+          illustration={expanded && term.trim() ? 'search' : 'cat'}
+          title={t('empty')}
+          description={!expanded ? t('emptyHint') : undefined}
+        />
       )}
       <div
         key={expanded ? group : 'preview'}
         className={cn(
-          'gap-x-3 p-1 sm:gap-x-5',
+          'gap-x-3 p-1 empty:hidden sm:gap-x-5',
           expanded
             ? 'grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] justify-items-center gap-y-2 sm:grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]'
             : 'flex snap-x overflow-x-auto overscroll-x-contain',
@@ -165,15 +181,23 @@ export default function ExplorePage() {
   const t = useTranslations();
   const settings = useFaceSettings();
   return (
-    <>
+    <div className="empty-page">
       <PageHeader title={t('explore')} />
-      {settings.isPending && <Loading />}
-      <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
+      {settings.isPending && <PeopleSkeleton />}
+      {settings.data ? (
+        <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
+      ) : (
+        <ErrorState
+          error={settings.error}
+          busy={settings.isFetching}
+          retry={() => void settings.refetch()}
+        />
+      )}
       {settings.data?.enabled && (
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={<PeopleSkeleton />}>
           <People settings={settings.data} />
         </Suspense>
       )}
-    </>
+    </div>
   );
 }

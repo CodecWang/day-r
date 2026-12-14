@@ -6,7 +6,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 
-import { api, nextPageOffset, PAGE_SIZE } from '@/lib/api';
+import { api, ApiError, nextPageOffset, PAGE_SIZE } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 import {
   tagNameSchema,
@@ -158,7 +158,9 @@ export function useTagCreation(search: string, tags: TagDto[], onCreated: (tag: 
   const key = name.success ? name.data.toLowerCase().normalize('NFC') : undefined;
   const exact = tags.some((tag) => tag.name.toLowerCase().normalize('NFC') === key);
   const mutation = useLibraryMutation(api.createTag, onCreated);
-  return { name, exact, mutation };
+  const conflict =
+    mutation.error instanceof ApiError && mutation.error.code === 'TAG_NAME_CONFLICT';
+  return { name, exact, mutation, conflict };
 }
 
 export function useLibraryMutation<T, V>(

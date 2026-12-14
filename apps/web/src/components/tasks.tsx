@@ -20,8 +20,10 @@ import { isTaskActive, taskPercentage } from '@/lib/task-state';
 import { cn } from '@/lib/utils';
 import type { TaskDto } from '@day-r/dto';
 
-import { ErrorNotice, Loading } from './feedback';
+import { EmptyText, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
+import { ActionButton, SectionSkeleton } from './loading';
+import { Alert } from './ui/alert';
 import { Button } from './ui/button';
 import {
   Dialog,
@@ -32,6 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from './ui/dialog';
+import { FieldError } from './ui/field';
 import {
   Select,
   SelectContent,
@@ -40,6 +43,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from './ui/select';
+import { useNotify } from './ui/sonner';
 
 function useActivityQuery(cursor: { current: string | undefined }) {
   return useQuery({
@@ -138,7 +142,7 @@ export function TaskUpdatedAt({ task }: { task: TaskDto }) {
   );
 }
 
-export function TaskProgress({ task }: { task: TaskDto }) {
+export function TaskProgress({ task }: { task: Pick<TaskDto, 'status' | 'processed' | 'total'> }) {
   const t = useTranslations();
   const percentage = taskPercentage(task);
   return (
@@ -156,7 +160,11 @@ export function TaskProgress({ task }: { task: TaskDto }) {
       {(percentage !== null || isTaskActive(task)) && (
         <progress
           aria-label={t('processed')}
-          className="h-1.5 w-full appearance-none overflow-hidden rounded-full bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
+          className={cn(
+            'h-1.5 w-full overflow-hidden rounded-full accent-primary',
+            percentage !== null &&
+              'appearance-none bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary',
+          )}
           value={percentage ?? undefined}
           max={100}
         />
@@ -204,10 +212,12 @@ export function TaskDetails({ task }: { task: TaskDto }) {
         ))}
       </dl>
       {task.status === 'partial' && task.failed === 0 && (
-        <ErrorNotice error={new Error(t('cleanupIncomplete'))} />
+        <Alert variant="warning">{t('cleanupIncomplete')}</Alert>
       )}
       {(task.status === 'failed' || (task.status === 'partial' && task.failed > 0)) && (
-        <output className="text-destructive">{t('taskFailureHint')}</output>
+        <Alert variant={task.status === 'partial' ? 'warning' : 'error'}>
+          {t('taskFailureHint')}
+        </Alert>
       )}
     </div>
   );
@@ -217,7 +227,6 @@ interface UploadController {
   openFilePicker: (trigger: HTMLElement | null, onReturn?: () => void) => void;
   dropFiles: (files: File[], hasDirectory: boolean, origin: HTMLElement | null) => Error | null;
   isPending: boolean;
-  isSuccess: boolean;
 }
 
 const UploadContext = createContext<UploadController | null>(null);
@@ -227,6 +236,8 @@ export function useUploadController() {
   if (!controller) throw new Error('UploadProvider is required');
   return controller;
 }
+
+class InvalidDirectoriesError extends Error {}
 
 export function UploadProvider({
   albumId,
@@ -246,6 +257,9 @@ export function UploadProvider({
   const [open, setOpen] = useState(false);
   const [selectedDir, setSelectedDir] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const notify = useNotify();
+  const exceedsLimit =
+    selectedFiles.length > 10 || selectedFiles.some((file) => file.size > 50 * 1024 * 1024);
   const client = useQueryClient();
   const settings = useQuery({
     queryKey: ['settings'],
@@ -254,10 +268,13 @@ export function UploadProvider({
     select: (data) => {
       const paths = data.photoDirs;
       if (paths === undefined) return [];
-      if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string')) {
-        throw new Error(t('invalidDirectories'));
+      if (
+        !Array.isArray(paths) ||
+        !paths.every((path) => typeof path === 'string') ||
+        paths.some((path) => !path.trim())
+      ) {
+        throw new InvalidDirectoriesError(t('invalidDirectories'));
       }
-      if (paths.some((path) => !path.trim())) throw new Error(t('invalidDirectories'));
       return paths;
     },
   });
@@ -284,17 +301,10 @@ export function UploadProvider({
     (directories?.length === 1
       ? directories[0]
       : directories?.find((dir) => dir === selectedDir)) ?? '';
-  const canUpload = !settings.isFetching && !settings.isError && targetDir !== '';
+  const canUpload = !settings.isFetching && !settings.isError && targetDir !== '' && !exceedsLimit;
   const mutation = useMutation({
     mutationFn: async ({ files, targetDir }: { files: File[]; targetDir: string }) => {
       if (!canUpload) throw new Error(t('chooseUploadDirectory'));
-      if (
-        !files.length ||
-        files.length > 10 ||
-        files.some((file) => file.size > 50 * 1024 * 1024)
-      ) {
-        throw new Error(t('uploadLimit'));
-      }
       const body = new FormData();
       body.append('targetDir', targetDir);
       for (const file of files) body.append('files', file);
@@ -302,6 +312,7 @@ export function UploadProvider({
       return api.upload(body);
     },
     onSuccess: async () => {
+      if (!returningToCallerRef.current) notify.info('upload', t('uploadHint'));
       setOpen(false);
       setSelectedFiles([]);
       setSelectedDir('');
@@ -333,7 +344,6 @@ export function UploadProvider({
       return null;
     },
     isPending: mutation.isPending,
-    isSuccess: mutation.isSuccess,
   };
   return (
     <UploadContext.Provider value={controller}>
@@ -398,15 +408,28 @@ export function UploadProvider({
           <p className="text-sm text-muted-foreground">
             {t('uploadSelected', { count: selectedFiles.length })}
           </p>
-          {settings.isPending && <Loading />}
-          <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
+          {exceedsLimit && <FieldError id="upload-limit">{t('uploadLimit')}</FieldError>}
+          {settings.isPending && <SectionSkeleton variant="text" />}
+          <ErrorNotice
+            error={settings.error}
+            message={
+              settings.error instanceof InvalidDirectoriesError
+                ? t('invalidDirectories')
+                : undefined
+            }
+            busy={settings.isFetching}
+            retry={() => void settings.refetch()}
+          />
           {!settings.isError && settings.data?.length === 0 && (
-            <p className="text-sm text-muted-foreground">{t('uploadNeedsSource')}</p>
+            <EmptyText>{t('uploadNeedsSource')}</EmptyText>
           )}
           {!settings.isError && !!settings.data?.length && (
             <Select
               value={targetDir}
-              onValueChange={setSelectedDir}
+              onValueChange={(dir) => {
+                setSelectedDir(dir);
+                if (mutation.isError) mutation.reset();
+              }}
               disabled={mutation.isPending || settings.isFetching}
             >
               <SelectTrigger aria-label={t('uploadDirectory')} className="w-full min-w-0">
@@ -439,21 +462,23 @@ export function UploadProvider({
                 <Button
                   variant="outline"
                   className="rounded-full"
+                  aria-describedby={exceedsLimit ? 'upload-limit' : undefined}
                   disabled={mutation.isPending}
                   onClick={() => inputRef.current?.click()}
                 >
                   {t('chooseMorePhotos')}
                 </Button>
-                <Button
+                <ActionButton
                   className="rounded-full"
-                  disabled={!canUpload || mutation.isPending || !selectedFiles.length}
+                  busy={mutation.isPending}
+                  icon={Upload}
+                  disabled={!canUpload || !selectedFiles.length}
                   onClick={() => mutation.mutate({ files: selectedFiles, targetDir })}
                 >
-                  <Upload data-icon="inline-start" />
-                  {t(mutation.isPending ? 'loading' : 'uploadSelected', {
+                  {t('uploadSelected', {
                     count: selectedFiles.length,
                   })}
-                </Button>
+                </ActionButton>
               </>
             )}
           </DialogFooter>
@@ -468,19 +493,17 @@ export function UploadButton({
   compact = false,
   disabled = false,
   variant,
-  showSuccessHint = true,
   onBeforeOpenFilePicker,
   onFilePickerReturn,
 }: {
   compact?: boolean;
   disabled?: boolean;
   variant?: React.ComponentProps<typeof Button>['variant'];
-  showSuccessHint?: boolean;
   onBeforeOpenFilePicker?: () => void;
   onFilePickerReturn?: () => void;
 }) {
   const t = useTranslations();
-  const { openFilePicker, isPending, isSuccess } = useUploadController();
+  const { openFilePicker, isPending } = useUploadController();
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
     <>
@@ -515,11 +538,6 @@ export function UploadButton({
           <Upload className="size-4" />
           {t('uploadAction')}
         </IconButton>
-      )}
-      {!compact && showSuccessHint && isSuccess && (
-        <output className="mt-2 block max-w-xs text-xs text-muted-foreground">
-          {t('uploadHint')}
-        </output>
       )}
     </>
   );

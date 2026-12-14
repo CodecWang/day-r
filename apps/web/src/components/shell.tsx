@@ -66,6 +66,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  if (process.env.NODE_ENV === 'development' && pathname === '/dev/feedback') {
+    return <main>{children}</main>;
+  }
+
   return (
     <TaskProvider>
       <ShellAnchorContext value={anchor}>
@@ -253,7 +257,7 @@ function ShellDock({
         data-slot="shell-dock"
         style={{ left: filterOpen && desktop ? `calc(50% - ${SIDE_PANEL_WIDTH / 2}px)` : '50%' }}
         className={cn(
-          'pointer-events-auto absolute bottom-[calc(var(--shell-keyboard,0px)+max(1rem,env(safe-area-inset-bottom)))] flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-end gap-2',
+          'pointer-events-auto absolute bottom-[calc(var(--shell-keyboard,0px)+var(--shell-bottom))] flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-end gap-2',
           searching && 'w-[min(34rem,calc(100%-2rem))]',
         )}
       >

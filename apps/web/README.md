@@ -8,6 +8,11 @@ pnpm install
 pnpm exec nx dev web
 ```
 
+Open [Feedback Playground](http://localhost:1224/dev/feedback) in development
+to exercise real empty states, delayed loading, progress, retries, alerts, toasts, field validation and
+media errors without the API or worker. Theme, language and material use the
+same browser preferences as DayR. The production route returns 404.
+
 Start the API and worker as described in the [root README](../../README.md).
 The browser uses same-origin `/api/v1` requests. A server-side Route Handler
 streams them to `API_ORIGIN`, or `http://127.0.0.1:${API_PORT}` when it is unset

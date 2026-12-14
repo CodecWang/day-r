@@ -9,11 +9,13 @@ import { flushSync } from 'react-dom';
 import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
 import { api, mergePhotoPages, nextPageOffset } from '@/lib/api';
 
-import { EmptyState, ErrorNotice, Loading } from './feedback';
+import { EmptyState, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
 import { InfiniteScroll } from './infinite-scroll';
+import { ActionButton, PhotoGridSkeleton } from './loading';
 import { PhotoList } from './photo-list';
 import { UploadButton } from './tasks';
+import { Alert } from './ui/alert';
 import { Button } from './ui/button';
 import {
   Dialog,
@@ -175,13 +177,17 @@ function AlbumPhotoPicker({
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2"
             data-slot="photo-picker-scroll"
           >
-            {query.isPending && <Loading />}
+            {query.isPending && <PhotoGridSkeleton picker />}
             <ErrorNotice
               error={query.isFetchNextPageError ? null : query.error}
               retry={() => void query.refetch()}
             />
             {!query.isPending && !query.isError && !groups.length && (
-              <EmptyState title={t('emptyPhotos')} description={t('emptyPhotosHint')} />
+              <EmptyState
+                icon={ImagePlus}
+                title={t('emptyPhotos')}
+                description={t('emptyPhotosHint')}
+              />
             )}
             <PhotoList
               groups={groups}
@@ -205,11 +211,7 @@ function AlbumPhotoPicker({
           </div>
           <div className="flex shrink-0 flex-col gap-3 border-t p-4">
             <ErrorNotice error={mutation.error} />
-            {overLimit && (
-              <p role="alert" className="text-sm text-destructive">
-                {t('albumPhotoChangeLimit')}
-              </p>
-            )}
+            {overLimit && <Alert variant="warning">{t('albumPhotoChangeLimit')}</Alert>}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <output className="text-sm text-muted-foreground">
                 {t('albumPhotoChanges', {
@@ -235,7 +237,6 @@ function AlbumPhotoPicker({
             <div className="flex flex-wrap items-center gap-2">
               <UploadButton
                 variant="outline"
-                showSuccessHint={false}
                 disabled={mutation.isPending}
                 onBeforeOpenFilePicker={() => {
                   handoffRef.current = true;
@@ -255,13 +256,14 @@ function AlbumPhotoPicker({
                 >
                   {t('cancel')}
                 </Button>
-                <Button
+                <ActionButton
                   className="rounded-full"
-                  disabled={!changes.size || overLimit || mutation.isPending}
+                  busy={mutation.isPending}
+                  disabled={!changes.size || overLimit}
                   onClick={save}
                 >
-                  {mutation.isPending ? t('loading') : t('saveChanges')}
-                </Button>
+                  {t('saveChanges')}
+                </ActionButton>
               </div>
             </div>
           </div>

@@ -746,6 +746,14 @@ test('people: mobile rename, hide and restore with keyboard', async ({ page }) =
   await page.getByRole('button', { name: '管理人物：阿林' }).click();
   await page.getByRole('menuitem', { name: '恢复显示' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '恢复显示' }).click();
+  const cat = page.locator('[data-illustration="cat"]');
+  await expect(cat).toBeVisible();
+  await expectCenteredIllustration(page, page.getByRole('searchbox'));
+  expect(await cat.evaluate((art) => art.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.getByRole('searchbox').fill('林');
+  await expect(page.locator('[data-illustration="search"]')).toBeVisible();
+  await page.getByRole('searchbox').clear();
+  await expect(cat).toBeVisible();
   await page.getByRole('radio', { name: '人物' }).click();
   await expect(page.getByRole('link', { name: /阿林/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
@@ -922,6 +930,7 @@ test('photo search: resolves escaped tag names and never broadens invalid tag li
   await expect(photos).toHaveCount(0);
   await page.goto(`/search?${new URLSearchParams({ tags: 'Travel\\invalid' })}`);
   await expect(page.getByText('此照片搜索链接无效。')).toBeVisible();
+  await expect(page.locator('[data-illustration="broken-link"]')).toBeVisible();
   await expect(photos).toHaveCount(0);
 });
 
@@ -1167,6 +1176,7 @@ test('photo search: exits the entire search session back to the original album',
   await input.fill('does-not-exist');
   await input.press('Enter');
   await expect(page.getByRole('heading', { name: '没有找到匹配的照片' })).toBeVisible();
+  await expect(page.getByText('试试其他关键词。')).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: '退出搜索', exact: true }).click();
   await expect(page).toHaveURL(origin);
@@ -1216,6 +1226,96 @@ for (const width of [1280, 375]) {
   });
 }
 
+async function expectCenteredIllustration(
+  page: Page,
+  topControl = page.locator('main header').first(),
+) {
+  const empty = page.locator('[data-slot="empty"]:has([data-illustration])');
+  await expect(empty).toBeVisible();
+  await expect
+    .poll(async () => {
+      const top = await topControl.boundingBox();
+      const bar = await page.locator('[data-slot="shell-bar"]').boundingBox();
+      const content = await empty.evaluate((element) => {
+        const first = element.firstElementChild!.getBoundingClientRect();
+        const last = element.lastElementChild!.getBoundingClientRect();
+        return { top: first.top, bottom: last.bottom };
+      });
+      return Math.abs(content.top - (top!.y + top!.height) - (bar!.y - content.bottom));
+    })
+    .toBeLessThanOrEqual(12);
+}
+
+test('empty library keeps English actions visible and artwork static with reduced motion', async ({
+  page,
+}) => {
+  await mockApi(page, 0);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    localStorage.setItem('theme', 'dark');
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({ state: { language: 'en', material: 'solid' }, version: 0 }),
+    );
+  });
+  await page.goto('/photos');
+  const art = page.locator('[data-illustration="photos"]');
+  await expect(art).toBeVisible();
+  await expect(art).toHaveAttribute('aria-hidden', 'true');
+  expect(await art.evaluate((svg) => svg.getAnimations({ subtree: true }).length)).toBe(0);
+  const actions = page.locator('[data-slot="empty-content"]');
+  await expect(actions.getByRole('button', { name: 'Upload photos' })).toBeInViewport({ ratio: 1 });
+  await expect(actions.getByRole('link', { name: 'Settings' })).toBeInViewport({ ratio: 1 });
+  await expectCenteredIllustration(page);
+  await page.setViewportSize({ width: 568, height: 260 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const bar = await page.locator('[data-slot="shell-bar"]').boundingBox();
+  const buttons = await actions.boundingBox();
+  expect(buttons!.y + buttons!.height).toBeLessThan(bar!.y);
+});
+
+test('empty album list opens creation from the Shell and restores focus', async ({ page }) => {
+  await mockApi(page, 0);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/albums?**', async (route) => {
+    await pending;
+    await route.fulfill({ json: { total: 0, skip: 0, take: 40, groups: [] } });
+  });
+  const toolbar = page.locator('[data-slot="action-toolbar"]');
+  const create = toolbar.getByRole('button', { name: '新建相册' });
+  const grouping = toolbar.getByRole('combobox', { name: '相册分组' });
+  try {
+    await page.goto('/albums');
+    await expect(create).toBeDisabled();
+    await expect(grouping).toBeDisabled();
+  } finally {
+    release();
+  }
+  const trigger = page.getByRole('button', { name: '新建相册', exact: true }).last();
+  await expect(page.getByRole('heading', { name: '创建你的第一个相册' })).toBeVisible();
+  await expect(create).toBeEnabled();
+  await expect(grouping).toBeDisabled();
+  await expect(page.locator('[data-illustration="albums"]')).toBeVisible();
+  await expectCenteredIllustration(page);
+  await expect(trigger).toHaveAttribute('data-variant', 'default');
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: '新建相册' });
+  await expect(dialog).toHaveAttribute('data-morph-origin', 'shell');
+  await expect(dialog.getByRole('button', { name: '保存' })).toBeDisabled();
+  const title = dialog.getByRole('textbox');
+  await title.fill('   ');
+  await expect(title).toHaveAttribute('aria-invalid', 'true');
+  await expect(title).toHaveAccessibleDescription('请输入 1–64 个字符的相册名称。');
+  await title.fill('Travel');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(trigger).toBeFocused();
+});
+
 for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
   test(`empty gallery disables presentation controls and re-enables them after reset in ${path}`, async ({
     page,
@@ -1235,17 +1335,30 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
     const filters = page.getByRole('complementary', { name: '筛选照片' });
     await filters.getByRole('radio', { name: '5 星', exact: true }).click();
     await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(0);
+    const gallery = page.locator('[data-slot="photo-gallery"]');
+    const art = gallery.locator('[data-illustration="search"]');
+    await expect(art).toBeVisible();
+    await expect
+      .poll(async () => {
+        const area = await gallery.boundingBox();
+        const image = await art.boundingBox();
+        return Math.abs(area!.x + area!.width / 2 - image!.x - image!.width / 2);
+      })
+      .toBeLessThan(1);
     await expect(layout).toBeDisabled();
     await expect(sort).toBeDisabled();
     await expect(toolbar.getByRole('button', { name: /^筛选照片/ })).toBeEnabled();
     await filters.getByRole('button', { name: '关闭', exact: true }).click();
     await expect(grouping).toHaveCount(0);
+    await expect(page.locator('[data-illustration="search"]')).toBeVisible();
+    await expectCenteredIllustration(page, page.locator('main output[aria-live="polite"]').first());
     const reset = page.getByRole('button', {
       name: path.startsWith('/search') ? '清除筛选' : '重置全部筛选',
       exact: true,
     });
     await reset.click();
     await expect(grouping).toBeVisible();
+    await expect(page.locator('[data-illustration]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
     await expect(layout).toBeEnabled();
     await expect(sort).toBeEnabled();
@@ -1848,11 +1961,11 @@ test('photo attributes: searches and creates tags in the settings dropdown, then
   const createBounds = (await create.boundingBox())!;
   expect(createBounds.y).toBeGreaterThanOrEqual(emptyBounds.y + emptyBounds.height);
   await create.click();
-  await expect(available.getByRole('alert')).toContainText('Try creating again');
+  await expect(available.getByRole('alert')).toContainText('服务暂时不可用');
   await expect(search).toHaveValue('家庭');
   await settings.locator('#tags-title').click();
   await expect(available).toHaveCount(0);
-  await expect(settings.getByRole('alert')).toContainText('Try creating again');
+  await expect(settings.getByRole('alert')).toContainText('服务暂时不可用');
   await search.click();
   await create.click();
   await expect(search).toHaveValue('');
@@ -2378,7 +2491,7 @@ test('photo attributes: failed inline saves are retryable and phone tag input is
   await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
   const details = page.locator('[data-slot="photo-attributes"]');
   await details.locator('[aria-label="3 星"]').click();
-  await expect(details.getByRole('alert')).toContainText('Try saving again');
+  await expect(details.getByRole('alert')).toContainText('服务暂时不可用');
   await expect(details.locator('[aria-label="3 星"]')).toHaveAttribute('aria-checked', 'false');
   await details.getByRole('button', { name: '重试', exact: true }).click();
   await expect(details.locator('[aria-label="3 星"]')).toHaveAttribute('aria-checked', 'true');
@@ -2399,7 +2512,7 @@ test('photo attributes: failed inline saves are retryable and phone tag input is
   await page.keyboard.press('ArrowRight');
   await expect(page).toHaveURL(/photo=p0000001/);
   await available.getByRole('option', { name: '旅行', exact: true }).click();
-  await expect(details.getByRole('alert')).toContainText('Try tagging again');
+  await expect(details.getByRole('alert')).toContainText('服务暂时不可用');
   await expect(details.getByRole('combobox', { name: '搜索标签' })).toHaveValue('');
   await expect(details.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(0);
   await details.getByRole('button', { name: '重试', exact: true }).click();
@@ -2456,7 +2569,7 @@ for (const width of [390, 1280]) {
     await page.getByRole('menuitem', { name: '设置星级', exact: true }).click();
     const editor = page.getByRole('dialog', { name: '设置星级', exact: true });
     const done = editor.getByRole('button', { name: '完成', exact: true });
-    await expect(editor).toHaveAccessibleDescription('设置照片的星级');
+    await expect(editor).toHaveAccessibleDescription('设置照片的星级。');
     await expect(editor.getByRole('radio', { name: '2 星', exact: true })).toBeChecked();
     await expect(editor.getByRole('button', { name: /应用|取消|添加标签/ })).toHaveCount(0);
     await editor.getByRole('radio', { name: '4 星', exact: true }).click();
@@ -2472,7 +2585,7 @@ for (const width of [390, 1280]) {
     await expect(done).toBeEnabled();
     rejectNext = true;
     await editor.getByRole('radio', { name: '5 星', exact: true }).click();
-    await expect(editor.getByRole('alert')).toContainText('Try rating again');
+    await expect(editor.getByRole('alert')).toContainText('服务暂时不可用');
     await expect(editor.getByRole('radio', { name: '4 星', exact: true })).toBeChecked();
     await editor.getByRole('button', { name: '重试', exact: true }).click();
     await expect(editor.getByRole('radio', { name: '5 星', exact: true })).toBeChecked();
@@ -2523,8 +2636,8 @@ for (const width of [390, 1280]) {
     await page.getByRole('button', { name: '更多操作', exact: true }).click();
     await page.getByRole('menuitem', { name: '编辑标签', exact: true }).click();
     const editor = page.getByRole('dialog', { name: '编辑标签', exact: true });
-    await expect(editor).toHaveAccessibleDescription('修改照片的标签');
-    await expect(editor.getByRole('alert')).toContainText('Try loading again');
+    await expect(editor).toHaveAccessibleDescription('修改照片的标签。');
+    await expect(editor.getByRole('alert')).toContainText('服务暂时不可用');
     failed = false;
     await editor.getByRole('button', { name: '重试' }).click();
     await expect(editor.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(1);
@@ -2837,7 +2950,7 @@ test('photo timeline keeps the visible photo anchored when loading earlier pages
   await page.mouse.move(600, 300);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   const error = page.locator('[data-slot="previous-photos"]').getByRole('alert');
-  await expect(error).toContainText('Previous page unavailable');
+  await expect(error).toContainText('请求无效');
   expect(attempts).toBe(1);
   await expect(page.locator('[data-photo-id="p0000054"]')).toBeAttached();
   await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
@@ -2908,6 +3021,7 @@ test('paginates albums using the response total and merges boundary groups', asy
   await page.goto('/albums');
   const links = page.getByRole('link', { name: /^Album \d{3} 0 张照片$/ });
   await expect(links.first()).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '相册分组' })).toBeEnabled();
   for (const [width, columns] of [
     [320, 2],
     [375, 3],
@@ -2963,6 +3077,7 @@ test('paginates without duplicating timeline groups and changes grouping', async
       .scrollIntoViewIfNeeded();
     const loading = page.locator('[data-slot="infinite-scroll"]').getByRole('status');
     await expect(loading).toContainText('加载中');
+    await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeEnabled();
     await page.mouse.wheel(0, 200);
     await expect(loading).toBeVisible();
     expect(requests).toBe(1);
@@ -3020,7 +3135,7 @@ test('keeps loaded photos after a next-page error and waits for an explicit retr
   await expect(photos).toHaveCount(fixture.pageSize);
   await photos.last().scrollIntoViewIfNeeded();
   const pagination = page.locator('[data-slot="infinite-scroll"]');
-  await expect(pagination.getByRole('alert')).toContainText('Next page unavailable');
+  await expect(pagination.getByRole('alert')).toContainText('服务暂时不可用');
   await expect(photos).toHaveCount(fixture.pageSize);
   await photos.first().scrollIntoViewIfNeeded();
   await photos.last().scrollIntoViewIfNeeded();
@@ -3160,6 +3275,19 @@ for (const material of ['glass', 'solid']) {
         await page.getByRole('button', { name: label, exact: true }).click();
         if (timeline !== 'none') {
           await expect(photos).toHaveCount(0);
+          const placeholders = page.locator(
+            '[data-slot="photo-gallery"] [data-slot="loading-skeleton"]',
+          );
+          await expect(placeholders).toBeVisible();
+          const toolbar = page.locator('[data-slot="action-toolbar"]');
+          await expect(toolbar.getByRole('button', { name: '上传照片' })).toBeDisabled();
+          await expect(toolbar.getByRole('button', { name: '筛选照片' })).toBeDisabled();
+          await expect(placeholders).toHaveCSS('animation-name', 'skeleton');
+          expect(
+            await placeholders.evaluate(
+              (element) => element.getAnimations({ subtree: true }).length,
+            ),
+          ).toBe(1);
           await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
         }
       } finally {
@@ -3167,6 +3295,7 @@ for (const material of ['glass', 'solid']) {
         pending = undefined;
       }
       const frames = await samples;
+      await expect(page.getByRole('button', { name: '上传照片', exact: true })).toBeEnabled();
       expect(frames.length).toBeGreaterThan(5);
       expect(
         frames.filter(
@@ -3629,6 +3758,8 @@ test('viewer ratings support all five keys, toggling off and details synchroniza
   await details.getByRole('button', { name: '添加标签', exact: true }).click();
   await details.getByPlaceholder('搜索标签').pressSequentially('12345');
   await expect(feedback).toHaveCount(0);
+  await expect(details.getByPlaceholder('搜索标签')).toHaveValue('12345');
+  await details.getByPlaceholder('搜索标签').press('Escape');
   await expect(details.getByRole('radio', { name: '3 星', exact: true })).toHaveAttribute(
     'aria-checked',
     'true',
@@ -3826,7 +3957,7 @@ for (const initialRating of [null, 4]) {
       await expect(viewer.locator('svg.animate-spin')).toHaveCount(0);
       release();
       const error = viewer.getByRole('alert');
-      await expect(error).toContainText('Rating unavailable');
+      await expect(error).toContainText('无法保存照片');
       await expect(rating).toHaveAttribute('aria-checked', String(initialRating === 4));
       await expect(details).toContainText('旅行');
       fail = false;
@@ -3890,7 +4021,7 @@ test('viewer ratings keep delayed failures and retries bound to the original pho
     release();
     const error = viewer.getByRole('alert');
     await expect(error).toContainText('p0000001');
-    await expect(error).toContainText('Rating unavailable');
+    await expect(error).toContainText('无法保存照片');
     fail = false;
     await error.getByRole('button', { name: '重试', exact: true }).click();
     await expect(error).toHaveCount(0);
@@ -4664,7 +4795,7 @@ test('album photo picker retries initial and next-page failures without losing m
   await page.goto('/albums/album001');
   await page.getByRole('button', { name: '添加照片', exact: true }).click();
   const picker = page.getByRole('dialog', { name: '添加照片到「Weekend」', exact: true });
-  await expect(picker.getByRole('alert')).toContainText('Picker first page failed');
+  await expect(picker.getByRole('alert')).toContainText('服务暂时不可用');
   await expect(picker.getByText('还没有照片', { exact: true })).toHaveCount(0);
   firstPageFails = false;
   await picker.getByRole('button', { name: '重试', exact: true }).click();
@@ -4674,7 +4805,7 @@ test('album photo picker retries initial and next-page failures without losing m
   await picker.locator('[data-slot="photo-picker-scroll"]').evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await expect(picker.getByRole('alert')).toContainText('Picker next page failed');
+  await expect(picker.getByRole('alert')).toContainText('服务暂时不可用');
   await expect(picker.getByRole('button', { name: /^照片 p/ })).toHaveCount(10);
   await expect(first).toHaveAttribute('aria-pressed', 'false');
   nextPageFails = false;
@@ -4730,7 +4861,7 @@ test('album photo picker confirms removals only on save and retains edits after 
   await expect(save).toBeFocused();
   await save.click();
   await confirmation.getByRole('button', { name: '确认并保存', exact: true }).click();
-  await expect(picker).toContainText('Save failed; retry');
+  await expect(picker).toContainText('服务暂时不可用');
   await expect(picker.getByRole('button', { name: '选择 p0000001', exact: true })).toHaveAttribute(
     'aria-pressed',
     'false',
@@ -4773,6 +4904,8 @@ for (const [width, theme, material, reducedMotion] of [
       { theme, material },
     );
     await page.goto('/albums/album001');
+    await expect(page.getByText('从图库中添加照片或从本地上传照片。')).toBeVisible();
+    await expect(page.locator('a[href="/settings/sources"]')).toBeVisible();
     const trigger = page.getByRole('button', { name: '添加照片', exact: true }).last();
     const shell = page.locator('[data-slot="shell-bar"]');
     const shellContent = page.locator('[data-slot="shell-content"]');
@@ -4987,7 +5120,7 @@ for (const appearance of [
     await (await moreChooser).setFiles(file);
     await expect(upload).toBeVisible();
     await upload.getByRole('button', { name: '上传 1 张照片', exact: true }).click();
-    await expect(upload.getByRole('alert')).toContainText('Destination is not writable');
+    await expect(upload.getByRole('alert')).toContainText('请求无效');
     await expect(upload.getByRole('combobox', { name: '上传目标目录' })).toHaveText('/photos');
     const submitted = page.waitForRequest(
       (request) => request.method() === 'POST' && request.url().endsWith('/photos/upload'),
@@ -5278,6 +5411,34 @@ test('retains the current image on slow or failed navigation and ignores stale d
     releaseNext();
     releaseStale();
   }
+});
+
+test('viewer actions wait for the first frame without blocking back navigation', async ({
+  page,
+}) => {
+  await mockApi(page);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/photos/p0000001/thumbnails?type=lg*', async (route) => {
+    await pending;
+    await route.fallback();
+  });
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const toolbar = viewer.locator('[data-slot="action-toolbar"]');
+  try {
+    await page.goto('/photos?photo=p0000001');
+    await expect(viewer.locator('[data-slot="viewer-loading"]')).toBeVisible();
+    await expect(toolbar.getByRole('button', { name: '删除' })).toBeDisabled();
+    await expect(toolbar.locator('button:enabled')).toHaveCount(0);
+    await expect(viewer.getByRole('button', { name: '返回' })).toBeEnabled();
+    await viewer.press('d');
+    await expect(page.getByRole('dialog', { name: '删除' })).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(toolbar.getByRole('button', { name: '删除' })).toBeEnabled();
 });
 
 test('handles direct-link decode failures, missing close targets and narrow viewports', async ({
@@ -5640,7 +5801,7 @@ for (const width of [1280, 375]) {
     await expect(albums.getByText('0', { exact: true })).toBeVisible();
     failed = true;
     await page.reload();
-    await expect(photos.getByRole('alert')).toContainText('Counts unavailable');
+    await expect(photos.getByRole('alert')).toContainText('服务暂时不可用');
     await expect(photos.getByText('0', { exact: true })).toHaveCount(0);
     await expect(albums.getByText('0', { exact: true })).toBeVisible();
     failed = false;
@@ -5686,8 +5847,31 @@ test('manages content sources with bounded browsing, individual scans and remova
   const scan = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/photos/scan'),
   );
-  await page.getByRole('button', { name: '扫描内容源「/photos/school」', exact: true }).click();
-  expect((await scan).postDataJSON()).toEqual({ photoDirs: ['/photos/school'] });
+  const school = page.getByRole('button', { name: '扫描内容源「/photos/school」', exact: true });
+  const all = page.getByRole('button', { name: '扫描全部内容源', exact: true });
+  let releaseScan!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseScan = resolve;
+  });
+  await page.route(
+    '**/api/v1/photos/scan',
+    async (route) => {
+      await gate;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  try {
+    await school.click();
+    expect((await scan).postDataJSON()).toEqual({ photoDirs: ['/photos/school'] });
+    await expect(school.locator('[data-slot="spinner"]')).toBeVisible();
+    await expect(all).toBeDisabled();
+    await expect(all.locator('[data-slot="spinner"]')).toHaveCount(0);
+    await expect(sources.locator('[aria-busy="true"]')).toHaveCount(1);
+  } finally {
+    releaseScan();
+  }
+  await expect(all).toBeEnabled();
   await page.getByRole('link', { name: '任务中心', exact: true }).click();
   await page.getByRole('button', { name: '扫描目录', exact: true }).click();
   await expect(page.getByRole('link', { name: /扫描目录 · task0001 · 已完成/ })).toBeVisible();
@@ -5731,6 +5915,7 @@ test('removing a source invalidates the photo index and exposes retryable cleanu
   await page.route('**/api/v1/settings', async (route) => {
     if (route.request().method() === 'PUT') {
       writes++;
+      if (writes === 2) return route.fulfill({ status: 503, json: {} });
       removed = true;
       return route.fulfill({ json: { settings: { photoDirs: [] }, cleanupPending } });
     }
@@ -5756,11 +5941,14 @@ test('removing a source invalidates the photo index and exposes retryable cleanu
   await expect(dialog).toHaveCount(0);
   const warning = page.getByRole('alert').filter({ hasText: '资源未能回收' });
   await expect(warning).toBeVisible();
+  await expect(warning).toHaveAttribute('data-variant', 'warning');
   await expect(page.getByRole('heading', { name: '暂无内容源', exact: true })).toBeVisible();
+  await warning.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(warning).toContainText('服务暂时不可用');
   cleanupPending = 0;
   await warning.getByRole('button', { name: '重试', exact: true }).click();
   await expect(warning).toHaveCount(0);
-  expect(writes).toBe(2);
+  expect(writes).toBe(3);
   await page.getByRole('link', { name: '照片', exact: true }).click();
   await expect(page.getByRole('heading', { name: '还没有照片', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toHaveCount(0);
@@ -5833,7 +6021,7 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   expect(writes).toEqual([]);
   await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
   await confirm.getByRole('button', { name: '替换子内容源', exact: true }).click();
-  await expect(confirm.getByRole('alert')).toContainText('Save unavailable');
+  await expect(confirm.getByRole('alert')).toContainText('服务暂时不可用');
   expect(writes).toEqual([{ photoDirs: ['/family & friends', '/photos'] }]);
   await expect(
     page
@@ -5887,13 +6075,13 @@ test('content source browsing and saving errors remain visible and retryable', a
   await page.getByRole('button', { name: '新增内容源', exact: true }).click();
   const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
   await picker.getByRole('button', { name: '/family & friends', exact: true }).click();
-  await expect(picker.getByRole('alert')).toContainText('NAS directory unavailable');
+  await expect(picker.getByRole('alert')).toContainText('此内容不存在或已被移除');
   await expect(picker.getByRole('button', { name: '添加此目录', exact: true })).toBeDisabled();
   directoryFails = false;
   await picker.getByRole('button', { name: '重试', exact: true }).click();
   await expect(picker.getByText('没有子目录', { exact: true })).toBeVisible();
   await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
-  await expect(picker.getByRole('alert')).toContainText('NAS permission denied');
+  await expect(picker.getByRole('alert')).toContainText('无法访问存储目录');
   expect(saves).toBe(1);
   await expect(
     page
@@ -6491,13 +6679,15 @@ test('upload selection opens the destination dialog and handles settings failure
   });
   await page.goto('/photos');
   await expect(page.getByRole('heading', { name: '还没有照片', exact: true })).toBeVisible();
+  await expect(page.getByText('上传照片或在设置中配置内容源后扫描。')).toBeVisible();
+  await expect(page.locator('a[href="/settings/sources"]')).toBeVisible();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '上传照片', exact: true }).last().click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await (await chooser).setFiles({ name: 'test.avif', mimeType: 'image/avif', buffer: smallAvif });
   const dialog = page.getByRole('dialog', { name: '上传照片', exact: true });
   await expect(dialog).toHaveAttribute('data-morph-origin', 'shell');
-  await expect(dialog.getByText(/Settings unavailable/)).toBeVisible();
+  await expect(dialog.getByText(/服务暂时不可用/)).toBeVisible();
   settingsFail = false;
   await dialog.getByRole('button', { name: '重试', exact: true }).click();
   await expect(dialog.getByText('请先在内容源设置中添加服务器目录，再上传照片。')).toBeVisible();
@@ -6517,7 +6707,16 @@ test('rejects non-image file drops without opening an upload dialog', async ({ p
       base64: Buffer.from('not an image').toString('base64'),
     }),
   ).toBe(true);
-  await expect(page.getByRole('alert').filter({ hasText: '请仅拖入图片文件' })).toBeVisible();
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: '请仅拖入图片文件' });
+  await expect(toast).toBeVisible();
+  await dispatchFileDrag(page, { x: 8, y: 8 }, 'drop', {
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    base64: Buffer.from('not an image').toString('base64'),
+  });
+  await expect(toast).toHaveCount(1);
+  await toast.getByRole('button', { name: '关闭' }).click();
+  await expect(toast).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
@@ -6613,7 +6812,7 @@ for (const appearance of [
     const select = dialog.getByRole('combobox', { name: '上传目标目录' });
     await expect(select).toHaveText('/photos');
     await dialog.getByRole('button', { name: '上传 1 张照片' }).click();
-    await expect(dialog.getByText(/Destination is not writable/)).toBeVisible();
+    await expect(dialog.getByText(/请求无效/)).toBeVisible();
     await expect(select).toHaveText('/photos');
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -6792,9 +6991,7 @@ for (const width of [390, 1280]) {
     await page.goto('/settings/sources');
     const refresh = page.getByRole('button', { name: '补齐照片拍摄信息', exact: true });
     await refresh.click();
-    await expect(
-      page.getByRole('alert').filter({ hasText: 'Metadata queue unavailable' }),
-    ).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: '任务未能提交' })).toBeVisible();
     await refresh.click();
     await expect(
       page.getByText('拍摄信息更新已提交，可在任务中心或任务栏查看进度。'),
@@ -6875,7 +7072,7 @@ test('task center discovers server history, expands details and recovers paginat
   await page.getByRole('link', { name: '返回任务中心', exact: true }).click();
   await scan.click();
   await page.getByRole('link', { name: /扫描目录 · scan0019/ }).scrollIntoViewIfNeeded();
-  const paginationError = page.getByRole('alert').filter({ hasText: 'History unavailable' });
+  const paginationError = page.getByRole('alert').filter({ hasText: '服务暂时不可用' });
   await expect(paginationError).toBeVisible();
   await expect(page.getByRole('link', { name: /扫描目录 · scan0000/ })).toHaveCount(1);
   failNextPage = false;
@@ -6907,7 +7104,7 @@ test('task activity failure stays discoverable and retries without reporting idl
   await page.goto('/photos');
   await page.getByRole('button', { name: '任务状态暂不可用', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('alert')).toContainText('Activity unavailable');
+  await expect(dialog.getByRole('alert')).toContainText('服务暂时不可用');
   await expect(dialog.getByRole('heading', { name: '暂无运行中的任务' })).toHaveCount(0);
   failed = false;
   await dialog.getByRole('button', { name: '重试', exact: true }).click();
@@ -7101,7 +7298,7 @@ test('task results retain simultaneous failures and fast completions until viewe
   await page.reload();
   await expect(bar).toHaveCount(0);
   await page.goto('/settings/tasks/lost0001');
-  await expect(page.getByRole('alert').filter({ hasText: 'Task not found' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '此内容不存在或已被移除' })).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveCount(0);
 });
 
@@ -7120,7 +7317,7 @@ test('rejects uploads exceeding the API file count before submission', async ({ 
     })),
   );
   const dialog = page.getByRole('dialog', { name: '上传照片', exact: true });
-  await dialog.getByRole('button', { name: '上传 11 张照片' }).click();
+  await expect(dialog.getByRole('button', { name: '上传 11 张照片' })).toBeDisabled();
   await expect(page.getByRole('alert').filter({ hasText: '1–10' })).toBeVisible();
   await expect(page.getByText(/上传照片 · task0001/)).toHaveCount(0);
 });
@@ -7327,6 +7524,54 @@ test('loads album cover candidates without an extra photo-details request', asyn
   expect(details).toEqual([]);
 });
 
+test('offline gallery gives English recovery guidance without showing an empty library', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({ state: { language: 'en' }, version: 0 }),
+    );
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/v1/photos?**', (route) => route.abort('internetdisconnected'));
+  await page.goto('/photos');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Check your connection', {
+    timeout: 10000,
+  });
+  const art = page.locator('[data-illustration="offline"]');
+  await expect(art).toBeVisible();
+  await expectCenteredIllustration(page);
+  expect(await art.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect(page.locator('[data-illustration="photos"]')).toHaveCount(0);
+  await page.unroute('**/api/v1/photos?**');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.locator('[data-photo-id]')).toHaveCount(2);
+});
+
+test('a failed cover update keeps selection and replaces the error toast on success', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.route(
+    '**/albums/album001/cover',
+    (route) => route.fulfill({ status: 503, json: {} }),
+    { times: 1 },
+  );
+  await page.goto('/albums/album001');
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  const cover = page.getByRole('button', { name: '设为封面', exact: true });
+  await cover.click();
+  const toast = page.locator('[data-sonner-toast]');
+  await expect(toast).toContainText('无法更新相册封面');
+  await expect(toast).toContainText('服务暂时不可用');
+  await cover.click();
+  await expect(toast).toContainText('已设为相册封面');
+  await expect(toast).not.toContainText('服务暂时不可用');
+  await expect(cover).toHaveCount(0);
+});
+
 test('shows API errors rather than an empty success state and supports retry', async ({ page }) => {
   await mockApi(page);
   await page.route('**/api/v1/photos?**', (route) =>
@@ -7336,7 +7581,9 @@ test('shows API errors rather than an empty success state and supports retry', a
     }),
   );
   await page.goto('/photos');
-  await expect(page.getByRole('alert').filter({ hasText: 'Invalid query' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '请求无效' })).toBeVisible();
+  await expect(page.getByText('Invalid query')).toHaveCount(0);
+  await expect(page.locator('[data-illustration="offline"]')).toBeVisible();
   await expect(page.getByText('还没有照片', { exact: true })).toHaveCount(0);
   await page.unroute('**/api/v1/photos?**');
   await page.getByRole('button', { name: '重试', exact: true }).click();

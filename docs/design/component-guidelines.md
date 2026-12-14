@@ -32,6 +32,9 @@ An expanded toolbar panel is a dialog surface, not a pill-shaped action bar.
 
 The floating Shell bar overlays page content. Keep only device safe-area padding
 at the bottom of `main`, without extra spacing to avoid the bar.
+Only illustrated empty pages reserve the resting bar's footprint in their
+own layout. Center the group below all in-flow controls, allowing natural
+document scrolling rather than fixing its position or measuring it with JS.
 
 Photo search is a non-modal Shell mode. The search icon moves from the
 navigation to the leading edge of the input, without scaling the field or
@@ -71,6 +74,12 @@ blocking the clicked action, or moving focus back to Shell. Keyboard blur
 alone does not cancel search or interfere with its controls.
 Escape dismisses suggestions before collapsing search and restoring trigger
 focus. Existing modal Shell and task panels take precedence over search.
+Disable the whole action toolbar while the current list is pending without
+data, not during pagination or background refresh. In the viewer, disable
+actions while waiting for the requested photo to appear, not while upgrading
+its resolution. Keep back, exit and close controls outside this disabled group.
+An empty album list disables grouping but still allows album creation.
+
 Disable the gallery toolbar's layout and sort/group triggers when no photos
 are displayed, including empty libraries, albums, and search results. Keep
 filter controls enabled so users can recover from an empty filtered view.
@@ -528,7 +537,46 @@ for document scrolling with manually calculated toolbar transforms.
   Delete confirmation explains that all library
   associations are removed while photos/files are kept.
 
+## Loading and progress
+
+Follow the [loading and progress matrix](../product-specs/loading-and-progress.md).
+Compose skeletons from muted shapes, pulsing the group once per two seconds
+between 55% and full opacity. Keep the group static under reduced motion.
+Reserve the space immediately and delay visible skeletons and inline spinners
+by 200 ms. Use a 150 ms delay for action indicators, not for disabling the
+action. Preserve the button label and size; replace a leading icon or center
+the indicator over the original label. Keep optimistic rating controls silent.
+Use native progress semantics for tasks, not for an upload without byte counts.
+
+## Errors and notifications
+
+Follow the [recovery and notification matrix](../product-specs/notifications-and-errors.md).
+Use the shared illustrated layout for a blocking load or unavailable link,
+not for a failed refresh with retained data. Keep alerts neutral with a
+semantic icon, wrapping description and optional pill action. Field errors
+belong next to the control. Keep media retries inside the affected image or
+viewer. Use the shared Sonner host for transient feedback outside dialogs,
+never for task completion or individual thumbnail failures.
+Keep the 5 KiB gzip budget per illustration including its dedicated styles.
+Check layout shifts and frame timing, and preview both themes, materials,
+languages and reduced motion in the development [Feedback Playground](../../apps/web/README.md).
+
+## Empty States
+
+Use the [empty state presentation matrix](../product-specs/empty-states.md)
+to select artwork, a compact icon, inline text or a field fallback. The local
+shadcn Empty adaptation uses real headings and wrapping actions without a
+dashed frame. Pass an illustration for page results or a Lucide icon for
+panels. Unavailable resources keep their text and recovery actions without
+decorative artwork. Animate decorative SVG layers once, never the controls.
+
 ## Album List
+
+Use a primary pill for the empty list's New album action, matching Upload
+and Add photos in empty galleries. Settings is a secondary outline pill.
+New album opens from the Shell bar here, but remains a ghost action with
+a toolbar origin in the header. Use the shared responsive dialog footer
+with outline Cancel and primary Save pills for album titles.
 
 Use an auto-filling grid for regular albums, with a minimum cover width of
 100px on narrow screens and 140px from the `sm` breakpoint. Keep sparse

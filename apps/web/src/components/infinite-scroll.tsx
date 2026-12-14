@@ -3,7 +3,8 @@
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
-import { ErrorNotice, Loading } from './feedback';
+import { ErrorNotice } from './feedback';
+import { InlineLoading } from './loading';
 
 type PaginationQuery = Pick<
   UseInfiniteQueryResult,
@@ -54,8 +55,9 @@ export function InfiniteScroll({ query }: { query: PaginationQuery }) {
       aria-live="polite"
       className="flex min-h-px flex-col items-center px-4"
     >
-      {isFetchingNextPage && <Loading />}
+      {isFetchingNextPage && <InlineLoading />}
       <ErrorNotice
+        busy={isFetching}
         error={isFetchNextPageError ? error : null}
         retry={() => void fetchNextPage({ cancelRefetch: false })}
       />

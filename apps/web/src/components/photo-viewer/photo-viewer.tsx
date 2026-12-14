@@ -21,18 +21,21 @@ import { usePhotoAttributesMutation } from '@/hooks/use-library';
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
 import { api } from '@/lib/api';
+import { errorKey } from '@/lib/error-message';
 import { formatExposureTime } from '@/lib/exposure';
 import { selectPreview } from '@/lib/photo-previews';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
 
 import { AddToAlbumDialog, ConfirmDialog } from '../album-dialogs';
-import { ErrorNotice, Loading } from '../feedback';
+import { ErrorNotice, MediaError } from '../feedback';
 import { IconButton } from '../icon-button';
+import { SectionSkeleton } from '../loading';
 import { PhotoPeople } from '../person-actions';
 import { PhotoAttributes } from '../photo-attributes';
 import { ResponsiveSidePanel, useSidePanelDesktop } from '../responsive-side-panel';
 import { ActionToolbar } from '../ui/action-toolbar';
+import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { PortalScope } from '../ui/portal-scope';
@@ -94,9 +97,9 @@ function FileLocation({ file }: { file: PhotoDetailDto['files'][number] }) {
         </IconButton>
       </div>
       {status === 'failed' && (
-        <p role="alert" className="text-xs wrap-anywhere">
+        <Alert>
           {t('filePathCopyFailed')} <span className="select-all">{fullPath}</span>
-        </p>
+        </Alert>
       )}
     </div>
   );
@@ -281,6 +284,7 @@ export function PhotoViewer({
     ((canLoadNext && isFetchingNextPage) ||
       (query.isPending && !showDetails) ||
       (imageQuery.isPending && !metadataQuery.isError));
+  const actionsDisabled = !present || displayedId !== id || (!frame && loading);
   const close = () => {
     if (!present || closeRequestedRef.current) return;
     closeRequestedRef.current = true;
@@ -488,7 +492,7 @@ export function PhotoViewer({
               navigate(1);
             }
             if (
-              displayedId !== id ||
+              actionsDisabled ||
               event.repeat ||
               event.nativeEvent.isComposing ||
               event.altKey ||
@@ -582,38 +586,36 @@ export function PhotoViewer({
                   >
                     <ArrowLeft />
                   </IconButton>
-                  <fieldset disabled={displayedId !== id || !present}>
-                    <ActionToolbar>
-                      <AddToAlbumDialog
-                        photoIds={[displayedId]}
-                        onDone={() => undefined}
-                        iconOnly
-                        alignToolbar={detailsDesktop}
-                      />
-                      <ConfirmDialog
-                        triggerRef={deleteTriggerRef}
-                        label={t('delete')}
-                        description={t('deletePhotosHint')}
-                        action={() => api.deletePhotos([displayedId])}
-                        onDone={close}
-                        icon={<Trash2 />}
-                        iconOnly
-                        alignToolbar={detailsDesktop}
-                      />
-                      <IconButton
-                        ref={detailsTriggerRef}
-                        aria-keyshortcuts="i"
-                        label={t(showDetails ? 'hideDetails' : 'details')}
-                        variant={showDetails ? 'secondary' : 'ghost'}
-                        aria-pressed={showDetails}
-                        aria-expanded={showDetails}
-                        aria-controls={showDetails ? detailsId : undefined}
-                        onClick={() => setShowDetails((value) => !value)}
-                      >
-                        <Info />
-                      </IconButton>
-                    </ActionToolbar>
-                  </fieldset>
+                  <ActionToolbar disabled={actionsDisabled}>
+                    <AddToAlbumDialog
+                      photoIds={[displayedId]}
+                      onDone={() => undefined}
+                      iconOnly
+                      alignToolbar={detailsDesktop}
+                    />
+                    <ConfirmDialog
+                      triggerRef={deleteTriggerRef}
+                      label={t('delete')}
+                      description={t('deletePhotosHint')}
+                      action={() => api.deletePhotos([displayedId])}
+                      onDone={close}
+                      icon={<Trash2 />}
+                      iconOnly
+                      alignToolbar={detailsDesktop}
+                    />
+                    <IconButton
+                      ref={detailsTriggerRef}
+                      aria-keyshortcuts="i"
+                      label={t(showDetails ? 'hideDetails' : 'details')}
+                      variant={showDetails ? 'secondary' : 'ghost'}
+                      aria-pressed={showDetails}
+                      aria-expanded={showDetails}
+                      aria-controls={showDetails ? detailsId : undefined}
+                      onClick={() => setShowDetails((value) => !value)}
+                    >
+                      <Info />
+                    </IconButton>
+                  </ActionToolbar>
                 </header>
               </m.div>
               <m.div
@@ -721,24 +723,15 @@ export function PhotoViewer({
                   <div className="pointer-events-auto absolute right-4 bottom-4 left-4 z-30 space-y-2">
                     {ratingMutation.error && (
                       <ErrorNotice
-                        error={
-                          new Error(
-                            t('photoAttributes.ratingSaveError', {
-                              photoId: ratingMutation.variables.photoId,
-                              message: ratingMutation.error.message,
-                            }),
-                            { cause: ratingMutation.error },
-                          )
-                        }
+                        error={ratingMutation.error}
+                        message={t('photoAttributes.ratingSaveError', {
+                          photoId: ratingMutation.variables.photoId,
+                          message: t(errorKey(ratingMutation.error)),
+                        })}
                         retry={() => ratingMutation.mutate(ratingMutation.variables)}
                       />
                     )}
-                    {imageQuery.error && (
-                      <ErrorNotice
-                        error={new Error(t('imageError'), { cause: imageQuery.error })}
-                        retry={() => void imageQuery.refetch()}
-                      />
-                    )}
+                    {imageQuery.error && <MediaError retry={() => void imageQuery.refetch()} />}
                     {query.error && !showDetails && (
                       <ErrorNotice error={query.error} retry={() => void query.refetch()} />
                     )}
@@ -762,7 +755,7 @@ export function PhotoViewer({
               inactive={!present}
               slot="photo-details-panel"
             >
-              {query.isPending && <Loading />}
+              {query.isPending && <SectionSkeleton />}
               {query.error && (
                 <ErrorNotice error={query.error} retry={() => void query.refetch()} />
               )}

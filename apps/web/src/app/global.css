@@ -5,6 +5,12 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --animate-skeleton: skeleton 2s ease-in-out infinite;
+  @keyframes skeleton {
+    50% {
+      opacity: 0.55;
+    }
+  }
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -37,6 +43,7 @@
 :root {
   color-scheme: light;
   --radius: 0.625rem;
+  --shell-bottom: max(1rem, env(safe-area-inset-bottom));
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -109,6 +116,20 @@
 }
 
 @layer components {
+  .empty-page:has([data-illustration]) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - env(safe-area-inset-bottom));
+    /* Resting Shell row (h-9), p-1 and borders. Main already owns the safe area. */
+    padding-bottom: calc(2.75rem + 2px + var(--shell-bottom) - env(safe-area-inset-bottom));
+
+    .empty-fill {
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+    }
+  }
+
   .glass {
     @apply rounded-full border p-1;
   }

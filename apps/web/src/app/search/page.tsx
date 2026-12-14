@@ -4,7 +4,8 @@ import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 
-import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
+import { EmptyState, ErrorState } from '@/components/feedback';
+import { PhotoGridSkeleton } from '@/components/loading';
 import { PhotoGallery } from '@/components/photo-gallery';
 import { SearchExitButton } from '@/components/search-exit-button';
 import { useTagsByNames } from '@/hooks/use-library';
@@ -21,46 +22,38 @@ function SearchResults() {
   );
   const tagNames = parsedNames.success ? (parsedNames.data ?? []) : [];
   const tags = useTagsByNames(tagNames);
-  if (!parsedNames.success)
-    return (
-      <EmptyState title={t('invalidLink')}>
+  const unavailable = (title: string) => (
+    <div className="empty-page">
+      <EmptyState illustration="broken-link" title={title}>
         <SearchExitButton />
       </EmptyState>
-    );
-  if (tagNames.length && tags.isPending) return <Loading />;
+    </div>
+  );
+  if (!parsedNames.success) return unavailable(t('invalidLink'));
+  if (tagNames.length && tags.isPending) return <PhotoGridSkeleton />;
   if (tagNames.length && tags.isError)
     return (
-      <div className="p-4">
+      <div className="empty-page">
         <SearchExitButton />
-        <ErrorNotice error={tags.error} retry={() => void tags.refetch()} />
+        <ErrorState error={tags.error} busy={tags.isFetching} retry={() => void tags.refetch()} />
       </div>
     );
   const resolvedTags = tagNames.map((name) =>
     tags.data?.tags.find((tag) => tag.name.normalize('NFC').toLowerCase() === name.toLowerCase()),
   );
-  if (resolvedTags.some((tag) => !tag))
-    return (
-      <EmptyState title={t('missingTag')}>
-        <SearchExitButton />
-      </EmptyState>
-    );
+  if (resolvedTags.some((tag) => !tag)) return unavailable(t('missingTag'));
   const search = readPhotoSearch(
     new URLSearchParams(params),
     resolvedTags.flatMap((tag) => (tag ? [tag.tagId] : [])),
   );
-  if (!search)
-    return (
-      <EmptyState title={t('invalidLink')}>
-        <SearchExitButton />
-      </EmptyState>
-    );
+  if (!search) return unavailable(t('invalidLink'));
   const term = search.query.q ?? (tagNames.length ? tagNames.join(', ') : undefined);
   return <PhotoGallery search={search} title={term ? t('results', { term }) : t('title')} />;
 }
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<PhotoGridSkeleton />}>
       <SearchResults />
     </Suspense>
   );

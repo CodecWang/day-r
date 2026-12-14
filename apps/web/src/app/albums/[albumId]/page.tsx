@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { Suspense, use } from 'react';
 
 import { AlbumActions } from '@/components/album-actions';
-import { ErrorNotice, Loading } from '@/components/feedback';
+import { ErrorNotice, ErrorState } from '@/components/feedback';
+import { PhotoGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
 import { PhotoGallery } from '@/components/photo-gallery';
 import { api } from '@/lib/api';
@@ -43,24 +44,27 @@ export default function AlbumPage({ params }: { params: Promise<{ albumId: strin
   return (
     <>
       {!album && (
-        <PageHeader
-          title={t('albums')}
-          backHref="/albums"
-          onBackNavigate={navigateBackFromCollection}
-        />
-      )}
-      {query.isPending && (
-        <div className="px-4">
-          <Loading />
+        <div className="empty-page">
+          <PageHeader
+            title={t('albums')}
+            backHref="/albums"
+            onBackNavigate={navigateBackFromCollection}
+          />
+          {query.isPending && <PhotoGridSkeleton />}
+          <ErrorState
+            error={query.error}
+            busy={query.isFetching}
+            retry={() => void query.refetch()}
+          />
         </div>
       )}
-      {query.error && (
+      {album && query.error && (
         <div className="px-4">
           <ErrorNotice error={query.error} retry={() => void query.refetch()} />
         </div>
       )}
       {album && (
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={<PhotoGridSkeleton />}>
           <PhotoGallery
             albumId={albumId}
             title={album.title}

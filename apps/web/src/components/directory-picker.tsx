@@ -6,8 +6,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { storagePathContains } from '@day-r/dto';
 
-import { EmptyState, ErrorNotice, Loading } from './feedback';
+import { EmptyState, EmptyText, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
+import { ActionButton, SectionSkeleton } from './loading';
 import { Button } from './ui/button';
 import {
   Dialog,
@@ -148,11 +149,15 @@ export function DirectoryPicker({
               className="flex max-h-64 min-h-48 flex-col overflow-y-auto"
               aria-busy={query.isFetching}
             >
-              {query.isPending && <Loading />}
+              {query.isPending && <SectionSkeleton variant="list" />}
               <ErrorNotice error={query.error} retry={() => void query.refetch()} />
-              {!query.isError && entries?.length === 0 && (
-                <EmptyState title={t(path === null ? 'noStorageRoots' : 'noSubdirectories')} />
-              )}
+              {query.isSuccess &&
+                entries?.length === 0 &&
+                (path === null ? (
+                  <EmptyState icon={HardDrive} title={t('noStorageRoots')} />
+                ) : (
+                  <EmptyText>{t('noSubdirectories')}</EmptyText>
+                ))}
               {!query.isError && !!entries?.length && (
                 <ul aria-label={t('availableDirectories')} className="flex flex-col gap-1">
                   {entries.map((entry) => (
@@ -192,8 +197,9 @@ export function DirectoryPicker({
               >
                 {t('cancel')}
               </Button>
-              <Button
+              <ActionButton
                 ref={selectButtonRef}
+                busy={add.isPending}
                 className="rounded-full"
                 disabled={
                   path === null ||
@@ -201,7 +207,6 @@ export function DirectoryPicker({
                   directory.isError ||
                   directory.isFetching ||
                   coveringSource !== undefined ||
-                  add.isPending ||
                   exceedsLimit
                 }
                 onClick={() => {
@@ -213,15 +218,13 @@ export function DirectoryPicker({
                 }}
               >
                 {t(
-                  add.isPending
-                    ? 'loading'
-                    : alreadyAdded
-                      ? 'sourceAlreadyAdded'
-                      : coveringSource !== undefined
-                        ? 'sourceCovered'
-                        : 'addSelectedSource',
+                  alreadyAdded
+                    ? 'sourceAlreadyAdded'
+                    : coveringSource !== undefined
+                      ? 'sourceCovered'
+                      : 'addSelectedSource',
                 )}
-              </Button>
+              </ActionButton>
             </DialogFooter>
           </>
         ) : (
@@ -257,13 +260,13 @@ export function DirectoryPicker({
               >
                 {t('cancel')}
               </Button>
-              <Button
+              <ActionButton
                 className="rounded-full"
-                disabled={add.isPending}
+                busy={add.isPending}
                 onClick={() => add.mutate(replacement)}
               >
-                {t(add.isPending ? 'loading' : 'replaceCoveredSources')}
-              </Button>
+                {t('replaceCoveredSources')}
+              </ActionButton>
             </DialogFooter>
           </>
         )}

@@ -46,9 +46,10 @@ import type { PhotoSearchQuery } from '@day-r/dto';
 
 import { AddPhotosDialog } from './add-photos-dialog';
 import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
-import { EmptyState, ErrorNotice, Loading } from './feedback';
+import { EmptyState, ErrorNotice, ErrorState } from './feedback';
 import { IconButton } from './icon-button';
 import { InfiniteScroll } from './infinite-scroll';
+import { ActionIcon, InlineLoading, PhotoGridSkeleton } from './loading';
 import { PageHeader } from './page-header';
 import { SelectedPeople } from './person-picker';
 import { BulkPhotoAttributesDialog } from './photo-attributes';
@@ -70,6 +71,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
+import { useNotify } from './ui/sonner';
 
 const EMPTY_TAG_IDS: string[] = [];
 type GallerySearch = { draft: FilterDraft; query: PhotoSearchQuery };
@@ -184,7 +186,7 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
     total > 1 &&
     (overflows || query.hasNextPage || query.hasPreviousPage || pendingJump !== undefined);
   const [draggingFiles, setDraggingFiles] = useState(false);
-  const [dropError, setDropError] = useState<Error | null>(null);
+  const notify = useNotify();
   const selectionMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const [selectionDialog, setSelectionDialog] = useState<
     'remove' | 'delete' | 'rating' | 'tags' | null
@@ -222,10 +224,15 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
       const hasDirectory = Array.from(dataTransfer.items).some(
         (item) => item.kind === 'file' && item.getAsFile() === null,
       );
-      setDropError(upload.dropFiles(Array.from(dataTransfer.files), hasDirectory, gallery.current));
+      const rejected = upload.dropFiles(
+        Array.from(dataTransfer.files),
+        hasDirectory,
+        gallery.current,
+      );
+      if (rejected) notify.warning('drop', rejected.message);
+      else notify.dismiss('drop');
     } else {
       setDraggingFiles(canDrop);
-      if (event.type === 'dragenter' && canDrop) setDropError(null);
       if (event.type === 'dragover') dataTransfer.dropEffect = canDrop ? 'copy' : 'none';
     }
   });
@@ -252,6 +259,16 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
     (value: { albumId: string; photoId: string }) => api.cover(value.albumId, value.photoId),
     () => state.clearSelection(),
   );
+  const setCover = (id: string) => {
+    const key = `cover:${id}`;
+    cover.mutate(
+      { albumId: id, photoId: selected[0] },
+      {
+        onError: (error) => notify.error(key, t('errors.cover'), error),
+        onSuccess: () => notify.success(key, t('errors.coverSet')),
+      },
+    );
+  };
   const clear = () => {
     state.clearSelection();
   };
@@ -284,7 +301,12 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
   return (
     <>
       <div className="flex items-start">
-        <div className="min-w-0 flex-1 self-stretch">
+        <div
+          className={cn(
+            'empty-page min-w-0 flex-1 self-stretch',
+            query.isPending && 'flex h-[calc(100dvh-env(safe-area-inset-bottom))] flex-col',
+          )}
+        >
           <PageHeader
             title={title ?? t('photos')}
             backHref={backHref}
@@ -300,7 +322,7 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
             }
           >
             {selecting ? (
-              <ActionToolbar className="gap-1">
+              <ActionToolbar className="gap-1" disabled={query.isPending}>
                 <IconButton
                   label={t('selectAll')}
                   className={albumId ? 'hidden sm:inline-flex' : undefined}
@@ -327,9 +349,10 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
                         <IconButton
                           label={t('cover')}
                           disabled={cover.isPending}
-                          onClick={() => cover.mutate({ albumId, photoId: selected[0] })}
+                          aria-busy={cover.isPending}
+                          onClick={() => setCover(albumId)}
                         >
-                          <ImageIcon />
+                          <ActionIcon busy={cover.isPending} icon={ImageIcon} />
                         </IconButton>
                       )}
                       {albumId && (
@@ -396,7 +419,7 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
                               {selected.length === 1 && (
                                 <DropdownMenuItem
                                   disabled={cover.isPending}
-                                  onSelect={() => cover.mutate({ albumId, photoId: selected[0] })}
+                                  onSelect={() => setCover(albumId)}
                                 >
                                   <ImageIcon />
                                   {t('cover')}
@@ -459,7 +482,7 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
                 )}
               </ActionToolbar>
             ) : (
-              <ActionToolbar>
+              <ActionToolbar disabled={query.isPending}>
                 {search || collection ? null : albumId ? (
                   <AddPhotosDialog albumId={albumId} albumTitle={title ?? t('albums')} compact />
                 ) : (
@@ -480,18 +503,18 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
               />
             </div>
           )}
-          {(search || filter.count > 0) && (!filterOpen || search) && (
+          {!query.isError && (search || filter.count > 0) && (!filterOpen || search) && (
             <output
               aria-live="polite"
               className="block px-4 pb-2 text-sm text-muted-foreground tabular-nums"
             >
-              {filter.errors.length
-                ? t('photoFilters.invalidHint')
-                : query.isError
-                  ? t('error')
-                  : query.isPending
-                    ? t('loading')
-                    : t('photoFilters.matches', { count: total ?? 0 })}
+              {filter.errors.length ? (
+                t('photoFilters.invalidHint')
+              ) : query.isPending ? (
+                <InlineLoading compact />
+              ) : (
+                t('photoFilters.matches', { count: total ?? 0 })
+              )}
               {search &&
                 filter.count > 0 &&
                 ` · ${t('photoFilters.active', { count: filter.count })}`}
@@ -501,11 +524,13 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
             ref={gallery}
             data-slot="photo-gallery"
             tabIndex={-1}
-            className="min-w-0 flex-1 px-1 [overflow-anchor:none] sm:px-0"
+            className={cn(
+              'empty-fill min-w-0 flex-1 px-1 [overflow-anchor:none] sm:px-0',
+              query.isPending && 'min-h-0 overflow-clip',
+              showTimeline && '[&_[data-slot=alert]]:pr-20',
+            )}
           >
-            <div className="px-4">
-              <ErrorNotice error={dropError} />
-              <ErrorNotice error={cover.error} />
+            <div className="empty-fill px-4">
               <ErrorNotice
                 error={selectedTags.isError ? selectedTags.error : null}
                 retry={() => void selectedTags.refetch()}
@@ -513,15 +538,25 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
               {query.data && (
                 <ErrorNotice error={timeline.error} retry={() => void timeline.refetch()} />
               )}
-              <ErrorNotice
-                error={
-                  query.isFetchNextPageError || query.isFetchPreviousPageError ? null : query.error
-                }
-                retry={() => void query.refetch()}
-              />
-              {query.isPending && <Loading />}
+              {!query.data ? (
+                <ErrorState
+                  error={query.error}
+                  busy={query.isFetching}
+                  retry={() => void query.refetch()}
+                />
+              ) : (
+                !query.isFetchNextPageError &&
+                !query.isFetchPreviousPageError && (
+                  <ErrorNotice
+                    error={query.error}
+                    busy={query.isFetching}
+                    retry={() => void query.refetch()}
+                  />
+                )
+              )}
               {!query.isPending && !query.isError && !photos.length && (
                 <EmptyState
+                  illustration={search || filter.count ? 'search' : 'photos'}
                   title={t(
                     search
                       ? 'photoSearch.empty'
@@ -537,7 +572,9 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
                             ? 'photoFilters.emptyHint'
                             : search
                               ? 'photoSearch.emptyHint'
-                              : 'emptyPhotosHint',
+                              : albumId
+                                ? 'emptyAlbumPhotosHint'
+                                : 'emptyPhotosHint',
                         )
                   }
                 >
@@ -557,17 +594,18 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
                       )}
                       {!albumId && <UploadButton />}
                       <Button variant="outline" className="rounded-full" asChild>
-                        <Link href="/settings">{t('settings')}</Link>
+                        <Link href="/settings/sources">{t('settings')}</Link>
                       </Button>
                     </>
                   )}
                 </EmptyState>
               )}
             </div>
+            {query.isPending && <PhotoGridSkeleton />}
             <div ref={previous} data-slot="previous-photos" className="relative min-h-px">
               {query.isFetchingPreviousPage && (
                 <div className="absolute inset-x-0 top-0 z-10 bg-background/90">
-                  <Loading />
+                  <InlineLoading />
                 </div>
               )}
               <ErrorNotice
@@ -607,7 +645,6 @@ function PhotoGalleryContent({ albumId, collection, title, actions, search }: Ga
           onClose={() => setFilterOpen(false)}
           state={filter}
           total={total}
-          busy={query.isFetching}
           failed={query.isError}
         />
       </div>

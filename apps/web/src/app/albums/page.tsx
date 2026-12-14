@@ -7,9 +7,10 @@ import { useState } from 'react';
 
 import { AlbumActions } from '@/components/album-actions';
 import { AlbumTitleDialog } from '@/components/album-dialogs';
-import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
+import { EmptyState, ErrorNotice, ErrorState } from '@/components/feedback';
 import { SelectField } from '@/components/form-controls';
 import { InfiniteScroll } from '@/components/infinite-scroll';
+import { AlbumGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
 import { PhotoImage } from '@/components/photo-image';
 import { ActionToolbar } from '@/components/ui/action-toolbar';
@@ -67,15 +68,17 @@ export default function AlbumsPage() {
   const [groupBy, setGroupBy] = useState<'none' | 'year'>('year');
   const query = useAlbums(groupBy);
   const groups = mergeAlbumPages(query.data?.pages.map((page) => page.groups) ?? []);
+  const hasAlbums = groups.some((group) => group.albums.length > 0);
   const pinned = groups.flatMap((group) => group.albums).filter((album) => album.pinned);
   return (
-    <>
+    <div className="empty-page">
       <PageHeader title={t('albums')}>
-        <ActionToolbar className="gap-1">
+        <ActionToolbar className="gap-1" disabled={query.isPending}>
           <AlbumTitleDialog />
           <SelectField
             hideLabel
             label={t('groupAlbums')}
+            disabled={!hasAlbums}
             value={groupBy}
             className="border-0 bg-transparent"
             onValueChange={(value) => {
@@ -88,15 +91,26 @@ export default function AlbumsPage() {
           />
         </ActionToolbar>
       </PageHeader>
-      <div className="space-y-6 p-4">
-        {query.isPending && <Loading />}
-        <ErrorNotice
-          error={query.isFetchNextPageError ? null : query.error}
-          retry={() => void query.refetch()}
-        />
-        {!query.isPending && !query.isError && !groups.length && (
-          <EmptyState title={t('emptyAlbums')} description={t('emptyAlbumsHint')}>
-            <AlbumTitleDialog />
+      <div className="empty-fill space-y-6 p-4">
+        {query.isPending && <AlbumGridSkeleton grouped={groupBy === 'year'} />}
+        {!query.data ? (
+          <ErrorState
+            error={query.error}
+            busy={query.isFetching}
+            retry={() => void query.refetch()}
+          />
+        ) : (
+          !query.isFetchNextPageError && (
+            <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+          )
+        )}
+        {query.isSuccess && !hasAlbums && (
+          <EmptyState
+            illustration="albums"
+            title={t('emptyAlbums')}
+            description={t('emptyAlbumsHint')}
+          >
+            <AlbumTitleDialog morphFrom="shell" triggerVariant="default" />
           </EmptyState>
         )}
         {pinned.length > 0 && (
@@ -122,6 +136,6 @@ export default function AlbumsPage() {
         ))}
         <InfiniteScroll query={query} />
       </div>
-    </>
+    </div>
   );
 }

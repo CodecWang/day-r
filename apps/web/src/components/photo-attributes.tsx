@@ -7,7 +7,8 @@ import { useLibraryMutation, usePhotoAttributesMutation } from '@/hooks/use-libr
 import { api } from '@/lib/api';
 import type { PhotoAttributesDto, Rating, TagChanges } from '@day-r/dto';
 
-import { ErrorNotice, Loading } from './feedback';
+import { ErrorNotice } from './feedback';
+import { ActionButton, SectionSkeleton } from './loading';
 import { TagPicker } from './tag-picker';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -140,7 +141,7 @@ function SinglePhotoAttributes({
   });
   return (
     <>
-      {query.isPending && <Loading />}
+      {query.isPending && <SectionSkeleton variant="text" />}
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />
       {query.data && (
         <PhotoAttributes
@@ -287,12 +288,12 @@ export function BulkPhotoAttributesDialog({
             >
               {t('cancel')}
             </Button>
-            <Button
+            <ActionButton
               className="rounded-full"
               variant={kind === 'tags' && operation !== 'add' ? 'destructive' : 'default'}
+              busy={mutation.isPending}
               disabled={
-                mutation.isPending ||
-                (kind === 'rating' ? rating === undefined : operation !== 'clear' && !tagIds.length)
+                kind === 'rating' ? rating === undefined : operation !== 'clear' && !tagIds.length
               }
               onClick={() => {
                 if (kind === 'rating') {
@@ -305,16 +306,14 @@ export function BulkPhotoAttributesDialog({
                 }
               }}
             >
-              {mutation.isPending
-                ? t('loading')
-                : t(
-                    kind === 'tags' && operation === 'clear'
-                      ? 'photoAttributes.confirmClear'
-                      : kind === 'tags' && operation === 'replace'
-                        ? 'photoAttributes.confirmReplace'
-                        : 'photoAttributes.apply',
-                  )}
-            </Button>
+              {t(
+                kind === 'tags' && operation === 'clear'
+                  ? 'photoAttributes.confirmClear'
+                  : kind === 'tags' && operation === 'replace'
+                    ? 'photoAttributes.confirmReplace'
+                    : 'photoAttributes.apply',
+              )}
+            </ActionButton>
           </div>
         )}
       </DialogContent>

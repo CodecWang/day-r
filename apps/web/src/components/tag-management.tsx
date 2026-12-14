@@ -1,13 +1,14 @@
 'use client';
 
-import { Ellipsis, Pencil, Trash2 } from 'lucide-react';
+import { Ellipsis, Pencil, Tags, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/album-dialogs';
-import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
+import { EmptyState, ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { InfiniteScroll } from '@/components/infinite-scroll';
+import { ActionButton, InlineLoading, SectionSkeleton } from '@/components/loading';
 import { TagChip } from '@/components/tag-chip';
 import { TagSearch } from '@/components/tag-search';
 import { Button } from '@/components/ui/button';
@@ -163,9 +164,13 @@ function TagNameDialog({ tag, onClose, toolbar = false }: TagDialogProps) {
             >
               {t('cancel')}
             </Button>
-            <Button className="rounded-full" disabled={!parsed.success || mutation.isPending}>
-              {mutation.isPending ? t('loading') : t('save')}
-            </Button>
+            <ActionButton
+              className="rounded-full"
+              busy={mutation.isPending}
+              disabled={!parsed.success}
+            >
+              {t('save')}
+            </ActionButton>
           </div>
         </form>
       </DialogContent>
@@ -255,6 +260,7 @@ export function TagManagement() {
   const {
     name,
     exact,
+    conflict,
     mutation: create,
   } = useTagCreation(search, tags, () => {
     setSearch('');
@@ -267,7 +273,7 @@ export function TagManagement() {
 
   const searchStatus = (
     <>
-      {query.isPending && <Loading />}
+      {query.isPending && (searchOpen ? <InlineLoading /> : <SectionSkeleton variant="list" />)}
       <ErrorNotice
         error={query.isFetchNextPageError ? null : query.error}
         retry={() => void query.refetch()}
@@ -303,10 +309,11 @@ export function TagManagement() {
               setSearchOpen(false);
             },
           })),
-          ...(name.success && !exact && query.isSuccess
+          ...(name.success && !exact && !conflict && query.isSuccess
             ? [
                 {
                   id: 'create',
+                  busy: create.isPending,
                   name: t('photoAttributes.createNamedTag', { name: name.data }),
                   disabled: create.isPending,
                   onSelect: () => create.mutate(name.data),
@@ -320,20 +327,26 @@ export function TagManagement() {
         value={search}
         disabled={create.isPending}
         onChange={changeSearch}
-        error={search.length > 0 && !name.success ? t('photoAttributes.invalidTagName') : undefined}
+        error={
+          conflict
+            ? t('photoAttributes.tagNameExists')
+            : search.length > 0 && !name.success
+              ? t('photoAttributes.invalidTagName')
+              : undefined
+        }
       >
         {searchStatus}
         {query.isSuccess && !tags.length && (
           <FieldDescription>{t('photoAttributes.noTagsFound')}</FieldDescription>
         )}
-        <ErrorNotice error={create.error} />
+        {!conflict && <ErrorNotice error={create.error} />}
       </TagSearch>
       {!searchOpen && (
         <>
           {searchStatus}
-          <ErrorNotice error={create.error} />
+          {!conflict && <ErrorNotice error={create.error} />}
           {query.isSuccess && !tags.length && (
-            <EmptyState title={t('photoAttributes.noTagsFound')} />
+            <EmptyState icon={Tags} title={t('photoAttributes.noTagsFound')} />
           )}
         </>
       )}

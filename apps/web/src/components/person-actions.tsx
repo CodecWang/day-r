@@ -11,9 +11,10 @@ import { cn } from '@/lib/utils';
 import type { FaceDto, PersonAction, PersonDto } from '@day-r/dto';
 
 import { FaceAvatar } from './face-avatar';
-import { ErrorNotice, Loading } from './feedback';
+import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
 import { InfiniteScroll } from './infinite-scroll';
+import { ActionButton, PeopleSkeleton } from './loading';
 import { PersonPicker } from './person-picker';
 import { Button } from './ui/button';
 import {
@@ -79,7 +80,7 @@ function ChooseFaces({
     initialPageParam: 0,
     getNextPageParam: nextPageOffset,
   });
-  if (query.isPending) return <Loading />;
+  if (query.isPending) return <PeopleSkeleton />;
   return (
     <div className="max-h-[35dvh] overflow-y-auto overscroll-contain">
       {!query.isFetchNextPageError && (
@@ -283,15 +284,16 @@ function PersonEditor({
               {t('destinationPick')}
             </Button>
           ) : (
-            <Button
+            <ActionButton
               className="rounded-full"
-              disabled={!action || mutation.isPending}
+              busy={mutation.isPending}
+              disabled={!action}
               form={mode === 'rename' ? id : undefined}
               type={mode === 'rename' ? 'submit' : 'button'}
               onClick={mode === 'rename' ? undefined : () => action && mutation.mutate(action)}
             >
               {mode === 'rename' ? common('save') : t(mode)}
-            </Button>
+            </ActionButton>
           )}
         </DialogFooter>
       </DialogContent>

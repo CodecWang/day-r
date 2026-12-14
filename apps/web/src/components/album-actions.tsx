@@ -9,8 +9,8 @@ import { api } from '@/lib/api';
 import type { AlbumDto } from '@day-r/dto';
 
 import { AlbumTitleDialog, ConfirmDialog } from './album-dialogs';
-import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
+import { ActionIcon } from './loading';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 import type { MorphOrigin } from './ui/morph-origin';
+import { useNotify } from './ui/sonner';
 
 export function AlbumActions({
   album,
@@ -32,6 +33,9 @@ export function AlbumActions({
   morphFrom?: MorphOrigin;
 }) {
   const t = useTranslations();
+  const notify = useNotify();
+  const pinId = `pin:${album.albumId}`;
+  const coverId = `cover:${album.albumId}`;
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeDialog = () => {
@@ -45,8 +49,13 @@ export function AlbumActions({
     <div className="relative">
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <IconButton ref={triggerRef} label={t('more')} className={className}>
-            <Ellipsis />
+          <IconButton
+            ref={triggerRef}
+            label={t('more')}
+            className={className}
+            aria-busy={pin.isPending || cover.isPending}
+          >
+            <ActionIcon busy={pin.isPending || cover.isPending} icon={Ellipsis} />
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -56,7 +65,15 @@ export function AlbumActions({
             if (dialog) event.preventDefault();
           }}
         >
-          <DropdownMenuItem disabled={pin.isPending} onSelect={() => pin.mutate(!album.pinned)}>
+          <DropdownMenuItem
+            disabled={pin.isPending}
+            onSelect={() =>
+              pin.mutate(!album.pinned, {
+                onError: (error) => notify.error(pinId, t('errors.pin'), error),
+                onSuccess: () => notify.dismiss(pinId),
+              })
+            }
+          >
             {album.pinned ? <PinOff /> : <Pin />}
             {t(album.pinned ? 'unpin' : 'pin')}
           </DropdownMenuItem>
@@ -65,7 +82,15 @@ export function AlbumActions({
             {t('rename')}
           </DropdownMenuItem>
           {album.coverId && (
-            <DropdownMenuItem disabled={cover.isPending} onSelect={() => cover.mutate(undefined)}>
+            <DropdownMenuItem
+              disabled={cover.isPending}
+              onSelect={() =>
+                cover.mutate(undefined, {
+                  onError: (error) => notify.error(coverId, t('errors.cover'), error),
+                  onSuccess: () => notify.dismiss(coverId),
+                })
+              }
+            >
               <ImageOff />
               {t('clearCover')}
             </DropdownMenuItem>
@@ -77,11 +102,6 @@ export function AlbumActions({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {(pin.error || cover.error) && (
-        <div className="material-surface absolute top-12 right-0 z-30 w-72 rounded-2xl border shadow-lg">
-          <ErrorNotice error={pin.error || cover.error} />
-        </div>
-      )}
       {dialog === 'rename' && (
         <AlbumTitleDialog
           albumId={album.albumId}

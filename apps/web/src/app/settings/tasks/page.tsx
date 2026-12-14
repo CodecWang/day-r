@@ -1,14 +1,23 @@
 'use client';
 
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, RefreshCw, ScanFace, ScanLine, Upload } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  History,
+  RefreshCw,
+  ScanFace,
+  ScanLine,
+  Upload,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Collapsible } from 'radix-ui';
 import { useState } from 'react';
 
-import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
+import { EmptyState, EmptyText, ErrorNotice } from '@/components/feedback';
 import { InfiniteScroll } from '@/components/infinite-scroll';
+import { SectionSkeleton } from '@/components/loading';
 import { TaskStatus, TaskSummary, TaskUpdatedAt, useTaskActivity } from '@/components/tasks';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { api, nextPageOffset } from '@/lib/api';
@@ -70,9 +79,9 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
             {latest ? (
               <TaskSummary task={latest} />
             ) : history.isPending ? (
-              <Loading />
+              <SectionSkeleton />
             ) : (
-              history.isSuccess && <p className="text-sm text-muted-foreground">{t('noTasks')}</p>
+              history.isSuccess && <EmptyText>{t('noTasks')}</EmptyText>
             )}
           </div>
         </CardHeader>
@@ -84,8 +93,10 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
         <Collapsible.Content asChild>
           <CardContent className="flex flex-col gap-4">
             <h4 className="text-sm font-medium">{t('taskHistory')}</h4>
-            {history.isPending && <Loading />}
-            {history.isSuccess && records.length === 0 && <EmptyState title={t('noTasks')} />}
+            {history.isPending && <SectionSkeleton variant="list" />}
+            {history.isSuccess && records.length === 0 && (
+              <EmptyState icon={History} title={t('noTasks')} />
+            )}
             <ul aria-label={t('taskHistory')} className="divide-y">
               {records.map((task) => (
                 <li key={task.taskId}>

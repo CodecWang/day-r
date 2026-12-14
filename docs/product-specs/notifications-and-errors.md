@@ -1,0 +1,82 @@
+# Notifications and error management
+
+DayR reports problems where users can resolve them. An unavailable primary
+collection gets a page state; local failures stay with the affected controls.
+Toasts report short-lived outcomes. The [task center](task-center.md) keeps
+background results available after a toast disappears.
+
+## Error messages and recovery
+
+The same cause can appear on different surfaces. DayR translates errors into
+Chinese or English rather than displaying raw server messages, HTTP status
+text or schema dumps. The original errors remain available for diagnostics.
+
+| Cause | Recovery |
+| --- | --- |
+| Network or timeout | Check connectivity and retry the request. |
+| Service or queue unavailable | Retry later. Do not imply that work was submitted. |
+| Missing resource or invalid link | Return to the parent, or exit search. Never broaden an invalid search. |
+| Validation or conflict | Correct the affected field; keep the draft. Explain duplicate names explicitly. |
+| Limit exceeded or unsupported action | Explain the limit, supported input or next step. A reached limit alone is guidance. |
+| Access denied | Check access rather than repeatedly submitting the same request. |
+| Partial success | Say what succeeded, what remains and how to recover. Use a warning. |
+| Unknown failure | Provide a safe fallback and a recovery action where possible. |
+
+By default, reads retry up to twice, except for API responses below HTTP 500.
+Writes never retry automatically. Failed submissions leave drafts, selections,
+files and destinations available for correction or resubmission. A failed
+refresh does not replace loaded results with an empty collection.
+
+## Illustrated page states
+
+Blocking initial failures in galleries, albums and Explore use the centered
+[illustrated layout](empty-states.md). A disconnected cloud accompanies
+load failures with Retry. A broken link marks missing people, tags, albums
+and invalid search links. Users return through the page header or exit
+search. Local SVG artwork animates once and stays static with reduced motion.
+Settings panels and secondary requests keep errors local.
+
+An unmatched page URL returns HTTP 404. A cat peeks through the camera lens
+in the middle of the number 404. Back to library replaces the invalid URL
+with `/photos`. Missing resources on known routes keep their contextual recovery.
+
+## Local feedback
+
+| Surface | Placement and behavior |
+| --- | --- |
+| Error alert | Neutral surface with an error icon, wrapping message and optional retry. Appears in dialogs, popovers, settings, sidebars and for secondary requests. Failed pagination retains loaded items and offers retry at the failed edge. |
+| Warning alert | Album selection exceeds 1,000 changes, some faces failed to process, cleanup is pending or a task partially failed. Cleanup keeps its retry action even if a retry fails. |
+| Field error | Invalid album or tag names, duplicate tags, invalid filter ranges and oversized upload selections show local guidance without a toast. |
+| Media error | Failed tiles keep their size and offer a local retry. Viewer failures offer retry inside the viewer. No per-image toasts. |
+
+Failed optimistic ratings roll back only the affected photo, with retry
+targeting that photo. Clipboard failure exposes the path for manual copying.
+Rating and copy confirmations remain local. Destructive-action confirmations
+explain consequences before submission and are not failure messages.
+
+## Toasts
+
+One Sonner host displays up to three visible notices at the top right on
+desktop and across the top on mobile, clear of the Shell. Users can dismiss
+them manually. Repeated notifications with the same ID update one toast.
+Recovery actions remain available outside timed notices.
+
+| Tone | Lifetime | Examples |
+| --- | --- | --- |
+| Success | 2.5 s | Setting a photo as the album cover |
+| Information | 3 s | Scan, metadata refresh or direct upload accepted, not completed |
+| Warning | 5 s | Rejected file drop, such as a non-image file |
+| Error | 7 s | Pinning, unpinning, setting or clearing a cover failed |
+
+Uploads that return to the album picker do not show an extra toast. Visible
+changes such as pinning, clearing a cover, selection, themes, layout, ratings
+and album creation do not produce success toasts. Modal failures stay in the
+modal.
+
+## Background notifications
+
+The task pill distinguishes failed, partial, cancelled and successful results
+without completion toasts. A failed poll keeps a retryable entry visible
+instead of reporting idle. Unread results persist across reloads. Closing
+the task dialog acknowledges displayed results; visiting a finished task's
+detail page acknowledges only that task. History remains in the task center.
