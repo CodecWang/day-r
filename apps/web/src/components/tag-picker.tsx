@@ -5,13 +5,14 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useSelectedTags, useTagCreation, useTags } from '@/hooks/use-library';
+import { tagNameSearchValue } from '@/lib/tag-name-url';
 import type { TagDto } from '@day-r/dto';
 
 import { ErrorNotice, Loading } from './feedback';
 import { IconButton } from './icon-button';
 import { InfiniteScroll } from './infinite-scroll';
-import { TagSearch, TagSearchOption } from './tag-search';
-import { Button } from './ui/button';
+import { TagChip } from './tag-chip';
+import { TagSearch } from './tag-search';
 import { FieldDescription, FieldGroup } from './ui/field';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 
@@ -22,6 +23,7 @@ export function TagPicker({
   allowCreate = false,
   searchable = true,
   collapsible = false,
+  linkSelectedTags = false,
   selectedTags,
   maxSelected = 100,
   albumId,
@@ -34,6 +36,7 @@ export function TagPicker({
   allowCreate?: boolean;
   searchable?: boolean;
   collapsible?: boolean;
+  linkSelectedTags?: boolean;
   selectedTags?: TagDto[];
   maxSelected?: number;
   albumId?: string;
@@ -118,33 +121,10 @@ export function TagPicker({
         error={options.isFetchNextPageError ? null : options.error}
         retry={() => void options.refetch()}
       />
-      {searchable &&
-        candidates.map((tag) => (
-          <TagSearchOption
-            key={tag.tagId}
-            name={tag.name}
-            disabled={busy || value.length >= maxSelected}
-            onSelect={() => {
-              onChange([...value, tag.tagId]);
-              finishSelection();
-            }}
-          />
-        ))}
       {options.isSuccess && !(searchable ? candidates : matches).length && (
         <FieldDescription>{t('noTagsFound')}</FieldDescription>
       )}
-      <InfiniteScroll query={options} />
-      {allowCreate && name.success && !exact && options.isSuccess && (
-        <Button
-          className="h-auto min-h-9 max-w-full rounded-full whitespace-normal wrap-break-word"
-          type="button"
-          variant="outline"
-          disabled={busy || value.length >= maxSelected}
-          onClick={() => create.mutate(name.data)}
-        >
-          {t('createAndSelect', { name: name.data })}
-        </Button>
-      )}
+      {!searchable && <InfiniteScroll query={options} />}
       <ErrorNotice error={create.error} />
     </>
   );
@@ -159,19 +139,25 @@ export function TagPicker({
       {searchable && (chosen.length > 0 || collapsible) && (
         <div className="flex flex-wrap items-center gap-2">
           {chosen.map((tag) => (
-            <Button
+            <TagChip
               key={tag.tagId}
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="h-auto min-h-9 max-w-full rounded-full whitespace-normal wrap-break-word"
-              aria-label={t('removeTag', { name: tag.name })}
-              disabled={busy}
-              onClick={() => onChange(value.filter((tagId) => tagId !== tag.tagId))}
+              href={linkSelectedTags ? `/photos?tags=${tagNameSearchValue([tag.name])}` : undefined}
+              reloadDocument={linkSelectedTags}
+              actionCount={1}
+              actions={
+                <IconButton
+                  label={t('removeTag', { name: tag.name })}
+                  size="icon-xs"
+                  disabled={busy}
+                  className="motion-reduce:transition-none"
+                  onClick={() => onChange(value.filter((tagId) => tagId !== tag.tagId))}
+                >
+                  <X />
+                </IconButton>
+              }
             >
               {tag.name}
-              <X data-icon="inline-end" />
-            </Button>
+            </TagChip>
           ))}
           {collapsible && (
             <IconButton
@@ -192,6 +178,28 @@ export function TagPicker({
       )}
       {searchable && inputVisible && (
         <TagSearch
+          footer={<InfiniteScroll query={options} />}
+          items={[
+            ...candidates.map((tag) => ({
+              id: `tag:${tag.tagId}`,
+              name: tag.name,
+              disabled: busy || value.length >= maxSelected,
+              onSelect: () => {
+                onChange([...value, tag.tagId]);
+                finishSelection();
+              },
+            })),
+            ...(allowCreate && name.success && !exact && options.isSuccess
+              ? [
+                  {
+                    id: 'create',
+                    name: t('createAndSelect', { name: name.data }),
+                    disabled: busy || value.length >= maxSelected,
+                    onSelect: () => create.mutate(name.data),
+                  },
+                ]
+              : []),
+          ]}
           inputRef={inputRef}
           suppressOpenOnFocusRef={suppressOpenOnFocusRef}
           open={open}

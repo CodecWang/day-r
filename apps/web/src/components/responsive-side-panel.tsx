@@ -80,6 +80,13 @@ export function ResponsiveSidePanel({
   useEffect(() => {
     if (!open || !desktop || inactive) return;
     const dismiss = (event: KeyboardEvent) => {
+      if (
+        event.key === 'Escape' &&
+        event.target instanceof Element &&
+        event.target.closest('[aria-haspopup][aria-expanded="true"]')
+      ) {
+        return;
+      }
       // A tooltip may have consumed Escape; close this panel, not its parent viewer.
       if (
         event.key === 'Escape' &&
@@ -172,7 +179,21 @@ export function ResponsiveSidePanel({
         showCloseButton={false}
         aria-describedby={description ? `${id}-description` : undefined}
         className="h-dvh w-full gap-0 border-l-0 p-0 sm:w-96 sm:border-l"
+        onEscapeKeyDown={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest('[role="combobox"][aria-expanded="true"]')
+          ) {
+            event.preventDefault();
+          }
+        }}
         onKeyDownCapture={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest('[role="combobox"][aria-expanded="true"]')
+          ) {
+            return;
+          }
           if (
             event.key === 'Escape' &&
             event.target instanceof Node &&

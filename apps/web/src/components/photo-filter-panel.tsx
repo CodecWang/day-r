@@ -28,7 +28,7 @@ import { Slider } from './ui/slider';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 
 type FilterState = ReturnType<typeof usePhotoFilters>;
-type RangeField = Extract<(typeof filterGroups)[2]['fields'][number], { type: 'range' }>;
+type RangeField = Extract<(typeof filterGroups)[number]['fields'][number], { type: 'range' }>;
 
 function ExposureRange({
   field,
@@ -245,11 +245,11 @@ function FilterFields({
   };
   return (
     <div className="flex flex-col gap-3">
-      {filterGroups.map((group) => {
+      {filterGroups.map((group, index) => {
         const changed = isPhotoFilterGroupActive(state.draft, group);
         const groupLabel = t(`photoFilters.groups.${group.name}`);
         return (
-          <Collapsible key={group.name} defaultOpen>
+          <Collapsible key={group.name} defaultOpen={group.name === 'attributes'}>
             <div className="flex items-center gap-1">
               <CollapsibleTrigger asChild>
                 <Button
@@ -283,7 +283,7 @@ function FilterFields({
                 </Button>
               )}
             </div>
-            <CollapsibleContent className="px-1 pb-3 pt-2">
+            <CollapsibleContent className="px-3 pt-3 text-sm [&_:is(button,input,label,p,output,[role=alert])]:text-(length:--text-sm) [&_label:not([data-invalid=true]_*)]:text-muted-foreground">
               {group.name === 'attributes' ? (
                 <AttributeFilters state={state} albumId={albumId} />
               ) : (
@@ -438,7 +438,7 @@ function FilterFields({
                 </FieldGroup>
               )}
             </CollapsibleContent>
-            <Separator />
+            {index < filterGroups.length - 1 && <Separator className="mt-3" />}
           </Collapsible>
         );
       })}

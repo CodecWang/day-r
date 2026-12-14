@@ -2,15 +2,14 @@
 
 import { Pencil, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/album-dialogs';
 import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { InfiniteScroll } from '@/components/infinite-scroll';
-import { TagSearch, TagSearchOption } from '@/components/tag-search';
-import { Badge } from '@/components/ui/badge';
+import { TagChip } from '@/components/tag-chip';
+import { TagSearch } from '@/components/tag-search';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -24,10 +23,7 @@ import { Input } from '@/components/ui/input';
 import { useLibraryMutation, useTagCreation, useTags } from '@/hooks/use-library';
 import { api, ApiError } from '@/lib/api';
 import { tagNameSearchValue } from '@/lib/tag-name-url';
-import { cn } from '@/lib/utils';
 import { tagNameSchema, type TagListDto } from '@day-r/dto';
-
-import styles from './tag-chips.module.css';
 
 type ManagedTag = TagListDto['tags'][number];
 
@@ -41,72 +37,20 @@ function ManagedTagChip({
   onDelete: (trigger: HTMLAnchorElement | null) => void;
 }) {
   const t = useTranslations('photoAttributes');
-  const [hovering, setHovering] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const chipRef = useRef<HTMLSpanElement>(null);
-  const hoverOriginRef = useRef<DOMRect | null>(null);
   const triggerRef = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    if (!hovering || dismissed) return;
-    const trackPointer = (event: PointerEvent) => {
-      const origin = hoverOriginRef.current;
-      const current = chipRef.current?.getBoundingClientRect();
-      if (!origin || !current || event.pointerType === 'touch') return;
-      if (
-        event.clientX < Math.min(origin.left, current.left) ||
-        event.clientX > Math.max(origin.right, current.right) ||
-        event.clientY < Math.min(origin.top, current.top) ||
-        event.clientY > Math.max(origin.bottom, current.bottom)
-      ) {
-        setHovering(false);
-      }
-    };
-    const dismissOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) setDismissed(true);
-    };
-    document.addEventListener('pointermove', trackPointer);
-    document.addEventListener('keydown', dismissOnEscape);
-    return () => {
-      document.removeEventListener('pointermove', trackPointer);
-      document.removeEventListener('keydown', dismissOnEscape);
-    };
-  }, [hovering, dismissed]);
 
   return (
-    <Badge
-      ref={chipRef}
-      variant="secondary"
-      className={cn(styles.chip, 'relative isolate min-h-9 max-w-full gap-0 overflow-visible p-0')}
-      data-actions-dismissed={dismissed ? '' : undefined}
-      data-hovering={hovering ? '' : undefined}
-      onPointerEnter={(event) => {
-        if (event.pointerType === 'touch') return;
-        if (!hovering) hoverOriginRef.current = event.currentTarget.getBoundingClientRect();
-        setHovering(true);
-        setDismissed(false);
-      }}
-      onFocus={() => setDismissed(false)}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
-        triggerRef.current?.focus();
-        setDismissed(true);
-      }}
-    >
-      <Link
-        ref={triggerRef}
-        href={`/photos?tags=${tagNameSearchValue([tag.name])}`}
-        className="flex min-h-(--tag-action-size) min-w-0 items-center gap-2 self-stretch rounded-full px-3 py-1 hover:underline"
-      >
-        <span className="min-w-0 whitespace-normal wrap-break-word">{tag.name}</span>
-        <span className="shrink-0 text-muted-foreground">
-          {t('photoCount', { count: tag.photosCount })}
-        </span>
-      </Link>
-      <span data-tag-actions className={cn(styles.actions, 'shrink-0')}>
-        <span className={cn(styles.actionButtons, 'flex items-center p-1')}>
+    <TagChip
+      href={`/photos?tags=${tagNameSearchValue([tag.name])}`}
+      labelRef={triggerRef}
+      labelClassName="gap-2"
+      actionCount={2}
+      paddedActions
+      actions={
+        <>
           <IconButton
             size="icon-xs"
-            className="size-(--tag-action-size) focus-visible:outline-offset-2 motion-reduce:transition-none"
+            className="focus-visible:outline-offset-2 motion-reduce:transition-none"
             label={t('renameNamedTag', { name: tag.name })}
             onClick={() => onRename(triggerRef.current)}
           >
@@ -114,15 +58,22 @@ function ManagedTagChip({
           </IconButton>
           <IconButton
             size="icon-xs"
-            className="size-(--tag-action-size) focus-visible:outline-offset-2 motion-reduce:transition-none"
+            className="focus-visible:outline-offset-2 motion-reduce:transition-none"
             label={t('deleteNamedTag', { name: tag.name })}
             onClick={() => onDelete(triggerRef.current)}
           >
             <Trash2 />
           </IconButton>
+        </>
+      }
+    >
+      <>
+        <span className="min-w-0 whitespace-normal wrap-break-word">{tag.name}</span>
+        <span className="shrink-0 text-muted-foreground">
+          {t('photoCount', { count: tag.photosCount })}
         </span>
-      </span>
-    </Badge>
+      </>
+    </TagChip>
   );
 }
 
@@ -265,6 +216,29 @@ export default function TagsPage() {
         </div>
       </header>
       <TagSearch
+        footer={!suggestionsOnly && <InfiniteScroll query={query} />}
+        items={[
+          ...(suggestionsOnly ? tags.slice(0, 5) : tags).map((tag) => ({
+            id: `tag:${tag.tagId}`,
+            name: tag.name,
+            disabled: create.isPending,
+            onSelect: () => {
+              inputRef.current?.focus();
+              changeSearch(tag.name);
+              setSearchOpen(false);
+            },
+          })),
+          ...(name.success && !exact && query.isSuccess
+            ? [
+                {
+                  id: 'create',
+                  name: t('photoAttributes.createNamedTag', { name: name.data }),
+                  disabled: create.isPending,
+                  onSelect: () => create.mutate(name.data),
+                },
+              ]
+            : []),
+        ]}
         inputRef={inputRef}
         open={searchOpen}
         onOpenChange={setSearchOpen}
@@ -274,32 +248,8 @@ export default function TagsPage() {
         error={search.length > 0 && !name.success ? t('photoAttributes.invalidTagName') : undefined}
       >
         {searchStatus}
-        {(suggestionsOnly ? tags.slice(0, 5) : tags).map((tag) => (
-          <TagSearchOption
-            key={tag.tagId}
-            name={tag.name}
-            disabled={create.isPending}
-            onSelect={() => {
-              inputRef.current?.focus();
-              changeSearch(tag.name);
-              setSearchOpen(false);
-            }}
-          />
-        ))}
         {query.isSuccess && !tags.length && (
           <FieldDescription>{t('photoAttributes.noTagsFound')}</FieldDescription>
-        )}
-        {!suggestionsOnly && <InfiniteScroll query={query} />}
-        {name.success && !exact && query.isSuccess && (
-          <Button
-            type="button"
-            variant="outline"
-            className="h-auto min-h-9 max-w-full rounded-full whitespace-normal wrap-break-word"
-            disabled={create.isPending}
-            onClick={() => create.mutate(name.data)}
-          >
-            {t('photoAttributes.createNamedTag', { name: name.data })}
-          </Button>
         )}
         <ErrorNotice error={create.error} />
       </TagSearch>
@@ -312,7 +262,7 @@ export default function TagsPage() {
           )}
         </>
       )}
-      <ul className={cn(styles.list, 'flex flex-wrap items-start gap-2')}>
+      <ul className="flex flex-wrap items-start gap-2">
         {tags.map((tag) => (
           <li key={tag.tagId} className="max-w-full">
             <ManagedTagChip

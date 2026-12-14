@@ -301,8 +301,16 @@ export function PhotoViewer({
             if (!present) return;
             if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target))
               return;
-            // Tooltips must not consume the viewer's Escape shortcut.
+            // Let an open popover handle Escape before the viewer.
             if (event.key === 'Escape') {
+              if (
+                event.target instanceof Element &&
+                event.target.closest(
+                  '[data-slot="popover-content"], [aria-haspopup][aria-expanded="true"]',
+                )
+              ) {
+                return;
+              }
               event.preventDefault();
               if (!event.repeat) dismiss();
               return;
@@ -709,7 +717,7 @@ export function PhotoViewer({
                     </div>
                   </dl>
                   <Separator />
-                  <PhotoAttributes key={photo.photoId} photo={photo} />
+                  <PhotoAttributes key={photo.photoId} photo={photo} linkSelectedTags />
                 </div>
               )}
             </ResponsiveSidePanel>

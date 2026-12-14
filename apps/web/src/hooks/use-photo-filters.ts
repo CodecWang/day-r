@@ -19,12 +19,11 @@ export function modelsForCameraMakes(cameras: PhotoFilterOptionsDto['cameras'], 
 
 export const filterGroups = [
   {
-    name: 'dates',
-    fields: [{ label: 'birthTime', keys: ['birthFrom', 'birthTo'], type: 'date' }],
-  },
-  {
-    name: 'image',
-    fields: [{ label: 'orientation', keys: ['orientation'], type: 'multiple' }],
+    name: 'attributes',
+    fields: [
+      { label: 'rating', keys: ['rating', 'ratingComparison'], type: 'multiple' },
+      { label: 'tags', keys: ['tagIds', 'tagMatch', 'untagged'], type: 'multiple' },
+    ],
   },
   {
     name: 'camera',
@@ -37,11 +36,12 @@ export const filterGroups = [
     ],
   },
   {
-    name: 'attributes',
-    fields: [
-      { label: 'rating', keys: ['rating', 'ratingComparison'], type: 'multiple' },
-      { label: 'tags', keys: ['tagIds', 'tagMatch', 'untagged'], type: 'multiple' },
-    ],
+    name: 'image',
+    fields: [{ label: 'orientation', keys: ['orientation'], type: 'multiple' }],
+  },
+  {
+    name: 'dates',
+    fields: [{ label: 'birthTime', keys: ['birthFrom', 'birthTo'], type: 'date' }],
   },
 ] as const;
 

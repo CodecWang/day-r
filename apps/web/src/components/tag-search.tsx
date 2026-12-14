@@ -1,10 +1,24 @@
-import { useTranslations } from 'next-intl';
-import { useId, useRef, type ReactNode, type RefObject } from 'react';
+'use client';
 
-import { Button } from './ui/button';
+import { useTranslations } from 'next-intl';
+import { useCallback, useId, useState, type ReactNode, type RefObject } from 'react';
+
+import {
+  Combobox,
+  ComboboxCollection,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from './ui/combobox';
 import { Field, FieldError } from './ui/field';
-import { Input } from './ui/input';
-import { Popover, PopoverAnchor, PopoverContent } from './ui/popover';
+
+type TagSearchItem = {
+  id: string;
+  name: string;
+  disabled: boolean;
+  onSelect: () => void;
+};
 
 export function TagSearch({
   inputRef,
@@ -15,7 +29,9 @@ export function TagSearch({
   onChange,
   disabled,
   error,
+  items,
   children,
+  footer,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
   suppressOpenOnFocusRef?: RefObject<boolean>;
@@ -25,92 +41,82 @@ export function TagSearch({
   onChange: (value: string) => void;
   disabled: boolean;
   error?: string;
+  items: TagSearchItem[];
   children: ReactNode;
+  footer?: ReactNode;
 }) {
   const t = useTranslations('photoAttributes');
-  const optionsId = useId();
   const errorId = useId();
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [container, setContainer] = useState<HTMLElement | null>(null);
+  const setInputRef = useCallback(
+    (input: HTMLInputElement | null) => {
+      inputRef.current = input;
+      setContainer(input?.closest<HTMLElement>('[role="dialog"]') ?? null);
+    },
+    [inputRef],
+  );
 
   return (
     <Field data-invalid={!!error}>
-      <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverAnchor asChild>
-          <Input
-            ref={inputRef}
-            aria-label={t('searchTags')}
-            placeholder={t('searchTags')}
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            aria-controls={open ? optionsId : undefined}
-            aria-invalid={!!error}
-            aria-describedby={error ? errorId : undefined}
-            value={value}
-            maxLength={64}
-            disabled={disabled}
-            onFocus={() => {
-              if (!suppressOpenOnFocusRef?.current) onOpenChange(true);
-            }}
-            onClick={() => onOpenChange(true)}
-            onKeyDown={(event) => {
-              if (event.key !== 'ArrowDown') return;
-              event.preventDefault();
-              if (open) {
-                dropdownRef.current
-                  ?.querySelector<HTMLButtonElement>('button:not(:disabled)')
-                  ?.focus();
-              } else {
-                onOpenChange(true);
-              }
-            }}
-            onChange={(event) => {
-              onChange(event.target.value);
-              onOpenChange(true);
-            }}
-          />
-        </PopoverAnchor>
-        <PopoverContent
-          ref={dropdownRef}
-          className="flex flex-col items-start gap-3"
-          id={optionsId}
-          aria-label={t('availableTags')}
-          onOpenAutoFocus={(event) => event.preventDefault()}
-          onCloseAutoFocus={(event) => event.preventDefault()}
-          onEscapeKeyDown={(event) => {
-            event.stopPropagation();
-            inputRef.current?.focus();
+      <Combobox<TagSearchItem>
+        items={items}
+        filter={null}
+        value={null}
+        inputValue={value}
+        open={open}
+        modal={false}
+        disabled={disabled}
+        itemToStringLabel={(item) => item.name}
+        isItemEqualToValue={(item, selected) => item.id === selected.id}
+        onValueChange={(item) => item?.onSelect()}
+        onInputValueChange={(next, details) => {
+          if (details.reason === 'input-change' || details.reason === 'clear-press') {
+            onChange(next);
+            onOpenChange(true);
+          }
+        }}
+        onOpenChange={(next, details) => {
+          if (details.reason === 'item-press') {
+            details.cancel();
+            return;
+          }
+          onOpenChange(next);
+        }}
+      >
+        <ComboboxInput
+          ref={setInputRef}
+          aria-label={t('searchTags')}
+          placeholder={t('searchTags')}
+          triggerLabel={t('availableTags')}
+          aria-invalid={!!error}
+          aria-describedby={error ? errorId : undefined}
+          maxLength={64}
+          disabled={disabled}
+          onFocus={() => {
+            if (!suppressOpenOnFocusRef?.current) onOpenChange(true);
           }}
-          onInteractOutside={(event) => {
-            if (event.target === inputRef.current) event.preventDefault();
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && open) event.stopPropagation();
           }}
-        >
-          {error && <FieldError id={errorId}>{error}</FieldError>}
-          {children}
-        </PopoverContent>
-      </Popover>
+        />
+        <ComboboxContent container={container}>
+          <ComboboxList aria-label={t('availableTags')}>
+            <div className="flex flex-col gap-3 p-2 empty:hidden">
+              {error && <FieldError id={errorId}>{error}</FieldError>}
+              {children}
+            </div>
+            <ComboboxCollection>
+              {(item: TagSearchItem) => (
+                <ComboboxItem key={item.id} value={item} disabled={item.disabled}>
+                  <span className="min-w-0 whitespace-normal wrap-break-word">{item.name}</span>
+                </ComboboxItem>
+              )}
+            </ComboboxCollection>
+            {footer}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
       {!open && error && <FieldError id={errorId}>{error}</FieldError>}
     </Field>
-  );
-}
-
-export function TagSearchOption({
-  name,
-  onSelect,
-  disabled,
-}: {
-  name: string;
-  onSelect: () => void;
-  disabled: boolean;
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      className="h-auto min-h-9 w-full justify-start rounded-full whitespace-normal wrap-break-word"
-      disabled={disabled}
-      onClick={onSelect}
-    >
-      {name}
-    </Button>
   );
 }

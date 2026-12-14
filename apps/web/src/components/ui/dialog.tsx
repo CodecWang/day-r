@@ -88,6 +88,7 @@ function DialogContent({
   morphFrameClassName,
   morphResize = false,
   alignToolbar = false,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -101,6 +102,17 @@ function DialogContent({
   alignToolbar?: boolean;
 }) {
   const t = useTranslations();
+  const handleEscapeKeyDown = (event: KeyboardEvent) => {
+    // Radix listens before the Base UI combobox can dismiss its own popup.
+    if (
+      event.target instanceof Element &&
+      event.target.closest('[role="combobox"][aria-expanded="true"]')
+    ) {
+      event.preventDefault();
+      return;
+    }
+    onEscapeKeyDown?.(event);
+  };
   const toolbarAnchor = React.useContext(ToolbarAnchorContext);
   const shellAnchor = React.useContext(ShellAnchorContext);
   const taskAnchor = React.useContext(TaskAnchorContext);
@@ -208,7 +220,12 @@ function DialogContent({
               />
             </DialogPrimitive.Overlay>
             <MorphRoot>
-              <DialogPrimitive.Content forceMount asChild {...props}>
+              <DialogPrimitive.Content
+                forceMount
+                asChild
+                {...props}
+                onEscapeKeyDown={handleEscapeKeyDown}
+              >
                 <m.div
                   data-slot="dialog-content"
                   data-morph-origin={morphFrom}
@@ -283,6 +300,7 @@ function DialogContent({
           className,
         )}
         {...props}
+        onEscapeKeyDown={handleEscapeKeyDown}
       >
         {content}
       </DialogPrimitive.Content>

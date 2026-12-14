@@ -39,7 +39,7 @@ describe('photo filter requests', () => {
       act(() => result.current.change({ exposureTimeMin: '1/125', exposureTimeMax: '1/1000' }));
       expect(result.current.errors).toContain('exposureTimeMax');
       expect(result.current.filters.exposureTimeMin).toBe(0.001);
-      act(() => result.current.resetGroup(filterGroups[2]));
+      act(() => result.current.resetGroup(filterGroups[1]));
       expect(result.current.filters).toEqual({});
     } finally {
       unmount();
@@ -78,7 +78,7 @@ describe('photo filter requests', () => {
       expect(result.current.filters).toEqual({ rating: ['1'] });
       act(() => result.current.change({ rating: ['5'], ratingComparison: 'gte' }));
       expect(result.current.filters).toEqual({ rating: ['5'] });
-      act(() => result.current.resetGroup(filterGroups[3]));
+      act(() => result.current.resetGroup(filterGroups[0]));
       expect(result.current.draft).toEqual({});
       expect(result.current.filters).toEqual({});
     } finally {
@@ -94,7 +94,7 @@ describe('photo filter requests', () => {
       }));
       expect(result.current.count).toBe(2);
       expect(result.current.filters).toMatchObject({ rating: ['5', 'unrated'], tagMatch: 'all' });
-      act(() => result.current.resetGroup(filterGroups[3]));
+      act(() => result.current.resetGroup(filterGroups[0]));
       expect(result.current.filters).toEqual({ cameraMake: ['Canon'] });
       act(() => result.current.change({ untagged: 'true' }));
       expect(result.current.count).toBe(1);
@@ -165,7 +165,7 @@ describe('photo filter requests', () => {
     try {
       act(() => result.current.change({ orientation: ['portrait'], cameraMake: ['Canon'], cameraModel: ['EOS'], isoMin: '800', isoMax: '100' }));
       expect(result.current.count).toBe(2);
-      act(() => result.current.resetGroup(filterGroups[2]));
+      act(() => result.current.resetGroup(filterGroups[1]));
       expect(result.current.count).toBe(1);
       expect(result.current.errors).toEqual([]);
       expect(result.current.filters).toEqual({ orientation: ['portrait'] });

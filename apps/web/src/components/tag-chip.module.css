@@ -1,6 +1,8 @@
-.list {
+.chip {
   --tag-action-size: calc(var(--spacing) * 9);
-  --tag-actions-width: calc(2 * var(--tag-action-size) + var(--spacing) * 2);
+  --tag-actions-width: calc(
+    var(--tag-action-count) * var(--tag-action-size) + var(--tag-action-padding)
+  );
 }
 
 .actions {
@@ -8,28 +10,37 @@
   overflow: hidden;
 }
 
-.actionButtons {
+.actionContent {
+  display: flex;
   width: var(--tag-actions-width);
+  min-width: var(--tag-actions-width);
+  align-items: center;
+}
+
+.actionContent > :global(button) {
+  width: var(--tag-action-size);
+  height: var(--tag-action-size);
+}
+
+.actions[data-padded] .actionContent {
+  padding: var(--spacing);
 }
 
 @media (width >= 40rem) and (hover: hover) and (pointer: fine) {
-  .list {
+  .chip {
     --tag-action-size: calc(var(--spacing) * 6);
   }
 
   .actions {
     width: 0;
-    /* Keep the controls focusable so reverse tabbing also reveals them. */
     pointer-events: none;
     opacity: 0;
   }
 
-  .chip:not([data-actions-dismissed]):is([data-hovering], :focus-within) {
-    & > .actions {
-      width: var(--tag-actions-width);
-      pointer-events: auto;
-      opacity: 1;
-    }
+  .chip:not([data-actions-dismissed]):is([data-hovering], :focus-within) > .actions {
+    width: var(--tag-actions-width);
+    pointer-events: auto;
+    opacity: 1;
   }
 
   @media (prefers-reduced-motion: no-preference) {

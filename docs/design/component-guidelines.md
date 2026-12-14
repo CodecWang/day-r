@@ -283,11 +283,19 @@ for document scrolling with manually calculated toolbar transforms.
   Keep the time rail at the photo content's right edge throughout the transition.
   Filtering does not morph or hide the toolbar. Hide the filter toggle in
   selection mode at every viewport width; clear selection to access it again.
-- Keep collapsible capture date, image, camera, and organization sections. Date range
+- Order collapsible sections as organization, camera, image, then capture date.
+  Only organization starts expanded; the other three start collapsed. Date range
   endpoints share a row; use the gallery's Shanghai calendar and include both
   end dates. Show the UTC+8 note in the date section header, not in the general
   filter description. Keep ISO ranges, but no import/modified dates, metadata-presence,
   file-path or album-membership filters in the UI or API.
+- Separate filter groups only between sections, with 12px of space on either
+  side of each separator, including when collapsed. Align expanded content to
+  the trigger's 12px horizontal inset and leave 12px below the header.
+  Keep group titles at the default 14px medium button typography. Expanded
+  option content uses `text-sm` (14px), including labels, control text, values,
+  and feedback; retain existing control hit areas and icon sizes. Use muted
+  foreground for field labels except when they indicate a validation error.
 - Preserve sorting and date grouping as a separate toolbar dialog with its
   existing toolbar morph. Use multiple-selection ToggleGroups for orientation,
   camera make and model. Direction buttons use their natural content width.
@@ -364,21 +372,35 @@ for document scrolling with manually calculated toolbar transforms.
   Use five stars with accessible numeric labels; clicking the current rating
   clears it immediately. Do not show separate Unrated or Clear rating buttons.
   Keep keyboard arrows within the rating/tag control rather than changing photos.
-  Tags show the photo's assigned tags as removable chips with an adjacent
-  plus icon. Keep assigned chips in association-time order, not popularity order;
+  Tags show the photo's assigned tags using the shared 12px secondary `TagChip`
+  used by tag management, with a separate accessible remove button followed by
+  the add icon.
+  In viewer details, make the tag name a link to the full library filtered by
+  that tag alone, regardless of the originating album or filters. Keep removal
+  separate from navigation, and let browser Back return to the original photo.
+  Tag names in single- and multi-photo editing dialogs do not navigate.
+  Reveal the remove button on hover or focus for fine pointers; keep it visible
+  on touch and narrow screens. Use 24px buttons on wide hover-capable screens and
+  36px buttons otherwise. Keep assigned badges in association-time order, not
+  popularity order;
   use tag ID as a stable tie-breaker for the existing second-precision timestamps.
   Pending bulk selections follow the user's selection order, independently of
   candidate or name-lookup ordering. Clicking the plus icon reveals a search input
   with a placeholder and accessible
-  name, not a separate visible label. Focusing the input opens a scrollable
-  popover of up to five most-used, unselected tags before typing. Exclude selected
+  name, not a separate visible label. Use the official shadcn Combobox for tag
+  search and selection, while keeping assigned and pending `TagChip` badges
+  outside the input. Its Radix registry implementation uses Base UI internally;
+  other primitives remain Radix. Focusing the input opens a scrollable
+  listbox of up to five most-used, unselected tags before typing. Exclude selected
   tags before applying the limit so recommendations can be replenished.
   Typing searches all tags with incremental loading, not just those five.
-  Selecting a candidate or successfully creating a tag closes the popover, clears
+  Selecting a candidate or successfully creating a tag closes the listbox, clears
   the query, and keeps focus in the input; typing or activating the input reopens it.
-  Keep spacing between empty-result text and the create action in the shared
-  tag-search popover.
-  Keep the popover in the viewer/dialog portal scope and let Escape dismiss it
+  Render explicit creation as a keyboard-selectable option. Keep failed creation
+  open with its query and error intact. Arrow keys highlight options while focus
+  stays in the input; Enter selects, and Escape dismisses the suggestions.
+  Keep the popup within the enclosing dialog when present, preserving its focus
+  scope, local theme and material, and let Escape dismiss it
   before the containing panel. Selecting a result
   or removing a chip saves immediately. When no exact tag exists, offer explicit
   Create and select. Keep unrelated tags unchanged.
@@ -386,22 +408,30 @@ for document scrolling with manually calculated toolbar transforms.
   Bind saves to the displayed photo ID, not an incoming image still decoding.
   Keep mutation errors visible and retryable; disable repeated submissions.
 - Bulk dialogs open from More in the toolbar and freeze the selected IDs.
-  Tag editing for a single selected photo loads its current tags and reuses the
-  details editor with immediate saves and a Done action; failed loads are retryable.
-  Multi-photo tag edits and ratings require Apply. No default rating is selected.
-  Ratings use only the five stars: toggling the selected star off prepares an
-  explicit clear, saved with Apply; there are no separate rating-clear buttons.
+  Rating and tag editing for a single selected photo load its current values and
+  reuse the details editor with immediate saves and a Done action that only
+  closes the dialog. Disable Done and dismissal while saving; failed loads and
+  saves are retryable, and failed optimistic rating changes roll back.
+  Keep single-photo descriptions focused on the attribute being edited.
+  For multiple photos, name the attribute, selected count, and confirmation step.
+  Multi-photo tag edits and ratings require Apply. No default bulk rating is selected.
+  Ratings use only the five stars, with no separate rating-clear buttons.
+  For multiple photos, toggling the selected star off prepares an explicit clear,
+  saved with Apply; for a single photo, toggling it off clears the rating immediately.
   Multi-photo tag operations are Add tags, Replace tags, and Clear tags.
-  Add/Replace reuse removable chips above an always-visible input with placeholder
-  and focus-triggered candidate popover. Chips represent only the pending operation;
+  Add/Replace reuse 12px secondary badges with separate accessible remove buttons
+  above an always-visible input with placeholder and focus-triggered candidate
+  popover. Reveal remove buttons on hover or focus for fine pointers; keep them
+  visible on touch and narrow screens, using 24px buttons on wide hover-capable
+  screens and 36px buttons otherwise. Badges represent only the pending operation;
   do not prefill common tags. Both allow creating tags.
   Replace atomically assigns exactly the chosen nonempty tag set to every target.
   Replace and Clear explain the selected-photo count and destructive scope and
   require an explicitly labelled confirmation.
   Save failures keep edits; success closes the dialog and clears selection.
 - Manage tags at `/settings/tags` in the Library group, with search, incremental
-  loading, counts, creation and renaming. Show a wrapping collection of compact
-  secondary badges. Make each tag name and photo count a link to `/photos` filtered
+  loading, counts, creation and renaming. Show a wrapping collection of shared
+  `TagChip` components. Make each tag name and photo count a link to `/photos` filtered
   by that tag name alone. Keep selected names in one comma-separated `tags`
   parameter through refresh and viewer navigation; escape commas and backslashes
   within names, remove the parameter when cleared, and let browser Back return

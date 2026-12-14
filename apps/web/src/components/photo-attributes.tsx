@@ -1,5 +1,3 @@
-'use client';
-
 import { useIsMutating, useQuery } from '@tanstack/react-query';
 import { Star } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -13,7 +11,7 @@ import { ErrorNotice, Loading } from './feedback';
 import { TagPicker } from './tag-picker';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-import { Field, FieldGroup, FieldLabel } from './ui/field';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from './ui/field';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 
 export function RatingControl({
@@ -55,12 +53,14 @@ export function RatingControl({
 
 export function PhotoAttributes({
   photo,
-  tagsOnly = false,
+  kind,
+  linkSelectedTags = false,
   onPendingChange,
   onSaved,
 }: {
   photo: PhotoAttributesDto;
-  tagsOnly?: boolean;
+  kind?: 'rating' | 'tags';
+  linkSelectedTags?: boolean;
   onPendingChange?: (pending: boolean) => void;
   onSaved?: () => void;
 }) {
@@ -75,7 +75,7 @@ export function PhotoAttributes({
 
   return (
     <FieldGroup className="gap-5" data-slot="photo-attributes">
-      {!tagsOnly && (
+      {kind !== 'tags' && (
         <Field>
           <FieldLabel>{t('rating')}</FieldLabel>
           <RatingControl
@@ -85,30 +85,33 @@ export function PhotoAttributes({
           />
         </Field>
       )}
-      <Field>
-        <FieldLabel>{t('tags')}</FieldLabel>
-        <TagPicker
-          value={tagIds}
-          selectedTags={photo.tags}
-          maxSelected={Infinity}
-          disabled={saving}
-          allowCreate
-          collapsible
-          onPendingChange={setCreatingTag}
-          onChange={(next) => {
-            const added = next.filter((id) => !tagIds.includes(id));
-            const removed = tagIds.filter((id) => !next.includes(id));
-            mutation.mutate({
-              photoId: photo.photoId,
-              body: {
-                tags: added.length
-                  ? { operation: 'add', tagIds: added }
-                  : { operation: 'remove', tagIds: removed },
-              },
-            });
-          }}
-        />
-      </Field>
+      {kind !== 'rating' && (
+        <Field>
+          <FieldLabel>{t('tags')}</FieldLabel>
+          <TagPicker
+            value={tagIds}
+            selectedTags={photo.tags}
+            maxSelected={Infinity}
+            disabled={saving}
+            allowCreate
+            collapsible
+            linkSelectedTags={linkSelectedTags}
+            onPendingChange={setCreatingTag}
+            onChange={(next) => {
+              const added = next.filter((id) => !tagIds.includes(id));
+              const removed = tagIds.filter((id) => !next.includes(id));
+              mutation.mutate({
+                photoId: photo.photoId,
+                body: {
+                  tags: added.length
+                    ? { operation: 'add', tagIds: added }
+                    : { operation: 'remove', tagIds: removed },
+                },
+              });
+            }}
+          />
+        </Field>
+      )}
       <ErrorNotice
         error={mutation.error}
         retry={() => {
@@ -119,12 +122,14 @@ export function PhotoAttributes({
   );
 }
 
-function SinglePhotoTags({
+function SinglePhotoAttributes({
   photoId,
+  kind,
   onPendingChange,
   onSaved,
 }: {
   photoId: string;
+  kind: 'rating' | 'tags';
   onPendingChange: (pending: boolean) => void;
   onSaved: () => void;
 }) {
@@ -140,7 +145,7 @@ function SinglePhotoTags({
       {query.data && (
         <PhotoAttributes
           photo={query.data}
-          tagsOnly
+          kind={kind}
           onPendingChange={onPendingChange}
           onSaved={onSaved}
         />
@@ -168,7 +173,7 @@ export function BulkPhotoAttributesDialog({
   const [tagIds, setTagIds] = useState<string[]>([]);
   const completedRef = useRef(false);
   const [singlePending, setSinglePending] = useState(false);
-  const single = kind === 'tags' && targets.length === 1;
+  const single = targets.length === 1;
   const mutation = useLibraryMutation(api.batchPhotoAttributes, () => {
     completedRef.current = true;
     setOpen(false);
@@ -194,12 +199,22 @@ export function BulkPhotoAttributesDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {t('photoAttributes.bulkHint', { count: targets.length })}
+            {t(
+              single
+                ? kind === 'rating'
+                  ? 'photoAttributes.singleRatingHint'
+                  : 'photoAttributes.singleTagsHint'
+                : kind === 'rating'
+                  ? 'photoAttributes.bulkRatingHint'
+                  : 'photoAttributes.bulkTagsHint',
+              { count: targets.length },
+            )}
           </DialogDescription>
         </DialogHeader>
         {single ? (
-          <SinglePhotoTags
+          <SinglePhotoAttributes
             photoId={targets[0]}
+            kind={kind}
             onPendingChange={setSinglePending}
             onSaved={() => {
               completedRef.current = true;
@@ -235,6 +250,9 @@ export function BulkPhotoAttributesDialog({
               </p>
             ) : (
               <>
+                {operation === 'add' && (
+                  <FieldDescription>{t('photoAttributes.addHint')}</FieldDescription>
+                )}
                 {operation === 'replace' && (
                   <p role="alert" className="text-sm">
                     {t('photoAttributes.replaceHint', { count: targets.length })}
