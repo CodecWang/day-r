@@ -1,0 +1,15 @@
+# Photo filters
+
+Open the filter panel from the toolbar. It narrows the library on Photos, the current album, tag or person on detail pages, and the current query on [Search](search.md). The list and timeline use the same conditions. Reset never removes the page's subject. For example, selecting Bob or Carol on Alice's page shows photos of Alice with either of them. Outside Search, filters are local and legacy `/photos?tags=...` parameters are ignored.
+
+| Group | Matching rules |
+| --- | --- |
+| Attributes | Rating defaults to at least. Cycle through equal to and at most; unrated photos do not match a comparison. Select the current rating again to clear. Choose untagged or specific tags; multiple tags match any by default and can require all. |
+| People | Match any selected person. A photo containing multiple matches appears once. See [People](people.md). |
+| Camera | Select multiple makes and models. Model choices follow the selected makes. ISO, shutter speed and aperture accept inclusive bounds. Missing values do not match a bounded field. |
+| Image | Select landscape, portrait or square in any combination. |
+| Date | Use inclusive capture dates in the Asia/Shanghai calendar. |
+
+Different fields must all match. Multiple choices in one field match any unless noted above. The toolbar counts active groups, not individual choices. For example, at least four stars, a Travel tag and landscape orientation count as two groups. Resetting attributes leaves landscape selected.
+
+Changing filters clears photo selection. Valid edits take effect immediately. An invalid range shows an error and preserves the last valid results. Reset a single group or all filters. Closing the panel does not reset it.

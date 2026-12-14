@@ -77,6 +77,12 @@ All resource endpoints are under `/api/v1`.
 | DELETE | `/photos`                             | Delete photo database records by `{ photoIds }`           |
 | POST   | `/photos/scan`                        | Scan all sources or an explicit configured subset; returns 202 |
 | POST   | `/photos/metadata-refresh`            | Update outdated capture metadata of indexed photos; returns 202 |
+| GET    | `/photos/tasks?type=face-recognition` | List recognition runs, including completed and cancelled work |
+| GET    | `/people/settings`                    | Read model state and cumulative coverage |
+| POST   | `/people/settings`                    | Enable or switch a model, retry, disable, clear or uninstall |
+| GET    | `/people`                             | List people by group, name or ID |
+| GET    | `/people/:personId/faces`             | Page through face crops for a person |
+| POST   | `/people/:personId`                   | Rename, choose a cover, merge, move faces, hide or restore |
 | GET    | `/photos/scan/:taskId`                | Read scan progress                                        |
 | POST   | `/photos/upload`                      | Stream multipart files and enqueue ingestion; returns 202 |
 | GET    | `/photos/upload/:taskId`              | Read upload progress                                      |
@@ -178,6 +184,8 @@ normalization. A duplicate name returns 409. Deletion does not delete photos.
 Library and album photo lists, counts and timelines share these extra filters:
 
 - Repeated `rating=unrated|1|2|3|4|5` values are ORed.
+- `scopeTagId` and `scopePersonId` each impose a required detail-page subject,
+  independent of editable filters. Repeated `personIds` match any selected person.
 - Repeated `tagIds` use `tagMatch=any` (implicit default) or `tagMatch=all`.
   `all` means every selected tag is present, not that the photo has no other tags.
 - `untagged=true` matches no tag memberships and cannot combine with `tagIds`.

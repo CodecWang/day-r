@@ -9,6 +9,7 @@ import {
   PanelLeftOpen,
   ListTodo,
   Tags,
+  UsersRound,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -38,6 +39,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
         { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
         { title: 'contentSources', href: '/settings/sources', icon: FolderOpen },
         { title: 'tagManagement', href: '/settings/tags', icon: Tags },
+        { title: 'recognition.title', href: '/settings/people', icon: UsersRound },
         { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
       ],
     },

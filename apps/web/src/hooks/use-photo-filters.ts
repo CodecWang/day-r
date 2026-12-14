@@ -23,6 +23,7 @@ export const filterGroups = [
     fields: [
       { label: 'rating', keys: ['rating', 'ratingComparison'], type: 'multiple' },
       { label: 'tags', keys: ['tagIds', 'tagMatch', 'untagged'], type: 'multiple' },
+      { label: 'people', keys: ['personIds'], type: 'multiple' },
     ],
   },
   {
@@ -75,12 +76,8 @@ export function parsePhotoFilters(draft: FilterDraft) {
   return result;
 }
 
-export function usePhotoFilters(
-  initialTagIds: string[] = [],
-  url?: { key: string; draft: FilterDraft },
-) {
-  const initialDraft: FilterDraft =
-    url?.draft ?? (initialTagIds.length ? { tagIds: initialTagIds } : {});
+export function usePhotoFilters(url?: { key: string; draft: FilterDraft }) {
+  const initialDraft: FilterDraft = url?.draft ?? {};
   const initialFilters = parsePhotoFilters(initialDraft);
   const [draft, setDraft] = useState<FilterDraft>(initialFilters.success ? initialDraft : {});
   const [filters, setFilters] = useState<PhotoFilters>(

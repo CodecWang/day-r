@@ -85,6 +85,7 @@ export function PhotoViewerImage({
   const t = useTranslations();
   const reduced = useReducedMotion();
   const [largeReady, setLargeReady] = useState(false);
+  const [largeVisible, setLargeVisible] = useState(false);
   const [fitted, setFitted] = useState(!frame.origin || !!reduced);
   const image = frame.large ?? frame.base;
   const ratio = image.width / image.height;
@@ -142,26 +143,32 @@ export function PhotoViewerImage({
           else setFitted(true);
         }}
       >
-        <Image
-          src={frame.base.src}
-          alt={t('photoLabel', { id: frame.id })}
-          fill
-          unoptimized
-          sizes="100vw"
-          loading="eager"
-          className="object-contain"
-        />
+        {!largeVisible && (
+          <Image
+            src={frame.base.src}
+            alt={t('photoLabel', { id: frame.id })}
+            fill
+            unoptimized
+            sizes="100vw"
+            loading="eager"
+            className="object-contain"
+          />
+        )}
         {frame.large && frame.large.src !== frame.base.src && (
           <m.div
             className="absolute inset-0"
             initial={{ opacity: 0 }}
             animate={{ opacity: largeReady ? 1 : 0 }}
             transition={{ duration: reduced ? 0 : 0.14 }}
+            onAnimationComplete={() => {
+              // Retire the thumbnail so fractional edges cannot blend with it.
+              if (largeReady) setLargeVisible(true);
+            }}
           >
             <Image
               src={frame.large.src}
-              alt=""
-              aria-hidden
+              alt={largeVisible ? t('photoLabel', { id: frame.id }) : ''}
+              aria-hidden={!largeVisible || undefined}
               fill
               unoptimized
               sizes="100vw"

@@ -77,7 +77,7 @@ export function createPhotoService(database: Database) {
     },
 
     async suggestions(q: string): Promise<PhotoSuggestionsDto> {
-      const [tags, albums] = await Promise.all([
+      const [tags, albums, { people }] = await Promise.all([
         database.daos.tag.list(
           {
             normalizedName: { contains: literalLike(normalizeTagName(q)) },
@@ -91,8 +91,10 @@ export function createPhotoService(database: Database) {
           orderBy: [{ title: 'asc' }, { albumId: 'asc' }],
           take: 3,
         }),
+        database.people.list({ q, group: 'all', skip: 0, take: 3 }),
       ]);
       return {
+        ...(people.length && { people }),
         tags: tags.map(({ tagId, name }) => ({ tagId, name })),
         albums: albums.map(({ albumId, title }) => ({ albumId, title })),
       };
@@ -147,9 +149,10 @@ export function createPhotoService(database: Database) {
     },
 
     async findByPhotoId(photoId: string): Promise<PhotoDetailDto> {
-      const [photo, setting] = await Promise.all([
+      const [photo, setting, people] = await Promise.all([
         database.daos.photo.findByPhotoId(photoId),
         database.daos.setting.findByKey('photoDirs'),
+        database.people.forPhoto(photoId),
       ]);
       if (!photo) {
         throw new NotFoundError('Photo');
@@ -173,6 +176,7 @@ export function createPhotoService(database: Database) {
         });
       return {
         ...photoPreview(photo),
+        ...(people.length && { people }),
         files,
         fileSize: photo.fileSize === null ? null : Number(photo.fileSize),
         width: photo.width,

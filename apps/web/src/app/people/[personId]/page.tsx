@@ -1,0 +1,50 @@
+'use client';
+
+import { useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
+import { Suspense, use } from 'react';
+
+import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
+import { PageHeader } from '@/components/page-header';
+import { PersonActions } from '@/components/person-actions';
+import { PhotoGallery } from '@/components/photo-gallery';
+import { usePerson } from '@/hooks/use-people';
+import { navigateBackFromCollection, returnFromCollection } from '@/lib/photo-search';
+
+export default function PersonPage({ params }: { params: Promise<{ personId: string }> }) {
+  const { personId } = use(params);
+  const t = useTranslations('people');
+  const router = useRouter();
+  const query = usePerson(personId);
+  const person = query.data;
+  if (!person)
+    return (
+      <>
+        <PageHeader
+          title={t('title')}
+          backHref="/explore"
+          onBackNavigate={navigateBackFromCollection}
+        />
+        {query.isPending && <Loading />}
+        {query.error && <ErrorNotice error={query.error} retry={() => void query.refetch()} />}
+        {query.isSuccess && <EmptyState title={t('missing')} />}
+      </>
+    );
+  return (
+    <Suspense fallback={<Loading />}>
+      <PhotoGallery
+        collection={{ scopePersonId: person.personId }}
+        title={person.name ?? t('unnamed')}
+        actions={
+          <PersonActions
+            face={person.cover}
+            morphFrom="toolbar"
+            onHidden={() => {
+              if (!returnFromCollection()) router.replace('/explore');
+            }}
+          />
+        }
+      />
+    </Suspense>
+  );
+}

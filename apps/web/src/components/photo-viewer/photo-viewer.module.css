@@ -23,6 +23,8 @@
     /* During browsing, follow the stage instead of easing to each measured size. */
     inset: 50% auto auto 50%;
     translate: -50% -50%;
+    /* Move the photo independently so old edges aren't painted into the backdrop. */
+    will-change: transform;
     transform: none !important;
     clip-path: none !important;
   }

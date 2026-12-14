@@ -72,13 +72,16 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
         ? 'partial'
         : tasks.length
           ? 'running'
-          : 'completed';
+          : results.some((task) => task.status === 'cancelled')
+            ? 'cancelled'
+            : 'completed';
   const Icon = {
     error: CircleAlert,
     failed: CircleX,
     partial: TriangleAlert,
     running: LoaderCircle,
     completed: CircleCheck,
+    cancelled: CircleX,
   }[status];
   const visible = tasks.length > 0 || activity.notifications.length > 0 || activity.isError;
   const visibleRef = useRef(visible);

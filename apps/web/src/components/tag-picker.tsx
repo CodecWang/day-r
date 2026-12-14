@@ -5,7 +5,6 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useSelectedTags, useTagCreation, useTags } from '@/hooks/use-library';
-import { tagNameSearchValue } from '@/lib/tag-name-url';
 import type { TagDto } from '@day-r/dto';
 
 import { ErrorNotice, Loading } from './feedback';
@@ -141,8 +140,7 @@ export function TagPicker({
           {chosen.map((tag) => (
             <TagChip
               key={tag.tagId}
-              href={linkSelectedTags ? `/photos?tags=${tagNameSearchValue([tag.name])}` : undefined}
-              reloadDocument={linkSelectedTags}
+              href={linkSelectedTags ? `/tags/${tag.tagId}` : undefined}
               actionCount={1}
               actions={
                 <IconButton

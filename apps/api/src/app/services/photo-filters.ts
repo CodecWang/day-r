@@ -1,5 +1,5 @@
 import type { Prisma } from '@day-r/db';
-import type { PhotoFilters, PhotoSearchQuery } from '@day-r/dto';
+import type { PhotoConditions } from '@day-r/dto';
 
 import { literalLike, normalizeTagName } from './search-text.ts';
 
@@ -12,14 +12,25 @@ function dateRange(from?: string, to?: string) {
 }
 
 export function photoFilterWhere(
-  filters: PhotoFilters & PhotoSearchQuery,
+  filters: PhotoConditions,
   albumId?: string,
 ): Prisma.PhotoWhereInput | undefined {
   const and: Prisma.PhotoWhereInput[] = [];
+  const visible = { hidden: false, Index: { enabled: true } };
   if (filters.q) {
     and.push({
       OR: [
         { PhotoFile: { some: { fileName: { contains: literalLike(filters.q) } } } },
+        {
+          Face: {
+            some: {
+              Person: {
+                ...visible,
+                normalizedName: { contains: literalLike(normalizeTagName(filters.q)) },
+              },
+            },
+          },
+        },
         {
           PhotoTag: {
             some: {
@@ -28,6 +39,24 @@ export function photoFilterWhere(
           },
         },
       ],
+    });
+  }
+  if (filters.scopeTagId) and.push({ PhotoTag: { some: { tagId: filters.scopeTagId } } });
+  for (const ids of [
+    filters.scopePersonId ? [filters.scopePersonId] : undefined,
+    filters.personIds,
+  ]) {
+    if (!ids?.length) continue;
+    const personId = { in: ids };
+    and.push({
+      Face: {
+        some: {
+          Person: {
+            ...visible,
+            OR: [{ personId }, { Aliases: { some: { personId } } }],
+          },
+        },
+      },
     });
   }
   if (filters.rating?.length) {

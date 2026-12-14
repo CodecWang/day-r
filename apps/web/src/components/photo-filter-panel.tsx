@@ -16,6 +16,7 @@ import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 import { IconButton } from './icon-button';
+import { PersonFilter } from './person-picker';
 import { RatingControl } from './photo-attributes';
 import { ResponsiveSidePanel } from './responsive-side-panel';
 import { TagPicker } from './tag-picker';
@@ -221,6 +222,10 @@ function AttributeFilters({ state, albumId }: { state: FilterState; albumId?: st
         )}
         {removed && <output className="text-sm text-muted-foreground">{t('deletedFilter')}</output>}
       </Field>
+      <PersonFilter
+        ids={state.draft.personIds ?? []}
+        onChange={(personIds) => state.change({ ...state.draft, personIds })}
+      />
     </FieldGroup>
   );
 }

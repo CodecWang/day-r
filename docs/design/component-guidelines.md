@@ -61,9 +61,8 @@ typing, IME composition, modified shortcuts, dialogs and the viewer alone.
 Keep "Exit search" in the result header rather than duplicating it in the empty
 state. The empty-state "Clear filters" action clears filters, not the query.
 Both search and the result toolbar use the same filter panel.
-Tag suggestions set the existing `tags` URL filter by name, replacing the
-typed search and any previous tag selection. They appear in the filter panel
-and clear with its reset; later text searches retain the selected filters.
+Tag, person and album suggestions open their detail pages without changing
+the committed search. Only the search results page syncs filters to the URL.
 Outside search results, a pointer action outside the search surface cancels
 the temporary search mode and discards its unsubmitted draft. On search
 results it only hides suggestions, keeping the input and draft available.
@@ -80,8 +79,8 @@ The desktop filter sidebar sits above Shell but below modal overlays. Center
 the dock in the remaining gallery width so its controls stay accessible.
 Drive both positions from the same route-scoped open state, not the presence
 of the fading panel in the DOM. Mobile sheets do not shift the dock.
-Album shortcuts return to the originating page, skipping album viewer entries.
-Direct album links without a known origin fall back to the album list.
+Album, tag and person details return to the originating page, skipping their viewer entries.
+Direct links fall back to Albums, tag management and Explore respectively.
 
 Place the selection button in the upper-left corner of each photo thumbnail.
 Keep bulk photo-selection actions in the sticky `ActionToolbar`, not in conditional
@@ -159,7 +158,10 @@ for document scrolling with manually calculated toolbar transforms.
   their toolbar origin and align with its actual bounds when filters shift it.
   Defer album-list refresh until the delete panel has
   morphed closed. Source-directory selection and source removal also use the
-  Shell bar, expanding upward from the bottom center and returning on dismissal.
+  Shell bar, as do Explore person editors and the confirmation for clearing face data in Settings.
+  Person details use the toolbar instead; viewer edits stay within the viewer.
+  Refresh Explore after the closing morph so removing a person cannot interrupt it.
+  These panels expand upward from the bottom center and return on dismissal.
 - The Shell bar is only a visual origin. Radix owns the independent dialog,
   modal semantics and focus handling; dialog controls are never navigation items.
 - Fade and inert the Shell navigation content while its panel is expanded.
@@ -207,6 +209,11 @@ for document scrolling with manually calculated toolbar transforms.
 - While browsing, fit the image directly to the preview area as the details
   sidebar animates. Reserve the image's geometric transition for the
   thumbnail-to-viewer and viewer-to-thumbnail motions.
+  Remove the underlying thumbnail after the higher-resolution image finishes
+  fading in; keeping both layers painted can leak thumbnail colors through
+  fractional image edges during sidebar resizing.
+  Composite the fitted photo separately from the backdrop so moving its edges
+  leaves both gutters clear throughout the transition.
 - On fine-pointer, hover-capable devices, reveal previous/next controls within
   the outer 128px of the preview area only while hovered, not on keyboard focus.
   Keep these pointer controls out of the Tab order; Left/Right keys provide
@@ -432,8 +439,8 @@ for document scrolling with manually calculated toolbar transforms.
   Tags show the photo's assigned tags using the shared 12px secondary `TagChip`
   used by tag management, with a separate accessible remove button followed by
   the add icon.
-  In viewer details, make the tag name a link to the full library filtered by
-  that tag alone, regardless of the originating album or filters. Keep removal
+  In viewer details, link the tag name to `/tags/:tagId`,
+  regardless of the originating album or filters. Keep removal
   separate from navigation, and let browser Back return to the original photo.
   Tag names in single- and multi-photo editing dialogs do not navigate.
   Reveal the remove button on hover or focus for fine pointers; keep it visible
@@ -488,12 +495,9 @@ for document scrolling with manually calculated toolbar transforms.
   Save failures keep edits; success closes the dialog and clears selection.
 - Manage tags at `/settings/tags` in the Library group, with search, incremental
   loading, counts, creation and renaming. Show a wrapping collection of shared
-  `TagChip` components. Make each tag name and photo count a link to `/photos` filtered
-  by that tag name alone. Keep selected names in one comma-separated `tags`
-  parameter through refresh and viewer navigation; escape commas and backslashes
-  within names, remove the parameter when cleared, and let browser Back return
-  to tag management. Only `tags` is supported as the page's tag filter parameter.
-  A stale or invalid name link must not fall back to the full gallery.
+  `TagChip` components. Link each tag name and count to `/tags/:tagId`.
+  Detail pages keep the subject fixed through filter resets and offer management
+  dialogs from toolbar More. Missing subjects must not show the full gallery.
   Place rename and delete directly to the right of the tag link, with no
   separator between the actions. On touch and narrow screens keep both actions
   visible with 36px hit areas. Use the shared `icon-xs` variant's 12px icons,
@@ -523,6 +527,12 @@ for document scrolling with manually calculated toolbar transforms.
   inline error for an existing name, preserving the draft for correction.
   Delete confirmation explains that all library
   associations are removed while photos/files are kept.
+
+## Album List
+
+Use an auto-filling grid for regular albums, with a minimum cover width of
+100px on narrow screens and 140px from the `sm` breakpoint. Keep sparse
+groups aligned with full rows. Pinned albums retain their compact 96px strip.
 
 ## Incremental Lists
 
@@ -581,7 +591,7 @@ for document scrolling with manually calculated toolbar transforms.
 - Material preview cards are left-aligned and capped at 14.5rem each. Keep both
   cards in one row, shrinking them equally to fit narrower content areas.
 - Keep server-backed task history at `/settings/tasks`, with one persistent
-  expandable card per implemented type (scan, upload and capture-metadata update). Do not show placeholder
+  expandable card per implemented type (scan, upload, capture-metadata update and face recognition). Do not show placeholder
   categories for future processors. Scanning includes indexing, preview generation,
   and missing-file reconciliation, not deletion of originals.
   Cards show the newest active task when present, otherwise the latest historical

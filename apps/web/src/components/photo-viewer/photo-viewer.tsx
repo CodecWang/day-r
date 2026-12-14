@@ -29,6 +29,7 @@ import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
 import { AddToAlbumDialog, ConfirmDialog } from '../album-dialogs';
 import { ErrorNotice, Loading } from '../feedback';
 import { IconButton } from '../icon-button';
+import { PhotoPeople } from '../person-actions';
 import { PhotoAttributes } from '../photo-attributes';
 import { ResponsiveSidePanel, useSidePanelDesktop } from '../responsive-side-panel';
 import { ActionToolbar } from '../ui/action-toolbar';
@@ -893,6 +894,7 @@ export function PhotoViewer({
                   </dl>
                   <Separator />
                   <PhotoAttributes key={photo.photoId} photo={photo} linkSelectedTags />
+                  {!!photo.people?.length && <PhotoPeople faces={photo.people} />}
                 </div>
               )}
             </ResponsiveSidePanel>

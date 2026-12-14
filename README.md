@@ -1,5 +1,12 @@
 # DayR
 
+[Product specifications](docs/product-specs/README.md) ·
+[Offline people recognition](docs/product-specs/people.md)
+
+Existing installations must apply the [people schema update](libs/db/prisma/changes/add-people.sql)
+before starting the updated API and worker, even if recognition remains off.
+See [database instructions](libs/db/README.md).
+
 ## API and shared DTOs
 
 - [Fastify API](apps/api/README.md): photo, album, and settings endpoints.
@@ -22,7 +29,7 @@ Both backend processes use the same storage paths. Select content sources
 after startup using the `photoDirs` setting; they must remain inside deployment
 storage roots. In container deployments, configured paths must match container
 mount targets; see the deployment storage guide above.
-`APP_DATA_ROOT` holds thumbnails and temporary upload staging, not photo
+`APP_DATA_ROOT` holds thumbnails, optional local models and temporary upload staging, not photo
 originals. Uploads require an explicit `targetDir` inside a configured
 `photoDirs` content source; the destination must be writable.
 

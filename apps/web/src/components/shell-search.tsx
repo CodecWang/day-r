@@ -20,6 +20,7 @@ import { SearchFilterContext } from '@/lib/photo-search';
 import { useAppStore } from '@/lib/store';
 import { PHOTO_SEARCH_MAX_LENGTH, photoSearchTermSchema, type PhotoSearchQuery } from '@day-r/dto';
 
+import { FaceAvatar } from './face-avatar';
 import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
 import { Button } from './ui/button';
@@ -34,7 +35,7 @@ export function ShellSearch({
   focusOnOpen,
   filterOpen,
   onSubmit,
-  onAlbum,
+  onCollection,
   onFilter,
   onClose,
   onDismiss,
@@ -45,8 +46,8 @@ export function ShellSearch({
   iconId: string;
   focusOnOpen: boolean;
   filterOpen: boolean;
-  onSubmit: (query: PhotoSearchQuery, tagName?: string) => void;
-  onAlbum: (albumId: string) => void;
+  onSubmit: (query: PhotoSearchQuery) => void;
+  onCollection: (href: string) => void;
   onFilter: () => void;
   onClose: () => void;
   onDismiss: () => void;
@@ -100,12 +101,12 @@ export function ShellSearch({
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [present, onDismiss, inputRef]);
 
-  const finish = (search: PhotoSearchQuery, tagName?: string) => {
+  const finish = (search: PhotoSearchQuery) => {
     setDraft(search.q ?? '');
     setSuggestionsOpen(false);
     inputRef.current?.blur();
     if (search.q) remember(search.q);
-    onSubmit(search, tagName);
+    onSubmit(search);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (composingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
@@ -252,6 +253,12 @@ export function ShellSearch({
             id={panelId}
             aria-busy={!!term && (!matching || suggestions.isFetching)}
             data-slot="photo-search-suggestions"
+            onMouseDown={(event) => {
+              // WebKit blurs the input before clicking a suggestion, unmounting the panel.
+              if (event.target instanceof Element && event.target.closest('button')) {
+                event.preventDefault();
+              }
+            }}
             className="flex max-h-[min(22rem,calc(var(--shell-viewport-height,100dvh)-6rem))] flex-col overflow-y-auto overscroll-contain p-1.5"
           >
             {term ? (
@@ -266,6 +273,23 @@ export function ShellSearch({
                   <span className="min-w-0 truncate">{t('searchFor', { term })}</span>
                 </Button>
                 {matching &&
+                  suggestions.data?.people?.map(({ personId, name, cover }) => (
+                    <Button
+                      type="button"
+                      key={personId}
+                      data-search-option
+                      variant="ghost"
+                      className="justify-start rounded-full"
+                      onClick={() => onCollection(`/people/${personId}`)}
+                    >
+                      <FaceAvatar face={cover} className="size-7" />
+                      <span className="min-w-0 truncate">{name ?? common('people.unnamed')}</span>
+                      <span className="ms-auto text-xs text-muted-foreground">
+                        {common('people.title')}
+                      </span>
+                    </Button>
+                  ))}
+                {matching &&
                   suggestions.data?.tags.map(({ tagId, name }) => (
                     <Button
                       type="button"
@@ -273,7 +297,7 @@ export function ShellSearch({
                       data-search-option
                       variant="ghost"
                       className="justify-start rounded-full"
-                      onClick={() => finish({}, name)}
+                      onClick={() => onCollection(`/tags/${tagId}`)}
                     >
                       <Tag data-icon="inline-start" />
                       <span className="min-w-0 truncate">{name}</span>
@@ -288,7 +312,7 @@ export function ShellSearch({
                       data-search-option
                       variant="ghost"
                       className="justify-start rounded-full"
-                      onClick={() => onAlbum(albumId)}
+                      onClick={() => onCollection(`/albums/${albumId}`)}
                     >
                       <Images data-icon="inline-start" />
                       <span className="min-w-0 truncate">{title}</span>

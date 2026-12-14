@@ -161,6 +161,16 @@ function createTestDatabase() {
     },
   };
   const database: Database = {
+    people: {
+      settings: vi.fn<Database['people']['settings']>(),
+      configure: vi.fn<Database['people']['configure']>(),
+      list: vi
+        .fn<Database['people']['list']>()
+        .mockResolvedValue({ people: [], skip: 0, take: 3, total: 0 }),
+      faces: vi.fn<Database['people']['faces']>(),
+      forPhoto: vi.fn<Database['people']['forPhoto']>().mockResolvedValue([]),
+      change: vi.fn<Database['people']['change']>(),
+    },
     daos,
     library: {
       exclusive: async (work) => work(),
@@ -604,7 +614,7 @@ describe('API', () => {
       });
       expect(options.daos.queueTask.list).toHaveBeenNthCalledWith(1, {
         where: {
-          status: { in: ['completed', 'partial', 'failed'] },
+          status: { in: ['completed', 'partial', 'failed', 'cancelled'] },
           updatedAt: { gte: task.updatedAt },
         },
         orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
@@ -1134,6 +1144,17 @@ describe('API', () => {
         {
           OR: [
             { PhotoFile: { some: { fileName: { contains: 'IMG\\_100\\%' } } } },
+            {
+              Face: {
+                some: {
+                  Person: {
+                    hidden: false,
+                    Index: { enabled: true },
+                    normalizedName: { contains: 'img\\_100\\%' },
+                  },
+                },
+              },
+            },
             { PhotoTag: { some: { Tag: { normalizedName: { contains: 'img\\_100\\%' } } } } },
           ],
         },
@@ -1148,7 +1169,41 @@ describe('API', () => {
     expect(database.daos.photo.listDates).toHaveBeenCalledWith('birthTime', where);
   });
 
-  it('returns only tag and album shortcuts from suggestions and rejects empty searches', async () => {
+  it('keeps tag details scoped when adding an independent tag filter', async () => {
+    const query = '?scopeTagId=tag00001&tagIds=tag00002';
+    const where = {
+      AND: [
+        { PhotoTag: { some: { tagId: 'tag00001' } } },
+        { PhotoTag: { some: { tagId: { in: ['tag00002'] } } } },
+      ],
+    };
+    expect((await server.inject(`/api/v1/photos${query}`)).statusCode).toBe(200);
+    expect((await server.inject(`/api/v1/photos/timeline${query}`)).statusCode).toBe(200);
+    expect(database.daos.photo.count).toHaveBeenCalledWith(where);
+    expect(database.daos.photo.listDates).toHaveBeenCalledWith('birthTime', where);
+  });
+
+  it('matches any selected person or merged alias in both results and timeline', async () => {
+    const query = '?personIds=person01&personIds=person02';
+    const personId = { in: ['person01', 'person02'] };
+    const where = {
+      Face: {
+        some: {
+          Person: {
+            hidden: false,
+            Index: { enabled: true },
+            OR: [{ personId }, { Aliases: { some: { personId } } }],
+          },
+        },
+      },
+    };
+    expect((await server.inject(`/api/v1/photos${query}`)).statusCode).toBe(200);
+    expect((await server.inject(`/api/v1/photos/timeline${query}`)).statusCode).toBe(200);
+    expect(database.daos.photo.count).toHaveBeenCalledWith(where);
+    expect(database.daos.photo.listDates).toHaveBeenCalledWith('birthTime', where);
+  });
+
+  it('returns tag and album shortcuts when no people match and rejects empty searches', async () => {
     const path = '/api/v1/photos/search-suggestions';
     const response = await server.inject(`${path}?q=tra`);
     expect(response.statusCode).toBe(200);

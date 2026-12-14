@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import {
   createDaos,
   createLibrary,
@@ -71,7 +73,23 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
     },
     findTask: (taskId) => dao.queueTask.findByTaskId(taskId),
     async updateTask(taskId, data) {
-      await dao.queueTask.update(taskId, data);
+      if (data.status !== 'completed' && data.status !== 'partial') {
+        await dao.queueTask.update(taskId, data);
+        return;
+      }
+      await client.$transaction(async (tx) => {
+        const previous = await tx.queueTask.findUniqueOrThrow({ where: { taskId } });
+        await createDaos(tx).queueTask.update(taskId, data);
+        // Cleanup can update the same terminal record again.
+        if (previous.status !== 'running' || previous.type === 'metadata-refresh') return;
+        const enabled = await tx.$queryRaw<{ id: number }[]>`
+          SELECT id FROM FaceIndex WHERE id=1 AND enabled=1 AND error IS NULL FOR UPDATE`;
+        if (enabled.length) {
+          await tx.queueTask.create({
+            data: { type: 'face-recognition', taskId: randomBytes(6).toString('base64url') },
+          });
+        }
+      });
     },
     metadataCandidates: () =>
       client.photo.findMany({

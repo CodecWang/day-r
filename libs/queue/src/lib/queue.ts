@@ -14,6 +14,40 @@ import {
 const queueName = 'photo-ingestion';
 const queuePrefix = 'day-r';
 
+// The database owns progress. Redis only wakes the scanner, never stores face data.
+export function createFaceWorker(
+  config: QueueConfig,
+  scan: () => Promise<void>,
+  onError: (error: Error) => void,
+) {
+  const redis = connection(config, true, onError);
+  const options = { connection: redis.client, prefix: queuePrefix };
+  const queue = new Queue('photo-faces', options);
+  const worker = new Worker('photo-faces', scan, { ...options, concurrency: 1 });
+  queue.on('error', onError);
+  worker.on('error', onError);
+  worker.on('failed', (_, error) => onError(error));
+  const cleanup = { removeOnComplete: true, removeOnFail: 10 };
+  return {
+    async ready() {
+      await queue.setGlobalConcurrency(1);
+      await queue.upsertJobScheduler('reconcile', { every: 5000 }, { opts: cleanup });
+      await worker.waitUntilReady();
+    },
+    async wake() {
+      await queue.add('scan', {}, { ...cleanup, jobId: 'ingested' });
+    },
+    async close() {
+      try {
+        await worker.close();
+        await queue.close();
+      } finally {
+        await redis.close();
+      }
+    },
+  };
+}
+
 function connection(config: QueueConfig, worker: boolean, onError: (error: Error) => void) {
   const url = z
     .url()

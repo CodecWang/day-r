@@ -1,8 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+} from 'react';
 
+import { SearchFilterContext } from '@/lib/photo-search';
 import { cn } from '@/lib/utils';
 
 import { Badge } from './ui/badge';
@@ -12,7 +21,6 @@ import styles from './tag-chip.module.css';
 export function TagChip({
   children,
   href,
-  reloadDocument = false,
   labelRef,
   labelClassName,
   actions,
@@ -21,13 +29,13 @@ export function TagChip({
 }: {
   children: ReactNode;
   href?: string;
-  reloadDocument?: boolean;
   labelRef?: Ref<HTMLAnchorElement>;
   labelClassName?: string;
   actions: ReactNode;
   actionCount: number;
   paddedActions?: boolean;
 }) {
+  const navigation = useContext(SearchFilterContext);
   const [hovering, setHovering] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const chipRef = useRef<HTMLSpanElement>(null);
@@ -68,20 +76,15 @@ export function TagChip({
     labelClassName,
   );
   const labelContent = href ? (
-    reloadDocument ? (
-      <a
-        ref={labelRef}
-        href={href}
-        data-tag-label
-        className={cn(labelClass, 'hover:underline focus-visible:underline')}
-      >
-        {children}
-      </a>
-    ) : (
-      <Link ref={labelRef} href={href} data-tag-label className={cn(labelClass, 'hover:underline')}>
-        {children}
-      </Link>
-    )
+    <Link
+      ref={labelRef}
+      href={href}
+      onNavigate={() => navigation?.markCollectionEntry(href)}
+      data-tag-label
+      className={cn(labelClass, 'hover:underline')}
+    >
+      {children}
+    </Link>
   ) : (
     <span data-tag-label className={labelClass} tabIndex={-1} onFocus={() => setDismissed(false)}>
       {children}

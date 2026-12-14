@@ -28,7 +28,3 @@ export function parseTagNameList(values: string[]): string[] | null {
 export function encodeTagNameList(names: string[]) {
   return names.map((name) => name.replaceAll('\\', '\\\\').replaceAll(',', '\\,')).join(',');
 }
-
-export function tagNameSearchValue(names: string[]) {
-  return encodeURIComponent(encodeTagNameList(names)).replaceAll('%2C', ',');
-}

@@ -74,6 +74,34 @@ async function mockApi(
     },
   };
   let settings = { photoDirs: sourcePaths };
+  let recognition = {
+    enabled: false,
+    model: 'standard',
+    installed: [] as string[],
+    active: null as string | null,
+    error: null,
+    busy: false,
+    total: 2,
+    processed: 2,
+    failed: 0,
+    empty: 0,
+  };
+  const people = ['person01', 'person02'].map((personId, index) => ({
+    personId,
+    name: '林',
+    hidden: false,
+    count: 2,
+    cover: {
+      personId,
+      name: '林',
+      photoId: 'p0000001',
+      faceId: `face000${index + 1}`,
+      x: index * 0.5,
+      y: 0.1,
+      width: 0.2,
+      height: 0.3,
+    },
+  }));
   let polls = 0;
   let imported = false;
   let task:
@@ -96,10 +124,46 @@ async function mockApi(
     const path = url.pathname.replace('/api/v1', '');
     const method = request.method();
     const respond = (body: unknown, status = 200) => route.fulfill({ json: body, status });
+    if (path === '/people/settings') {
+      if (method === 'POST') {
+        const body = request.postDataJSON();
+        const enabled = body.action === 'enable';
+        recognition = { ...recognition, enabled };
+        if (enabled) {
+          recognition.model = body.model;
+          recognition.active = body.model;
+          recognition.installed = [body.model];
+        }
+      }
+      return respond(recognition);
+    }
+    if (path === '/people') {
+      const id = url.searchParams.get('personId');
+      const selected = people.filter(
+        (person) =>
+          (!id || id === person.personId) &&
+          person.hidden === (url.searchParams.get('group') === 'hidden'),
+      );
+      return respond({ people: selected, skip: 0, take: 40, total: selected.length });
+    }
+    if (path === '/people/person01/faces') {
+      const face = people[0].cover;
+      const faces = [face, { ...face, faceId: 'face0003', photoId: 'p0000002' }];
+      return respond({ faces, skip: 0, take: 40, total: faces.length });
+    }
+    if (path === '/people/person01' && method === 'POST') {
+      const body = request.postDataJSON();
+      if (body.action === 'rename') people[0].name = people[0].cover.name = body.name;
+      if (body.action === 'hide') people[0].hidden = body.hidden;
+      return respond({ personId: 'person01' });
+    }
     if (path === '/photos/search-suggestions') {
       const term = url.searchParams.get('q')?.toLowerCase() ?? '';
       return respond({
         tags: tags.filter((tag) => tag.name.toLowerCase().includes(term)).slice(0, 3),
+        people: recognition.enabled
+          ? people.filter((person) => person.name.includes(term) && !person.hidden)
+          : [],
         albums: albums
           .filter((album) => album.title.toLowerCase().includes(term))
           .slice(0, 3)
@@ -406,6 +470,8 @@ async function mockApi(
         const canon = Number(item.photoId.slice(1)) % 2 === 0;
         const rating = url.searchParams.getAll('rating');
         const tagIds = url.searchParams.getAll('tagIds');
+        const scopeTagId = url.searchParams.get('scopeTagId');
+        const scopePersonId = url.searchParams.get('scopePersonId');
         const attrs = getAttributes(item.photoId);
         const q = url.searchParams.get('q')?.toLowerCase();
         return (
@@ -416,6 +482,10 @@ async function mockApi(
             )) &&
           (!rating.length ||
             rating.includes(attrs.rating === null ? 'unrated' : String(attrs.rating))) &&
+          (!scopeTagId || attrs.tagIds.includes(scopeTagId)) &&
+          (!scopePersonId ||
+            item.photoId === 'p0000001' ||
+            item.photoId === (scopePersonId === 'person01' ? 'p0000002' : 'p0000003')) &&
           (!url.searchParams.has('untagged') || !attrs.tagIds.length) &&
           (!tagIds.length ||
             (url.searchParams.get('tagMatch') === 'all'
@@ -467,6 +537,7 @@ async function mockApi(
         ? respond({
             ...item,
             ...detailAttributes(item.photoId),
+            people: recognition.enabled ? people.map((person) => person.cover) : [],
             files: [
               {
                 name: `IMG_${item.photoId}.jpg`,
@@ -499,6 +570,136 @@ async function mockApi(
   });
   return pagination;
 }
+
+test('people: offline activation, person details, suggestion links, viewer names and disable', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  await page.goto('/settings/people');
+  await page.getByRole('radio', { name: '轻量' }).click();
+  const install = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/people/settings'),
+  );
+  await page.getByRole('button', { name: '校验离线文件并开启' }).click();
+  expect((await install).postDataJSON()).toEqual({
+    action: 'enable',
+    model: 'light',
+    download: false,
+  });
+  await expect(page.getByText(/当前模型：轻量/)).toBeVisible();
+  await page.goto('/explore');
+  await page.getByRole('link', { name: /林/ }).first().click();
+  await expect(page).toHaveURL(/\/people\/person01$/);
+  const photos = page.getByRole('button', { name: /^照片 p/ });
+  await expect(photos).toHaveCount(2);
+  await expect(page.getByRole('button', { name: '照片 p0000002' })).toBeVisible();
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: '合并人物' }).click();
+  await expect(page.locator('[data-toolbar-panel]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  const search = page.getByRole('search', { name: '搜索照片' });
+  await search.getByRole('textbox').fill('林');
+  const suggestions = search.getByRole('button', { name: '林 人物' });
+  await expect(suggestions).toHaveCount(2);
+  await suggestions.last().click();
+  await expect(page).toHaveURL(/\/people\/person02$/);
+  await expect(photos).toHaveCount(2);
+  await expect(page.getByRole('button', { name: '照片 p0000003' })).toBeVisible();
+  await page.getByRole('link', { name: '返回', exact: true }).click();
+  await expect(page).toHaveURL(/\/people\/person01$/);
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '照片信息', exact: true }).click();
+  await expect(page.getByRole('link', { name: '林', exact: true })).toHaveCount(2);
+  await page.getByRole('link', { name: '林', exact: true }).last().click();
+  await expect(page).toHaveURL(/\/people\/person02$/);
+  await page.getByRole('link', { name: '返回', exact: true }).click();
+  await expect(page).toHaveURL(/\/people\/person01\?photo=p0000001$/);
+  await page.goto('/settings/people');
+  await page.getByRole('button', { name: '关闭识别' }).click();
+  await expect(page.getByRole('button', { name: '卸载模型' })).toBeVisible();
+  const clearPeople = page.getByRole('button', { name: '清空人物数据' });
+  await clearPeople.click();
+  const confirmation = page.getByRole('dialog', { name: '清空人物数据' });
+  await expect(confirmation.locator('[data-shell-panel]')).toBeVisible();
+  await confirmation.getByRole('button', { name: '取消' }).click();
+  await expect(confirmation).not.toBeVisible();
+  await expect(clearPeople).toBeFocused();
+  await page.goto('/explore');
+  await expect(page.getByRole('heading', { name: '探索' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '人物' })).toHaveCount(0);
+});
+
+test('people: preview selected faces before moving or merging', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/settings/people');
+  await page.getByRole('button', { name: '下载并开启' }).click();
+  await expect(page.getByRole('button', { name: '关闭识别' })).toBeVisible();
+  await page.goto('/explore');
+  const manage = page.getByRole('button', { name: '管理人物：林' }).first();
+  const card = page.getByRole('link', { name: /林/ }).first();
+  await expect(card.locator('img')).toHaveCount(1);
+  await expect(card.locator('[aria-hidden="true"]').first()).toHaveCSS('width', '96px');
+  await expect(manage.locator('..')).toHaveCSS('opacity', '0');
+  await card.hover();
+  await expect(manage.locator('..')).toHaveCSS('opacity', '1');
+  await manage.click();
+  await page.getByRole('menuitem', { name: /移动人脸/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('[data-shell-panel]')).toBeVisible();
+  await dialog.getByRole('button', { name: '人脸 1' }).click();
+  await dialog.getByRole('button', { name: '人脸 2' }).click();
+  await dialog.getByRole('button', { name: '选择人物' }).click();
+  await expect(dialog.getByText('已选择 2 张人脸')).toBeVisible();
+  await dialog.getByRole('button', { name: '新人物' }).click();
+  const save = () =>
+    page.waitForRequest(
+      (request) => request.method() === 'POST' && request.url().endsWith('/people/person01'),
+    );
+  const move = save();
+  await dialog.getByRole('button', { name: /移动人脸/ }).click();
+  expect((await move).postDataJSON()).toEqual({
+    action: 'move',
+    faceIds: ['face0001', 'face0003'],
+  });
+  await expect(manage).toBeFocused();
+  await manage.click();
+  await page.getByRole('menuitem', { name: '合并人物' }).click();
+  await dialog.getByRole('button', { name: /林/ }).click();
+  await expect(dialog.getByText('保留此头像和姓名：林')).toBeVisible();
+  const merge = save();
+  await dialog.getByRole('button', { name: '合并人物' }).click();
+  expect((await merge).postDataJSON()).toEqual({ action: 'merge', targetId: 'person02' });
+});
+
+test('people: mobile rename, hide and restore with keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await mockApi(page);
+  await page.goto('/settings/people');
+  await page.getByRole('button', { name: '下载并开启' }).click();
+  await expect(page.getByRole('button', { name: '关闭识别' })).toBeVisible();
+  await page.goto('/explore');
+  const manage = page.getByRole('button', { name: '管理人物：林' }).first();
+  await expect(manage.locator('..')).toHaveCSS('opacity', '1');
+  await manage.press('Enter');
+  await page.getByRole('menuitem', { name: '设置姓名' }).press('Enter');
+  await expect(page.locator('[data-shell-panel]')).toBeVisible();
+  const input = page.getByRole('textbox', { name: '姓名' });
+  await input.fill('阿林');
+  await input.press('Enter');
+  await page.getByRole('button', { name: '管理人物：阿林' }).click();
+  await page.getByRole('menuitem', { name: '隐藏' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '隐藏' }).click();
+  await page.getByRole('button', { name: '查看全部' }).click();
+  await page.getByRole('radio', { name: '已隐藏' }).click();
+  await page.getByRole('button', { name: '管理人物：阿林' }).click();
+  await page.getByRole('menuitem', { name: '恢复显示' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '恢复显示' }).click();
+  await page.getByRole('radio', { name: '人物' }).click();
+  await expect(page.getByRole('link', { name: /阿林/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
 
 async function loadAllPhotoPages(page: Page, count: number) {
   const photos = page.getByRole('button', { name: /^照片 p/ });
@@ -600,7 +801,7 @@ test('photo search: submits from Shell, shares filters and restores results from
   await input.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`/search?${new URLSearchParams({ tags: '旅行' })}`);
+  await expect(page).toHaveURL('/tags/tag00001');
   await expect(page.getByRole('button', { name: '照片 p0000002', exact: true })).toBeVisible();
   await expect(matchingPhoto).toHaveCount(0);
   await page.goBack();
@@ -661,7 +862,7 @@ test('photo search: resolves escaped tag names and never broadens invalid tag li
   await page.getByRole('button', { name: '搜索照片', exact: true }).click();
   await page.getByRole('search').getByRole('textbox').fill('Travel');
   await page.getByRole('button', { name: 'Travel, Places \\ 2026 标签', exact: true }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe('Travel\\, Places \\\\ 2026');
+  await expect(page).toHaveURL('/tags/tag00003');
   const photos = page.getByRole('button', { name: /^照片 p/ });
   await expect(photos).toHaveCount(1);
   await page.reload();
@@ -674,7 +875,9 @@ test('photo search: resolves escaped tag names and never broadens invalid tag li
   await expect(photos).toHaveCount(0);
 });
 
-test('photo search: slash opens or refocuses search without intercepting typing', async ({ page }) => {
+test('photo search: slash opens or refocuses search without intercepting typing', async ({
+  page,
+}) => {
   await mockApi(page);
   await page.goto('/photos');
   const input = page.getByRole('search').getByRole('textbox');
@@ -847,7 +1050,11 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
         }
         return positions;
       }, reverse);
-    for (const [reverse, end] of [[false, 480], [false, 640], [true, 640]] as const) {
+    for (const [reverse, end] of [
+      [false, 480],
+      [false, 640],
+      [true, 640],
+    ] as const) {
       const positions = await sample(reverse);
       expect(positions.at(-1)).toBeCloseTo(end, 0);
       expect(positions.filter((x) => x > 482 && x < 638).length).toBeGreaterThan(3);
@@ -869,12 +1076,18 @@ test('photo search: desktop filters sit above the dock without covering its cont
   await expect(panel).toBeVisible();
   await expect(panel.locator('..')).toHaveCSS('width', '320px');
   const dock = page.locator('[data-slot="shell-dock"]');
-  await expect.poll(async () => {
-    const bounds = (await dock.boundingBox())!;
-    return bounds.x + bounds.width;
-  }).toBeLessThanOrEqual((await panel.boundingBox())!.x);
-  const shellLayer = await dock.evaluate((node) => Number(getComputedStyle(node.parentElement!).zIndex));
-  const panelLayer = await panel.evaluate((node) => Number(getComputedStyle(node.parentElement!).zIndex));
+  await expect
+    .poll(async () => {
+      const bounds = (await dock.boundingBox())!;
+      return bounds.x + bounds.width;
+    })
+    .toBeLessThanOrEqual((await panel.boundingBox())!.x);
+  const shellLayer = await dock.evaluate((node) =>
+    Number(getComputedStyle(node.parentElement!).zIndex),
+  );
+  const panelLayer = await panel.evaluate((node) =>
+    Number(getComputedStyle(node.parentElement!).zIndex),
+  );
   expect(panelLayer).toBeGreaterThan(shellLayer);
   await trigger.click();
   await expect(panel).toHaveCount(0);
@@ -1097,12 +1310,17 @@ for (const appearance of [
       }
       return frames;
     });
-    for (const [phase, frames] of [['blur', blurFrames], ['refocus', refocusFrames]] as const) {
+    for (const [phase, frames] of [
+      ['blur', blurFrames],
+      ['refocus', refocusFrames],
+    ] as const) {
       expect(
         Math.max(...frames.map((frame) => Math.abs(frame.bottom - rest.y - rest.height))),
         `${phase} bottom position`,
       ).toBeLessThan(2);
-      expect(frames.every((frame) => Math.abs(frame.inputHeight - finalInputHeight) < 2)).toBe(true);
+      expect(frames.every((frame) => Math.abs(frame.inputHeight - finalInputHeight) < 2)).toBe(
+        true,
+      );
       if (appearance.reducedMotion === 'no-preference') {
         expect(
           frames.filter(
@@ -1618,7 +1836,7 @@ for (const [path, width] of [
   ['/photos', 1280],
   ['/albums/album001', 390],
 ] as const) {
-  test(`photo details tag links open the full library and Back restores the photo from ${path}`, async ({
+  test(`photo details tag links open tag details and Back restores the photo from ${path}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -1630,7 +1848,7 @@ for (const [path, width] of [
     fixture.setPhotoTags('p0000002', ['tag00002']);
     fixture.setPhotoTags('p0000003', ['tag00003']);
     fixture.membership.delete('p0000003');
-    await page.goto(`${path}?tags=${encodeURIComponent('风景')}`);
+    await page.goto(path);
 
     await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
     const viewer = page
@@ -1641,29 +1859,21 @@ for (const [path, width] of [
     const link = details.getByRole('link', { name: tagName, exact: true });
     await link.click();
 
-    await expect(page).toHaveURL(
-      (url) =>
-        url.pathname === '/photos' &&
-        url.searchParams.get('tags') === 'Travel\\, Places \\\\ 2026' &&
-        !url.searchParams.has('photo'),
-    );
+    await expect(page).toHaveURL('/tags/tag00003');
     await expect(viewer).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
     await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '照片 p0000003', exact: true })).toBeVisible();
 
-    await page.goBack();
+    await page.getByRole('link', { name: '返回', exact: true }).click();
     await expect(page).toHaveURL(
-      (url) =>
-        url.pathname === path &&
-        url.searchParams.get('tags') === '风景' &&
-        url.searchParams.get('photo') === 'p0000001',
+      (url) => url.pathname === path && url.searchParams.get('photo') === 'p0000001',
     );
     await expect(viewer).toBeVisible();
   });
 }
 
-test('managed tag links show matching photos and preserve the filter through viewer navigation', async ({
+test('managed tag links keep the detail scope through viewer navigation and filter reset', async ({
   page,
 }) => {
   const fixture = await mockApi(page, 4);
@@ -1673,7 +1883,7 @@ test('managed tag links show matching photos and preserve the filter through vie
   await page.goto('/settings/tags');
 
   await page.getByRole('link', { name: /旅行/ }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe('旅行');
+  await expect(page).toHaveURL('/tags/tag00001');
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
   await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '照片 p0000003', exact: true })).toBeVisible();
@@ -1681,32 +1891,55 @@ test('managed tag links show matching photos and preserve the filter through vie
   await page.goBack();
   await expect(page).toHaveURL(/\/settings\/tags$/);
   await page.getByRole('link', { name: /旅行/ }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe('旅行');
+  await expect(page).toHaveURL('/tags/tag00001');
   await page.reload();
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
-  await expect
-    .poll(() => {
-      const params = new URL(page.url()).searchParams;
-      return [params.get('tags'), params.get('photo')];
-    })
-    .toEqual(['旅行', 'p0000001']);
+  await expect(page).toHaveURL('/tags/tag00001?photo=p0000001');
+  await expect(page.getByRole('dialog', { name: '照片信息', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe('旅行');
+  await expect(page).toHaveURL('/tags/tag00001');
 
   await page.getByRole('button', { name: /筛选照片/ }).click();
   const filters = page.getByRole('complementary', { name: '筛选照片', exact: true });
   const tags = filters.getByRole('toolbar', { name: '标签', exact: true });
   await expect(tags.getByRole('button', { name: '旅行', exact: true })).toHaveAttribute(
     'aria-pressed',
-    'true',
+    'false',
   );
-  await tags.getByRole('button', { name: '旅行', exact: true }).click();
-  await expect(page).toHaveURL('/photos');
-  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(4);
+  await tags.getByRole('button', { name: '风景', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(0);
+  await filters.getByRole('button', { name: '重置全部筛选', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
+  await expect(page).toHaveURL('/tags/tag00001');
 });
 
-test('gallery writes comma-separated names in the tags parameter', async ({ page }) => {
+test('tag details reuse toolbar rename and delete dialogs and return to the source', async ({
+  page,
+}) => {
+  const fixture = await mockApi(page, 1);
+  fixture.setPhotoTags('p0000001', ['tag00001']);
+  await page.goto('/settings/tags');
+  await page.getByRole('link', { name: /旅行/ }).click();
+  const more = page.getByRole('button', { name: '更多操作', exact: true });
+  await more.click();
+  await page.getByRole('menuitem', { name: '重命名' }).click();
+  const rename = page.getByRole('dialog', { name: '重命名标签' });
+  await expect(rename.locator('[data-toolbar-panel]')).toBeVisible();
+  await rename.getByRole('textbox').fill('新旅行');
+  await rename.getByRole('button', { name: '保存' }).click();
+  await expect(page.getByRole('heading', { name: '新旅行' })).toBeVisible();
+  await expect(page).toHaveURL('/tags/tag00001');
+  await more.click();
+  await page.getByRole('menuitem', { name: '删除' }).click();
+  const deletion = page.getByRole('dialog', { name: '删除标签' });
+  await expect(deletion.locator('[data-toolbar-panel]')).toBeVisible();
+  await deletion.getByRole('button', { name: '删除标签' }).click();
+  await expect(page).toHaveURL('/settings/tags');
+  await expect(page.getByRole('link', { name: /新旅行/ })).toHaveCount(0);
+});
+
+test('gallery keeps tag filters local and ignores legacy tag links', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const fixture = await mockApi(page, 3);
   fixture.setPhotoTags('p0000001', ['tag00001']);
@@ -1717,39 +1950,32 @@ test('gallery writes comma-separated names in the tags parameter', async ({ page
   await filters.getByRole('button', { name: '旅行', exact: true }).click();
   await filters.getByRole('button', { name: '风景', exact: true }).click();
 
-  const filteredNames = '旅行,风景';
   const photos = page.getByRole('button', { name: /^照片 p/ });
-  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe(filteredNames);
-  await page.reload();
   await expect(photos).toHaveCount(2);
+  await expect(page).toHaveURL('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
-  await expect
-    .poll(() => {
-      const params = new URL(page.url()).searchParams;
-      return [params.get('tags'), params.get('photo')];
-    })
-    .toEqual([filteredNames, 'p0000001']);
+  await expect(page).toHaveURL('/photos?photo=p0000001');
+  await expect(page.getByRole('dialog', { name: '照片信息', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe(filteredNames);
+  await expect(page).toHaveURL('/photos');
+  await expect(photos).toHaveCount(2);
+  await page.goto('/photos?tags=Renamed');
+  await expect(photos).toHaveCount(3);
 });
 
-test('tag-name links escape commas and backslashes and missing names never show the full gallery', async ({
-  page,
-}) => {
+test('tag details use stable IDs and missing IDs never show the full gallery', async ({ page }) => {
   const fixture = await mockApi(page, 1);
   fixture.addTag('tag00003', 'Travel, Places \\ 2026');
   fixture.setPhotoTags('p0000001', ['tag00003']);
   await page.goto('/settings/tags');
   await page.getByRole('link', { name: /Travel, Places/ }).click();
-  await expect
-    .poll(() => new URL(page.url()).searchParams.get('tags'))
-    .toBe('Travel\\, Places \\\\ 2026');
+  await expect(page).toHaveURL('/tags/tag00003');
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
   await page.reload();
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
 
-  await page.goto('/photos?tags=Renamed');
-  await expect(page.getByText('此标签不存在或已重命名。')).toBeVisible();
+  await page.goto('/tags/tag99999');
+  await expect(page.getByText('此标签不存在。')).toBeVisible();
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(0);
 });
 
@@ -1931,7 +2157,7 @@ test.describe('touch tag management', () => {
     await deletion.getByRole('button', { name: '取消', exact: true }).tap();
     await expect(deletion).toHaveCount(0);
     await tag.getByRole('link').tap();
-    await expect.poll(() => new URL(page.url()).searchParams.get('tags')).toBe('旅行');
+    await expect(page).toHaveURL('/tags/tag00001');
     await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
   });
 });
@@ -2632,6 +2858,20 @@ test('paginates albums using the response total and merges boundary groups', asy
   await page.goto('/albums');
   const links = page.getByRole('link', { name: /^Album \d{3} 0 张照片$/ });
   await expect(links.first()).toBeVisible();
+  for (const [width, columns] of [
+    [320, 2],
+    [375, 3],
+    [1280, 8],
+  ]) {
+    await page.setViewportSize({ width, height: 800 });
+    const firstRow = await links.evaluateAll(
+      (items) =>
+        items.filter(
+          (item) => item.getBoundingClientRect().top === items[0].getBoundingClientRect().top,
+        ).length,
+    );
+    expect(firstRow).toBe(columns);
+  }
   await links.last().scrollIntoViewIfNeeded();
   await expect(links).toHaveCount(albums.length);
   await expect(page.getByRole('heading', { name: '2026', exact: true })).toHaveCount(1);
@@ -3847,6 +4087,71 @@ test('keeps the photo fitted to the preview throughout the details sidebar trans
   }
 });
 
+test('viewer sidebar motion leaves no thumbnail bleed or photo trails in the gutters', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page, 1, [0.74]);
+  await page.route('**/thumbnails?*', (route) => {
+    const large = new URL(route.request().url()).searchParams.get('type') === 'lg';
+    return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${large ? 712 : 178}" height="${large ? 960 : 240}"><rect width="100%" height="100%" fill="${large ? '#00ff00' : '#ff0000'}"/></svg>`,
+    });
+  });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const image = viewer.locator('[data-viewer-image]');
+  await expect(image).toHaveAttribute('data-fitted', 'true');
+  await expect(image.locator('img[src*="type=lg"]').locator('..')).toHaveCSS('opacity', '1');
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+
+  for (const width of [960, 1280]) {
+    await viewer.focus();
+    await page.keyboard.press('i');
+    for (const elapsed of [64, 128, 800]) {
+      await page.clock.runFor(elapsed);
+      const screenshot = await page.screenshot();
+      const artifacts = await image.evaluate(async (element, png) => {
+        const screenshot = new Image();
+        screenshot.src = `data:image/png;base64,${png}`;
+        await screenshot.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = screenshot.width;
+        canvas.height = screenshot.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(screenshot, 0, 0);
+        const scale = screenshot.width / window.innerWidth;
+        const stage = element.closest('[data-slot="viewer-stage"]')!;
+        const bounds = stage.getBoundingClientRect();
+        const photo = element.getBoundingClientRect();
+        const row = context.getImageData(
+          0,
+          Math.floor((bounds.height / 2) * scale),
+          Math.floor(bounds.width * scale),
+          1,
+        ).data;
+        let redPixels = 0;
+        let trailingPixels = 0;
+        for (let offset = 0; offset < row.length; offset += 4) {
+          if (row[offset] > 20) redPixels++;
+          const x = (offset / 4 + 0.5) / scale;
+          if ((x < photo.left - 1 || x > photo.right + 1) && row[offset + 1] > 20) {
+            trailingPixels++;
+          }
+        }
+        return { redPixels, trailingPixels };
+      }, screenshot.toString('base64'));
+      expect(artifacts).toEqual({ redPixels: 0, trailingPixels: 0 });
+    }
+    await expect(viewer.locator('[data-slot="viewer-stage"]')).toHaveCSS('width', `${width}px`);
+  }
+  await expect(image.locator('img')).toHaveCount(1);
+  await expect(image.getByRole('img', { name: '照片 p0000001', exact: true })).toBeVisible();
+});
+
 test('resizes the viewer with its details sidebar and dismisses only the active layer', async ({
   page,
 }) => {
@@ -4034,7 +4339,10 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
       });
       const row = copies.last();
       await page.mouse.move(0, 0);
-      await row.getByText('内容源 2 · /备份', { exact: true }).locator('..').hover({ timeout: 4000 });
+      await row
+        .getByText('内容源 2 · /备份', { exact: true })
+        .locator('..')
+        .hover({ timeout: 4000 });
       await expect(row.getByText('/archive/备份', { exact: true })).toBeVisible();
       const copy = row.getByRole('button', { name: '复制完整文件路径' });
       await expect(copy).toHaveCSS('opacity', '1');
@@ -5091,7 +5399,7 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
   const expand = page.getByRole('button', { name: '展开设置侧栏', exact: true });
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   expect((await content.boundingBox())!.x).toBeLessThan(expandedBounds!.x);
-  await expect(navigation.getByRole('link')).toHaveCount(4);
+  await expect(navigation.getByRole('link')).toHaveCount(6);
   await expect(sources).toHaveAccessibleName('内容源');
   await sources.focus();
   await expect(page.getByRole('tooltip', { name: '内容源', exact: true })).toBeVisible();
@@ -5107,7 +5415,7 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
     animations: 'disabled',
   });
   await navigation.getByRole('link', { name: '任务中心', exact: true }).click();
-  await expect(page.locator('[data-task-type]')).toHaveCount(3);
+  await expect(page.locator('[data-task-type]')).toHaveCount(4);
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   await preferences.click();
   await expect(page).toHaveURL(/\/settings\/appearance$/);
@@ -5134,7 +5442,7 @@ for (const width of [375, 320]) {
     await mockApi(page);
     await page.goto('/settings');
     const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
-    await expect(navigation.getByRole('link')).toHaveCount(4);
+    await expect(navigation.getByRole('link')).toHaveCount(6);
     await expect(page.getByRole('combobox')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '收起设置侧栏', exact: true })).toHaveCount(0);
     await expect(navigation.locator('[aria-current]')).toHaveCount(0);
@@ -6490,7 +6798,7 @@ test('task center discovers server history, expands details and recovers paginat
     });
   });
   await page.goto('/settings/tasks');
-  await expect(page.locator('[data-task-type]')).toHaveCount(3);
+  await expect(page.locator('[data-task-type]')).toHaveCount(4);
   await expect(page.locator('[data-slot="task-bar"]')).toHaveCount(0);
   await expect(
     page.locator('[data-task-type="scan"]').getByText('100%', { exact: true }),
@@ -6557,6 +6865,55 @@ test('task activity failure stays discoverable and retries without reporting idl
   await dialog.getByRole('link', { name: '查看任务中心', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/tasks$/);
   await expect(page.locator('[data-slot="task-bar"]')).toHaveCount(0);
+});
+
+test('face recognition appears in the task bar and retains its task center history', async ({
+  page,
+}) => {
+  await mockApi(page);
+  const task = {
+    taskId: 'face0001',
+    type: 'face-recognition',
+    status: 'running',
+    total: 5,
+    processed: 2,
+    success: 1,
+    failed: 0,
+    skipped: 1,
+    createdAt: date,
+    updatedAt: date,
+  };
+  const done = { ...task, status: 'completed', processed: 5, success: 4 };
+  let running = true;
+  await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+    route.fulfill({
+      json: {
+        tasks: running ? [task] : [],
+        finished: running ? [] : [done],
+        completionCursor: date,
+      },
+    }),
+  );
+  await page.route('**/api/v1/photos/tasks?**', (route) => {
+    const tasks =
+      new URL(route.request().url()).searchParams.get('type') === task.type
+        ? [running ? task : done]
+        : [];
+    return route.fulfill({ json: { tasks, total: tasks.length, skip: 0, take: 20 } });
+  });
+  await page.goto('/settings/tasks');
+  const card = page.locator('[data-task-type="face-recognition"]');
+  await expect(card.getByText('40%')).toBeVisible();
+  await page.locator('[data-slot="task-bar"] button').first().click();
+  await expect(page.getByText('人物识别 · face0001')).toBeVisible();
+  running = false;
+  await expect(page.locator('[data-slot="task-bar"]')).toHaveAttribute(
+    'data-task-status',
+    'completed',
+  );
+  await page.keyboard.press('Escape');
+  await card.getByRole('button').click();
+  await expect(card.getByRole('link', { name: /人物识别 · face0001 · 已完成/ })).toBeVisible();
 });
 
 test('task summaries prefer active work and retain the latest completed result when idle', async ({

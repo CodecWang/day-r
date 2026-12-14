@@ -1,7 +1,7 @@
 'use client';
 
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, RefreshCw, ScanLine, Upload } from 'lucide-react';
+import { ChevronDown, ChevronRight, RefreshCw, ScanFace, ScanLine, Upload } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Collapsible } from 'radix-ui';
@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { api, nextPageOffset } from '@/lib/api';
 import { taskHints, taskLabels, taskPercentage } from '@/lib/task-state';
 import { cn } from '@/lib/utils';
-import type { TaskDto } from '@day-r/dto';
+import { taskTypeSchema, type TaskDto } from '@day-r/dto';
 
 function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
   const t = useTranslations();
@@ -34,7 +34,12 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
       history.data?.pages.flatMap((page) => page.tasks).map((task) => [task.taskId, task]),
     ).values(),
   ];
-  const Icon = { scan: ScanLine, upload: Upload, 'metadata-refresh': RefreshCw }[type];
+  const Icon = {
+    scan: ScanLine,
+    upload: Upload,
+    'metadata-refresh': RefreshCw,
+    'face-recognition': ScanFace,
+  }[type];
   const latest = active.at(-1) ?? history.data?.pages[0]?.tasks[0];
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} asChild>
@@ -125,7 +130,7 @@ export default function TasksPage() {
       </header>
       <ErrorNotice error={activity.error} retry={() => void activity.refetch()} />
       <div className="flex flex-col gap-4">
-        {(['scan', 'upload', 'metadata-refresh'] as const).map((type) => (
+        {taskTypeSchema.options.map((type) => (
           <TaskTypeCard key={type} type={type} />
         ))}
       </div>

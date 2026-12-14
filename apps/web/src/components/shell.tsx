@@ -45,6 +45,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [filter, setFilter] = useState({ path: '', fromShell: false });
   const filterOpen = filter.path === pathname;
   const shellTriggerRef = useRef<HTMLButtonElement>(null);
+  const pendingSearchEntryRef = useRef(false);
+  const pendingCollectionRef = useRef<string | null>(null);
   const anchor = useMemo(
     () => ({
       layoutId,
@@ -72,6 +74,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
             open: filterOpen,
             fromShell: filter.fromShell && searchMode !== 'closed',
             shellTriggerRef,
+            markCollectionEntry: (href) => {
+              if (href !== pathname) pendingCollectionRef.current = href;
+            },
             show: showFilter,
             close: closeFilter,
           }}
@@ -80,6 +85,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <LayoutGroup>
             <Suspense>
               <ShellDock
+                pendingCollectionRef={pendingCollectionRef}
+                pendingSearchEntryRef={pendingSearchEntryRef}
                 layoutId={layoutId}
                 expanded={expanded}
                 filterOpen={filterOpen}
@@ -97,6 +104,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function ShellDock({
+  pendingCollectionRef,
+  pendingSearchEntryRef,
   layoutId,
   expanded,
   filterOpen,
@@ -108,6 +117,8 @@ function ShellDock({
   layoutId: string;
   expanded: boolean;
   filterOpen: boolean;
+  pendingSearchEntryRef: React.RefObject<boolean>;
+  pendingCollectionRef: React.RefObject<string | null>;
   searchMode: SearchMode;
   setSearchMode: (mode: SearchMode) => void;
   showFilter: (fromShell: boolean) => void;
@@ -126,8 +137,6 @@ function ShellDock({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef(false);
   const previousPathRef = useRef(pathname);
-  const pendingSearchEntryRef = useRef(false);
-  const pendingAlbumRef = useRef<string | null>(null);
   const viewingPhoto = params.has('photo');
   const searching = searchMode !== 'closed' && !expanded && !viewingPhoto;
 
@@ -166,10 +175,10 @@ function ShellDock({
 
   useLayoutEffect(() => {
     if (previousPathRef.current !== pathname) {
-      if (pendingAlbumRef.current === pathname) {
-        window.history.replaceState({ albumDepth: 1 }, '');
+      if (pendingCollectionRef.current === pathname) {
+        window.history.replaceState({ collectionDepth: 1 }, '');
       }
-      pendingAlbumRef.current = null;
+      pendingCollectionRef.current = null;
     }
     if (onSearchPage && pendingSearchEntryRef.current) {
       pendingSearchEntryRef.current = false;
@@ -183,7 +192,15 @@ function ShellDock({
       setSearchMode('idle');
     }
     previousPathRef.current = pathname;
-  }, [pathname, onSearchPage, closeFilter, setSearchMode, viewingPhoto]);
+  }, [
+    pathname,
+    onSearchPage,
+    closeFilter,
+    setSearchMode,
+    viewingPhoto,
+    pendingSearchEntryRef,
+    pendingCollectionRef,
+  ]);
 
   useLayoutEffect(() => {
     if (!searching && restoreFocusRef.current) {
@@ -212,10 +229,10 @@ function ShellDock({
     };
   }, [searching]);
 
-  const submit = (query: PhotoSearchQuery, tagName?: string) => {
-    if (!onSearchPage && !query.q && !tagName) return;
+  const submit = (query: PhotoSearchQuery) => {
+    if (!onSearchPage && !query.q) return;
     const current = new URLSearchParams(onSearchPage ? window.location.search : '');
-    const href = searchHref(withSearchQuery(current, query, tagName));
+    const href = searchHref(withSearchQuery(current, query));
     if (href !== window.location.pathname + window.location.search) {
       if (onSearchPage) {
         updateGalleryHistory('photoSearchDepth', href);
@@ -279,10 +296,9 @@ function ShellDock({
                 onDismiss={() => {
                   if (!onSearchPage) setSearchMode('closed');
                 }}
-                onAlbum={(albumId) => {
+                onCollection={(href) => {
                   setSearchMode('closed');
-                  const href = `/albums/${encodeURIComponent(albumId)}`;
-                  if (href !== pathname) pendingAlbumRef.current = href;
+                  if (href !== pathname) pendingCollectionRef.current = href;
                   router.push(href);
                 }}
                 onFilter={() => {

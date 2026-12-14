@@ -7,12 +7,14 @@ import { z } from 'zod';
 
 import { PrismaClient } from '@day-r/db';
 import {
+  createFaceWorker,
   createIngestionWorker,
   ingestionJobSchema,
   getAppDataPaths,
   storageEnvSchema,
 } from '@day-r/queue';
 
+import { createFaceScanner } from './face-scanner.ts';
 import { createProcessor } from './processor.ts';
 import { createWorkerRepository } from './repository.ts';
 
@@ -42,6 +44,16 @@ async function main() {
     (error) => logger.error(error, 'Worker Redis error'),
   );
   const pending = new Set<Promise<void>>();
+  let stopping = false;
+  const faces = createFaceWorker(
+    { redisUrl: config.REDIS_URL },
+    createFaceScanner(prisma, config.storage, logger, () => stopping),
+    (error) => logger.error(error, 'Face worker error'),
+  );
+  runner.worker.on('completed', (job) => {
+    if (!stopping && job.data.type !== 'metadata-refresh')
+      void faces.wake().catch((error) => logger.error(error, 'Face scan scheduling failed'));
+  });
   runner.worker.on('failed', (job, error) => {
     logger.error(error, `Job ${job?.id} failed`);
     if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) {
@@ -62,8 +74,9 @@ async function main() {
   });
 
   async function close() {
+    stopping = true;
     try {
-      await runner.close();
+      await Promise.all([runner.close(), faces.close()]);
       await Promise.all(pending);
     } finally {
       await prisma.$disconnect();
@@ -82,6 +95,7 @@ async function main() {
   try {
     await prisma.$connect();
     await runner.ready();
+    await faces.ready();
     console.log('Photo ingestion worker ready');
   } catch (error) {
     await close();

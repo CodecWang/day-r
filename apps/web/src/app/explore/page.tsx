@@ -1,10 +1,179 @@
 'use client';
 
+import { ChevronRight, ChevronUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
 
+import { FaceAvatar } from '@/components/face-avatar';
+import { EmptyState, ErrorNotice, Loading } from '@/components/feedback';
+import { InfiniteScroll } from '@/components/infinite-scroll';
 import { PageHeader } from '@/components/page-header';
+import { PersonActions, PersonLink } from '@/components/person-actions';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { scanning, useFaceSettings, usePeople } from '@/hooks/use-people';
+import { cn } from '@/lib/utils';
+import type { FaceSettings } from '@day-r/dto';
+
+import styles from './people.module.css';
+
+function People({ settings }: { settings: FaceSettings }) {
+  const t = useTranslations('people');
+  const common = useTranslations();
+  const params = useSearchParams();
+  const current = params.get('people');
+  const expanded = current !== null;
+  const group = current === 'single' || current === 'hidden' ? current : 'main';
+  const selectGroup = (value?: string) => {
+    window.history.replaceState(null, '', value ? `/explore?people=${value}` : '/explore');
+  };
+  const [term, setTerm] = useState('');
+  const active = scanning(settings);
+  const query = usePeople(
+    expanded ? group : 'main',
+    expanded ? term.trim() : '',
+    expanded ? 40 : 8,
+    active,
+  );
+  const people = query.data?.pages.flatMap((page) => page.people);
+  const failed = !!settings.error || settings.failed > 0;
+
+  return (
+    <section className="flex flex-col gap-3 px-4" aria-labelledby="people-heading">
+      <header className="flex items-center justify-between">
+        <h2 className="text-base font-medium" id="people-heading">
+          {t('title')}
+        </h2>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="rounded-full"
+          aria-expanded={expanded}
+          onClick={() => selectGroup(expanded ? undefined : 'main')}
+        >
+          {t(expanded ? 'collapse' : 'viewAll')}
+          {expanded ? (
+            <ChevronUp data-icon="inline-end" />
+          ) : (
+            <ChevronRight data-icon="inline-end" />
+          )}
+        </Button>
+      </header>
+      {expanded && (
+        <div className="flex flex-wrap gap-2">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={group}
+            aria-label={t('title')}
+            className="flex-wrap"
+            onValueChange={(value) => {
+              if (value === 'main' || value === 'single' || value === 'hidden') {
+                selectGroup(value);
+                setTerm('');
+              }
+            }}
+          >
+            {(['main', 'single', 'hidden'] as const).map((key) => (
+              <ToggleGroupItem key={key} value={key}>
+                {t(key)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <Input
+            className="max-w-xs"
+            type="search"
+            aria-label={t('find')}
+            placeholder={t('find')}
+            maxLength={64}
+            value={term}
+            onChange={(event) => setTerm(event.target.value)}
+          />
+        </div>
+      )}
+      {active && (
+        <output className="text-sm text-muted-foreground">
+          {t('scanning', { done: settings.processed, total: settings.total })}
+        </output>
+      )}
+      {failed && (
+        <Link className="text-sm text-destructive underline" href="/settings/people">
+          {t('failed')}
+        </Link>
+      )}
+      {query.isPending && <Loading />}
+      {!query.isFetchNextPageError && (
+        <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+      )}
+      {query.isSuccess && !people?.length && !active && !failed && (
+        <EmptyState title={t('empty')} description={!expanded ? t('emptyHint') : undefined} />
+      )}
+      <div
+        key={expanded ? group : 'preview'}
+        className={cn(
+          'gap-x-3 p-1 sm:gap-x-5',
+          expanded
+            ? 'grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] justify-items-center gap-y-2 sm:grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]'
+            : 'flex snap-x overflow-x-auto overscroll-x-contain',
+        )}
+      >
+        {people?.map((person) => {
+          const content = (
+            <div className="text-center">
+              <FaceAvatar className="mx-auto size-20 sm:size-24" face={person.cover} />
+              <div className="flex flex-col gap-1 py-3">
+                <h3 className="truncate text-sm font-medium">{person.name ?? t('unnamed')}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {common('photoCount', { count: person.count })}
+                </p>
+              </div>
+            </div>
+          );
+          return (
+            <div
+              key={person.personId}
+              className={cn(styles.person, 'relative w-24 shrink-0 snap-start sm:w-28')}
+            >
+              {person.hidden ? (
+                content
+              ) : (
+                <PersonLink face={person.cover} card>
+                  {content}
+                </PersonLink>
+              )}
+              <div
+                className={cn(
+                  styles.actions,
+                  'absolute top-0 right-0 motion-safe:transition-opacity',
+                )}
+              >
+                <PersonActions face={person.cover} hidden={person.hidden} morphFrom="shell" />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {expanded && <InfiniteScroll query={query} />}
+    </section>
+  );
+}
 
 export default function ExplorePage() {
   const t = useTranslations();
-  return <PageHeader title={t('explore')} />;
+  const settings = useFaceSettings();
+  return (
+    <>
+      <PageHeader title={t('explore')} />
+      {settings.isPending && <Loading />}
+      <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
+      {settings.data?.enabled && (
+        <Suspense fallback={<Loading />}>
+          <People settings={settings.data} />
+        </Suspense>
+      )}
+    </>
+  );
 }

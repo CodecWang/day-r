@@ -28,27 +28,21 @@ import {
   useState,
 } from 'react';
 
-import {
-  useLibraryMutation,
-  usePhotoTimeline,
-  useSelectedTags,
-  useTagsByNames,
-} from '@/hooks/use-library';
+import { useLibraryMutation, usePhotoTimeline, useSelectedTags } from '@/hooks/use-library';
 import { usePhotoFilters, type FilterDraft } from '@/hooks/use-photo-filters';
 import { usePhotoNavigation } from '@/hooks/use-photo-navigation';
 import { api, mergePhotoPages } from '@/lib/api';
 import {
   SearchFilterContext,
   galleryHistoryDepth,
-  navigateBackFromAlbum,
+  navigateBackFromCollection,
   searchHref,
   updateGalleryHistory,
   withSearchFilters,
 } from '@/lib/photo-search';
 import { useAppStore } from '@/lib/store';
-import { parseTagNameList, tagNameSearchValue } from '@/lib/tag-name-url';
 import { cn } from '@/lib/utils';
-import { tagNameSchema, type PhotoSearchQuery } from '@day-r/dto';
+import type { PhotoSearchQuery } from '@day-r/dto';
 
 import { AddPhotosDialog } from './add-photos-dialog';
 import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
@@ -56,6 +50,7 @@ import { EmptyState, ErrorNotice, Loading } from './feedback';
 import { IconButton } from './icon-button';
 import { InfiniteScroll } from './infinite-scroll';
 import { PageHeader } from './page-header';
+import { SelectedPeople } from './person-picker';
 import { BulkPhotoAttributesDialog } from './photo-attributes';
 import { PhotoLayoutDialog, PhotoSortDialog, TimelineToggle } from './photo-controls';
 import { PhotoFilterPanel } from './photo-filter-panel';
@@ -79,104 +74,24 @@ import {
 const EMPTY_TAG_IDS: string[] = [];
 type GallerySearch = { draft: FilterDraft; query: PhotoSearchQuery };
 
-function photoGalleryHref(
-  pathname: string,
-  params: URLSearchParams,
-  tagNames: string[] | undefined,
-) {
-  let tags = '';
-  if (tagNames !== undefined) {
-    params.delete('tags');
-    tags = tagNames.length ? `tags=${tagNameSearchValue(tagNames)}` : '';
-  }
-  const query = [tags, params.toString()].filter(Boolean).join('&');
-  return `${pathname}${query ? `?${query}` : ''}`;
-}
-
-export function PhotoGallery({
-  albumId,
-  title,
-  actions,
-  search,
-}: {
+type GalleryProps = {
   albumId?: string;
+  collection?: { scopeTagId: string } | { scopePersonId: string };
   title?: string;
   actions?: React.ReactNode;
   search?: GallerySearch;
-}) {
-  const t = useTranslations();
-  const params = useSearchParams();
-  const [routeTags] = useState(() => {
-    const rawTagNames = search ? [] : params.getAll('tags');
-    const tagNames = parseTagNameList(rawTagNames);
-    return {
-      hasTagNames: rawTagNames.length > 0,
-      tagNames,
-      invalid:
-        rawTagNames.length > 0 &&
-        (!tagNames ||
-          tagNames.length === 0 ||
-          tagNames.length > 100 ||
-          tagNames.some((name) => !tagNameSchema.safeParse(name).success)),
-    };
-  });
-  const tagNamesQuery = useTagsByNames(
-    routeTags.tagNames ?? [],
-    routeTags.hasTagNames && !routeTags.invalid,
-  );
-  if (routeTags.invalid) {
-    return <EmptyState title={t('photoFilters.invalidTagLink')} />;
-  }
-  if (routeTags.hasTagNames && tagNamesQuery.isPending) return <Loading />;
-  if (routeTags.hasTagNames && tagNamesQuery.isError) {
-    return (
-      <div className="p-4">
-        <ErrorNotice error={tagNamesQuery.error} retry={() => void tagNamesQuery.refetch()} />
-      </div>
-    );
-  }
-  const tagsByName = new Map(
-    (tagNamesQuery.data?.tags ?? []).map((tag) => [
-      tag.name.toLowerCase().normalize('NFC'),
-      tag.tagId,
-    ]),
-  );
-  const resolvedTagIds = routeTags.hasTagNames
-    ? (routeTags.tagNames ?? []).map((name) =>
-        tagsByName.get(name.normalize('NFC').trim().toLowerCase()),
-      )
-    : [];
-  if (resolvedTagIds.some((tagId) => !tagId)) {
-    return <EmptyState title={t('photoFilters.tagNameNotFound')} />;
-  }
-  const initialTagIds = resolvedTagIds.filter((tagId): tagId is string => tagId !== undefined);
+};
+
+export function PhotoGallery(props: GalleryProps) {
+  const pathname = usePathname();
   return (
-    <UploadProvider albumId={albumId}>
-      <PhotoGalleryContent
-        key={search ? 'search' : (albumId ?? 'library')}
-        albumId={albumId}
-        initialTagIds={initialTagIds}
-        title={title}
-        actions={actions}
-        search={search}
-      />
+    <UploadProvider albumId={props.albumId}>
+      <PhotoGalleryContent key={pathname} {...props} />
     </UploadProvider>
   );
 }
 
-function PhotoGalleryContent({
-  albumId,
-  initialTagIds,
-  title,
-  actions,
-  search,
-}: {
-  albumId?: string;
-  initialTagIds: string[];
-  title?: string;
-  actions?: React.ReactNode;
-  search?: GallerySearch;
-}) {
+function PhotoGalleryContent({ albumId, collection, title, actions, search }: GalleryProps) {
   const t = useTranslations();
   const upload = useUploadController();
   const state = useAppStore();
@@ -186,13 +101,12 @@ function PhotoGalleryContent({
   const searchParams = params.toString();
   const sharedFilter = useContext(SearchFilterContext);
   const filter = usePhotoFilters(
-    initialTagIds,
     search && {
       draft: search.draft,
       key: JSON.stringify(search.draft),
     },
   );
-  const selectedTagIds = filter.filters.tagIds ?? EMPTY_TAG_IDS;
+  const selectedTagIds = (search && filter.filters.tagIds) ?? EMPTY_TAG_IDS;
   const selectedTags = useSelectedTags(selectedTagIds);
   const selectedTagNamesById = useMemo(
     () => new Map((selectedTags.data?.tags ?? []).map((tag) => [tag.tagId, tag.name])),
@@ -209,36 +123,18 @@ function PhotoGalleryContent({
     selectedTagIds.length === 0 ||
     (selectedTags.isSuccess && selectedTagNames.length === selectedTagIds.length);
   useEffect(() => {
-    if (!selectedTagsReady) return;
-    if (search) {
-      if (filter.errors.length) return;
-      const next = withSearchFilters(
-        new URLSearchParams(searchParams),
-        filter.draft,
-        selectedTagNames,
-      );
-      const href = searchHref(next);
-      if (href !== `${pathname}${searchParams ? `?${searchParams}` : ''}`) {
-        updateGalleryHistory('photoSearchDepth', href, true);
-      }
-      return;
+    if (!search || !selectedTagsReady || filter.errors.length) return;
+    const next = withSearchFilters(
+      new URLSearchParams(searchParams),
+      filter.draft,
+      selectedTagNames,
+    );
+    const href = searchHref(next);
+    if (href !== `${pathname}${searchParams ? `?${searchParams}` : ''}`) {
+      updateGalleryHistory('photoSearchDepth', href, true);
     }
-    const next = new URLSearchParams(searchParams);
-    const current = parseTagNameList(next.getAll('tags'));
-    const tagNames = selectedTagNames;
-    const unchanged = tagNames.length
-      ? next.getAll('tags').length === 1 &&
-        current?.length === tagNames.length &&
-        current.every((name, index) => name === tagNames[index])
-      : next.getAll('tags').length === 0;
-    if (unchanged) return;
-    const href = photoGalleryHref(pathname, next, tagNames);
-    if (albumId && galleryHistoryDepth('albumDepth')) updateGalleryHistory('albumDepth', href, true);
-    else router.replace(href, { scroll: false });
   }, [
-    albumId,
     pathname,
-    router,
     search,
     searchParams,
     selectedTagNames,
@@ -256,7 +152,14 @@ function PhotoGalleryContent({
   const filterDesktop = useSidePanelDesktop();
   const filterId = useId();
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
-  const conditions = { ...filter.filters, ...search?.query };
+  const conditions = { ...collection, ...filter.filters, ...search?.query };
+  const backHref = albumId
+    ? '/albums'
+    : collection
+      ? 'scopeTagId' in collection
+        ? '/settings/tags'
+        : '/explore'
+      : undefined;
   const timeline = usePhotoTimeline(albumId, conditions);
   const listScope = JSON.stringify([
     albumId,
@@ -270,7 +173,9 @@ function PhotoGalleryContent({
     usePhotoNavigation(albumId, listScope, conditions);
   const groups = mergePhotoPages(query.data?.pages.map((page) => page.groups) ?? []);
   const photos = groups.flatMap((group) => group.photos);
-  const scope = search ? `search:${JSON.stringify(conditions)}` : (albumId ?? 'library');
+  const scope = search
+    ? `search:${JSON.stringify(conditions)}`
+    : (albumId ?? (collection ? pathname : 'library'));
   const selected = state.selectionScope === scope ? state.selected : [];
   const overflows = useGalleryOverflow(gallery);
   const showTimeline =
@@ -307,6 +212,7 @@ function PhotoGalleryContent({
     event.preventDefault();
     const canDrop =
       !search &&
+      !collection &&
       !viewerId &&
       !upload.isPending &&
       !document.querySelector('[data-slot="dialog-content"], [data-slot="sheet-content"]');
@@ -335,12 +241,10 @@ function PhotoGalleryContent({
     const next = new URLSearchParams(params);
     if (id) next.set('photo', id);
     else next.delete('photo');
-    const href = search
-      ? searchHref(next)
-      : photoGalleryHref(pathname, next, selectedTagsReady ? selectedTagNames : undefined);
+    const href = search ? searchHref(next) : `${pathname}${next.size ? `?${next}` : ''}`;
     if (search) updateGalleryHistory('photoSearchDepth', href, replace);
-    else if (albumId && galleryHistoryDepth('albumDepth'))
-      updateGalleryHistory('albumDepth', href, replace);
+    else if (backHref && galleryHistoryDepth('collectionDepth'))
+      updateGalleryHistory('collectionDepth', href, replace);
     else if (replace) router.replace(href, { scroll: false });
     else router.push(href, { scroll: false });
   };
@@ -383,11 +287,12 @@ function PhotoGalleryContent({
         <div className="min-w-0 flex-1 self-stretch">
           <PageHeader
             title={title ?? t('photos')}
-            backHref={albumId ? '/albums' : undefined}
-            onBackNavigate={albumId ? navigateBackFromAlbum : undefined}
+            backHref={backHref}
+            onBackNavigate={backHref ? navigateBackFromCollection : undefined}
             backButton={search ? <SearchExitButton iconOnly /> : undefined}
             center={
-              !selecting && photos.length > 0 && (
+              !selecting &&
+              photos.length > 0 && (
                 <div className={filterOpen && filterDesktop ? 'hidden xl:block' : undefined}>
                   <TimelineToggle />
                 </div>
@@ -555,7 +460,7 @@ function PhotoGalleryContent({
               </ActionToolbar>
             ) : (
               <ActionToolbar>
-                {search ? null : albumId ? (
+                {search || collection ? null : albumId ? (
                   <AddPhotosDialog albumId={albumId} albumTitle={title ?? t('albums')} compact />
                 ) : (
                   <UploadButton compact />
@@ -567,6 +472,14 @@ function PhotoGalleryContent({
               </ActionToolbar>
             )}
           </PageHeader>
+          {search && !!filter.draft.personIds?.length && !filterOpen && (
+            <div className="px-4 pb-2">
+              <SelectedPeople
+                ids={filter.draft.personIds}
+                onChange={(personIds) => filter.change({ ...filter.draft, personIds })}
+              />
+            </div>
+          )}
           {(search || filter.count > 0) && (!filterOpen || search) && (
             <output
               aria-live="polite"
@@ -616,22 +529,24 @@ function PhotoGalleryContent({
                         ? 'photoFilters.empty'
                         : 'emptyPhotos',
                   )}
-                  description={t(
-                    filter.count
-                      ? 'photoFilters.emptyHint'
-                      : search
-                        ? 'photoSearch.emptyHint'
-                        : 'emptyPhotosHint',
-                  )}
+                  description={
+                    collection && !filter.count
+                      ? undefined
+                      : t(
+                          filter.count
+                            ? 'photoFilters.emptyHint'
+                            : search
+                              ? 'photoSearch.emptyHint'
+                              : 'emptyPhotosHint',
+                        )
+                  }
                 >
                   {filter.count > 0 ? (
                     <Button variant="ghost" className="rounded-full" onClick={filter.reset}>
                       <RotateCcw data-icon="inline-start" />
-                      {t(
-                        search?.query.q ? 'photoSearch.resetFilters' : 'photoFilters.resetAll',
-                      )}
+                      {t(search?.query.q ? 'photoSearch.resetFilters' : 'photoFilters.resetAll')}
                     </Button>
-                  ) : search ? null : (
+                  ) : search || collection ? null : (
                     <>
                       {albumId && (
                         <AddPhotosDialog

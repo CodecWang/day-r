@@ -1,35 +1,85 @@
+import { act, fireEvent, render, renderHook } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
 import { photoListDtoSchema, type PhotoDto, type ThumbnailDto, type TaskDto } from '@day-r/dto';
-import { selectPreview } from '../src/lib/photo-previews';
+
+import { GET as proxyGet, POST as proxyPost } from '../src/app/api/v1/[...path]/route';
+import { FaceAvatar } from '../src/components/face-avatar';
+import { PhotoViewerLoading } from '../src/components/photo-viewer/photo-viewer-loading';
+import {
+  countPhotoFilters,
+  filterGroups,
+  modelsForCameraMakes,
+  parsePhotoFilters,
+  usePhotoFilters,
+} from '../src/hooks/use-photo-filters';
 import { ApiError, api, mergePhotoPages, nextPageOffset, request } from '../src/lib/api';
 import { formatExposureTime } from '../src/lib/exposure';
-import { useAppStore } from '../src/lib/store';
-import { taskPercentage } from '../src/lib/task-state';
+import { selectPreview } from '../src/lib/photo-previews';
+import { readPhotoSearch, withSearchFilters, withSearchQuery } from '../src/lib/photo-search';
 import { timelineEntryAtOffset } from '../src/lib/photo-timeline';
 import { getApiOrigin, getWebPort } from '../src/lib/server-config.mjs';
-import { GET as proxyGet, POST as proxyPost } from '../src/app/api/v1/[...path]/route';
-import { countPhotoFilters, filterGroups, modelsForCameraMakes, parsePhotoFilters, usePhotoFilters } from '../src/hooks/use-photo-filters';
-import { act, render, renderHook } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
-import { PhotoViewerLoading } from '../src/components/photo-viewer/photo-viewer-loading';
-import { readPhotoSearch, withSearchFilters, withSearchQuery } from '../src/lib/photo-search';
+import { useAppStore } from '../src/lib/store';
 import { parseTagNameList } from '../src/lib/tag-name-url';
+import { taskPercentage } from '../src/lib/task-state';
+
+it('falls back once to the small thumbnail when the medium tier was deduplicated', () => {
+  const face = {
+    personId: 'person01',
+    faceId: 'face0001',
+    photoId: 'photo001',
+    name: null,
+    x: 0.1,
+    y: 0.2,
+    width: 0.2,
+    height: 0.3,
+  };
+  const view = render(<FaceAvatar face={face} />);
+  const image = view.container.querySelector('img')!;
+  expect(image.src).toContain('photo001/thumbnails?type=md');
+  fireEvent.error(image);
+  expect(image.src).toContain('photo001/thumbnails?type=sm');
+  fireEvent.error(image);
+  expect(image.src).toContain('photo001/thumbnails?type=sm');
+  view.rerender(<FaceAvatar face={{ ...face, photoId: 'photo002' }} />);
+  expect(image.src).toContain('photo002/thumbnails?type=md');
+  view.unmount();
+});
+
+describe('photo search people URLs', () => {
+  it('preserves selected people across query changes', () => {
+    const params = new URLSearchParams(
+      'q=An&photo=photo001&personIds=person01&rating=4&personIds=person02',
+    );
+    const search = readPhotoSearch(withSearchQuery(params, { q: 'holiday' }));
+    expect(search?.draft).toEqual({ personIds: ['person01', 'person02'], rating: ['4'] });
+    expect(countPhotoFilters(search!.draft)).toBe(1);
+    expect(withSearchFilters(params, {}, []).toString()).toBe('q=holiday');
+  });
+
+  it('rejects malformed people links instead of dropping the restriction', () => {
+    expect(readPhotoSearch(new URLSearchParams('personIds=person01&personIds=bad'))).toBeNull();
+  });
+});
 
 describe('photo search tag URLs', () => {
-  it('replaces a text search with an escaped tag filter and retains unrelated filters', () => {
+  it('writes escaped tag filters without changing the search term', () => {
     const tagName = 'Family, friends\\2026';
-    const params = withSearchQuery(
-      new URLSearchParams('q=Family&photo=photo001&rating=5&untagged=true'),
-      {},
-      tagName,
+    const params = withSearchFilters(
+      new URLSearchParams('q=Family&untagged=true'),
+      { tagIds: ['tag00001'], rating: ['5'] },
+      [tagName],
     );
     expect(parseTagNameList(params.getAll('tags'))).toEqual([tagName]);
-    expect(params.has('q')).toBe(false);
-    expect(params.has('photo')).toBe(false);
+    expect(params.get('q')).toBe('Family');
     expect(params.has('untagged')).toBe(false);
     expect(params.get('rating')).toBe('5');
     const search = readPhotoSearch(params, ['tag00001']);
-    expect(search).toEqual({ query: {}, draft: { rating: ['5'], tagIds: ['tag00001'] } });
+    expect(search).toEqual({
+      query: { q: 'Family' },
+      draft: { rating: ['5'], tagIds: ['tag00001'] },
+    });
   });
 
   it('keeps tag filters on subsequent queries and clears them with the filter reset', () => {
@@ -41,13 +91,20 @@ describe('photo search tag URLs', () => {
     expect(params.has('tagIds')).toBe(false);
     expect(readPhotoSearch(params, ['tag00001', 'tag00002'])).toEqual({
       query: { q: 'old' },
-      draft: { tagIds: ['tag00001', 'tag00002'], tagMatch: 'all', rating: ['3'], ratingComparison: 'gte' },
+      draft: {
+        tagIds: ['tag00001', 'tag00002'],
+        tagMatch: 'all',
+        rating: ['3'],
+        ratingComparison: 'gte',
+      },
     });
     const updated = withSearchQuery(params, { q: 'new' });
     expect(parseTagNameList(updated.getAll('tags'))).toEqual(['旅行', '风景']);
     expect(updated.get('tagMatch')).toBe('all');
     expect(withSearchFilters(updated, {}, []).toString()).toBe('q=new');
-    expect(readPhotoSearch(new URLSearchParams('tags=旅行&untagged=true'), ['tag00001'])).toBeNull();
+    expect(
+      readPhotoSearch(new URLSearchParams('tags=旅行&untagged=true'), ['tag00001']),
+    ).toBeNull();
   });
 });
 
@@ -146,12 +203,16 @@ describe('photo filter requests', () => {
     ['gte', ['3', '4', '5']],
     ['eq', ['3']],
     ['lte', ['1', '2', '3']],
-  ] as const)('expands the %s star comparison into exact server-side values', (ratingComparison, rating) => {
-    expect(parsePhotoFilters({ rating: ['3'], ratingComparison })).toEqual({
-      success: true, data: { rating },
-    });
-    expect(parsePhotoFilters({ rating: ['6'], ratingComparison }).success).toBe(false);
-  });
+  ] as const)(
+    'expands the %s star comparison into exact server-side values',
+    (ratingComparison, rating) => {
+      expect(parsePhotoFilters({ rating: ['3'], ratingComparison })).toEqual({
+        success: true,
+        data: { rating },
+      });
+      expect(parsePhotoFilters({ rating: ['6'], ratingComparison }).success).toBe(false);
+    },
+  );
 
   it('keeps comparison-only drafts unrestricted and resets the operator with the group', () => {
     const { result, unmount } = renderHook(() => usePhotoFilters());
@@ -174,9 +235,14 @@ describe('photo filter requests', () => {
   it('keeps organization as one group and resets ratings, tag matching and untagged together', () => {
     const { result, unmount } = renderHook(() => usePhotoFilters());
     try {
-      act(() => result.current.change({
-        rating: ['unrated', '5'], tagIds: ['tag00001', 'tag00002'], tagMatch: 'all', cameraMake: ['Canon'],
-      }));
+      act(() =>
+        result.current.change({
+          rating: ['unrated', '5'],
+          tagIds: ['tag00001', 'tag00002'],
+          tagMatch: 'all',
+          cameraMake: ['Canon'],
+        }),
+      );
       expect(result.current.count).toBe(2);
       expect(result.current.filters).toMatchObject({ rating: ['5', 'unrated'], tagMatch: 'all' });
       act(() => result.current.resetGroup(filterGroups[0]));
@@ -190,17 +256,28 @@ describe('photo filter requests', () => {
   });
 
   it('sends incremental tag changes and explicit null ratings without replacing metadata', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ photoId: 'photo001', rating: null, tags: [] })))
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ photoId: 'photo001', rating: null, tags: [] })),
+      )
       .mockResolvedValueOnce(new Response('{"count":2}'));
     vi.stubGlobal('fetch', fetch);
     await api.photoAttributes('photo001', { rating: null });
-    await api.batchPhotoAttributes({ photoIds: ['photo001', 'photo002'], tags: { operation: 'remove', tagIds: ['tag00001'] } });
-    expect(fetch.mock.calls[0]).toMatchObject(['/api/v1/photos/photo001/attributes', {
-      method: 'PATCH', body: '{"rating":null}',
-    }]);
+    await api.batchPhotoAttributes({
+      photoIds: ['photo001', 'photo002'],
+      tags: { operation: 'remove', tagIds: ['tag00001'] },
+    });
+    expect(fetch.mock.calls[0]).toMatchObject([
+      '/api/v1/photos/photo001/attributes',
+      {
+        method: 'PATCH',
+        body: '{"rating":null}',
+      },
+    ]);
     expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toEqual({
-      photoIds: ['photo001', 'photo002'], tags: { operation: 'remove', tagIds: ['tag00001'] },
+      photoIds: ['photo001', 'photo002'],
+      tags: { operation: 'remove', tagIds: ['tag00001'] },
     });
   });
   it('offers only models of selected brands and deduplicates shared model names', () => {
@@ -238,17 +315,40 @@ describe('photo filter requests', () => {
     }
   });
   it('counts changed groups once regardless of their changed fields', () => {
-    const draft = { birthFrom: '2026-01-01', birthTo: '2026-02-01', isoMin: '100', isoMax: '800', cameraMake: ['Canon', 'Nikon'], cameraModel: ['EOS'], orientation: ['portrait', 'square'] };
+    const draft = {
+      birthFrom: '2026-01-01',
+      birthTo: '2026-02-01',
+      isoMin: '100',
+      isoMax: '800',
+      cameraMake: ['Canon', 'Nikon'],
+      cameraModel: ['EOS'],
+      orientation: ['portrait', 'square'],
+    };
     expect(countPhotoFilters(draft)).toBe(3);
     expect(parsePhotoFilters(draft)).toMatchObject({
-      success: true, data: { birthFrom: draft.birthFrom, birthTo: draft.birthTo, isoMin: 100, isoMax: 800, orientation: ['portrait', 'square'] },
+      success: true,
+      data: {
+        birthFrom: draft.birthFrom,
+        birthTo: draft.birthTo,
+        isoMin: 100,
+        isoMax: 800,
+        orientation: ['portrait', 'square'],
+      },
     });
     expect(parsePhotoFilters({ isoMin: '800', isoMax: '100' }).success).toBe(false);
   });
   it('resets an entire group, including invalid edits, without changing other groups', () => {
     const { result, unmount } = renderHook(() => usePhotoFilters());
     try {
-      act(() => result.current.change({ orientation: ['portrait'], cameraMake: ['Canon'], cameraModel: ['EOS'], isoMin: '800', isoMax: '100' }));
+      act(() =>
+        result.current.change({
+          orientation: ['portrait'],
+          cameraMake: ['Canon'],
+          cameraModel: ['EOS'],
+          isoMin: '800',
+          isoMax: '100',
+        }),
+      );
       expect(result.current.count).toBe(2);
       act(() => result.current.resetGroup(filterGroups[1]));
       expect(result.current.count).toBe(1);
@@ -262,12 +362,23 @@ describe('photo filter requests', () => {
   });
 
   it('serializes filters identically for album photos and timeline without undefined values', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ groups: [], total: 0, take: 10, skip: 0 })))
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ groups: [], total: 0, take: 10, skip: 0 })),
+      )
       .mockResolvedValueOnce(new Response('[]'));
     vi.stubGlobal('fetch', fetch);
-    const filters = { cameraModel: ['a & b,100%', 'EOS'], cameraMake: [], isoMin: 100, birthFrom: undefined };
-    await api.photos({ ...filters, orderBy: 'birthTime', order: 'desc', timeline: 'none', take: 10, skip: 0 }, 'album001');
+    const filters = {
+      cameraModel: ['a & b,100%', 'EOS'],
+      cameraMake: [],
+      isoMin: 100,
+      birthFrom: undefined,
+    };
+    await api.photos(
+      { ...filters, orderBy: 'birthTime', order: 'desc', timeline: 'none', take: 10, skip: 0 },
+      'album001',
+    );
     await api.photoTimeline({ ...filters, orderBy: 'birthTime', order: 'desc' }, 'album001');
     for (const [path] of fetch.mock.calls) {
       const url = new URL(String(path), 'http://localhost');
@@ -298,18 +409,29 @@ describe('continuous photo timeline', () => {
 describe('preview selection', () => {
   const thumbnails: ThumbnailDto[] = [320, 640, 1280, 2560].map((size, index) => ({
     type: (['sm', 'md', 'lg', 'xl'] as const)[index],
-    width: size * 0.75, height: size, size: 100,
-    format: 'avif', version: '0123456789abcdef',
+    width: size * 0.75,
+    height: size,
+    size: 100,
+    format: 'avif',
+    version: '0123456789abcdef',
   }));
   it('uses rendered dimensions, DPR and contain/cover cropping for portrait images', () => {
-    expect(selectPreview(thumbnails, { width: 220, height: 220, dpr: 2 }, 'contain')?.type).toBe('md');
-    expect(selectPreview(thumbnails, { width: 220, height: 220, dpr: 3 }, 'contain')?.type).toBe('lg');
-    expect(selectPreview(thumbnails, { width: 300, height: 220, dpr: 2 }, 'cover')?.type).toBe('lg');
+    expect(selectPreview(thumbnails, { width: 220, height: 220, dpr: 2 }, 'contain')?.type).toBe(
+      'md',
+    );
+    expect(selectPreview(thumbnails, { width: 220, height: 220, dpr: 3 }, 'contain')?.type).toBe(
+      'lg',
+    );
+    expect(selectPreview(thumbnails, { width: 300, height: 220, dpr: 2 }, 'cover')?.type).toBe(
+      'lg',
+    );
   });
   it('uses the maximum available preview for insufficient resolution, including small originals', () => {
     const small = [{ ...thumbnails[0], width: 90, height: 180 }];
     expect(selectPreview(small, { width: 1920, height: 1080, dpr: 2 }, 'contain')).toBe(small[0]);
-    expect(selectPreview(thumbnails, { width: 3840, height: 2160, dpr: 2 }, 'contain')?.type).toBe('xl');
+    expect(selectPreview(thumbnails, { width: 3840, height: 2160, dpr: 2 }, 'contain')?.type).toBe(
+      'xl',
+    );
     expect(selectPreview([], { width: 100, height: 100, dpr: 1 }, 'cover')).toBeUndefined();
   });
 });
@@ -334,16 +456,25 @@ describe('task progress and unread results', () => {
 
   it('keeps unread results without duplicating polls and acknowledges only viewed tasks', () => {
     const task: TaskDto = {
-      taskId: 'task0001', type: 'scan', status: 'completed',
-      total: 0, processed: 0, success: 0, failed: 0, skipped: 0,
-      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      taskId: 'task0001',
+      type: 'scan',
+      status: 'completed',
+      total: 0,
+      processed: 0,
+      success: 0,
+      failed: 0,
+      skipped: 0,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
     };
     const { notifyTasks, acknowledgeTasks } = useAppStore.getState();
     notifyTasks([task, { ...task, taskId: 'task0002', status: 'failed' }]);
     notifyTasks([task]);
     expect(useAppStore.getState().taskNotifications).toHaveLength(2);
     acknowledgeTasks(['task0001']);
-    expect(useAppStore.getState().taskNotifications.map((task) => task.taskId)).toEqual(['task0002']);
+    expect(useAppStore.getState().taskNotifications.map((task) => task.taskId)).toEqual([
+      'task0002',
+    ]);
   });
 });
 

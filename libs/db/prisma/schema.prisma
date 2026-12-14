@@ -71,8 +71,82 @@ model Photo {
   Exif         Exif?
   PhotoFile    PhotoFile[]
   Thumbnail    Thumbnail[]
+  Face         Face[]
+  FaceScan     FaceScan[]
 
   @@index([rating, birthTime, photoId], map: "Photo_rating_birthTime_photoId")
+}
+
+model FaceIndex {
+  id        Int      @id
+  enabled   Boolean  @default(false)
+  model     String   @default("standard") @db.VarChar(16)
+  active    String?  @db.VarChar(16)
+  standard  Boolean  @default(false)
+  light     Boolean  @default(false)
+  download  Boolean  @default(false)
+  uninstall Boolean  @default(false)
+  busy      Boolean  @default(false)
+  error     String?  @db.Text
+  revision  Int      @default(0)
+  Person    Person[]
+}
+
+model Person {
+  personId       String    @id @db.Char(8)
+  indexId        Int       @default(1)
+  Index          FaceIndex @relation(fields: [indexId], references: [id])
+  name           String?   @db.VarChar(64)
+  normalizedName String?   @db.VarChar(128)
+  hidden         Boolean   @default(false)
+  coverId        String?   @db.Char(8)
+  mergedInto     String?   @db.Char(8)
+  Target         Person?   @relation("Merge", fields: [mergedInto], references: [personId], onDelete: SetNull, onUpdate: NoAction)
+  Aliases        Person[]  @relation("Merge")
+  Face           Face[]
+
+  @@index([mergedInto])
+  @@index([hidden, normalizedName])
+}
+
+model Face {
+  faceId     String          @id @db.Char(8)
+  photoId    String          @db.Char(8)
+  personId   String          @db.Char(8)
+  x          Float
+  y          Float
+  width      Float
+  height     Float
+  quality    Float
+  landmarks  Json
+  manual     Boolean         @default(false)
+  Photo      Photo           @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
+  Person     Person          @relation(fields: [personId], references: [personId], onDelete: Cascade)
+  Embeddings FaceEmbedding[]
+
+  @@index([photoId, personId])
+  @@index([personId, quality])
+}
+
+model FaceEmbedding {
+  faceId String @db.Char(8)
+  model  String @db.VarChar(16)
+  vector Bytes  @db.Blob
+  Face   Face   @relation(fields: [faceId], references: [faceId], onDelete: Cascade)
+
+  @@id([faceId, model])
+  @@index([model])
+}
+
+model FaceScan {
+  photoId String  @db.Char(8)
+  model   String  @db.VarChar(16)
+  failed  Boolean @default(false)
+  empty   Boolean @default(false)
+  Photo   Photo   @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
+
+  @@id([photoId, model])
+  @@index([model, failed, empty])
 }
 
 model Tag {

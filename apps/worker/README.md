@@ -79,6 +79,12 @@ pnpm exec nx serve api
   Sharp's EXIF buffer, avoiding filesystem-reader compatibility issues on newer
   Node versions. Missing EXIF is valid; malformed EXIF is logged and the image
   is imported using filesystem dates.
+- **Face recognition:** when enabled and not blocked by a model error, completed
+  and partially successful scans and uploads schedule a separate `face-recognition`
+  task. The `photo-faces` queue processes outstanding photos locally, resuming
+  from MySQL after interruptions. A run with no new work completes with zero
+  items. Idle reconciliation checks never generate empty task history.
+  See [People](../../docs/product-specs/people.md) for model installation.
 - **Metadata refresh:** the independent `metadata-refresh` job updates indexed
   photos whose EXIF extraction version is outdated or absent. It reuses the
   ingestion extractor without rendering previews, modifying originals or

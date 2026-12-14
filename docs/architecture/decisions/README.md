@@ -13,6 +13,7 @@ Decision, Alternatives Considered, and Consequences.
 | --- | --- | --- | --- |
 | [0001](./0001-use-avif-for-photo-previews.md) | Use AVIF for photo previews | Accepted | 2026-12-11 |
 | [0002](./0002-use-four-photo-preview-size-tiers.md) | Use four photo-preview size tiers | Accepted | 2026-12-11 |
+| [0003](./0003-local-face-index.md) | Keep face recognition in the local worker | Accepted | 2026-12-14 |
 
 ## Supporting evidence
 

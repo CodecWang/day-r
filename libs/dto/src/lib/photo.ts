@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { idListSchema, idSchema, paginationDtoSchema, paginationSchema } from './common.js';
+import { faceSchema, personSchema } from './people.js';
 import { tagDtoSchema } from './tag.js';
 
 export const ratingSchema = z.number().int().min(1).max(5).nullable();
@@ -77,6 +78,7 @@ const filterFields = z.strictObject({
   fNumberMax: positiveNumber.optional(),
   rating: multiple(ratingFilterSchema),
   tagIds: multiple(idSchema).refine((ids) => !ids || ids.length <= 100),
+  personIds: multiple(idSchema).refine((ids) => !ids || (ids.length > 0 && ids.length <= 100)),
   tagMatch: z.enum(['any', 'all']).optional(),
   untagged: z.literal('true').optional(),
 });
@@ -113,6 +115,7 @@ export const photoSearchQuerySchema = z.strictObject({
 });
 export const photoSuggestionsQuerySchema = z.strictObject({ q: photoSearchTermSchema });
 export const photoSuggestionsDtoSchema = z.strictObject({
+  people: z.array(personSchema).max(3).optional(),
   tags: z.array(tagDtoSchema).max(3),
   albums: z.array(z.strictObject({ albumId: idSchema, title: z.string() })).max(3),
 });
@@ -120,8 +123,16 @@ const photoSortFields = {
   orderBy: z.enum(['createdAt', 'birthTime']).default('birthTime'),
   order: z.enum(['asc', 'desc']).default('desc'),
 } as const;
+const scopeFields = {
+  scopeTagId: idSchema.optional(),
+  scopePersonId: idSchema.optional(),
+};
+export type PhotoConditions = PhotoFilters &
+  PhotoSearchQuery &
+  Pick<PhotoListQuery, keyof typeof scopeFields>;
 export const photoListQuerySchema = paginationSchema
   .extend({
+    ...scopeFields,
     ...filterFields.shape,
     ...photoSearchQuerySchema.shape,
     ...photoSortFields,
@@ -131,7 +142,7 @@ export const photoListQuerySchema = paginationSchema
   .superRefine(validateFilterRanges);
 export const photoDeleteBodySchema = z.strictObject({ photoIds: idListSchema });
 export const photoTimelineQuerySchema = filterFields
-  .extend({ ...photoSortFields, ...photoSearchQuerySchema.shape })
+  .extend({ ...scopeFields, ...photoSortFields, ...photoSearchQuerySchema.shape })
   .superRefine(validateFilterRanges);
 export const photoTimelineDtoSchema = z.array(
   z.strictObject({
@@ -165,6 +176,7 @@ export const photoGroupDtoSchema = z.strictObject({
 export const photoGroupsDtoSchema = z.array(photoGroupDtoSchema);
 export const photoListDtoSchema = paginationDtoSchema.extend({ groups: photoGroupsDtoSchema });
 export const photoDetailDtoSchema = photoDtoSchema.extend({
+  people: z.array(faceSchema).optional(),
   files: z.array(
     z.strictObject({
       name: z.string().min(1),

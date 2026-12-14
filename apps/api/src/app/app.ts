@@ -8,6 +8,7 @@ import type { Database } from './database.ts';
 import { installErrorHandler } from './http-errors.ts';
 import { albumRoutes } from './routes/album.ts';
 import { ingestionRoutes } from './routes/ingestion.ts';
+import { peopleRoutes } from './routes/people.ts';
 import { photoRoutes } from './routes/photo.ts';
 import { settingRoutes } from './routes/setting.ts';
 import { storageRoutes } from './routes/storage.ts';
@@ -32,6 +33,10 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
   fastify.setValidatorCompiler(validatorCompiler);
   fastify.setSerializerCompiler(serializerCompiler);
   installErrorHandler(fastify);
+  await fastify.register(peopleRoutes, {
+    prefix: '/api/v1/people',
+    service: options.database.people,
+  });
   await fastify.register(tagRoutes, {
     prefix: '/api/v1/tags',
     service: createTagService(options.database),

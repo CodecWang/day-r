@@ -4,6 +4,12 @@ This library was generated with [Nx](https://nx.dev).
 
 ## Building
 
+Before deploying the people feature, back up the database and apply
+[`prisma/changes/add-people.sql`](./prisma/changes/add-people.sql) once to existing
+databases. Match the character set and collation of `Photo.photoId` before applying.
+These tables are required even with recognition disabled. See the
+[people spec](../../docs/product-specs/people.md) for offline operation.
+
 Run `nx build db` to build the library.
 
 Generate the Prisma client before building (no database connection required):

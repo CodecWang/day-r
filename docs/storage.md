@@ -19,6 +19,7 @@ directly.
 /volume1/.day-r/         # APP_DATA_ROOT; writable by API and worker
   uploads/<taskId>/      # temporary upload staging, not always safe to discard
   thumbnails/           # generated previews
+  models/               # optional verified face recognition weights
 /volume1/photos/         # storage root; may be read-only
   school/               # selected photoDirs entry; can receive uploads if writable
   2025/                 # another selected photoDirs entry

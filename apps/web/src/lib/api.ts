@@ -5,6 +5,13 @@ import {
   albumPhotosPatchResultSchema,
   type AlbumPhotosPatchBody,
   batchResultSchema,
+  facesPageSchema,
+  faceSettingsSchema,
+  peoplePageSchema,
+  personSchema,
+  type FaceAction,
+  type PersonAction,
+  type PeopleQuery,
   photoDetailDtoSchema,
   photoFilterOptionsDtoSchema,
   photoListDtoSchema,
@@ -107,6 +114,24 @@ export const thumbnailUrl = (id: string, thumbnail: Pick<ThumbnailDto, 'type' | 
   })}`;
 
 export const api = {
+  faceSettings: (signal?: AbortSignal) =>
+    request('/people/settings', faceSettingsSchema, { signal }),
+  changeFaceSettings: (body: FaceAction) =>
+    request('/people/settings', faceSettingsSchema, json('POST', body)),
+  people: (query: PeopleQuery, signal?: AbortSignal) =>
+    request(`/people?${queryString(query)}`, peoplePageSchema, { signal }),
+  faces: (id: string, skip: number, signal?: AbortSignal) =>
+    request(
+      `/people/${encodeURIComponent(id)}/faces?${queryString({ skip, take: 40 })}`,
+      facesPageSchema,
+      { signal },
+    ),
+  changePerson: (id: string, body: PersonAction) =>
+    request(
+      `/people/${encodeURIComponent(id)}`,
+      personSchema.pick({ personId: true }),
+      json('POST', body),
+    ),
   tags: (query: TagListQuery, signal?: AbortSignal) =>
     request(`/tags?${queryString(query)}`, tagListDtoSchema, { signal }),
   createTag: (name: string) => request('/tags', tagDtoSchema, json('POST', { name })),

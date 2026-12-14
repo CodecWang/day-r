@@ -2,14 +2,14 @@ import { z } from 'zod';
 
 import { idSchema, paginationDtoSchema, paginationSchema } from './common.js';
 
-export const taskTypeSchema = z.enum(['scan', 'upload', 'metadata-refresh']);
+export const taskTypeSchema = z.enum(['scan', 'upload', 'metadata-refresh', 'face-recognition']);
 
 export const taskParamsSchema = z.strictObject({ taskId: idSchema });
 export const taskAcceptedSchema = z.strictObject({ taskId: idSchema, jobId: idSchema });
 export const taskDtoSchema = z.strictObject({
   taskId: idSchema,
   type: taskTypeSchema,
-  status: z.enum(['pending', 'running', 'completed', 'partial', 'failed']),
+  status: z.enum(['pending', 'running', 'completed', 'partial', 'failed', 'cancelled']),
   total: z.number().int().nonnegative(),
   processed: z.number().int().nonnegative(),
   success: z.number().int().nonnegative(),

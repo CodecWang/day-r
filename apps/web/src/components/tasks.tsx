@@ -1,7 +1,15 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, CircleX, Clock3, LoaderCircle, TriangleAlert, Upload } from 'lucide-react';
+import {
+  Ban,
+  CircleCheck,
+  CircleX,
+  Clock3,
+  LoaderCircle,
+  TriangleAlert,
+  Upload,
+} from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -69,6 +77,11 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         ),
         client.invalidateQueries({ queryKey: ['tasks', 'history'] }),
         client.invalidateQueries({ queryKey: ['tasks', 'detail'] }),
+        ...(newResults.some((task) => task.type === 'face-recognition')
+          ? ['people', 'face-settings'].map((name) =>
+              client.invalidateQueries({ queryKey: [name] }),
+            )
+          : []),
       ]);
     }
     cursorRef.current = query.data.completionCursor;
@@ -95,6 +108,7 @@ export function TaskStatus({ status }: { status: TaskDto['status'] }) {
     completed: CircleCheck,
     partial: TriangleAlert,
     failed: CircleX,
+    cancelled: Ban,
   }[status];
   return (
     <span

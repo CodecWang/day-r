@@ -45,7 +45,7 @@ function AlbumCard({ album, compact = false }: { album: AlbumSummaryDto; compact
           )}
         </div>
         {!compact && (
-          <div className="space-y-1 px-2 py-3">
+          <div className="flex flex-col gap-1 px-1 py-2 sm:px-2">
             <h3 className="truncate text-sm font-medium">{album.title}</h3>
             <p className="text-xs text-muted-foreground">
               {t('photoCount', { count: album.photosCount })}
@@ -113,7 +113,7 @@ export default function AlbumsPage() {
         {groups.map((group) => (
           <section key={group.title} className="space-y-4">
             {group.title && <h2 className="text-sm font-medium">{group.title}</h2>}
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] sm:gap-x-4">
               {group.albums.map((album) => (
                 <AlbumCard key={album.albumId} album={album} />
               ))}

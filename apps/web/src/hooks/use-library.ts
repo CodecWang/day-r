@@ -12,8 +12,7 @@ import {
   tagNameSchema,
   type PhotoAttributesBody,
   type PhotoDetailDto,
-  type PhotoFilters,
-  type PhotoSearchQuery,
+  type PhotoConditions,
   type TagDto,
   type TagListQuery,
 } from '@day-r/dto';
@@ -26,11 +25,7 @@ export function usePhotoFilterOptions(albumId: string | undefined, enabled: bool
   });
 }
 
-export function usePhotos(
-  albumId?: string,
-  start = 0,
-  filters: PhotoFilters & PhotoSearchQuery = {},
-) {
+export function usePhotos(albumId?: string, start = 0, filters: PhotoConditions = {}) {
   const timeline = useAppStore((state) => state.timeline);
   const orderBy = useAppStore((state) => state.orderBy);
   const order = useAppStore((state) => state.order);
@@ -57,7 +52,7 @@ export function usePhotos(
   });
 }
 
-export function usePhotoTimeline(albumId?: string, filters: PhotoFilters & PhotoSearchQuery = {}) {
+export function usePhotoTimeline(albumId?: string, filters: PhotoConditions = {}) {
   const orderBy = useAppStore((state) => state.orderBy);
   const order = useAppStore((state) => state.order);
   return useQuery({
@@ -78,7 +73,7 @@ export function useAlbums(groupBy: 'none' | 'year' = 'none') {
 
 export function invalidateLibraryQueries(client: QueryClient) {
   return Promise.all(
-    ['photos', 'photo', 'albums', 'album', 'tags'].map((key) =>
+    ['photos', 'photo', 'albums', 'album', 'tags', 'people', 'face-settings'].map((key) =>
       client.invalidateQueries({ queryKey: [key] }),
     ),
   );

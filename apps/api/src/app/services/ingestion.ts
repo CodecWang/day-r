@@ -80,7 +80,7 @@ export function createIngestionService(
 
     async activity(since?: string) {
       const observedAt = new Date();
-      const status = { in: ['completed', 'partial', 'failed'] };
+      const status = { in: ['completed', 'partial', 'failed', 'cancelled'] };
       let boundary = since ? new Date(since) : undefined;
       if (!boundary) {
         const [lastFinished] = await tasks.list({

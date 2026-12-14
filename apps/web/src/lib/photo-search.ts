@@ -8,7 +8,7 @@ import { encodeTagNameList } from './tag-name-url';
 export const SEARCH_PATH = '/search';
 export const searchRouteKeys = ['q', 'photo'] as const;
 
-type GalleryDepthKey = 'photoSearchDepth' | 'albumDepth';
+type GalleryDepthKey = 'photoSearchDepth' | 'collectionDepth';
 
 export function galleryHistoryDepth(key: GalleryDepthKey) {
   const depth: unknown = window.history.state?.[key];
@@ -25,11 +25,15 @@ export function updateGalleryHistory(key: GalleryDepthKey, href: string, replace
   else window.history.pushState(state, '', href);
 }
 
-export function navigateBackFromAlbum(event: { preventDefault: () => void }) {
-  const depth = galleryHistoryDepth('albumDepth');
-  if (!depth) return;
-  event.preventDefault();
+export function returnFromCollection() {
+  const depth = galleryHistoryDepth('collectionDepth');
+  if (!depth) return false;
   window.history.go(-depth);
+  return true;
+}
+
+export function navigateBackFromCollection(event: { preventDefault: () => void }) {
+  if (returnFromCollection()) event.preventDefault();
 }
 
 export function searchHref(params: URLSearchParams) {
@@ -84,11 +88,7 @@ export function readPhotoSearch(params: URLSearchParams, tagIds: string[] = []) 
   return { query: search.data, draft };
 }
 
-export function withSearchFilters(
-  params: URLSearchParams,
-  draft: FilterDraft,
-  tagNames: string[],
-) {
+export function withSearchFilters(params: URLSearchParams, draft: FilterDraft, tagNames: string[]) {
   const next = new URLSearchParams();
   for (const key of searchRouteKeys) {
     for (const value of params.getAll(key)) next.append(key, value);
@@ -104,21 +104,14 @@ export function withSearchFilters(
   return next;
 }
 
-export function withSearchQuery(
-  params: URLSearchParams,
-  query: PhotoSearchQuery,
-  tagName?: string,
-) {
+export function withSearchQuery(params: URLSearchParams, query: PhotoSearchQuery) {
   for (const key of searchRouteKeys) params.delete(key);
   if (query.q) params.set('q', query.q);
-  if (tagName !== undefined) {
-    for (const key of ['tagIds', 'tagMatch', 'untagged']) params.delete(key);
-    params.set('tags', encodeTagNameList([tagName]));
-  }
   return params;
 }
 
 export const SearchFilterContext = createContext<{
+  markCollectionEntry: (href: string) => void;
   open: boolean;
   fromShell: boolean;
   shellTriggerRef: RefObject<HTMLButtonElement | null>;

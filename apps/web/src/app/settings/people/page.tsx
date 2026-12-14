@@ -1,0 +1,175 @@
+'use client';
+
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+
+import { FaceProgress } from '@/components/face-progress';
+import { ErrorNotice, Loading } from '@/components/feedback';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Separator } from '@/components/ui/separator';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useFaceAction, useFaceSettings } from '@/hooks/use-people';
+import type { FaceModel, FaceSettings } from '@day-r/dto';
+
+function ModelControls({ settings }: { settings: FaceSettings }) {
+  const t = useTranslations('recognition');
+  const common = useTranslations();
+  const [model, setModel] = useState<FaceModel>(settings.model);
+  const [confirm, setConfirm] = useState(false);
+  const mutation = useFaceAction();
+  const installed = settings.installed.includes(model);
+  const busy = settings.busy || mutation.isPending;
+  const enable = (download: boolean) => mutation.mutate({ action: 'enable', model, download });
+  return (
+    <>
+      <FaceProgress settings={settings} />
+      <FieldGroup>
+        <Field>
+          <FieldLabel>{t('model')}</FieldLabel>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            className="justify-start"
+            value={model}
+            aria-label={t('model')}
+            onValueChange={(value) => {
+              if (value === 'standard' || value === 'light') setModel(value);
+            }}
+          >
+            {(['standard', 'light'] as const).map((choice) => (
+              <ToggleGroupItem key={choice} value={choice}>
+                {t(choice)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <FieldDescription>
+            {t(installed ? 'installed' : 'missing')} · {t('platform')}
+          </FieldDescription>
+          <FieldDescription>
+            {t('source')}: OpenCV Zoo @ 48b10fa · YuNet 2023mar (MIT) + SFace 2021dec (Apache-2.0)
+          </FieldDescription>
+          <FieldDescription>{t('offline')}</FieldDescription>
+          <ul className="list-inside list-disc text-sm wrap-anywhere">
+            <li>face_detection_yunet_2023mar.onnx · 233 KB</li>
+            <li>
+              {model === 'standard'
+                ? 'face_recognition_sface_2021dec.onnx · 38.7 MB'
+                : 'face_recognition_sface_2021dec_int8.onnx · 9.9 MB'}
+            </li>
+          </ul>
+          {settings.active && settings.active !== model && (
+            <FieldDescription>{t('rebuild')}</FieldDescription>
+          )}
+        </Field>
+      </FieldGroup>
+      <div className="flex flex-wrap gap-2">
+        <Button className="rounded-full" disabled={busy} onClick={() => enable(false)}>
+          {t(installed ? 'enable' : 'verify')}
+        </Button>
+        {(!installed || settings.error) && (
+          <Button
+            className="rounded-full"
+            variant="outline"
+            disabled={busy}
+            onClick={() => enable(true)}
+          >
+            {t('download')}
+          </Button>
+        )}
+        {settings.enabled && (
+          <Button
+            className="rounded-full"
+            variant="outline"
+            disabled={mutation.isPending}
+            onClick={() => mutation.mutate({ action: 'disable' })}
+          >
+            {t('disable')}
+          </Button>
+        )}
+      </div>
+      {!confirm && <ErrorNotice error={mutation.error} />}
+      <Separator />
+      <p className="text-sm text-muted-foreground">{t('retention')}</p>
+      <div className="flex flex-wrap gap-2">
+        <Dialog
+          open={confirm}
+          onOpenChange={(open) => {
+            if (!mutation.isPending) {
+              mutation.reset();
+              setConfirm(open);
+            }
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button className="rounded-full" variant="destructive" disabled={mutation.isPending}>
+              {t('clear')}
+            </Button>
+          </DialogTrigger>
+          <DialogContent morphFrom="shell">
+            <DialogHeader>
+              <DialogTitle>{t('clear')}</DialogTitle>
+              <DialogDescription>{t('clearHint')}</DialogDescription>
+            </DialogHeader>
+            <ErrorNotice error={mutation.error} />
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button className="rounded-full" variant="ghost" disabled={mutation.isPending}>
+                  {common('cancel')}
+                </Button>
+              </DialogClose>
+              <Button
+                className="rounded-full"
+                variant="destructive"
+                disabled={mutation.isPending}
+                onClick={() =>
+                  mutation.mutate({ action: 'clear' }, { onSuccess: () => setConfirm(false) })
+                }
+              >
+                {t('clear')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        {!settings.enabled && (
+          <Button
+            className="rounded-full"
+            variant="outline"
+            disabled={busy}
+            onClick={() => mutation.mutate({ action: 'uninstall' })}
+          >
+            {t('uninstall')}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+export default function RecognitionPage() {
+  const settings = useFaceSettings();
+  const t = useTranslations('recognition');
+  return (
+    <section className="flex flex-col gap-6" aria-labelledby="recognition-title">
+      <header className="flex flex-col gap-2">
+        <h2 id="recognition-title" className="text-xl font-medium">
+          {t('title')}
+        </h2>
+        <p className="text-sm text-muted-foreground">{t('privacy')}</p>
+      </header>
+      {settings.isPending && <Loading />}
+      <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
+      {settings.data && <ModelControls settings={settings.data} />}
+    </section>
+  );
+}
