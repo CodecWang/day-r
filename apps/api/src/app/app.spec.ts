@@ -42,8 +42,8 @@ const photo = {
       size: 100,
       width: 200,
       height: 100,
-      format: 'webp',
-      filePath: '/private/thumbnails/image.webp',
+      format: 'avif',
+      filePath: '/private/thumbnails/image.avif',
     },
   ],
 };
@@ -128,12 +128,12 @@ function createTestDatabase() {
           {
             id: 1,
             photoId: photo.photoId,
-            filePath: '/private/thumbnails/image.webp',
+            filePath: '/private/thumbnails/image.avif',
             type: 'sm',
             size: 100,
             width: 200,
             height: 100,
-            format: 'webp',
+            format: 'avif',
             createdAt: photo.timelineAt,
             updatedAt: photo.timelineAt,
           },
@@ -1014,24 +1014,51 @@ describe('API', () => {
       vi.mocked(options.daos.thumbnail.findByPhotoIdAndType).mockResolvedValue({
         id: 1,
         photoId: 'photo001',
-        filePath: '../outside.webp',
+        filePath: '../outside.avif',
         type: 'md',
         size: 1,
         width: 1,
         height: 1,
-        format: 'webp',
+        format: 'avif',
         createdAt: new Date(),
         updatedAt: new Date(),
       });
       const response = await server.inject('/api/v1/photos/photo001/thumbnails');
       expect(response.statusCode).toBe(500);
-      expect(response.body).not.toContain('outside.webp');
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.body).not.toContain('outside.avif');
     });
 
-    it.each([
-      ['md', 'webp'],
-      ['xl', 'avif'],
-    ])('serves the stored %s preview as %s without requiring other tiers', async (type, format) => {
+    it('omits unsupported previews and refuses to validate them even with a wildcard', async () => {
+      const unsupported = {
+        ...photo.Thumbnail[0],
+        id: 1,
+        photoId: photo.photoId,
+        format: 'png',
+        filePath: 'old.png',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      vi.mocked(database.daos.photo.list).mockResolvedValue([
+        { ...photo, Thumbnail: [unsupported] },
+      ]);
+      const listed = photoListDtoSchema.parse((await server.inject('/api/v1/photos')).json());
+      expect(listed.groups[0].photos[0].thumbnails).toEqual([]);
+      vi.mocked(options.daos.thumbnail.findByPhotoIdAndType).mockResolvedValue(unsupported);
+      await mkdir(join(root, 'thumbnails'));
+      await writeFile(join(root, 'thumbnails', unsupported.filePath), 'not an AVIF');
+      const response = await server.inject({
+        url: '/api/v1/photos/photo001/thumbnails?type=sm',
+        headers: { 'if-none-match': '*' },
+      });
+      expect(response.statusCode).toBe(404);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers.etag).toBeUndefined();
+    });
+
+    it('never treats a replaceable AVIF path as immutable', async () => {
+      const type = 'xl';
+      const format = 'avif';
       await mkdir(join(root, 'thumbnails'));
       await writeFile(join(root, 'thumbnails', `preview.${format}`), 'encoded preview');
       vi.mocked(options.daos.thumbnail.findByPhotoIdAndType).mockResolvedValue({
@@ -1052,6 +1079,21 @@ describe('API', () => {
       expect(response.statusCode).toBe(200);
       expect(response.headers['content-type']).toBe(`image/${format}`);
       expect(response.body).toBe('encoded preview');
+      expect(response.headers['cache-control']).toBe('private, no-cache');
+      const etag = response.headers.etag;
+      expect(etag).toMatch(/^W\//);
+      const url = `/api/v1/photos/photo001/thumbnails?type=${type}`;
+      const headers = { 'if-none-match': String(etag) };
+      expect((await server.inject({ url, headers })).statusCode).toBe(304);
+      const path = join(root, 'thumbnails', `preview.${format}`);
+      await writeFile(path, 'replacement');
+      const replaced = await server.inject({ url, headers });
+      expect(replaced.statusCode).toBe(200);
+      expect(replaced.headers.etag).not.toBe(etag);
+      await rm(path);
+      const missing = await server.inject({ url, headers: { 'if-none-match': '*' } });
+      expect(missing.statusCode).toBe(404);
+      expect(missing.headers['cache-control']).toBe('no-store');
     });
   });
 
@@ -1528,7 +1570,7 @@ describe('API', () => {
         size: 100,
         width: 200,
         height: 100,
-        format: 'webp',
+        format: 'avif',
         version: expect.stringMatching(/^[a-f0-9]{16}$/),
       },
     ]);
@@ -1630,14 +1672,14 @@ describe('API', () => {
         type: 'sm',
         width: 200,
         height: 100,
-        format: 'webp',
+        format: 'avif',
       }),
     ]);
     expect(photos.body + albums.body).not.toContain('/private/');
     expect(photos.body + albums.body).not.toContain('filePath');
   });
 
-  it('changes cache versions when rescan replaces a legacy preview', async () => {
+  it('changes cache versions when a rebuild replaces a preview', async () => {
     const before = photoListDtoSchema.parse((await server.inject('/api/v1/photos')).json())
       .groups[0].photos[0].thumbnails[0];
     vi.mocked(database.daos.photo.list).mockResolvedValue([

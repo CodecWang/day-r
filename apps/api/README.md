@@ -88,7 +88,7 @@ All resource endpoints are under `/api/v1`.
 | GET    | `/photos/scan/:taskId`                | Read scan progress                                        |
 | POST   | `/photos/upload`                      | Stream multipart files and enqueue ingestion; returns 202 |
 | GET    | `/photos/upload/:taskId`              | Read upload progress                                      |
-| GET    | `/photos/:photoId/thumbnails?type=md` | Stream an sm/md/lg thumbnail                              |
+| GET    | `/photos/:photoId/thumbnails?type=md&v=<version>` | Stream an AVIF preview or revalidate it with ETag |
 | GET    | `/albums`                             | List/group albums with photo counts                       |
 | POST   | `/albums`                             | Create with `{ title, startDate?, endDate? }`; returns 201 |
 | DELETE | `/albums`                             | Delete albums by `{ albumIds }`                           |
@@ -291,7 +291,10 @@ Redis submission failure marks the task failed and returns 503; staged files
 are retained because Redis may have accepted an ambiguously failed request.
 Invalid multipart submissions are rejected with 400/413 and cleaned up.
 
-Thumbnail queries accept `sm`, `md` (default), or `lg`. Missing records/files
+Thumbnail queries accept `sm`, `md` (default), `lg` or `xl`. Matching versioned
+worker previews are privately cacheable for 24 hours. Unversioned or stale
+requests require revalidation. See [preview caching](../../docs/architecture/decisions/0004-private-preview-cache.md).
+Missing records/files
 return 404. Paths are confined to the thumbnail directory, including real-path
 checks; originals and internal paths are not exposed.
 

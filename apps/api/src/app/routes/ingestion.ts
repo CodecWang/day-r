@@ -201,18 +201,30 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
   api.get(
     '/:photoId/thumbnails',
     {
+      onRequest: async (_, reply) => {
+        reply.header('Cache-Control', 'no-store');
+      },
       schema: {
         params: photoParamsSchema,
         querystring: thumbnailQuerySchema,
-        response: { 200: z.instanceof(Readable), ...errorResponses },
+        response: { 200: z.instanceof(Readable), 304: z.undefined(), ...errorResponses },
       },
     },
     async (request, reply) => {
-      const { stream, contentType } = await service.thumbnail(
+      const preview = await service.thumbnail(
         request.params.photoId,
         request.query.type,
+        request.headers['if-none-match'],
       );
-      return reply.type(contentType).header('Cache-Control', 'private, no-cache').send(stream);
+      const immutable = preview.immutableVersion && request.query.v === preview.immutableVersion;
+      reply
+        .header('ETag', preview.etag)
+        .header(
+          'Cache-Control',
+          immutable ? 'private, max-age=86400, immutable' : 'private, no-cache',
+        );
+      if (!('stream' in preview)) return reply.code(304).send(undefined);
+      return reply.type('image/avif').send(preview.stream);
     },
   );
 };

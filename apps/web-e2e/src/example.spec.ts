@@ -26,7 +26,7 @@ const photo = (index: number, ratio = 1.5) => ({
       size: 100,
       width: Math.round(ratio * 240),
       height: 240,
-      format: 'webp',
+      format: 'avif',
       version: '1111111111111111',
     },
     {
@@ -34,7 +34,7 @@ const photo = (index: number, ratio = 1.5) => ({
       size: 400,
       width: Math.round(ratio * 240) * 4,
       height: 960,
-      format: 'webp',
+      format: 'avif',
       version: '2222222222222222',
     },
   ],

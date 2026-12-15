@@ -292,8 +292,8 @@ This does not disable HTTP/browser caching of versioned preview URLs.
 Previews are extra storage alongside originals, not replacements for them.
 Browsing, including fullscreen, uses only previews. If no candidate meets the
 display demand, the largest available preview is used, not an original-file
-fallback. Browsers must support AVIF for new resources; no second WebP set is
-generated. A fifth 4K tier remains out of scope.
+fallback. Browsers must support AVIF. The preview format does not restrict
+original image formats. A fifth 4K tier remains out of scope.
 
 Photo lists and details return `thumbnails`, with each candidate's `type`, byte
 `size`, actual `width`/`height`, `format`, and opaque `version`. Album lists return
@@ -313,8 +313,10 @@ not a historical-resource selector; the endpoint resolves the current stored
 candidate. Content-versioned AVIF filenames change the cache key when the
 encoded representation changes, without overwriting the old preview bytes.
 
-Existing WebP records remain readable using their stored format and dimensions;
-the frontend does not infer a size from `sm`/`md`/`lg`. Apply the
+Only AVIF previews are listed and served. If an older library contains other
+preview formats, run **Settings > Tasks > Advanced maintenance > Rebuild
+previews** with the originals mounted. Until rebuilt, those tiers are unavailable.
+Do not delete originals or clear the index. Apply the
 [schema upgrade](../libs/db/README.md) before deploying. New imports first
 publish `sm`. A separate maintenance job fills outdated versions (including
 pre-upgrade photos) and prioritizes pending photos opened in detail. Normal
@@ -329,6 +331,18 @@ Originals, photo IDs, album memberships, and cover IDs are kept.
 Keep the API, worker, and web application on the same release for the new
 candidate metadata contract; older API responses without candidate metadata are
 not the legacy-asset compatibility mechanism.
+
+### Preview HTTP caching
+
+Use the `type` and `version` advertised together by the API. For matching
+content-addressed previews the response is `private, max-age=86400, immutable`.
+Without `v`, with a stale `v`, or without a content-addressed filename, the
+response is `private, no-cache`. Clients can send `If-None-Match` with the
+previous `ETag`; a valid match returns 304 without image bytes. API errors use
+`no-store`. Reverse proxies must preserve these headers and query strings and
+must not enable shared caching. Disabling a source stops new API reads, **not**
+reuse of already fresh private copies for up to 24 hours. See
+[ADR 0004](architecture/decisions/0004-private-preview-cache.md) for the trade-off.
 
 For rationale and measurements, see
 [ADR 0001](./architecture/decisions/0001-use-avif-for-photo-previews.md),

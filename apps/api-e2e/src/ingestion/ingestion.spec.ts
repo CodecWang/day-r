@@ -393,12 +393,41 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
 
   const thumbnail = await request(`/photos/${first.photoId}/thumbnails?type=sm`);
   expect(thumbnail.status).toBe(200);
+  expect(thumbnail.headers.get('cache-control')).toBe('private, no-cache');
+  const listed = photoDetailDtoSchema.parse(
+    await (await request(`/photos/${first.photoId}`)).json(),
+  );
+  const version = listed.thumbnails.find((t) => t.type === 'sm')!.version;
+  const url = `/photos/${first.photoId}/thumbnails?type=sm&v=${version}`;
+  const cached = await request(url);
+  expect(cached.status).toBe(200);
+  expect(cached.headers.get('cache-control')).toBe('private, max-age=86400, immutable');
+  expect(cached.headers.get('etag')).toBe(`"${version}"`);
+  await cached.arrayBuffer();
+  const headers = { 'If-None-Match': `"old", W/"${version}"` };
+  const validated = await request(url, { headers });
+  expect(validated.status).toBe(304);
+  expect(validated.headers.get('etag')).toBe(`"${version}"`);
+  expect(validated.headers.get('cache-control')).toBe('private, max-age=86400, immutable');
+  expect((await validated.arrayBuffer()).byteLength).toBe(0);
+  const staleVersion = version === '0000000000000000' ? '1111111111111111' : '0000000000000000';
+  const stale = await request(`/photos/${first.photoId}/thumbnails?type=sm&v=${staleVersion}`, {
+    headers: { 'If-None-Match': `"${staleVersion}"` },
+  });
+  expect(stale.status).toBe(200);
+  expect(stale.headers.get('cache-control')).toBe('private, no-cache');
+  expect(stale.headers.get('etag')).toBe(`"${version}"`);
+  await stale.arrayBuffer();
   expect(thumbnail.headers.get('content-type')).toBe('image/avif');
   expect((await sharp(Buffer.from(await thumbnail.arrayBuffer())).metadata()).compression).toBe(
     'av1',
   );
   const taskCount = await prisma.queueTask.count();
   await configure(false);
+  const hidden = await request(url, { headers });
+  expect(hidden.status).toBe(404);
+  expect(hidden.headers.get('cache-control')).toBe('no-store');
+  expect(hidden.headers.has('etag')).toBe(false);
   expect((await request(`/photos/${first.photoId}`)).status).toBe(404);
   expect((await request(`/photos/${first.photoId}/thumbnails?type=sm`)).status).toBe(404);
   expect(photoListDtoSchema.parse(await (await request('/photos')).json()).total).toBe(0);

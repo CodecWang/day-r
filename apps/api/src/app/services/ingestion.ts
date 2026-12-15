@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { open, realpath, rm } from 'node:fs/promises';
+import { open, realpath, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import type { createDaos, SourceVersion } from '@day-r/db';
@@ -15,6 +15,7 @@ import {
 
 import type { Database } from '../database.ts';
 import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../http-errors.ts';
+import { previewVersion } from './photo-preview.ts';
 import type { StorageService } from './storage.ts';
 
 export interface IngestionOptions {
@@ -181,15 +182,32 @@ export function createIngestionService(
       return serializeTask(task);
     },
 
-    async thumbnail(photoId: string, type: string) {
+    async thumbnail(photoId: string, type: string, ifNoneMatch?: string) {
       const thumbnail = await options.daos.thumbnail.findByPhotoIdAndType(photoId, type);
-      if (!thumbnail) throw new NotFoundError('Thumbnail');
+      if (thumbnail?.format !== 'avif') throw new NotFoundError('Thumbnail');
       try {
         const root = await realpath(paths.thumbnails);
         const file = await realpath(resolveWithin(root, thumbnail.filePath));
         resolveWithin(root, file);
+        const version = previewVersion(thumbnail.filePath);
+        const immutable = /^[a-f0-9]{32}\/(sm|md|lg|xl)-[a-f0-9]{16}\.avif$/.test(
+          thumbnail.filePath,
+        );
+        // Only worker-generated content-addressed names guarantee immutable bytes.
+        let tag = `"${version}"`;
+        if (!immutable) {
+          const info = await stat(file, { bigint: true });
+          tag = `"${version}-${info.size}-${info.mtimeNs}-${info.ctimeNs}"`;
+        }
+        const etag = immutable ? tag : `W/${tag}`;
+        const cache = { etag, immutableVersion: immutable ? version : undefined };
+        if (
+          ifNoneMatch?.trim() === '*' ||
+          ifNoneMatch?.split(',').some((candidate) => candidate.trim().replace(/^W\//, '') === tag)
+        )
+          return cache;
         const handle = await open(file, 'r');
-        return { stream: handle.createReadStream(), contentType: `image/${thumbnail.format}` };
+        return { ...cache, stream: handle.createReadStream() };
       } catch (error) {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
           throw new NotFoundError('Thumbnail file');

@@ -170,7 +170,7 @@ export const thumbnailDtoSchema = z.strictObject({
   size: z.number().int().nonnegative(),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
-  format: z.string(),
+  format: z.literal('avif'),
   version: z.string().regex(/^[a-f0-9]{16}$/),
 });
 

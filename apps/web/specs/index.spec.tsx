@@ -730,7 +730,7 @@ describe('deployment ports and runtime API proxy', () => {
       vi.fn<typeof globalThis.fetch>().mockResolvedValue(
         new Response(new Uint8Array([0, 1, 2, 255]), {
           headers: {
-            'content-type': 'image/webp',
+            'content-type': 'image/avif',
             'content-length': '100',
             'content-encoding': 'gzip',
             'cache-control': 'public, max-age=60',
@@ -742,10 +742,33 @@ describe('deployment ports and runtime API proxy', () => {
       new Request('http://web.local/api/v1/photos/photo001/thumbnails?type=md'),
     );
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([0, 1, 2, 255]));
-    expect(response.headers.get('content-type')).toBe('image/webp');
+    expect(response.headers.get('content-type')).toBe('image/avif');
     expect(response.headers.get('cache-control')).toBe('public, max-age=60');
     expect(response.headers.has('content-length')).toBe(false);
     expect(response.headers.has('content-encoding')).toBe(false);
+  });
+
+  it('forwards preview validators and empty 304 responses without caching in Next', async () => {
+    const etag = '"0123456789abcdef"';
+    const cache = 'private, max-age=86400, immutable';
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(
+        new Response(null, { status: 304, headers: { etag, 'cache-control': cache } }),
+      );
+    vi.stubGlobal('fetch', fetch);
+    const response = await proxyGet(
+      new Request('http://web.local/api/v1/photos/photo001/thumbnails?type=sm&v=0123456789abcdef', {
+        headers: { 'if-none-match': etag },
+      }),
+    );
+    const options = fetch.mock.calls[0][1];
+    expect(new Headers(options?.headers).get('if-none-match')).toBe(etag);
+    expect(options?.cache).toBe('no-store');
+    expect(response.status).toBe(304);
+    expect(response.body).toBeNull();
+    expect(response.headers.get('etag')).toBe(etag);
+    expect(response.headers.get('cache-control')).toBe(cache);
   });
 
   it('reports unreachable API servers explicitly instead of returning success', async () => {

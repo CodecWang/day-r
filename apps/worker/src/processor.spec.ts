@@ -461,7 +461,7 @@ describe('image ingestion', () => {
   it('removes replaced previews only after persistence succeeds', async () => {
     await image();
     const media = join(directory, 'media');
-    const old = join(media, 'thumbnails', 'old.webp');
+    const old = join(media, 'thumbnails', 'old.avif');
     await mkdir(join(media, 'thumbnails'), { recursive: true });
     await writeFile(old, 'legacy preview');
     const repo = repository();
@@ -471,11 +471,11 @@ describe('image ingestion', () => {
         {
           id: 1,
           kind: 'thumbnail',
-          filePath: 'old.webp',
+          filePath: 'old.avif',
           createdAt: new Date(),
         },
       ]);
-      return { photoId: 'photo001', created: false, obsoleteThumbnails: ['old.webp'] };
+      return { photoId: 'photo001', created: false, obsoleteThumbnails: ['old.avif'] };
     });
     const run = createProcessor(
       repo,
