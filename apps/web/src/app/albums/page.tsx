@@ -117,7 +117,7 @@ export default function AlbumsPage() {
   const pinned = groups.flatMap((group) => group.albums).filter((album) => album.pinned);
   return (
     <div className="empty-page">
-      <PageHeader title={t('albums')}>
+      <PageHeader photoScrim title={t('albums')}>
         <ActionToolbar className="gap-1" disabled={query.isPending}>
           <AlbumTitleDialog />
           <SelectField

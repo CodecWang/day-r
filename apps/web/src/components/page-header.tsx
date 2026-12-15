@@ -5,10 +5,15 @@ import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 
+import { cn } from '@/lib/utils';
+
 import { IconButton } from './icon-button';
+
+import styles from './page-header.module.css';
 
 export function PageHeader({
   title,
+  photoScrim,
   subtitle,
   backHref,
   onBackNavigate,
@@ -17,6 +22,7 @@ export function PageHeader({
   children,
 }: {
   title: string;
+  photoScrim?: boolean;
   subtitle?: React.ReactNode;
   backHref?: string;
   onBackNavigate?: React.ComponentProps<typeof Link>['onNavigate'];
@@ -30,9 +36,13 @@ export function PageHeader({
     <m.header
       layout
       layoutRoot
-      className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 px-3 py-2 sm:px-4"
+      className={cn(
+        'sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 px-3 py-2 sm:px-4',
+        photoScrim && styles.galleryHeader,
+      )}
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className={cn('flex min-w-0 items-center gap-2', photoScrim && 'relative')}>
+        {photoScrim && <div aria-hidden="true" className={styles.scrim} />}
         {backButton}
         {backHref && (
           <IconButton label={t('back')} asChild>
@@ -45,7 +55,11 @@ export function PageHeader({
           <h1 className="truncate text-base font-medium sm:text-xl" title={title}>
             {title}
           </h1>
-          {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+          {subtitle && (
+            <p className={cn('text-xs', photoScrim ? 'text-foreground' : 'text-muted-foreground')}>
+              {subtitle}
+            </p>
+          )}
         </div>
       </div>
       {center && <div className="absolute left-1/2 hidden -translate-x-1/2 md:block">{center}</div>}

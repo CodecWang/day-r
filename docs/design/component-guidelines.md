@@ -758,6 +758,13 @@ Keep the ungrouped grid free of year controls.
   existing material-aware panels. Do not duplicate their blur or color values.
 - Respect the user's glass/solid preference, including preview cards that show
   each material independently.
+- Fade a faint tint and blur from top to bottom across sticky photo gallery
+  and album list headers, independent of the material preference. Layer a
+  soft local fade over it sized to the title and back action.
+  Keep the upper-left corner inside the local fade. Tie opacity to the initial
+  scroll distance, settling the base slightly before the title layer without
+  moving the text or changing the scrim's size.
+  Keep it static for reduced motion and without scroll-driven animation support.
 - For changes to these surfaces, check both glass and solid materials, including
   the viewer's local dark theme and nested overlays. Exercise toolbar-to-panel
   transitions when changing their geometry.

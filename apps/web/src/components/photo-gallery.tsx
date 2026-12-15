@@ -322,6 +322,7 @@ function PhotoGalleryContent({
           )}
         >
           <PageHeader
+            photoScrim
             title={title ?? t('photos')}
             subtitle={subtitle}
             backHref={backHref}
