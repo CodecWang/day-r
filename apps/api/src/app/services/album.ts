@@ -53,6 +53,12 @@ async function requireAlbum(dao: ApiDaos, albumId: string) {
 }
 
 export function createAlbumService(database: Database) {
+  async function requirePhotos(dao: ApiDaos, photoIds: string[]) {
+    if (photoIds.length && (await dao.photo.lockByPhotoIds(photoIds)).length !== photoIds.length) {
+      throw new NotFoundError('Photo');
+    }
+  }
+
   return {
     async list(query: AlbumListQuery): Promise<AlbumListDto> {
       const featuredOnly = query.scope === 'featured';
@@ -122,12 +128,16 @@ export function createAlbumService(database: Database) {
     },
 
     async setCover(albumId: string, photoId: string | null): Promise<AlbumDto> {
-      return albumDto(await database.daos.album.setCover(albumId, photoId));
+      return database.transaction(async (dao) => {
+        if (photoId) await requirePhotos(dao, [photoId]);
+        return albumDto(await dao.album.setCover(albumId, photoId));
+      });
     },
 
     addPhotos(albumId: string, photoIds: string[]): Promise<BatchResult> {
       return database.transaction(async (dao) => {
         await requireAlbum(dao, albumId);
+        await requirePhotos(dao, photoIds);
         const result = await dao.album.addPhotos(albumId, photoIds);
         await dao.album.setCover(albumId, photoIds[0]);
         return result;
@@ -148,6 +158,7 @@ export function createAlbumService(database: Database) {
     patchPhotos(albumId: string, body: AlbumPhotosPatchBody): Promise<AlbumPhotosPatchResult> {
       return database.transaction(async (dao) => {
         const album = await requireAlbum(dao, albumId);
+        await requirePhotos(dao, body.addPhotoIds);
         const added = body.addPhotoIds.length
           ? await dao.album.addPhotos(albumId, body.addPhotoIds)
           : { count: 0 };

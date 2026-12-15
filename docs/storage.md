@@ -6,13 +6,13 @@
 | ----------- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Deployment  | `APP_DATA_ROOT`      | One absolute **runtime** directory shared by API and worker; application cache and temporary upload staging |
 | Deployment  | `STORAGE_DIRS`       | JSON array of `{ "path": "/absolute/root" }`; the directory browsing and scanning allowlist                 |
-| Application | Settings `photoDirs` | Zero or more absolute content-source paths visible to the API and worker, selected after startup            |
+| Application | `/content-sources` | Zero or more absolute content-source paths visible to the API and worker, selected after startup            |
 
 All configured paths are used directly; there is no host-to-runtime path
 mapping. API and worker must use the same paths and see the same mounts.
 
 The configured `path` is the canonical identifier used by API responses, saved
-`photoDirs`, and queued scan jobs. The browser never reads the NAS filesystem
+content sources, and queued scan jobs. The browser never reads the NAS filesystem
 directly.
 
 ```text
@@ -21,8 +21,8 @@ directly.
   thumbnails/           # generated previews
   models/               # optional verified face recognition weights
 /volume1/photos/         # storage root; may be read-only
-  school/               # selected photoDirs entry; can receive uploads if writable
-  2025/                 # another selected photoDirs entry
+  school/               # enabled source; can receive uploads if writable
+  2025/                 # another source
 /volume1/family/         # available storage root; need not be selected
 ```
 
@@ -94,7 +94,7 @@ All paths below are relative to `/api/v1`:
 
 - `GET /storage/roots` returns
   `{ "roots": [{ "path": "/volume1/photos" }, { "path": "/volume1/family" }] }`.
-  This reads deployment configuration, not `photoDirs`, and reveals no container
+  This reads deployment configuration, not `sources`, and reveals no container
   paths or application data location.
 - `GET /storage/directories?path=%2Fvolume1%2Fphotos` returns immediate child
   directories:
@@ -102,10 +102,14 @@ All paths below are relative to `/api/v1`:
   Directories are sorted by name. Only directories
   are listed, not files. At a root `parent` is `null`; elsewhere it stays within
   that root. Roots must be selected through `/storage/roots`, not by browsing `/`.
-- `PUT /settings` with
-  `{ "photoDirs": ["/volume1/photos/school", "/volume1/photos/2025"] }`
-  validates every source before the atomic database write. Other settings keep
-  their existing semantics. `photoDirs: []` clears sources; `null` is invalid.
+- `PUT /content-sources` with
+  `{ "sources": [{"path":"/volume1/photos/school","enabled":true,"exclusions":["temp"]}], "sourceVersions":[] }`
+  configures a first source. New directories must be accessible. For edits, send
+  the complete desired list with existing IDs and revisions (omit the read-only
+  `lastScannedAt`), plus `sourceVersions`
+  containing `{id, revision}` for every source from the last read (including
+  removed entries). A stale snapshot returns 409; reload before retrying.
+  `sources: []` clears sources; `null` is invalid. See [content sources](product-specs/content-sources.md).
   Saved sources must not overlap. The directory picker disables already-added
   directories and children covered by an existing parent, while keeping them
   browsable. Selecting a parent of existing sources requires confirmation and
@@ -113,19 +117,19 @@ All paths below are relative to `/api/v1`:
   sources and indexed photos still covered by the new parent are kept. Original
   files are never deleted. The API rejects
   overlapping submissions rather than silently deleting or merging entries.
-  Legacy overlapping settings remain readable and scannable.
-  A successful update returns `{ "settings": { ... }, "cleanupPending": 0 }`.
+  A successful update returns `{ "sources": [...], "cleanupPending": 0 }`.
   Removing a source detaches indexed paths no longer covered by any remaining
   source, removes newly orphaned photos and their database associations, and
   then synchronously reclaims their generated previews. A nonzero
   `cleanupPending` reports file-reclamation failures after the settings/index
   transaction committed; it does not mean the settings were rolled back.
-- `GET /settings` continues returning the saved settings, including `photoDirs`.
-- `POST /photos/scan` requires nonempty `photoDirs`, rechecks their availability
+- `GET /content-sources` returns `{ "sources": [...] }` with IDs,
+  revisions, paths, enabled flags, relative exclusions and `lastScannedAt`.
+- `POST /photos/scan` requires enabled sources, rechecks their availability
   and boundaries, and enqueues configured paths. Workers revalidate them using
   their own allowlist before reading. Saving settings does not start
   a scan. Removing sources does remove indexes that have no remaining source.
-  An omitted body or `{}` scans all sources. An optional request
+  An omitted body or `{}` scans all enabled sources. An optional request
   `{ "photoDirs": ["/volume1/photos/school"] }` scans only those exact configured
   entries. Empty or unconfigured selections are rejected. Unselected offline
   sources do not block individual scans. Jobs recheck current configured
@@ -133,7 +137,7 @@ All paths below are relative to `/api/v1`:
   its previously queued jobs fail rather than reinsert removed indexes.
 - `POST /photos/upload` requires a multipart `targetDir` field containing an
   existing writable absolute path equal to or inside a currently configured
-  `photoDirs` entry. Being inside a storage root alone is insufficient. The API
+  enabled source outside ignored directories. Being inside a storage root alone is insufficient. The API
   checks this before enqueueing, and the worker rechecks against current settings
   when processing. There is no implicit default directory. Source removal or
   permission changes can cause queued uploads to fail; staging is then retained.
@@ -170,10 +174,10 @@ All paths below are relative to `/api/v1`:
 
 ## Synchronous index and resource cleanup
 
-The first version uses the existing database schema. It adds no source registry,
-deletion table, persistent source revision, scheduled GC, or separate cleanup
-queue. Index deletion and file reclamation run in the scan/source-update
-operation itself.
+Scan, upload and metadata jobs snapshot source IDs and revisions. Disabling a
+source or changing exclusions invalidates old work without pruning its index.
+Index deletion and file reclamation run in the scan/source-removal operation
+itself, with no separate cleanup queue.
 
 After a complete, error-free scan, the worker checks indexed paths within only
 the scanned roots. Confirmed missing paths are detached. Root identity and

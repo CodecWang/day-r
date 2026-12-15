@@ -61,7 +61,7 @@ other API, worker, or concurrent test run may share it. The fixed prefix does
 not isolate test jobs from other jobs in the same Redis database.
 It is not included in the health smoke target or workspace unit-test runs.
 Fixtures clean up their own task/photo/album records and temporary files.
-The `photoDirs` setting is used in this dedicated test database, so do not
+The test replaces the content source list in this dedicated database, so do not
 share the database with concurrent unrelated test runs. Test infrastructure
 containers are managed externally, not by the test target.
 

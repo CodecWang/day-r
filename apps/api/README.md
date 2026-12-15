@@ -97,8 +97,8 @@ All resource endpoints are under `/api/v1`.
 | GET    | `/albums/:albumId/photos`             | List/group photos restricted to that album                |
 | POST   | `/albums/:albumId/photos`             | Add `{ photoIds }` and use the first as cover             |
 | DELETE | `/albums/:albumId/photos`             | Remove `{ photoIds }` memberships                         |
-| GET    | `/settings`                           | Read settings as a JSON object                            |
-| PUT    | `/settings`                           | Atomically upsert the supplied JSON key/value pairs       |
+| GET    | `/content-sources`                    | Read the configured sources and revisions                 |
+| PUT    | `/content-sources`                    | Atomically replace the source list                        |
 | GET    | `/storage/roots`                      | List deployment-allowed host storage roots                |
 | GET    | `/storage/directories?path=...`       | Browse immediate child directories within one root        |
 
@@ -207,18 +207,11 @@ Attributes are database-only organization data, not metadata overrides or
 EXIF/XMP writes. Apply the [database change](../../libs/db/README.md#applying-the-database-change)
 before deploying this API.
 
-Settings are a JSON object such as `{ "photoDirs": ["/photos"], "theme": "dark" }`.
-Each key contains 1–32 characters; a write accepts 1–100 keys. Unspecified keys
-are preserved, and `null` is a stored value, not deletion (except `photoDirs`,
-which must be an array). `photoDirs: []` clears content sources; nonempty entries
-must be readable directories within configured storage roots. All sources are
-validated before any setting is written. Values are JSON-encoded
-in the database. Invalid stored JSON is logged and produces 500 rather than
-silently returning an inconsistent type.
-Saving a list containing both parent and child content-source directories
-returns 400 without writing any settings. Clients replacing child sources with
-a parent must send the complete final nonoverlapping list in one settings write.
-Existing overlapping configurations can still be read and scanned.
+`GET /content-sources` returns `{ "sources": [...] }`. `PUT /content-sources`
+requires the complete nonoverlapping list (up to 100 sources) and a
+`sourceVersions` snapshot. A stale snapshot returns 409. Do not send read-only
+`lastScannedAt` or arbitrary keys. The response includes the updated sources
+and `cleanupPending`. See [storage](../../docs/storage.md) for examples.
 
 ## Transactions and errors
 
@@ -227,7 +220,7 @@ Existing overlapping configurations can still be read and scanned.
 - Deleting photos first clears album cover references in the same transaction.
   Related database rows follow the schema's cascade rules; files on disk are
   not deleted.
-- Settings batches are committed atomically.
+- Source changes and index updates are committed atomically.
 - Explicit cover changes follow the database foreign key and do not require
   the photo to be an album member.
 
@@ -244,14 +237,14 @@ are logged and return a generic 500 without database details.
 
 ## Scan and upload
 
-Set `photoDirs` to a nonempty array of absolute filesystem paths visible to the
+Configure enabled content sources with absolute filesystem paths visible to the
 API and worker, inside
 `STORAGE_DIRS` before scanning:
 
 ```sh
-curl -X PUT http://127.0.0.1:1225/api/v1/settings \
+curl -X PUT http://127.0.0.1:1225/api/v1/content-sources \
   -H 'Content-Type: application/json' \
-  -d '{"photoDirs":["/absolute/path/to/photos"]}'
+  -d '{"sources":[{"path":"/absolute/path/to/photos","enabled":true,"exclusions":[]}],"sourceVersions":[]}'
 curl -X POST http://127.0.0.1:1225/api/v1/photos/scan
 curl -X POST http://127.0.0.1:1225/api/v1/photos/upload \
   -F 'files=@/absolute/path/to/image.jpg' \
@@ -259,7 +252,7 @@ curl -X POST http://127.0.0.1:1225/api/v1/photos/upload \
   -F 'albumIds=["album001"]'
 ```
 
-With no request body (or `{}`), scanning includes every configured source.
+With no request body (or `{}`), scanning includes every enabled source except ignored subtrees.
 To scan a subset, send `{ "photoDirs": ["/absolute/path/to/photos"] }`.
 Each entry must exactly match a configured content source; arbitrary subpaths
 cannot bypass source selection. Empty subsets and unknown fields return 400.
@@ -273,7 +266,7 @@ and at most one optional `albumIds` field containing a JSON array
 buffering entire uploads. Image validity is determined asynchronously by the
 worker, not by trusting the client-provided MIME type or filename.
 The upload destination must already exist, be writable, and be equal to or
-inside a currently configured `photoDirs` entry. API and worker both enforce
+inside an enabled source and outside ignored directories. API and worker both enforce
 this. There is no default destination; clients omitting `targetDir` receive 400.
 Only staging and thumbnails live in `APP_DATA_ROOT`; uploaded originals are
 persisted directly in the selected content source, without overwriting existing

@@ -1,5 +1,5 @@
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
-import { afterAll, afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   createAlbumDao,
@@ -7,7 +7,6 @@ import {
   createDaos,
   createExifDao,
   createPhotoDao,
-  createSettingDao,
   createTagDao,
   PrismaClient,
   type AlbumListOptions,
@@ -28,6 +27,22 @@ function createClient() {
 
 const client = createClient();
 const transactionClient = createClient();
+const files = { OR: [{ sourceId: 1, Source: { enabled: true, revision: 1 }, NOT: [] }] };
+const visible = { PhotoFile: { some: files } };
+
+beforeEach(() => {
+  const source = {
+    id: 1,
+    path: '/photos',
+    enabled: true,
+    revision: 1,
+    lastScannedAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    Exclusions: [],
+  };
+  vi.spyOn(client.contentSource, 'findMany').mockResolvedValue([source]);
+});
 
 const previewSelect = {
   photoId: true,
@@ -62,12 +77,27 @@ afterAll(async () => {
 });
 
 describe('DAO', () => {
+  it('rechecks visibility for previews after a configuration change', async () => {
+    const findFirst = vi.spyOn(client.thumbnail, 'findFirst').mockResolvedValue(null);
+    const dao = createDaos(client);
+    await dao.thumbnail.findByPhotoIdAndType('photo001', 'sm');
+    expect(findFirst).toHaveBeenLastCalledWith({
+      where: { photoId: 'photo001', type: 'sm', Photo: visible },
+    });
+    vi.mocked(client.contentSource.findMany).mockResolvedValue([]);
+    await dao.thumbnail.findByPhotoIdAndType('photo001', 'sm');
+    expect(findFirst).toHaveBeenLastCalledWith({
+      where: { photoId: 'photo001', type: 'sm', Photo: { PhotoFile: { some: { OR: [] } } } },
+    });
+  });
+
   it('reads assigned photo tags in association-time order with stable same-second ties', async () => {
     const findUnique = vi.spyOn(client.photo, 'findUnique').mockResolvedValue(null);
     await createPhotoDao(client).findByPhotoId('photo001');
     expect(findUnique).toHaveBeenCalledExactlyOnceWith({
-      where: { photoId: 'photo001' },
+      where: { photoId: 'photo001', ...visible },
       include: expect.objectContaining({
+        PhotoFile: { where: files },
         PhotoTag: {
           select: { Tag: { select: { tagId: true, name: true } } },
           orderBy: [{ createdAt: 'asc' }, { tagId: 'asc' }],
@@ -77,20 +107,39 @@ describe('DAO', () => {
   });
 
   it('orders paginated tags by library usage with stable ties while keeping album counts scoped', async () => {
-    const findMany = vi.spyOn(client.tag, 'findMany').mockResolvedValue([]);
-    const where = { tagId: { notIn: ['tag00001'] } };
-    await createTagDao(client).list(where, 10, 5, 'album001');
-    expect(findMany).toHaveBeenCalledExactlyOnceWith({
-      where,
-      skip: 10,
-      take: 5,
-      orderBy: [{ PhotoTag: { _count: 'desc' } }, { normalizedName: 'asc' }, { tagId: 'asc' }],
+    const tag = (name: string, count: number) => ({
+      id: count,
+      name,
+      tagId: name,
+      normalizedName: name,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      _count: { PhotoTag: count },
+    });
+    const findMany = vi
+      .spyOn(client.tag, 'findMany')
+      .mockResolvedValueOnce([tag('a', 1), tag('b', 3), tag('c', 3)])
+      .mockResolvedValueOnce([tag('c', 2)]);
+    const some = { Photo: { AlbumPhoto: { some: { albumId: 'album001' } } } };
+    const where = { PhotoTag: { some } };
+    const result = await createTagDao(client).list(where, 1, 1, 'album001');
+    expect(result).toMatchObject([{ tagId: 'c', _count: { PhotoTag: 2 } }]);
+    expect(findMany).toHaveBeenNthCalledWith(1, {
+      where: { PhotoTag: { some: { AND: [some, { Photo: visible }] } } },
+      orderBy: [{ normalizedName: 'asc' }, { tagId: 'asc' }],
       select: {
         tagId: true,
         name: true,
+        _count: { select: { PhotoTag: { where: { Photo: visible } } } },
+      },
+    });
+    expect(findMany).toHaveBeenNthCalledWith(2, {
+      where: { tagId: { in: ['c'] } },
+      select: {
+        tagId: true,
         _count: {
           select: {
-            PhotoTag: { where: { Photo: { AlbumPhoto: { some: { albumId: 'album001' } } } } },
+            PhotoTag: { where: { Photo: { AND: visible, ...some.Photo } } },
           },
         },
       },
@@ -126,7 +175,7 @@ describe('DAO', () => {
     });
     expect(groupBy).toHaveBeenCalledExactlyOnceWith({
       by: ['cameraMake', 'cameraModel', 'iso', 'exposureTime', 'fNumber'],
-      where: { Photo: where },
+      where: { Photo: { AND: [visible, where] } },
     });
   });
 
@@ -134,7 +183,7 @@ describe('DAO', () => {
     const findMany = vi.spyOn(client.albumPhoto, 'findMany').mockResolvedValue([]);
     await createAlbumDao(client).findPhotoIds('album001', ['photo001', 'photo002']);
     expect(findMany).toHaveBeenCalledExactlyOnceWith({
-      where: { albumId: 'album001', photoId: { in: ['photo001', 'photo002'] } },
+      where: { albumId: 'album001', photoId: { in: ['photo001', 'photo002'] }, Photo: visible },
       select: { photoId: true },
     });
   });
@@ -160,8 +209,8 @@ describe('DAO', () => {
         startDate: true,
         endDate: true,
         createdAt: true,
-        _count: { select: { AlbumPhoto: true } },
-        Photo: { select: previewSelect },
+        _count: { select: { AlbumPhoto: { where: { Photo: visible } } } },
+        Photo: { where: visible, select: previewSelect },
       },
     });
     expectTypeOf(result).toEqualTypeOf<
@@ -196,7 +245,7 @@ describe('DAO', () => {
     expect(findMany).toHaveBeenCalledExactlyOnceWith({
       where: {
         AlbumPhoto: { some: { albumId: 'album001' } },
-        AND: where,
+        AND: { AND: [visible, where] },
       },
       orderBy: { birthTime: 'desc' },
       take: 20,
@@ -213,7 +262,7 @@ describe('DAO', () => {
     expect(findMany).toHaveBeenCalledExactlyOnceWith({
       where: {
         AlbumPhoto: { some: { albumId: 'album001' } },
-        AND: undefined,
+        AND: visible,
       },
       select: { ...previewSelect, createdAt: true },
     });
@@ -227,7 +276,7 @@ describe('DAO', () => {
     });
 
     expect(findMany).toHaveBeenCalledExactlyOnceWith({
-      where: { AlbumPhoto: { some: { albumId: 'album001' } } },
+      where: { AND: [visible, { AlbumPhoto: { some: { albumId: 'album001' } } }] },
       select: { createdAt: true },
     });
   });
@@ -280,7 +329,7 @@ describe('DAO', () => {
     await createAlbumDao(client).removePhotos('album001', ['photo001']);
 
     expect(removePhotos).toHaveBeenCalledExactlyOnceWith({
-      where: { albumId: 'album001', photoId: { in: ['photo001'] } },
+      where: { albumId: 'album001', photoId: { in: ['photo001'] }, Photo: visible },
     });
     expect(deletePhotos).not.toHaveBeenCalled();
   });
@@ -305,43 +354,7 @@ describe('DAO', () => {
     ).resolves.toBeNull();
 
     expect(findUnique).toHaveBeenCalledExactlyOnceWith({
-      where: { albumId_photoId: { albumId: 'album001', photoId: 'photo001' } },
-    });
-  });
-
-  it.each(['value', null])('upserts setting values, including %s', async (value) => {
-    const setting = {
-      id: 1,
-      key: 'theme',
-      value,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    const upsert = vi.spyOn(client.setting, 'upsert').mockResolvedValue(setting);
-
-    await expect(createSettingDao(client).setValue('theme', value)).resolves.toEqual(setting);
-
-    expect(upsert).toHaveBeenCalledExactlyOnceWith({
-      where: { key: 'theme' },
-      create: { key: 'theme', value },
-      update: { value },
-    });
-  });
-
-  it('distinguishes a missing setting from a setting with a null value', async () => {
-    vi.spyOn(client.setting, 'findUnique').mockResolvedValueOnce(null).mockResolvedValueOnce({
-      id: 1,
-      key: 'theme',
-      value: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    const dao = createSettingDao(client);
-
-    await expect(dao.findByKey('missing')).resolves.toBeNull();
-    await expect(dao.findByKey('theme')).resolves.toMatchObject({
-      key: 'theme',
-      value: null,
+      where: { albumId_photoId: { albumId: 'album001', photoId: 'photo001' }, Photo: visible },
     });
   });
 
@@ -375,8 +388,8 @@ describe('DAO', () => {
       include: photoDetailsInclude,
     });
     expect(findUnique).toHaveBeenNthCalledWith(2, {
-      where: { photoId: 'photo001' },
-      include: photoDetailsInclude,
+      where: { photoId: 'photo001', ...visible },
+      include: { ...photoDetailsInclude, PhotoFile: { where: files } },
     });
   });
 });

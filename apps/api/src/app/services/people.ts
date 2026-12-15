@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { Prisma, type PrismaClient } from '@day-r/db';
+import { Prisma, type PrismaClient, visiblePhotos } from '@day-r/db';
 import {
   faceModelSchema,
   type FaceAction,
@@ -31,9 +31,14 @@ export function createPeopleService(db: PrismaClient) {
   async function settings(): Promise<FaceSettings> {
     const state = await db.faceIndex.findUnique({ where: { id: 1 } });
     const model = faceModelSchema.parse(state?.model ?? 'standard');
+    const visible = await visiblePhotos(db);
     const [total, counts] = await Promise.all([
-      db.photo.count(),
-      db.faceScan.groupBy({ by: ['failed', 'empty'], where: { model }, _count: true }),
+      db.photo.count({ where: visible }),
+      db.faceScan.groupBy({
+        by: ['failed', 'empty'],
+        where: { model, Photo: visible },
+        _count: true,
+      }),
     ]);
     const count = (field?: 'failed' | 'empty') =>
       counts.reduce((sum, row) => sum + (!field || row[field] ? row._count : 0), 0);
@@ -82,7 +87,9 @@ export function createPeopleService(db: PrismaClient) {
           });
         } else if (action.action === 'retry') {
           if (!state.enabled) throw new BadRequestError('Enable recognition before retrying');
-          await tx.faceScan.deleteMany({ where: { model: state.model, failed: true } });
+          await tx.faceScan.deleteMany({
+            where: { model: state.model, failed: true, Photo: await visiblePhotos(tx) },
+          });
           await tx.faceIndex.update({ where: { id: 1 }, data: { error: null, busy: true } });
         } else {
           const uninstall = action.action === 'uninstall';
@@ -112,6 +119,13 @@ export function createPeopleService(db: PrismaClient) {
     const filter = Prisma.sql`
       FROM Person p JOIN FaceIndex i ON p.indexId=i.id JOIN Face f ON f.personId=p.personId
       WHERE i.enabled=1 AND p.hidden=${group === 'hidden'}
+      AND EXISTS (
+        SELECT 1 FROM PhotoFile pf JOIN ContentSource s ON s.id=pf.sourceId
+        WHERE pf.photoId=f.photoId AND s.enabled=1 AND NOT EXISTS (
+          SELECT 1 FROM ContentSourceExclusion e
+          WHERE e.sourceId=s.id AND LEFT(pf.relativePath, CHAR_LENGTH(e.relativePath)+1)=CONCAT(e.relativePath, '/')
+        )
+      )
       ${q ? Prisma.sql`AND p.normalizedName LIKE ${`%${literalLike(normalizeTagName(q))}%`}` : Prisma.empty}
       ${personId ? Prisma.sql`AND (p.personId=${personId} OR p.personId=(SELECT mergedInto FROM Person WHERE personId=${personId}))` : Prisma.empty}
       GROUP BY p.personId, p.name
@@ -125,6 +139,7 @@ export function createPeopleService(db: PrismaClient) {
         { total: bigint }[]
       >`SELECT COUNT(*) AS total FROM (SELECT p.personId ${filter}) groupsFound`,
     ]);
+    const visible = await visiblePhotos(db);
     const records = await db.person.findMany({
       where: {
         personId: { in: rows.map((row) => row.personId) },
@@ -136,11 +151,19 @@ export function createPeopleService(db: PrismaClient) {
         name: true,
         hidden: true,
         coverId: true,
-        Face: { select: crop, take: 1, orderBy: [{ quality: 'desc' }, { faceId: 'asc' }] },
+        Face: {
+          where: { Photo: visible },
+          select: crop,
+          take: 1,
+          orderBy: [{ quality: 'desc' }, { faceId: 'asc' }],
+        },
       },
     });
     const covers = await db.face.findMany({
-      where: { faceId: { in: records.flatMap((p) => (p.coverId ? [p.coverId] : [])) } },
+      where: {
+        Photo: visible,
+        faceId: { in: records.flatMap((p) => (p.coverId ? [p.coverId] : [])) },
+      },
       select: crop,
     });
     const people: PersonDto[] = [];
@@ -163,7 +186,11 @@ export function createPeopleService(db: PrismaClient) {
   }
 
   async function faces(personId: string, { skip, take }: Pick<PeopleQuery, 'skip' | 'take'>) {
-    const where = { personId, Person: { Index: { enabled: true } } };
+    const where = {
+      personId,
+      Photo: await visiblePhotos(db),
+      Person: { Index: { enabled: true } },
+    };
     const [rows, total] = await Promise.all([
       db.face.findMany({
         where,
@@ -179,7 +206,11 @@ export function createPeopleService(db: PrismaClient) {
 
   async function forPhoto(photoId: string) {
     const rows = await db.face.findMany({
-      where: { photoId, Person: { hidden: false, Index: { enabled: true } } },
+      where: {
+        photoId,
+        Photo: await visiblePhotos(db),
+        Person: { hidden: false, Index: { enabled: true } },
+      },
       select: withName,
       orderBy: { x: 'asc' },
     });
@@ -193,7 +224,9 @@ export function createPeopleService(db: PrismaClient) {
         data: { revision: { increment: 1 } },
       });
       const where = { personId, mergedInto: null };
-      if (!lock.count || !(await tx.person.findUnique({ where })))
+      const visible = await visiblePhotos(tx);
+      const Face = { some: { Photo: visible } };
+      if (!lock.count || !(await tx.person.findUnique({ where: { ...where, Face } })))
         throw new NotFoundError('Person');
       switch (action.action) {
         case 'rename':
@@ -206,7 +239,11 @@ export function createPeopleService(db: PrismaClient) {
           await tx.person.update({ where, data: { hidden: action.hidden } });
           break;
         case 'cover':
-          if (!(await tx.face.findUnique({ where: { faceId: action.faceId, personId } })))
+          if (
+            !(await tx.face.findUnique({
+              where: { faceId: action.faceId, personId, Photo: visible },
+            }))
+          )
             throw new NotFoundError('Face');
           await tx.person.update({ where, data: { coverId: action.faceId } });
           break;
@@ -216,13 +253,13 @@ export function createPeopleService(db: PrismaClient) {
           if (target === personId) throw new BadRequestError('Choose another person');
           if (!action.targetId) await tx.person.create({ data: { personId: target } });
           else if (
-            !(await tx.person.findUnique({ where: { personId: target, mergedInto: null } }))
+            !(await tx.person.findUnique({ where: { personId: target, mergedInto: null, Face } }))
           ) {
             throw new NotFoundError('Person');
           }
           const ids = action.action === 'move' ? action.faceIds : undefined;
           const moved = await tx.face.updateMany({
-            where: { personId, ...(ids && { faceId: { in: ids } }) },
+            where: { personId, ...(ids && { faceId: { in: ids }, Photo: visible }) },
             data: { personId: target, manual: true },
           });
           if (!moved.count || (ids && moved.count !== ids.length)) throw new NotFoundError('Face');

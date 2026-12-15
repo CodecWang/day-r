@@ -21,12 +21,13 @@ export const photoSelect = {
   },
 } as const satisfies Prisma.PhotoSelect;
 
-export const albumListSelect = {
-  ...albumSelect,
-  createdAt: true,
-  _count: { select: { AlbumPhoto: true } },
-  Photo: { select: photoSelect },
-} as const satisfies Prisma.AlbumSelect;
+export const albumListSelect = (where: Prisma.PhotoWhereInput) =>
+  ({
+    ...albumSelect,
+    createdAt: true,
+    _count: { select: { AlbumPhoto: { where: { Photo: where } } } },
+    Photo: { where, select: photoSelect },
+  }) as const satisfies Prisma.AlbumSelect;
 
 export const photoDetailsInclude = {
   Exif: true,

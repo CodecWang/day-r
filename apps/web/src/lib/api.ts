@@ -19,8 +19,8 @@ import {
   photoListDtoSchema,
   photoSuggestionsDtoSchema,
   photoTimelineDtoSchema,
-  settingsDtoSchema,
-  settingsSaveResultSchema,
+  contentSourcesSchema,
+  contentSourcesSaveResultSchema,
   taskAcceptedSchema,
   taskDtoSchema,
   taskListDtoSchema,
@@ -32,7 +32,7 @@ import {
   type AlbumUpdateBody,
   type PhotoListQuery,
   type PhotoTimelineQuery,
-  type SettingsDto,
+  type ContentSourcesUpdate,
   type PhotoGroupDto,
   type AlbumGroupDto,
   type PaginationDto,
@@ -222,9 +222,9 @@ export const api = {
       albumPhotosPatchResultSchema,
       json('PATCH', body),
     ),
-  settings: () => request('/settings', settingsDtoSchema),
-  saveSettings: (body: SettingsDto) =>
-    request('/settings', settingsSaveResultSchema, json('PUT', body)),
+  contentSources: () => request('/content-sources', contentSourcesSchema),
+  saveContentSources: (body: ContentSourcesUpdate) =>
+    request('/content-sources', contentSourcesSaveResultSchema, json('PUT', body)),
   storageRoots: (signal?: AbortSignal) =>
     request('/storage/roots', storageRootsDtoSchema, { signal }),
   storageDirectories: (path: string, signal?: AbortSignal) =>

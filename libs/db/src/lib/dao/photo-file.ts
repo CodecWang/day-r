@@ -1,5 +1,7 @@
 import type { DaoClient } from './client.js';
 
+type FileOrigin = { sourceId: number; relativePath: string };
+
 export function createPhotoFileDao(client: Pick<DaoClient, 'photoFile'>) {
   return {
     findByPath(filePath: string) {
@@ -10,15 +12,15 @@ export function createPhotoFileDao(client: Pick<DaoClient, 'photoFile'>) {
       return client.photoFile.findMany({ where: { photoId } });
     },
 
-    addToPhoto(photoId: string, filePath: string) {
-      return client.photoFile.create({ data: { photoId, filePath } });
+    addToPhoto(photoId: string, filePath: string, origin: FileOrigin) {
+      return client.photoFile.create({ data: { photoId, filePath, ...origin } });
     },
 
-    upsertByPath(photoId: string, filePath: string) {
+    upsertByPath(photoId: string, filePath: string, origin: FileOrigin) {
       return client.photoFile.upsert({
         where: { filePath },
-        create: { photoId, filePath },
-        update: { photoId, updatedAt: new Date() },
+        create: { photoId, filePath, ...origin },
+        update: { photoId, ...origin, updatedAt: new Date() },
       });
     },
 

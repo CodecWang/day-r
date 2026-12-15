@@ -19,6 +19,7 @@ describe('job and storage contracts', () => {
     expect(
       ingestionJobSchema.safeParse({
         type: 'upload',
+        sourceVersions: [{ id: 1, revision: 1 }],
         taskId: 'task0001',
         targetDir: '/photos',
         files: [{ name: 'image.png', path: '../image' }],
@@ -28,6 +29,7 @@ describe('job and storage contracts', () => {
     expect(
       ingestionJobSchema.safeParse({
         type: 'scan',
+        sourceVersions: [{ id: 1, revision: 1 }],
         taskId: 'task0001',
         photoDirs: ['./photos'],
       }).success,
@@ -37,6 +39,7 @@ describe('job and storage contracts', () => {
   it('requires an absolute explicit upload target in queued jobs', () => {
     const upload = {
       type: 'upload',
+      sourceVersions: [{ id: 1, revision: 1 }],
       taskId: 'task0001',
       files: [{ name: 'image.png', path: 'file0001' }],
       albumIds: [],

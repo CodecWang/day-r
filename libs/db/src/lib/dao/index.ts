@@ -5,7 +5,6 @@ import { createExifDao } from './exif.js';
 import { createPhotoFileDao } from './photo-file.js';
 import { createPhotoDao } from './photo.js';
 import { createQueueTaskDao } from './queue-task.js';
-import { createSettingDao } from './setting.js';
 import { createTagDao } from './tag.js';
 import { createThumbnailDao } from './thumbnail.js';
 
@@ -16,7 +15,6 @@ export {
   createPhotoDao,
   createPhotoFileDao,
   createQueueTaskDao,
-  createSettingDao,
   createThumbnailDao,
   createTagDao,
 };
@@ -34,7 +32,6 @@ export function createDaos(client: DaoClient) {
     photo: createPhotoDao(client),
     photoFile: createPhotoFileDao(client),
     queueTask: createQueueTaskDao(client),
-    setting: createSettingDao(client),
     thumbnail: createThumbnailDao(client),
     tag: createTagDao(client),
   };

@@ -173,15 +173,41 @@ model PhotoTag {
   @@index([tagId, photoId], map: "PhotoTag_tagId_photoId")
 }
 
-model PhotoFile {
-  id        Int      @id @default(autoincrement())
-  photoId   String   @db.Char(8)
-  filePath  String   @unique(map: "filePath") @db.VarChar(255)
-  fileName  String?  @default(dbgenerated()) @db.VarChar(255)
-  createdAt DateTime @default(now()) @db.DateTime(0)
-  updatedAt DateTime @default(now()) @db.DateTime(0)
-  Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "PhotoFile_ibfk_1")
+model ContentSource {
+  id            Int                      @id @default(autoincrement())
+  path          String                   @unique @db.VarChar(255)
+  enabled       Boolean                  @default(true)
+  revision      Int                      @default(1)
+  lastScannedAt DateTime?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  Exclusions    ContentSourceExclusion[]
+  PhotoFile     PhotoFile[]
+}
 
+model ContentSourceExclusion {
+  id           Int           @id @default(autoincrement())
+  sourceId     Int
+  relativePath String        @db.VarChar(255)
+  createdAt    DateTime      @default(now())
+  Source       ContentSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, relativePath])
+}
+
+model PhotoFile {
+  sourceId     Int
+  relativePath String        @db.VarChar(255)
+  Source       ContentSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  id           Int           @id @default(autoincrement())
+  photoId      String        @db.Char(8)
+  filePath     String        @unique(map: "filePath") @db.VarChar(255)
+  fileName     String?       @default(dbgenerated()) @db.VarChar(255)
+  createdAt    DateTime      @default(now()) @db.DateTime(0)
+  updatedAt    DateTime      @default(now()) @db.DateTime(0)
+  Photo        Photo         @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "PhotoFile_ibfk_1")
+
+  @@index([sourceId, relativePath])
   @@index([photoId], map: "photoId")
 }
 
@@ -195,14 +221,6 @@ model QueueTask {
   success   Int      @default(0)
   failed    Int      @default(0)
   skipped   Int      @default(0)
-  createdAt DateTime @default(now()) @db.DateTime(0)
-  updatedAt DateTime @default(now()) @db.DateTime(0)
-}
-
-model Setting {
-  id        Int      @id @default(autoincrement())
-  key       String   @unique(map: "key") @db.Char(32)
-  value     String?  @db.Text
   createdAt DateTime @default(now()) @db.DateTime(0)
   updatedAt DateTime @default(now()) @db.DateTime(0)
 }

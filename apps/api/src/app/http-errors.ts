@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 
-import { Prisma } from '@day-r/db';
+import { Prisma, SourceChangedError } from '@day-r/db';
 import { errorResponseSchema } from '@day-r/dto';
 import { StorageAccessError } from '@day-r/queue';
 
@@ -54,6 +54,9 @@ export function installErrorHandler(fastify: FastifyInstance) {
     }
     if (error instanceof BadRequestError) {
       return reply.code(400).send({ error: { code: 'INVALID_REQUEST', message: error.message } });
+    }
+    if (error instanceof SourceChangedError) {
+      return reply.code(409).send({ error: { code: 'CONFLICT', message: error.message } });
     }
     if (error instanceof TagNameConflictError) {
       return reply.code(409).send({ error: { code: 'TAG_NAME_CONFLICT', message: error.message } });

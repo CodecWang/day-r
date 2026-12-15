@@ -52,15 +52,15 @@ pnpm exec nx serve api
 
 ## Processing behavior
 
-- **Scan:** recursively index supported image extensions; overlapping roots are
-  collapsed and directory/file symlinks are not followed. Originals are never
-  moved or deleted. All managed application data is excluded. Scan payloads
-  contain configured paths, which the worker independently checks against its
-  storage allowlist before enumeration.
+- **Scan:** recursively index supported image extensions under the selected enabled
+  sources. Skip ignored directories before enumeration, managed application data
+  and symlinks. Originals are never moved or deleted. Check the storage allowlist
+  and source IDs and revisions before processing. Stale jobs stop without retrying.
+  Record each file's source ID and slash-separated relative path.
 - **Upload:** stream files to application-data `uploads/<taskId>/<randomId>` in
   the API, then persist originals as `<content-hash>.<format>` directly in the
   explicitly requested `targetDir`. The worker rechecks that this source path is
-  inside a current `photoDirs` content source and maps to a writable directory.
+  inside an enabled source, outside ignored directories and writable.
   Application data never archives originals. User filenames are metadata only
   and never become filesystem paths. Existing destination files are not
   overwritten; retries reuse only a regular file with matching content.
@@ -82,15 +82,15 @@ pnpm exec nx serve api
 - **Face recognition:** when enabled and not blocked by a model error, completed
   and partially successful scans and uploads schedule a separate `face-recognition`
   task. The `photo-faces` queue processes outstanding photos locally, resuming
-  from MySQL after interruptions. A run with no new work completes with zero
-  items. Idle reconciliation checks never generate empty task history.
+  from MySQL after interruptions. Only visible copies are eligible. A run with
+  no new work completes with zero items. Visibility changes alone do not start work.
   See [People](../../docs/product-specs/people.md) for model installation.
 - **Metadata refresh:** the independent `metadata-refresh` job updates indexed
   photos whose EXIF extraction version is outdated or absent. It reuses the
   ingestion extractor without rendering previews, modifying originals or
   changing photo dates, ratings, tags, albums or file indexes. Each original is
   checked against the storage allowlist and indexed content hash; alternate
-  indexed paths are tried if a file is unavailable. Unreadable, changed or
+  eligible paths are tried if a file is unavailable. Unreadable, changed or
   malformed originals retain their previous EXIF/version and are reported as
   failures in task counts and worker logs. A new refresh task can retry them.
   Valid images without EXIF are marked current so repeated updates skip them.
@@ -98,9 +98,10 @@ pnpm exec nx serve api
   memberships are committed in one database transaction. Upload associations
   set an album cover only if it is currently empty.
 - **Reconciliation:** after successful directory enumeration and processing,
-  remove only missing `PhotoFile` records inside scanned roots. Permission and
-  unexpected I/O errors are not mistaken for deleted files. Photos and all
-  original files are retained.
+  recheck source identity and revision, update scan timestamps and remove only
+  missing eligible `PhotoFile` records inside scanned roots. Losing every eligible
+  indexed copy in a source requires `confirmEmpty`. Permission and unexpected I/O
+  errors are not mistaken for deletions. Orphan photos are pruned, never originals.
 
 Task counters satisfy `processed = success + failed + skipped`.
 For ingestion, `skipped` means content was already indexed, even if an additional

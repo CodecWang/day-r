@@ -6,6 +6,7 @@
 }
 
 .actions {
+  flex-shrink: 0;
   width: var(--tag-actions-width);
   overflow: hidden;
 }

@@ -14,6 +14,9 @@ const photo = {
   ratio: 1,
   blurHash: '',
   rating: null,
+  width: null,
+  height: null,
+  fileSize: null,
   birthTime: date,
   modifiedTime: date,
   createdAt: date,
@@ -28,6 +31,19 @@ function transaction() {
   vi.spyOn(client, '$transaction').mockImplementation(
     async <T>(work: (tx: Prisma.TransactionClient) => Promise<T>) => work(client),
   );
+}
+
+function stored(path: string, id = 1) {
+  return {
+    id,
+    path,
+    enabled: true,
+    revision: 1,
+    lastScannedAt: null,
+    createdAt: date,
+    updatedAt: date,
+    Exclusions: [],
+  };
 }
 
 describe('library index cleanup', () => {
@@ -49,107 +65,82 @@ describe('library index cleanup', () => {
 
   it('preserves indexed descendants when a parent source replaces a child', async () => {
     transaction();
-    vi.spyOn(client.setting, 'findUnique').mockResolvedValue({
-      id: 1,
-      key: 'photoDirs',
-      value: '["/photos/child"]',
-      createdAt: date,
-      updatedAt: date,
-    });
-    vi.spyOn(client.setting, 'upsert').mockResolvedValue({
-      id: 1,
-      key: 'photoDirs',
-      value: '["/photos"]',
-      createdAt: date,
-      updatedAt: date,
-    });
-    vi.spyOn(client.photoFile, 'findMany').mockResolvedValue([
-      {
-        id: 1,
-        photoId: 'photo001',
-        filePath: '/mounted/child/photo.jpg',
-        createdAt: date,
-        updatedAt: date,
-      },
-    ]);
-    const remove = vi.spyOn(client.photoFile, 'deleteMany').mockResolvedValue({ count: 0 });
+    const child = stored('/photos/child');
+    const parent = stored('/photos', 2);
+    vi.spyOn(client.contentSource, 'findMany')
+      .mockResolvedValueOnce([child])
+      .mockResolvedValue([child, parent]);
+    vi.spyOn(client.contentSource, 'create').mockResolvedValue(parent);
+    const move = vi.spyOn(client, '$executeRaw').mockResolvedValue(1);
+    const remove = vi.spyOn(client.contentSource, 'deleteMany').mockResolvedValue({ count: 1 });
     vi.spyOn(client.photo, 'findMany').mockResolvedValue([]);
-    await createLibrary(client).configureSources(
-      [{ path: '/photos', runtimePath: '/mounted' }],
-      { photoDirs: '["/photos"]' },
-      (path) => path.replace('/photos', '/mounted'),
-    );
-    expect(remove).not.toHaveBeenCalled();
+    await createLibrary(client).configureSources([
+      { path: parent.path, enabled: true, exclusions: [] },
+    ]);
+    expect(move).toHaveBeenCalledWith(expect.anything(), 2, 'child/', '', 1, '', '');
+    expect(move.mock.invocationCallOrder[0]).toBeLessThan(remove.mock.invocationCallOrder[0]);
   });
 
   it('detaches removed-source paths but does not erase references in another source', async () => {
     transaction();
-    vi.spyOn(client.setting, 'findUnique').mockResolvedValue({
-      id: 1,
-      key: 'photoDirs',
-      value: '["/a","/b"]',
-      createdAt: date,
-      updatedAt: date,
-    });
-    vi.spyOn(client.setting, 'upsert').mockResolvedValue({
-      id: 1,
-      key: 'photoDirs',
-      value: '["/b"]',
-      createdAt: date,
-      updatedAt: date,
-    });
-    vi.spyOn(client.photoFile, 'findMany').mockResolvedValue([
-      {
-        id: 10,
-        photoId: 'photo001',
-        filePath: '/a/photo.jpg',
-        createdAt: date,
-        updatedAt: date,
-      },
-    ]);
-    const remove = vi.spyOn(client.photoFile, 'deleteMany').mockResolvedValue({ count: 1 });
+    const kept = stored('/b', 2);
+    vi.spyOn(client.contentSource, 'findMany').mockResolvedValue([stored('/a'), kept]);
+    const remove = vi.spyOn(client.contentSource, 'deleteMany').mockResolvedValue({ count: 1 });
     vi.spyOn(client.photo, 'findMany').mockResolvedValue([]);
     const library = createLibrary(client);
-    await library.configureSources(
-      [{ path: '/b', runtimePath: '/b' }],
-      { photoDirs: '["/b"]' },
-      (path) => path,
-    );
-    expect(remove).toHaveBeenCalledExactlyOnceWith({ where: { id: { in: [10] } } });
+    await library.configureSources([{ ...kept, exclusions: [] }]);
+    expect(remove).toHaveBeenCalledExactlyOnceWith({ where: { id: { in: [1] } } });
     expect(await library.pending()).toEqual([]);
   });
 
-  it('refuses writes after a source is removed, without introducing persistent source state', async () => {
-    vi.spyOn(client.setting, 'findUnique').mockResolvedValue({
-      id: 1,
-      key: 'photoDirs',
-      value: '[]',
-      createdAt: date,
-      updatedAt: date,
-    });
-    await expect(createLibrary(client).assertSources(['/a'])).rejects.toThrow(
-      'Content source changed',
+  it('refuses writes after a source is removed', async () => {
+    vi.spyOn(client.contentSource, 'findMany').mockResolvedValue([]);
+    await expect(
+      createLibrary(client).assertSources(['/a'], [{ id: 1, revision: 1 }]),
+    ).rejects.toThrow('Content source changed');
+  });
+
+  it('refuses stale reconciliation after a change or removal and re-addition', async () => {
+    vi.spyOn(client.contentSource, 'findMany').mockResolvedValue([stored('/a')]);
+    const library = createLibrary(client);
+    for (const version of [
+      { id: 1, revision: 2 },
+      { id: 2, revision: 1 },
+    ]) {
+      await expect(library.reconcile(['/a'], ['/a/a.jpg'], [version])).rejects.toThrow(
+        'Content source changed',
+      );
+    }
+  });
+
+  it('does not prune files or photos when disabling or excluding directories', async () => {
+    transaction();
+    const row = stored('/a');
+    vi.spyOn(client.contentSource, 'findMany').mockResolvedValue([row]);
+    const change = vi.spyOn(client.contentSource, 'update').mockResolvedValue(row);
+    const remove = vi.spyOn(client.contentSource, 'deleteMany');
+    const prune = vi.spyOn(client.photo, 'findMany');
+    await createLibrary(client).configureSources([
+      { ...row, enabled: false, exclusions: ['temp'] },
+    ]);
+    expect(change).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ revision: { increment: 1 }, enabled: false }),
+      }),
     );
+    expect(remove).not.toHaveBeenCalled();
+    expect(prune).not.toHaveBeenCalled();
   });
 
   it('does not reclaim indexed previews when the source-update transaction fails', async () => {
     transaction();
-    vi.spyOn(client.setting, 'findUnique').mockResolvedValue({
-      id: 1,
-      key: 'photoDirs',
-      value: '["/a"]',
-      createdAt: date,
-      updatedAt: date,
-    });
-    vi.spyOn(client.photoFile, 'findMany').mockResolvedValue([]);
+    vi.spyOn(client.contentSource, 'findMany').mockResolvedValue([stored('/a')]);
+    vi.spyOn(client.contentSource, 'deleteMany').mockResolvedValue({ count: 1 });
     vi.spyOn(client.photo, 'findMany').mockResolvedValueOnce([photo]).mockResolvedValue([]);
     vi.spyOn(client.album, 'updateMany').mockResolvedValue({ count: 1 });
-    vi.spyOn(client.photo, 'deleteMany').mockResolvedValue({ count: 1 });
-    vi.spyOn(client.setting, 'upsert').mockRejectedValue(new Error('Settings write failed'));
+    vi.spyOn(client.photo, 'deleteMany').mockRejectedValue(new Error('Photo deletion failed'));
     const library = createLibrary(client);
-    await expect(library.configureSources([], { photoDirs: '[]' }, (path) => path)).rejects.toThrow(
-      'Settings write failed',
-    );
+    await expect(library.configureSources([])).rejects.toThrow('Photo deletion failed');
     expect(await library.pending()).toEqual([]);
   });
 });

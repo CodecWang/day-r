@@ -1,6 +1,6 @@
 import { basename, dirname, isAbsolute, normalize, relative, sep } from 'node:path';
 
-import { photoDirectoriesSchema } from '@day-r/dto';
+import { fileScope } from '@day-r/db';
 import type {
   BatchResult,
   PhotoDetailDto,
@@ -101,7 +101,8 @@ export function createPhotoService(database: Database) {
     },
 
     async list(query: PhotoListQuery, albumId?: string): Promise<PhotoListDto> {
-      const where = photoFilterWhere(query);
+      const files = query.q ? fileScope(await database.library.sources()) : undefined;
+      const where = photoFilterWhere(query, undefined, files);
       const options = {
         ...(where && { where }),
         orderBy: [{ [query.orderBy]: query.order }, { photoId: query.order }],
@@ -114,7 +115,7 @@ export function createPhotoService(database: Database) {
         albumId === undefined
           ? database.daos.photo.list(options)
           : database.daos.photo.listByAlbumId(albumId, options),
-        database.daos.photo.count(photoFilterWhere(query, albumId)),
+        database.daos.photo.count(photoFilterWhere(query, albumId, files)),
       ]);
 
       const groups = groupByDate(
@@ -136,7 +137,11 @@ export function createPhotoService(database: Database) {
       await checkAlbum(albumId);
       const dates = await database.daos.photo.listDates(
         query.orderBy,
-        photoFilterWhere(query, albumId),
+        photoFilterWhere(
+          query,
+          albumId,
+          query.q ? fileScope(await database.library.sources()) : undefined,
+        ),
       );
       let offset = 0;
       return groupByDate(dates, (date) => date, 'month', query.order).map(
@@ -149,27 +154,27 @@ export function createPhotoService(database: Database) {
     },
 
     async findByPhotoId(photoId: string): Promise<PhotoDetailDto> {
-      const [photo, setting, people] = await Promise.all([
+      const [photo, sources, people] = await Promise.all([
         database.daos.photo.findByPhotoId(photoId),
-        database.daos.setting.findByKey('photoDirs'),
+        database.library.sources(),
         database.people.forPhoto(photoId),
       ]);
       if (!photo) {
         throw new NotFoundError('Photo');
       }
 
-      const sources = setting?.value
-        ? photoDirectoriesSchema.element.array().parse(JSON.parse(setting.value))
-        : [];
       const files = [...photo.PhotoFile]
         .sort((a, b) => a.id - b.id)
-        .map(({ fileName, filePath }) => {
+        .map(({ fileName, filePath, sourceId }) => {
           const parent = dirname(filePath);
-          const index = sources.findIndex((root) => isAbsolute(root) && containsPath(root, parent));
+          const index = sources.findIndex(
+            ({ id, path, enabled }) =>
+              id === sourceId && enabled && isAbsolute(path) && containsPath(path, parent),
+          );
           return {
             name: fileName || basename(filePath),
             directory:
-              index < 0 ? null : '/' + relative(sources[index], parent).split(sep).join('/'),
+              index < 0 ? null : '/' + relative(sources[index].path, parent).split(sep).join('/'),
             sourceNumber: index >= 0 && sources.length > 1 ? index + 1 : null,
             fullPath: index < 0 ? null : normalize(filePath),
           };
@@ -202,8 +207,10 @@ export function createPhotoService(database: Database) {
 
     deleteByPhotoIds(photoIds: string[]): Promise<BatchResult> {
       return database.transaction(async (dao) => {
-        await dao.album.clearCoversByPhotoIds(photoIds);
-        return dao.photo.deleteByPhotoIds(photoIds);
+        const rows = await dao.photo.lockByPhotoIds(photoIds);
+        const ids = rows.map(({ photoId }) => photoId);
+        await dao.album.clearCoversByPhotoIds(ids);
+        return dao.photo.deleteByPhotoIds(ids);
       });
     },
   };

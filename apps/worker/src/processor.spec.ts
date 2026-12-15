@@ -9,13 +9,12 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Library } from '@day-r/db';
+import { SourceChangedError, type Library, type SourceRecord } from '@day-r/db';
 import type { JobContext } from '@day-r/queue';
 
 import { collectImages } from './files.ts';
@@ -25,10 +24,19 @@ import type { WorkerRepository } from './repository.ts';
 
 describe('image ingestion', () => {
   let directory: string;
+  const sourceVersions = [{ id: 7, revision: 2 }];
+  let root: SourceRecord;
   const logger = { error: vi.fn<WorkerLogger['error']>(), warn: vi.fn<WorkerLogger['warn']>() };
 
   beforeEach(async () => {
-    directory = await realpath(await mkdtemp(join(tmpdir(), 'day-r-worker-unit-')));
+    directory = await realpath(await mkdtemp(join(process.cwd(), '.day-r-worker-unit-')));
+    root = {
+      ...sourceVersions[0],
+      path: directory,
+      enabled: true,
+      exclusions: [],
+      lastScannedAt: null,
+    };
   });
   afterEach(async () => {
     await rm(directory, { recursive: true, force: true });
@@ -48,8 +56,8 @@ describe('image ingestion', () => {
     return {
       library: {
         exclusive: async (work) => work(),
-        assertSources: vi.fn<Library['assertSources']>().mockResolvedValue(),
-        configureSources: vi.fn<Library['configureSources']>().mockResolvedValue(),
+        assertSources: vi.fn<Library['assertSources']>().mockResolvedValue([root]),
+        sources: vi.fn<Library['sources']>().mockResolvedValue([root]),
         reconcile: vi.fn<Library['reconcile']>().mockResolvedValue(),
         pending: vi.fn<Library['pending']>().mockImplementation(async () => [...pending]),
         referenced: vi.fn<Library['referenced']>().mockResolvedValue(false),
@@ -67,9 +75,6 @@ describe('image ingestion', () => {
         rememberPreviews: vi.fn<Library['rememberPreviews']>().mockResolvedValue(),
         rememberThumbnails: vi.fn<Library['rememberThumbnails']>().mockResolvedValue(),
       },
-      findPhotoDirs: vi
-        .fn<WorkerRepository['findPhotoDirs']>()
-        .mockResolvedValue(JSON.stringify([directory])),
       findTask: vi.fn<WorkerRepository['findTask']>().mockResolvedValue({
         status: 'pending',
         total: 0,
@@ -144,20 +149,16 @@ describe('image ingestion', () => {
       { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
       logger,
     )(
-      { type: 'metadata-refresh', taskId: 'task0001', photoDirs: [directory] },
+      { type: 'metadata-refresh', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
       { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
     );
     expect(result).toEqual({ total: 2, processed: 2, success: 1, failed: 1, skipped: 0 });
-    expect(repo.saveMetadata).toHaveBeenCalledExactlyOnceWith(
-      'photo001',
-      hash,
-      {
-        width: 80,
-        height: 40,
-        fileSize: BigInt((await readFile(source)).length),
-        exif: expect.objectContaining({ exposureTime: null, fNumber: null, metadataVersion: 2 }),
-      },
-    );
+    expect(repo.saveMetadata).toHaveBeenCalledExactlyOnceWith('photo001', hash, {
+      width: 80,
+      height: 40,
+      fileSize: BigInt((await readFile(source)).length),
+      exif: expect.objectContaining({ exposureTime: null, fNumber: null, metadataVersion: 2 }),
+    });
     expect(repo.saveImage).not.toHaveBeenCalled();
     expect(repo.library.reconcile).not.toHaveBeenCalled();
     expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
@@ -185,7 +186,7 @@ describe('image ingestion', () => {
       { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
       logger,
     )(
-      { type: 'metadata-refresh', taskId: 'task0001', photoDirs: [directory] },
+      { type: 'metadata-refresh', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
       { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
     );
     expect(result.failed).toBe(1);
@@ -200,7 +201,7 @@ describe('image ingestion', () => {
       { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
       logger,
     )(
-      { type: 'metadata-refresh', taskId: 'task0001', photoDirs: [directory] },
+      { type: 'metadata-refresh', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
       { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
     );
     expect(result).toEqual({ total: 0, processed: 0, success: 0, failed: 0, skipped: 0 });
@@ -328,7 +329,7 @@ describe('image ingestion', () => {
       logger,
     );
     await run(
-      { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
       {
         attempt: 1,
         maxAttempts: 1,
@@ -350,6 +351,69 @@ describe('image ingestion', () => {
     expect(scan.files).toEqual([join(child, 'image.png')]);
   });
 
+  it('skips ignored subtrees and never reconciles ignored or unselected files', async () => {
+    root.exclusions = ['temp'];
+    await mkdir(join(directory, 'temp', 'nested'), { recursive: true });
+    await image('temp/nested/ignored.png');
+    await mkdir(join(directory, 'temp-backup'));
+    const kept = await image('temp-backup/kept.png');
+    const missing = join(directory, 'temp-backup/deleted.png');
+    const repo = repository();
+    vi.mocked(repo.filesWithin).mockResolvedValue([
+      { filePath: kept },
+      { filePath: missing },
+      { filePath: join(directory, 'temp/nested/old.png') },
+      { filePath: join(`${directory}-other`, 'old.png') },
+    ]);
+    const result = await createProcessor(
+      repo,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    )(
+      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+      { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
+    );
+    expect(result).toMatchObject({ total: 1, success: 1 });
+    expect(repo.filesWithin).toHaveBeenCalledExactlyOnceWith(root.id);
+    expect(repo.saveImage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ filePath: kept }),
+      [],
+      { sourceId: root.id, relativePath: 'temp-backup/kept.png' },
+    );
+    expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith(
+      [directory],
+      [missing],
+      sourceVersions,
+    );
+  });
+
+  it('stops stale empty scans before cleanup even with explicit confirmation', async () => {
+    const repo = repository();
+    vi.mocked(repo.library.assertSources)
+      .mockResolvedValueOnce([root])
+      .mockRejectedValueOnce(new SourceChangedError('Reconfigured'));
+    await expect(
+      createProcessor(
+        repo,
+        { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+        logger,
+      )(
+        {
+          type: 'scan',
+          sourceVersions,
+          taskId: 'task0001',
+          photoDirs: [directory],
+          confirmEmpty: true,
+        },
+        { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
+      ),
+    ).rejects.toMatchObject({ name: 'UnrecoverableError' });
+    expect(repo.library.assertSources).toHaveBeenLastCalledWith([directory], sourceVersions);
+    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', { status: 'failed' });
+    expect(repo.library.pending).not.toHaveBeenCalled();
+    expect(repo.library.reconcile).not.toHaveBeenCalled();
+  });
+
   it('processes direct source paths and rejects jobs outside the worker storage allowlist', async () => {
     const source = await image();
     await mkdir(join(directory, 'media', 'uploads'), { recursive: true });
@@ -369,15 +433,22 @@ describe('image ingestion', () => {
       progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
     };
     const result = await process(
-      { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
       context,
     );
     expect(result.success).toBe(1);
     expect(result.total).toBe(1);
-    expect(repo.saveImage).toHaveBeenCalledWith(expect.objectContaining({ filePath: source }), []);
+    expect(repo.saveImage).toHaveBeenCalledWith(expect.objectContaining({ filePath: source }), [], {
+      sourceId: root.id,
+      relativePath: 'image.png',
+    });
     vi.mocked(repo.saveImage).mockClear();
+    root.path = `${directory}-outside`;
     await expect(
-      process({ type: 'scan', taskId: 'task0002', photoDirs: [`${directory}-outside`] }, context),
+      process(
+        { type: 'scan', sourceVersions, taskId: 'task0002', photoDirs: [`${directory}-outside`] },
+        context,
+      ),
     ).rejects.toMatchObject({ kind: 'invalid' });
     expect(repo.saveImage).not.toHaveBeenCalled();
   });
@@ -399,7 +470,7 @@ describe('image ingestion', () => {
     );
 
     const result = await process(
-      { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
       {
         attempt: 1,
         maxAttempts: 3,
@@ -428,14 +499,18 @@ describe('image ingestion', () => {
       logger,
     );
     await process(
-      { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
       {
         attempt: 1,
         maxAttempts: 1,
         progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
       },
     );
-    expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith([directory], [missing]);
+    expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith(
+      [directory],
+      [missing],
+      sourceVersions,
+    );
     expect(await readFile(source)).not.toHaveLength(0);
   });
 
@@ -457,19 +532,27 @@ describe('image ingestion', () => {
       progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
     };
     await expect(
-      process({ type: 'scan', taskId: 'task0001', photoDirs: [directory] }, context),
+      process(
+        { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+        context,
+      ),
     ).rejects.toThrow('confirmEmpty');
     expect(repo.library.reconcile).not.toHaveBeenCalled();
     await process(
       {
         type: 'scan',
+        sourceVersions,
         taskId: 'task0002',
         photoDirs: [directory],
         confirmEmpty: true,
       },
       context,
     );
-    expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith([directory], [missing]);
+    expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith(
+      [directory],
+      [missing],
+      sourceVersions,
+    );
   });
 
   it('detaches an indexed file replaced by a directory without deleting that directory', async () => {
@@ -488,14 +571,18 @@ describe('image ingestion', () => {
       logger,
     );
     await process(
-      { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
       {
         attempt: 1,
         maxAttempts: 1,
         progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
       },
     );
-    expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith([directory], [replaced]);
+    expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith(
+      [directory],
+      [replaced],
+      sourceVersions,
+    );
     expect(await readFile(join(replaced, 'keep.txt'), 'utf8')).toBe('user data');
   });
 
@@ -503,9 +590,9 @@ describe('image ingestion', () => {
     await image();
     const repo = repository();
     vi.mocked(repo.library.assertSources)
-      .mockResolvedValueOnce()
-      .mockResolvedValueOnce()
-      .mockRejectedValueOnce(new Error('Content source changed'));
+      .mockResolvedValueOnce([root])
+      .mockResolvedValueOnce([root])
+      .mockRejectedValueOnce(new SourceChangedError('Content source changed'));
     const process = createProcessor(
       repo,
       {
@@ -516,7 +603,7 @@ describe('image ingestion', () => {
     );
     await expect(
       process(
-        { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+        { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
         {
           attempt: 1,
           maxAttempts: 1,
@@ -543,7 +630,7 @@ describe('image ingestion', () => {
     ]);
     const process = createProcessor(repo, { appDataRoot: media, storageDirs: [directory] }, logger);
     const result = await process(
-      { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
       {
         attempt: 1,
         maxAttempts: 1,
@@ -578,7 +665,7 @@ describe('image ingestion', () => {
 
       await expect(
         process(
-          { type: 'scan', taskId: 'task0001', photoDirs: [directory] },
+          { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
           {
             attempt,
             maxAttempts: 3,
@@ -614,6 +701,7 @@ describe('image ingestion', () => {
       process(
         {
           type: 'upload',
+          sourceVersions,
           taskId: 'task0001',
           targetDir: directory,
           files: [{ name: 'image.png', path: 'file0001' }],
@@ -636,9 +724,7 @@ describe('image ingestion', () => {
     const source = await image('media/uploads/task0001/file0001');
     const bytes = await readFile(source);
     const repo = repository();
-    vi.mocked(repo.findPhotoDirs).mockResolvedValue(
-      JSON.stringify([join(directory, 'photos', 'school')]),
-    );
+    root.path = join(directory, 'photos');
     const process = createProcessor(
       repo,
       {
@@ -650,6 +736,7 @@ describe('image ingestion', () => {
     const result = await process(
       {
         type: 'upload',
+        sourceVersions,
         taskId: 'task0001',
         targetDir: join(directory, 'photos', 'school'),
         files: [{ name: '../../escape.png', path: 'file0001' }],
@@ -666,40 +753,50 @@ describe('image ingestion', () => {
         filePath: join(target, persisted),
       }),
       ['album001'],
+      { sourceId: root.id, relativePath: `school/${persisted}` },
     );
     expect(await readdir(join(media, 'uploads'))).toEqual([]);
     expect((await readdir(media)).sort()).toEqual(['thumbnails', 'uploads']);
   });
 
-  it('rechecks current content sources before processing a queued upload', async () => {
-    const staging = join(directory, 'media', 'uploads', 'task0001');
-    await mkdir(staging, { recursive: true });
-    await image('media/uploads/task0001/file0001');
-    const repo = repository();
-    vi.mocked(repo.findPhotoDirs).mockResolvedValue('[]');
-    const process = createProcessor(
-      repo,
-      {
-        appDataRoot: join(directory, 'media'),
-        storageDirs: [directory],
-      },
-      logger,
-    );
-    await expect(
-      process(
+  it.each(['removed', 'disabled', 'excluded'])(
+    'rejects a queued upload to a %s source directory',
+    async (change) => {
+      const staging = join(directory, 'media', 'uploads', 'task0001');
+      await mkdir(staging, { recursive: true });
+      await image('media/uploads/task0001/file0001');
+      const repo = repository();
+      if (change === 'removed') vi.mocked(repo.library.sources).mockResolvedValue([]);
+      if (change === 'disabled') root.enabled = false;
+      if (change === 'excluded') root.exclusions = ['temp'];
+      const targetDir = join(directory, 'temp', 'nested');
+      await mkdir(targetDir, { recursive: true });
+      const process = createProcessor(
+        repo,
         {
-          type: 'upload',
-          taskId: 'task0001',
-          targetDir: directory,
-          files: [{ name: 'image.png', path: 'file0001' }],
-          albumIds: [],
+          appDataRoot: join(directory, 'media'),
+          storageDirs: [directory],
         },
-        { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
-      ),
-    ).rejects.toMatchObject({ kind: 'invalid' });
-    expect(repo.saveImage).not.toHaveBeenCalled();
-    expect(await readdir(staging)).toEqual(['file0001']);
-  });
+        logger,
+      );
+      await expect(
+        process(
+          {
+            type: 'upload',
+            sourceVersions,
+            taskId: 'task0001',
+            targetDir,
+            files: [{ name: 'image.png', path: 'file0001' }],
+            albumIds: [],
+          },
+          { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
+        ),
+      ).rejects.toMatchObject({ name: 'UnrecoverableError' });
+      expect(repo.saveImage).not.toHaveBeenCalled();
+      expect(await readdir(targetDir)).toEqual([]);
+      expect(await readdir(staging)).toEqual(['file0001']);
+    },
+  );
 
   it('reuses matching upload files on retry but never overwrites different content or symlinks', async () => {
     const source = await image();

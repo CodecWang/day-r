@@ -1,4 +1,5 @@
 import { Prisma } from '../../../generated/prisma/client.js';
+import { visibleFiles, visiblePhotos } from '../visibility.js';
 import type { DaoClient } from './client.js';
 import { photoDetailsInclude, photoSelect } from './select-fields.js';
 
@@ -10,14 +11,23 @@ export type PhotoListOptions = Pick<
 >;
 
 export function createPhotoDao(
-  client: Pick<DaoClient, 'photo' | 'exif' | 'photoTag' | '$queryRaw'>,
+  client: Pick<DaoClient, 'photo' | 'exif' | 'photoTag' | 'contentSource' | '$queryRaw'>,
 ) {
+  async function scope(where?: Prisma.PhotoWhereInput) {
+    const visible = await visiblePhotos(client);
+    return where ? { AND: [visible, where] } : visible;
+  }
+
   return {
     async lockByPhotoIds(photoIds: string[]) {
-      return client.$queryRaw<{ photoId: string }[]>(Prisma.sql`
+      const rows = await client.$queryRaw<{ photoId: string }[]>(Prisma.sql`
         SELECT photoId FROM Photo WHERE photoId IN (${Prisma.join(photoIds)})
         ORDER BY photoId FOR UPDATE
       `);
+      return client.photo.findMany({
+        where: await scope({ photoId: { in: rows.map(({ photoId }) => photoId) } }),
+        select: { photoId: true },
+      });
     },
 
     updateAttributes(photoIds: string[], rating?: number | null) {
@@ -46,7 +56,7 @@ export function createPhotoDao(
     async listCameraOptions(where?: Prisma.PhotoWhereInput) {
       const cameras = await client.exif.groupBy({
         by: ['cameraMake', 'cameraModel', 'iso', 'exposureTime', 'fNumber'],
-        where: { Photo: where },
+        where: { Photo: await scope(where) },
       });
       const byMake = new Map<string, Set<string>>();
       for (const { cameraMake, cameraModel } of cameras) {
@@ -75,11 +85,12 @@ export function createPhotoDao(
       };
     },
 
-    count(where?: Prisma.PhotoWhereInput) {
-      return client.photo.count({ where });
+    async count(where?: Prisma.PhotoWhereInput) {
+      return client.photo.count({ where: await scope(where) });
     },
 
-    async listDates(field: 'birthTime' | 'createdAt', where?: Prisma.PhotoWhereInput) {
+    async listDates(field: 'birthTime' | 'createdAt', filters?: Prisma.PhotoWhereInput) {
+      const where = await scope(filters);
       return field === 'birthTime'
         ? (await client.photo.findMany({ where, select: { birthTime: true } })).map(
             ({ birthTime }) => birthTime,
@@ -96,23 +107,28 @@ export function createPhotoDao(
       });
     },
 
-    findByPhotoId(photoId: string) {
+    async findByPhotoId(photoId: string) {
+      const files = await visibleFiles(client);
       return client.photo.findUnique({
-        where: { photoId },
-        include: photoDetailsInclude,
+        where: { photoId, PhotoFile: { some: files } },
+        include: { ...photoDetailsInclude, PhotoFile: { where: files } },
       });
     },
 
-    list(options: PhotoListOptions = {}) {
-      return client.photo.findMany({ ...options, select: photoListSelect });
+    async list(options: PhotoListOptions = {}) {
+      return client.photo.findMany({
+        ...options,
+        where: await scope(options.where),
+        select: photoListSelect,
+      });
     },
 
-    listByAlbumId(albumId: string, options: PhotoListOptions = {}) {
+    async listByAlbumId(albumId: string, options: PhotoListOptions = {}) {
       return client.photo.findMany({
         ...options,
         where: {
           AlbumPhoto: { some: { albumId } },
-          AND: options.where,
+          AND: await scope(options.where),
         },
         select: photoListSelect,
       });

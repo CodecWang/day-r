@@ -2,7 +2,7 @@ import { createDaos, createLibrary, type Library, type PrismaClient } from '@day
 
 import { createPeopleService } from './services/people.ts';
 
-export type ApiDaos = Pick<ReturnType<typeof createDaos>, 'album' | 'photo' | 'setting' | 'tag'>;
+export type ApiDaos = Pick<ReturnType<typeof createDaos>, 'album' | 'photo' | 'tag'>;
 
 export interface Database {
   people: ReturnType<typeof createPeopleService>;

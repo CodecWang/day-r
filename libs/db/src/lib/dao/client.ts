@@ -4,11 +4,11 @@ export type DaoClient = Pick<
   Prisma.TransactionClient,
   | 'album'
   | 'albumPhoto'
+  | 'contentSource'
   | 'exif'
   | 'photo'
   | 'photoFile'
   | 'queueTask'
-  | 'setting'
   | 'thumbnail'
   | 'tag'
   | 'photoTag'

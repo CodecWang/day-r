@@ -2,23 +2,27 @@ import { isAbsolute } from 'node:path';
 
 import { z } from 'zod';
 
-import { idSchema } from '@day-r/dto';
+import { idSchema, sourceVersionsSchema } from '@day-r/dto';
 
 const absolutePath = z.string().min(1).refine(isAbsolute, 'An absolute path is required');
+const sourceVersions = sourceVersionsSchema.min(1);
 export const ingestionJobSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('metadata-refresh'),
+    sourceVersions,
     taskId: idSchema,
     photoDirs: z.array(absolutePath).min(1),
   }),
   z.strictObject({
     type: z.literal('scan'),
+    sourceVersions,
     taskId: idSchema,
     photoDirs: z.array(absolutePath).min(1),
     confirmEmpty: z.boolean().optional(),
   }),
   z.strictObject({
     type: z.literal('upload'),
+    sourceVersions,
     taskId: idSchema,
     targetDir: absolutePath,
     files: z

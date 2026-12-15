@@ -171,7 +171,7 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
         request.params.photoId,
         request.query.type,
       );
-      return reply.type(contentType).header('Cache-Control', 'public, max-age=86400').send(stream);
+      return reply.type(contentType).header('Cache-Control', 'private, no-cache').send(stream);
     },
   );
 };

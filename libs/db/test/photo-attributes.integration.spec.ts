@@ -7,6 +7,7 @@ import { createDaos, PrismaClient } from '../src/index.js';
 const url = process.env['PHOTO_ATTRIBUTES_TEST_DATABASE_URL'];
 describe.skipIf(!url)('photo attributes on MySQL', () => {
   let client: PrismaClient;
+  let sourceId: number;
   const ids = ['attr0001', 'attr0002'];
   const tagIds = ['attrtag1', 'attrtag2'];
   beforeAll(async () => {
@@ -20,6 +21,17 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
         blurHash: '',
         birthTime: new Date(),
         modifiedTime: new Date(),
+      })),
+    });
+    const path = '/attribute-test';
+    const source = await client.contentSource.create({ data: { path } });
+    sourceId = source.id;
+    await client.photoFile.createMany({
+      data: ids.map((photoId) => ({
+        photoId,
+        sourceId,
+        relativePath: `${photoId}.jpg`,
+        filePath: `${path}/${photoId}.jpg`,
       })),
     });
   });
@@ -39,9 +51,42 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
     if (!client) return;
     try {
       await client.photo.deleteMany({ where: { photoId: { in: ids } } });
+      if (sourceId) await client.contentSource.delete({ where: { id: sourceId } });
       await client.tag.deleteMany({ where: { tagId: { in: tagIds } } });
     } finally {
       await client.$disconnect();
+    }
+  });
+
+  it('hides album covers, membership and tag usage without changing the associations', async () => {
+    const dao = createDaos(client);
+    const albumId = 'attr0003';
+    const tagId = tagIds[0];
+    const used = { tagId, PhotoTag: { some: {} } };
+    await dao.album.create({ albumId, title: 'Attribute visibility' });
+    try {
+      await dao.album.addPhotos(albumId, ids);
+      await dao.album.setCover(albumId, ids[0]);
+      await dao.photo.addTags(ids, [tagId]);
+      const enabled = (enabled: boolean) =>
+        client.contentSource.update({ where: { id: sourceId }, data: { enabled } });
+      await enabled(false);
+      expect(await dao.photo.listByAlbumId(albumId)).toEqual([]);
+      expect(await dao.album.findByAlbumId(albumId)).toMatchObject({ coverId: null });
+      expect(await dao.album.list({ where: { albumId } })).toMatchObject([
+        { coverId: null, Photo: null, _count: { AlbumPhoto: 0 } },
+      ]);
+      expect(await dao.album.findPhotoIds(albumId, ids)).toEqual([]);
+      expect(await dao.tag.count(used)).toBe(0);
+      expect(await dao.tag.list({ tagId }, 0, 1)).toMatchObject([{ _count: { PhotoTag: 0 } }]);
+      await enabled(true);
+      expect(await dao.album.list({ where: { albumId } })).toMatchObject([
+        { coverId: ids[0], Photo: { photoId: ids[0] }, _count: { AlbumPhoto: 2 } },
+      ]);
+      expect(await dao.tag.list(used, 0, 1, albumId)).toMatchObject([{ _count: { PhotoTag: 2 } }]);
+    } finally {
+      await client.contentSource.update({ where: { id: sourceId }, data: { enabled: true } });
+      await dao.album.deleteByAlbumIds([albumId]);
     }
   });
 

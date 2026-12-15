@@ -1,8 +1,8 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Folder, RefreshCw, ScanLine, Trash2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { Folder, RefreshCw, ScanLine, Trash2, X } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/album-dialogs';
@@ -10,24 +10,25 @@ import { DirectoryPicker } from '@/components/directory-picker';
 import { EmptyState, ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { ActionButton, ActionIcon, SectionSkeleton } from '@/components/loading';
+import { TagChip } from '@/components/tag-chip';
 import { useTaskActivity } from '@/components/tasks';
 import { Alert } from '@/components/ui/alert';
 import { useNotify } from '@/components/ui/sonner';
-import { api } from '@/lib/api';
+import { Switch } from '@/components/ui/switch';
+import { api, ApiError } from '@/lib/api';
+import { sourceUpdate } from '@/lib/content-sources';
 import { errorKey } from '@/lib/error-message';
-import type { SettingsDto } from '@day-r/dto';
+import type { ContentSourceDto } from '@day-r/dto';
 
-function DirectorySettings({ settings }: { settings: SettingsDto }) {
+function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
   const notify = useNotify();
   const t = useTranslations();
   const client = useQueryClient();
   const activity = useTaskActivity();
-  const initial = settings.photoDirs;
-  const directories =
-    Array.isArray(initial) && initial.every((item) => typeof item === 'string')
-      ? initial
-      : undefined;
-  const paths = directories ?? [];
+  const format = useFormatter();
+  const paths = sources.map(({ path }) => path);
+  const hasEnabled = sources.some(({ enabled }) => enabled);
+  const [editError, setEditError] = useState<Error | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [cleanupPending, setCleanupPending] = useState(0);
   const [cleanupError, setCleanupError] = useState<Error | null>(null);
@@ -35,23 +36,49 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
   const removeTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const save = useMutation({
-    mutationFn: (photoDirs: string[]) => api.saveSettings({ photoDirs }),
-    onMutate: () => client.cancelQueries({ queryKey: ['settings'] }),
+    mutationFn: api.saveContentSources,
+    onMutate: () => {
+      setEditError(null);
+      return client.cancelQueries({ queryKey: ['content-sources'] });
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        await client.invalidateQueries({ queryKey: ['content-sources'] });
+      }
+    },
     onSuccess: async (data) => {
       setCleanupPending(data.cleanupPending);
       setCleanupError(null);
-      await client.cancelQueries({ queryKey: ['settings'] });
-      client.setQueryData<SettingsDto>(['settings'], (previous) => ({
-        ...previous,
-        ...data.settings,
-      }));
+      await client.cancelQueries({ queryKey: ['content-sources'] });
+      client.setQueryData(['content-sources'], { sources: data.sources });
       await Promise.all(
-        ['photos', 'photo', 'albums', 'album'].map((key) =>
-          client.invalidateQueries({ queryKey: [key] }),
-        ),
+        [
+          'photos',
+          'photo',
+          'albums',
+          'album',
+          'tags',
+          'people',
+          'face-settings',
+          'viewer-image',
+        ].map((key) => {
+          client.removeQueries({ queryKey: [key], type: 'inactive' });
+          return client.invalidateQueries({ queryKey: [key] });
+        }),
       );
     },
   });
+  function update(
+    source: ContentSourceDto,
+    changes: Partial<Pick<ContentSourceDto, 'enabled' | 'exclusions'>>,
+  ) {
+    return save.mutateAsync(
+      sourceUpdate(
+        sources,
+        sources.map((item) => (item.id === source.id ? { ...item, ...changes } : item)),
+      ),
+    );
+  }
 
   const scan = useMutation({
     mutationFn: (photoDirs: string[] | undefined) => api.scan(photoDirs),
@@ -68,7 +95,6 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
     },
   });
   const refreshing = activity.data?.tasks.some((task) => task.type === 'metadata-refresh');
-  if (initial !== undefined && !directories) return <Alert>{t('invalidDirectories')}</Alert>;
   const busy = save.isPending || scan.isPending || refresh.isPending;
 
   return (
@@ -89,7 +115,12 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
           selectedPaths={paths}
           disabled={busy}
           onSelect={(path, replacePaths) =>
-            save.mutateAsync([...paths.filter((source) => !replacePaths.includes(source)), path])
+            save.mutateAsync(
+              sourceUpdate(sources, [
+                ...sources.filter((source) => !replacePaths.includes(source.path)),
+                { path, enabled: true, exclusions: [] },
+              ]),
+            )
           }
         />
       </div>
@@ -99,44 +130,108 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
         <EmptyState icon={Folder} title={t('emptySources')} description={t('emptySourcesHint')} />
       ) : (
         <ul aria-label={t('configuredSources')} className="flex flex-col divide-y">
-          {paths.map((path) => (
-            <li key={path} className="flex items-center gap-3 py-3">
-              <Folder aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 font-mono text-sm break-all">{path}</span>
-              <div className="flex shrink-0 gap-1">
-                <IconButton
-                  label={t('scanSourceLabel', { path })}
-                  aria-busy={scan.isPending && scan.variables?.[0] === path}
-                  disabled={busy}
-                  onClick={() => scan.mutate([path])}
-                >
-                  <ActionIcon
-                    busy={scan.isPending && scan.variables?.[0] === path}
-                    icon={ScanLine}
-                  />
-                </IconButton>
-                <IconButton
-                  label={t('removeSourceLabel', { path })}
-                  disabled={busy}
-                  onClick={(event) => {
-                    removeTriggerRef.current = event.currentTarget;
-                    setRemoving(path);
-                  }}
-                >
-                  <Trash2 />
-                </IconButton>
-              </div>
-            </li>
-          ))}
+          {sources.map((source) => {
+            const { path, enabled, exclusions, lastScannedAt } = source;
+            return (
+              <li key={source.id} className="flex min-w-0 flex-col gap-2 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-[1_1_12rem] items-start gap-3">
+                    <Folder aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <span className="font-mono text-sm wrap-anywhere">{path}</span>
+                      <p className="text-sm text-muted-foreground">
+                        {lastScannedAt
+                          ? t('lastScanned', {
+                              date: format.dateTime(new Date(lastScannedAt), {
+                                dateStyle: 'medium',
+                                timeStyle: 'short',
+                              }),
+                            })
+                          : t('neverScanned')}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="ml-auto flex shrink-0 items-center gap-1">
+                    <Switch
+                      className="mr-2"
+                      aria-label={t('enableSource', { path })}
+                      checked={enabled}
+                      disabled={busy}
+                      onCheckedChange={(enabled) =>
+                        void update(source, { enabled }).catch(setEditError)
+                      }
+                    />
+                    <DirectoryPicker
+                      source={source}
+                      disabled={busy}
+                      onSelect={(directory) =>
+                        update(source, { exclusions: [...exclusions, directory] })
+                      }
+                    />
+                    <IconButton
+                      label={t('scanSourceLabel', { path })}
+                      aria-busy={scan.isPending && scan.variables?.[0] === path}
+                      disabled={busy || !enabled}
+                      onClick={() => scan.mutate([path])}
+                    >
+                      <ActionIcon
+                        busy={scan.isPending && scan.variables?.[0] === path}
+                        icon={ScanLine}
+                      />
+                    </IconButton>
+                    <IconButton
+                      label={t('removeSourceLabel', { path })}
+                      disabled={busy}
+                      onClick={(event) => {
+                        removeTriggerRef.current = event.currentTarget;
+                        setRemoving(path);
+                      }}
+                    >
+                      <Trash2 />
+                    </IconButton>
+                  </div>
+                </div>
+                {exclusions.length > 0 && (
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-8">
+                    {exclusions.map((directory) => (
+                      <TagChip
+                        key={directory}
+                        actionCount={1}
+                        labelClassName="font-mono wrap-anywhere line-through"
+                        actions={
+                          <IconButton
+                            label={t('stopIgnoring', { directory })}
+                            size="icon-xs"
+                            className="motion-reduce:transition-none"
+                            disabled={busy}
+                            onClick={() =>
+                              void update(source, {
+                                exclusions: exclusions.filter((item) => item !== directory),
+                              }).catch(setEditError)
+                            }
+                          >
+                            <X />
+                          </IconButton>
+                        }
+                      >
+                        {directory}
+                      </TagChip>
+                    ))}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
+      <ErrorNotice error={editError} />
       <div className="flex flex-wrap items-center gap-3" aria-live="polite">
         <ActionButton
           variant="outline"
           icon={ScanLine}
           busy={scan.isPending && !scan.variables}
           className="rounded-full"
-          disabled={busy || paths.length === 0}
+          disabled={busy || !hasEnabled}
           onClick={() => scan.mutate(undefined)}
         >
           {t('scanAllSources')}
@@ -153,7 +248,7 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
           busy={refresh.isPending}
           className="rounded-full"
           aria-describedby="metadata-refresh-hint"
-          disabled={busy || refreshing || paths.length === 0}
+          disabled={busy || refreshing || !hasEnabled}
           onClick={() => refresh.mutate()}
         >
           {t('metadataRefreshAction')}
@@ -166,13 +261,13 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
           action={
             <ActionButton
               type="button"
-              busy={save.isPending && save.variables === paths}
+              busy={save.isPending}
               variant="outline"
               size="sm"
               className="rounded-full"
               disabled={busy}
               onClick={() =>
-                save.mutate(paths, {
+                save.mutate(sourceUpdate(sources, sources), {
                   onError: setCleanupError,
                 })
               }
@@ -194,7 +289,14 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
           defaultOpen
           hideTrigger
           morphFrom="shell"
-          action={() => save.mutateAsync(paths.filter((path) => path !== removing))}
+          action={() =>
+            save.mutateAsync(
+              sourceUpdate(
+                sources,
+                sources.filter(({ path }) => path !== removing),
+              ),
+            )
+          }
           onClose={() => {
             setRemoving(null);
             if (removeTriggerRef.current?.isConnected) removeTriggerRef.current.focus();
@@ -209,7 +311,7 @@ function DirectorySettings({ settings }: { settings: SettingsDto }) {
 
 export default function SourcesPage() {
   const t = useTranslations();
-  const query = useQuery({ queryKey: ['settings'], queryFn: api.settings });
+  const query = useQuery({ queryKey: ['content-sources'], queryFn: api.contentSources });
 
   return (
     <section aria-labelledby="sources-title" className="flex flex-col gap-6">
@@ -220,8 +322,12 @@ export default function SourcesPage() {
         <p className="text-sm text-muted-foreground">{t('contentSourcesHint')}</p>
       </header>
       {query.isPending && <SectionSkeleton variant="list" />}
-      <ErrorNotice error={query.error} retry={() => void query.refetch()} />
-      {query.data && <DirectorySettings settings={query.data} />}
+      <ErrorNotice
+        error={query.error}
+        message={query.error?.name === 'ZodError' ? t('invalidDirectories') : undefined}
+        retry={() => void query.refetch()}
+      />
+      {query.data && <DirectorySettings sources={query.data.sources} />}
     </section>
   );
 }

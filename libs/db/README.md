@@ -2,6 +2,23 @@
 
 This library was generated with [Nx](https://nx.dev).
 
+## Content sources
+
+If the source tables are already deployed, keep them and the existing index.
+Stop old API and worker processes, back up any custom key/value data, then
+apply [drop-setting.sql](prisma/changes/drop-setting.sql) to remove the obsolete
+`Setting` table. This permanently discards its contents. Fresh databases do
+not need this step.
+
+Use a fresh database with the current Prisma schema, or apply
+[add-content-sources.sql](prisma/changes/add-content-sources.sql) once to a
+previous schema with **no indexed files**, before starting the new API and
+worker. Back up existing data first. There is no migration of the old JSON
+setting, indexed files or queued jobs. Do not run the script on a populated
+library. Regenerate the client, start with an empty ingestion queue, configure
+sources and manually scan. Use binary collation for source and relative paths
+on case-sensitive filesystems.
+
 ## Building
 
 Before deploying album dates and featured covers, back up the database,
@@ -32,7 +49,7 @@ entry point is `dist/src/index.js`.
 ## DAO
 
 `src/lib/dao` provides factories for Album, AlbumPhoto, Exif, Photo, PhotoFile,
-QueueTask, Setting, Thumbnail, and Tag, in separate model files. They expose business
+QueueTask, Thumbnail, and Tag, in separate model files. They expose business
 operations rather than forwarding the full Prisma CRUD API:
 
 | DAO        | Operations                                                                                                                                           |
@@ -44,7 +61,6 @@ operations rather than forwarding the full Prisma CRUD API:
 | Exif       | `findByPhotoId`, `upsertByPhotoId`                                                                                                                   |
 | PhotoFile  | `findByPath`, `listByPhotoId`, `addToPhoto`, `upsertByPath`, `listByDirectory`, `deleteByPath`                                                       |
 | QueueTask  | `findByTaskId`, `create`, `update`                                                                                                                   |
-| Setting    | `list`, `findByKey`, `setValue`                                                                                                                      |
 | Thumbnail  | `findByPhotoIdAndType`, `listByPhotoId`, `create`                                                                                                    |
 
 `findBy*` methods return `null` when no record exists; lists return arrays.
@@ -52,8 +68,7 @@ operations rather than forwarding the full Prisma CRUD API:
 separator; callers must preserve directory boundaries. Queue task updates set
 `updatedAt` explicitly because the introspected schema has no `@updatedAt`.
 Database errors, including writes targeting missing records, propagate to the
-caller unchanged. `findByKey` returns `{ key, value } | null`, distinguishing a
-missing setting from a stored null value.
+caller unchanged.
 
 Album and photo list methods use fixed projections and accept `where`, `orderBy`,
 `cursor`, `skip`, and `take`, not arbitrary `select` or `include`. Album lists
@@ -83,7 +98,6 @@ const albums = await dao.album.list({
 });
 
 const photo = await dao.photo.findByHash('0123456789abcdef0123456789abcdef');
-await dao.setting.setValue('theme', JSON.stringify('dark'));
 
 await prisma.$transaction(async (tx) => {
   const transactionDao = createDaos(tx);
@@ -106,8 +120,7 @@ schema-defined behavior.
 
 `clearCoversByPhotoIds` clears matching album covers before photo deletion;
 compose it with `photo.deleteByPhotoIds` in a transaction to satisfy the cover
-foreign key. The DAO stores setting strings as supplied; the API service handles
-JSON encoding and decoding.
+foreign key.
 
 ## Testing
 

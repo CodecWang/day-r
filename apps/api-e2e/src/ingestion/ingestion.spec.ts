@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -15,8 +15,10 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { PrismaClient } from '@day-r/db';
 import {
   albumDtoSchema,
+  contentSourcesSchema,
   photoDetailDtoSchema,
   photoListDtoSchema,
+  contentSourcesSaveResultSchema,
   taskAcceptedSchema,
   taskDtoSchema,
 } from '@day-r/dto';
@@ -121,16 +123,34 @@ beforeAll(async () => {
   }, 'API and worker startup');
 });
 
+async function replaceSources(inputs: { path: string; enabled: boolean; exclusions: string[] }[]) {
+  const { sources: current } = contentSourcesSchema.parse(
+    await (await request('/content-sources')).json(),
+  );
+  expect(current.every((row) => row.path === scanRoot || row.path.startsWith(scanRoot + '/'))).toBe(
+    true,
+  );
+  const response = await request('/content-sources', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sources: inputs.map((input) => {
+        const previous = current.find((row) => row.path === input.path);
+        return previous ? { ...input, id: previous.id, revision: previous.revision } : input;
+      }),
+      sourceVersions: current.map(({ id, revision }) => ({ id, revision })),
+    }),
+  });
+  expect(response.status).toBe(200);
+  return contentSourcesSaveResultSchema.parse(await response.json());
+}
+
+function configure(enabled: boolean, exclusions: string[] = []) {
+  return replaceSources([{ path: scanRoot, enabled, exclusions }]);
+}
+
 it('refreshes exposure metadata without regenerating previews and preserves failures for retry', async () => {
-  expect(
-    (
-      await request('/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ photoDirs: [scanRoot] }),
-      })
-    ).status,
-  ).toBe(200);
+  await configure(true);
   const bytes = await sharp({
     create: { width: 70, height: 50, channels: 3, background: '#ffaa00' },
   })
@@ -243,8 +263,14 @@ afterAll(async () => {
         where: { photoId: { in: photos.map(({ photoId }) => photoId) } },
       });
       await prisma.queueTask.deleteMany({ where: { taskId: { in: taskIds } } });
-      await prisma.setting.deleteMany({
-        where: { key: 'photoDirs', value: { in: [JSON.stringify([scanRoot]), '[]'] } },
+      await prisma.contentSource.deleteMany({
+        where: {
+          OR: [
+            { path: scanRoot },
+            { path: join(scanRoot, 'first') },
+            { path: join(scanRoot, 'second') },
+          ],
+        },
       });
     }
   } finally {
@@ -256,20 +282,12 @@ afterAll(async () => {
 
 it('scans, uploads, deduplicates, associates albums, serves thumbnails and reconciles stale paths', async () => {
   const original = join(scanRoot, 'source.png');
-  await sharp({ create: { width: 80, height: 40, channels: 3, background: '#ff0000' } })
+  await sharp({ create: { width: 800, height: 400, channels: 3, background: '#ff0000' } })
     .png()
     .toFile(original);
   const bytes = await readFile(original);
   const hash = createHash('md5').update(bytes).digest('hex');
-  expect(
-    (
-      await request('/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ photoDirs: [scanRoot] }),
-      })
-    ).status,
-  ).toBe(200);
+  await configure(true);
   const scanned = await finish('scan', await request('/photos/scan', { method: 'POST' }));
   expect(scanned).toMatchObject({
     status: 'completed',
@@ -338,7 +356,35 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
   const thumbnail = await request(`/photos/${first.photoId}/thumbnails?type=sm`);
   expect(thumbnail.status).toBe(200);
   expect(thumbnail.headers.get('content-type')).toBe('image/avif');
-  expect((await sharp(Buffer.from(await thumbnail.arrayBuffer())).metadata()).compression).toBe('av1');
+  expect((await sharp(Buffer.from(await thumbnail.arrayBuffer())).metadata()).compression).toBe(
+    'av1',
+  );
+  const taskCount = await prisma.queueTask.count();
+  await configure(false);
+  expect((await request(`/photos/${first.photoId}`)).status).toBe(404);
+  expect((await request(`/photos/${first.photoId}/thumbnails?type=sm`)).status).toBe(404);
+  expect(photoListDtoSchema.parse(await (await request('/photos')).json()).total).toBe(0);
+  await configure(true);
+  expect((await request(`/photos/${first.photoId}`)).status).toBe(200);
+  expect(await prisma.queueTask.count()).toBe(taskCount);
+  const ignored = join(scanRoot, 'temp_1%');
+  await mkdir(ignored);
+  const copy = join(ignored, 'copy.png');
+  await writeFile(copy, bytes);
+  await finish('scan', await request('/photos/scan', { method: 'POST' }));
+  await configure(true, ['temp_1%']);
+  const detail = photoDetailDtoSchema.parse(
+    await (await request(`/photos/${first.photoId}`)).json(),
+  );
+  expect(detail.files).toHaveLength(2);
+  await rm(copy);
+  await finish('scan', await request('/photos/scan', { method: 'POST' }));
+  expect(await prisma.photoFile.findUnique({ where: { filePath: copy } })).not.toBeNull();
+  await configure(true);
+  expect(
+    photoDetailDtoSchema.parse(await (await request(`/photos/${first.photoId}`)).json()).files,
+  ).toHaveLength(3);
+  await rm(ignored, { recursive: true });
   await rm(original);
   const reconciled = await finish('scan', await request('/photos/scan', { method: 'POST' }));
   expect(reconciled).toMatchObject({ status: 'completed', total: 2, processed: 2, skipped: 2 });
@@ -363,24 +409,59 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
     where: { PhotoFile: { some: { filePath: { startsWith: scanRoot + '/' } } } },
     include: { Thumbnail: true },
   });
-  const removed = await request('/settings', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ photoDirs: [] }),
+  expect(await replaceSources([])).toEqual({
+    sources: [],
+    cleanupPending: 0,
   });
-  expect(removed.status).toBe(200);
-  expect(await removed.json()).toEqual({ settings: { photoDirs: [] }, cleanupPending: 0 });
-  expect(await prisma.photo.count({
-    where: { photoId: { in: indexed.map((photo) => photo.photoId) } },
-  })).toBe(0);
-  expect((await prisma.album.findUniqueOrThrow({ where: { albumId: album.albumId } })).coverId).toBeNull();
+  expect(
+    await prisma.photo.count({
+      where: { photoId: { in: indexed.map((photo) => photo.photoId) } },
+    }),
+  ).toBe(0);
+  expect(
+    (await prisma.album.findUniqueOrThrow({ where: { albumId: album.albumId } })).coverId,
+  ).toBeNull();
   for (const photo of indexed) {
     for (const preview of photo.Thumbnail) {
-      await expect(readFile(join(mediaRoot, 'thumbnails', preview.filePath)))
-        .rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(readFile(join(mediaRoot, 'thumbnails', preview.filePath))).rejects.toMatchObject(
+        { code: 'ENOENT' },
+      );
     }
   }
   expect(await readdir(scanRoot)).toEqual(originals);
   for (const [index, name] of originals.entries())
     expect(await readFile(join(scanRoot, name))).toEqual(originalBytes[index]);
+});
+
+it('restores duplicate photos from independent sources and retains files when replacing roots', async () => {
+  const first = { path: join(scanRoot, 'first'), enabled: true, exclusions: [] };
+  const second = { path: join(scanRoot, 'second'), enabled: true, exclusions: [] };
+  const bytes = await sharp({ create: { width: 50, height: 50, channels: 3, background: '#cfc' } })
+    .png()
+    .toBuffer();
+  for (const source of [first, second]) {
+    await mkdir(source.path);
+    await writeFile(join(source.path, 'copy.png'), bytes);
+  }
+  await replaceSources([first, second]);
+  expect(await finish('scan', await request('/photos/scan', { method: 'POST' }))).toMatchObject({
+    status: 'completed',
+    total: 2,
+    success: 1,
+    skipped: 1,
+  });
+  const { photoId } = await prisma.photoFile.findUniqueOrThrow({
+    where: { filePath: join(first.path, 'copy.png') },
+  });
+  const files = async () =>
+    photoDetailDtoSchema.parse(await (await request(`/photos/${photoId}`)).json()).files;
+  await replaceSources([{ ...first, enabled: false }, second]);
+  expect(await files()).toMatchObject([{ fullPath: join(second.path, 'copy.png') }]);
+  await configure(true, ['second']);
+  expect(await files()).toMatchObject([{ fullPath: join(first.path, 'copy.png') }]);
+  await configure(true);
+  expect(await files()).toHaveLength(2);
+  await replaceSources([second]);
+  expect(await files()).toMatchObject([{ fullPath: join(second.path, 'copy.png') }]);
+  await replaceSources([]);
 });

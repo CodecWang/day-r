@@ -16,6 +16,7 @@ import {
   usePhotoFilters,
 } from '../src/hooks/use-photo-filters';
 import { ApiError, api, mergePhotoPages, nextPageOffset, request } from '../src/lib/api';
+import { canIgnoreDirectory, relativeDirectory } from '../src/lib/content-sources';
 import { formatExposureTime } from '../src/lib/exposure';
 import { selectPreview } from '../src/lib/photo-previews';
 import { readPhotoSearch, withSearchFilters, withSearchQuery } from '../src/lib/photo-search';
@@ -24,6 +25,24 @@ import { getApiOrigin, getWebPort } from '../src/lib/server-config.mjs';
 import { useAppStore } from '../src/lib/store';
 import { parseTagNameList } from '../src/lib/tag-name-url';
 import { taskPercentage } from '../src/lib/task-state';
+
+it('limits exclusions to distinct subtrees and stores relative slash paths', () => {
+  for (const path of [
+    '/pics',
+    '/pics2',
+    '/pics/../x',
+    '/pics/./x',
+    '/pics/temp',
+    '/pics/temp/x',
+    '/pics/old',
+  ]) {
+    expect(canIgnoreDirectory('/pics', path, ['temp', 'old/x'])).toBe(false);
+  }
+  expect(canIgnoreDirectory('/pics', '/pics/temp-backup', ['temp'])).toBe(true);
+  expect(relativeDirectory('/', '/a/b')).toBe('a/b');
+  expect(relativeDirectory('D:\\Photos', 'd:\\photos\\a\\b')).toBe('a/b');
+  expect(canIgnoreDirectory('D:\\Photos', 'D:\\Photos\\A\\b', ['a'])).toBe(false);
+});
 
 it('falls back once to the small thumbnail when the medium tier was deduplicated', () => {
   const face = {
@@ -615,7 +634,7 @@ describe('deployment ports and runtime API proxy', () => {
     const error = new Error('Connection refused');
     vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockRejectedValue(error));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const response = await proxyGet(new Request('http://web.local/api/v1/settings'));
+    const response = await proxyGet(new Request('http://web.local/api/v1/content-sources'));
     expect(response.status).toBe(502);
     expect(await response.json()).toMatchObject({ error: { code: 'API_UNAVAILABLE' } });
     expect(log).toHaveBeenCalledWith('API proxy request failed', error);
@@ -696,7 +715,7 @@ describe('API contracts', () => {
       'fetch',
       vi.fn().mockResolvedValue(new Response('<html>bad gateway</html>', { status: 502 })),
     );
-    await expect(api.settings()).rejects.toBeInstanceOf(ApiError);
+    await expect(api.contentSources()).rejects.toBeInstanceOf(ApiError);
   });
 
   it('preserves structured error codes for localized tag rename feedback', async () => {

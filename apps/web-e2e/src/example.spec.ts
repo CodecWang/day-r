@@ -3,6 +3,13 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 const singleDensityTest = test.extend({ deviceScaleFactor: 1 });
 const touchTest = test.extend({ hasTouch: true });
 const date = '2026-01-02T03:04:05.000Z';
+const newSource = (path: string) => ({ path, enabled: true, exclusions: [] as string[] });
+const version = (id: number, revision = 1) => ({ id, revision });
+const savedSource = (path: string, id: number) => ({
+  ...newSource(path),
+  ...version(id),
+  lastScannedAt: null,
+});
 const albumDefaults = { featured: false, startDate: null, endDate: null };
 const smallAvif = Buffer.from(
   'AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAAA+gABAAAAAAAAAD0AAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRtAAAAAAABAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgSACAAAAABRpc3BlAAAAAAAAALQAAAB4AAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAABFbWRhdBIACgk4Haz7tICGg0gyLhgbCYwSgAPKAAAAAAAQTGMMlAUD01SMbCM8kcmoddBMYwyUBQPTVIxsIzyRyao=',
@@ -75,7 +82,8 @@ async function mockApi(
       attributes.set(photoId, { rating: null, tagIds });
     },
   };
-  let settings = { photoDirs: sourcePaths };
+  let nextId = sourcePaths.length + 1;
+  let contentSources = { sources: sourcePaths.map((path, index) => savedSource(path, index + 1)) };
   let recognition = {
     enabled: false,
     model: 'standard',
@@ -352,12 +360,23 @@ async function mockApi(
         updatedAt: date,
       });
     }
-    if (path === '/settings') {
+    if (path === '/content-sources') {
       if (method === 'PUT') {
-        settings = { ...settings, ...request.postDataJSON() };
-        return respond({ settings, cleanupPending: 0 });
+        contentSources = {
+          sources: request
+            .postDataJSON()
+            .sources.map(
+              (source: ReturnType<typeof newSource> & Partial<ReturnType<typeof version>>) => ({
+                ...source,
+                id: source.id ?? nextId++,
+                revision: (source.revision ?? 0) + 1,
+                lastScannedAt: null,
+              }),
+            ),
+        };
+        return respond({ ...contentSources, cleanupPending: 0 });
       }
-      return respond(settings);
+      return respond(contentSources);
     }
     if (path === '/storage/roots') {
       return respond({ roots: [{ path: '/photos' }, { path: '/family & friends' }] });
@@ -6312,10 +6331,13 @@ test('manages content sources with bounded browsing, individual scans and remova
   await expect(picker.getByText('/photos', { exact: true })).toBeVisible();
   await picker.getByRole('button', { name: 'school', exact: true }).click();
   const saved = page.waitForRequest(
-    (request) => request.method() === 'PUT' && request.url().endsWith('/settings'),
+    (request) => request.method() === 'PUT' && request.url().endsWith('/content-sources'),
   );
   await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
-  expect((await saved).postDataJSON()).toEqual({ photoDirs: ['/photos/2025', '/photos/school'] });
+  expect((await saved).postDataJSON()).toEqual({
+    sourceVersions: [version(1)],
+    sources: [{ ...newSource('/photos/2025'), ...version(1) }, newSource('/photos/school')],
+  });
   await expect(picker).toHaveCount(0);
   await expect(add).toBeFocused();
   await page.reload();
@@ -6368,10 +6390,13 @@ test('manages content sources with bounded browsing, individual scans and remova
   ] as const) {
     await page.getByRole('button', { name: `移除内容源「${path}」`, exact: true }).click();
     const saved = page.waitForRequest(
-      (request) => request.method() === 'PUT' && request.url().endsWith('/settings'),
+      (request) => request.method() === 'PUT' && request.url().endsWith('/content-sources'),
     );
     await confirm.getByRole('button', { name: '移除内容源', exact: true }).click();
-    expect((await saved).postDataJSON()).toEqual({ photoDirs: remaining });
+    expect((await saved).postDataJSON()).toEqual({
+      sourceVersions: remaining.length ? [version(1, 2), version(2)] : [version(2, 2)],
+      sources: remaining.map((path) => ({ ...newSource(path), ...version(2) })),
+    });
     await expect(confirm).toHaveCount(0);
   }
   await expect(page.getByRole('heading', { name: '暂无内容源', exact: true })).toBeVisible();
@@ -6381,6 +6406,153 @@ test('manages content sources with bounded browsing, individual scans and remova
   expect(deletions).toEqual([]);
 });
 
+test('content source edits use canonical revisions, bounded exclusions and manual scans only', async ({
+  page,
+}) => {
+  await mockApi(page);
+  const writes: unknown[] = [];
+  const work: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') work.push(request.url());
+    if (request.method() === 'PUT' && request.url().endsWith('/content-sources'))
+      writes.push(request.postDataJSON());
+  });
+  await page.goto('/settings/sources');
+  await expect(page.getByText('尚未扫描')).toBeVisible();
+  const toggle = page.getByRole('switch', { name: '启用内容源「/photos」' });
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(page.getByRole('button', { name: '扫描内容源「/photos」' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '扫描全部内容源' })).toBeDisabled();
+  const ignored = page.getByText('school/trip', { exact: true });
+  await expect(ignored).toHaveCount(0);
+  const add = page.getByRole('button', { name: '为「/photos」添加忽略子目录' });
+  await add.click();
+  const dialog = page.getByRole('dialog', { name: '添加忽略子目录' });
+  const ignore = dialog.getByRole('button', { name: '忽略此目录' });
+  await expect(ignore).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: '上一级目录' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'school' }).click();
+  await dialog.getByRole('button', { name: 'trip' }).click();
+  await ignore.click();
+  await expect(dialog).toHaveCount(0);
+  const excluded = { path: '/photos', enabled: false, exclusions: ['school/trip'] };
+  expect(writes[1]).toEqual({
+    sourceVersions: [version(1, 2)],
+    sources: [{ ...excluded, ...version(1, 2) }],
+  });
+  await add.click();
+  await dialog.getByRole('button', { name: 'school' }).click();
+  await expect(ignore).toBeDisabled();
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(ignored).toHaveCSS('text-decoration-line', 'line-through');
+  await ignored.hover();
+  await page.getByRole('button', { name: '取消忽略「school/trip」' }).click();
+  await expect(ignored).toHaveCount(0);
+  await expect(add).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  expect(writes[3]).toEqual({
+    sourceVersions: [version(1, 4)],
+    sources: [{ ...newSource('/photos'), ...version(1, 4) }],
+  });
+  expect(work).toEqual([]);
+});
+
+test('content source paths fit the exclusion list and both pickers on narrow screens', async ({
+  page,
+}) => {
+  const root = `/${'photos'.repeat(15)}`;
+  const name = 'long-directory-'.repeat(10);
+  await mockApi(page, 2, undefined, [root]);
+  await page.route('**/api/v1/storage/roots', (route) =>
+    route.fulfill({ json: { roots: [{ path: root }] } }),
+  );
+  await page.route('**/api/v1/storage/directories?**', (route) => {
+    const path = new URL(route.request().url()).searchParams.get('path');
+    return route.fulfill({
+      json: {
+        path,
+        parent: path === root ? null : root,
+        directories: path === root ? [{ name, path: `${root}/${name}` }] : [],
+      },
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 812 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/settings/sources');
+  const dialog = page.getByRole('dialog');
+  const checkPathInset = async () => {
+    const icon = await dialog
+      .getByRole('button', { name: /存储根目录|内容源根目录/ })
+      .locator('svg')
+      .boundingBox();
+    const left = await dialog.locator('p[aria-live="polite"]').evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().left;
+    });
+    expect(Math.abs(left - icon!.x)).toBeLessThanOrEqual(1);
+  };
+  const fits = async (container: Locator) => {
+    await expect
+      .poll(() =>
+        container.evaluate((node) =>
+          [
+            node,
+            ...node.querySelectorAll(
+              'p, span:not(.sr-only), ul, li, button, [data-slot="toolbar-panel-body"]',
+            ),
+          ]
+            .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
+            .map((el) => [el.tagName, el.className, el.clientWidth, el.scrollWidth]),
+        ),
+      )
+      .toEqual([]);
+  };
+  await page.getByRole('button', { name: '新增内容源', exact: true }).click();
+  await dialog.getByRole('button', { name: root, exact: true }).click();
+  await expect(dialog.getByRole('button', { name, exact: true })).toBeVisible();
+  await checkPathInset();
+  await fits(dialog);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: `为「${root}」添加忽略子目录` }).click();
+  await dialog.getByRole('button', { name, exact: true }).click();
+  await expect(dialog.getByText(`${root}/${name}`, { exact: true })).toBeVisible();
+  await checkPathInset();
+  await fits(dialog);
+  await dialog.getByRole('button', { name: '忽略此目录' }).click();
+  const sources = page.getByRole('list', { name: '已配置的内容源' });
+  await expect(sources.getByText(name, { exact: true })).toBeVisible();
+  await fits(sources);
+  await expect(sources.getByRole('button', { name: `取消忽略「${name}」` })).toBeInViewport();
+});
+
+test('content source conflict reloads concurrent additions', async ({ page }) => {
+  await mockApi(page);
+  let stale = false;
+  await page.route('**/api/v1/content-sources', (route) => {
+    if (route.request().method() === 'PUT') {
+      stale = true;
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: 'CONFLICT', message: 'Changed' } },
+      });
+    }
+    if (!stale) return route.fallback();
+    return route.fulfill({
+      json: {
+        sources: [savedSource('/photos', 1), { ...savedSource('/other', 2), lastScannedAt: date }],
+      },
+    });
+  });
+  await page.goto('/settings/sources');
+  await page.getByRole('switch').click();
+  await expect(page.getByText('/other', { exact: true })).toBeVisible();
+  await expect(page.getByText(/上次成功扫描/)).toBeVisible();
+  await expect(page.getByRole('switch').first()).toBeChecked();
+});
+
 test('removing a source invalidates the photo index and exposes retryable cleanup warnings', async ({
   page,
 }) => {
@@ -6388,14 +6560,14 @@ test('removing a source invalidates the photo index and exposes retryable cleanu
   let removed = false;
   let cleanupPending = 1;
   let writes = 0;
-  await page.route('**/api/v1/settings', async (route) => {
+  await page.route('**/api/v1/content-sources', async (route) => {
     if (route.request().method() === 'PUT') {
       writes++;
       if (writes === 2) return route.fulfill({ status: 503, json: {} });
       removed = true;
-      return route.fulfill({ json: { settings: { photoDirs: [] }, cleanupPending } });
+      return route.fulfill({ json: { sources: [], cleanupPending } });
     }
-    return route.fulfill({ json: { photoDirs: removed ? [] : ['/photos'] } });
+    return route.fulfill({ json: { sources: removed ? [] : [savedSource('/photos', 1)] } });
   });
   await page.route('**/api/v1/photos?**', (route) =>
     route.fulfill({
@@ -6464,7 +6636,7 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   await mockApi(page, 2, undefined, [...children, '/family & friends']);
   let saveFails = true;
   const writes: unknown[] = [];
-  await page.route('**/api/v1/settings', (route) => {
+  await page.route('**/api/v1/content-sources', (route) => {
     if (route.request().method() !== 'PUT') return route.fallback();
     writes.push(route.request().postDataJSON());
     if (!saveFails) return route.fallback();
@@ -6482,7 +6654,7 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: '替换子内容源', exact: true });
   await expect(confirm).toHaveAccessibleDescription(
-    '将添加父目录「/photos」，并从配置中移除以下子内容源。已索引的照片仍会保留，不会删除原始文件。是否继续？',
+    '将添加父目录「/photos」，并移除以下子内容源及其设置。没有其他来源的照片将从图库中移除，不会删除原始文件。是否继续？',
   );
   const childPaths = confirm
     .getByRole('list', { name: '将被替换的子内容源', exact: true })
@@ -6498,7 +6670,11 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
   await confirm.getByRole('button', { name: '替换子内容源', exact: true }).click();
   await expect(confirm.getByRole('alert')).toContainText('服务暂时不可用');
-  expect(writes).toEqual([{ photoDirs: ['/family & friends', '/photos'] }]);
+  const replacement = {
+    sourceVersions: Array.from({ length: 100 }, (_, index) => version(index + 1)),
+    sources: [{ ...newSource('/family & friends'), ...version(100) }, newSource('/photos')],
+  };
+  expect(writes).toEqual([replacement]);
   await expect(
     page
       .getByRole('list', { name: '已配置的内容源', includeHidden: true })
@@ -6515,10 +6691,7 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   await expect(picker).toHaveCount(0);
   await expect(page.locator('[data-slot="shell-bar"]')).toHaveAttribute('data-expanded', 'false');
   await expect(page.getByRole('button', { name: '新增内容源', exact: true })).toBeFocused();
-  expect(writes).toEqual([
-    { photoDirs: ['/family & friends', '/photos'] },
-    { photoDirs: ['/family & friends', '/photos'] },
-  ]);
+  expect(writes).toEqual([replacement, replacement]);
   await expect(sources.getByRole('listitem')).toHaveCount(2);
   await expect(sources.getByText('/photos', { exact: true })).toBeVisible();
   await expect(sources.getByText('/family & friends', { exact: true })).toBeVisible();
@@ -6538,7 +6711,7 @@ test('content source browsing and saving errors remain visible and retryable', a
       json: { error: { code: 'NOT_FOUND', message: 'NAS directory unavailable' } },
     });
   });
-  await page.route('**/api/v1/settings', (route) => {
+  await page.route('**/api/v1/content-sources', (route) => {
     if (route.request().method() !== 'PUT') return route.fallback();
     saves += 1;
     if (!saveFails) return route.fallback();
@@ -6628,10 +6801,13 @@ test('adds a content source, polls a scan, and persists bilingual theme settings
   await picker.getByRole('button', { name: '/photos', exact: true }).click();
   await picker.getByRole('button', { name: 'school', exact: true }).click();
   const saved = page.waitForRequest(
-    (request) => request.method() === 'PUT' && request.url().endsWith('/settings'),
+    (request) => request.method() === 'PUT' && request.url().endsWith('/content-sources'),
   );
   await picker.getByRole('button', { name: '添加此目录', exact: true }).click();
-  expect((await saved).postDataJSON()).toEqual({ photoDirs: ['/photos/school'] });
+  expect((await saved).postDataJSON()).toEqual({
+    sourceVersions: [],
+    sources: [newSource('/photos/school')],
+  });
   await expect(picker).toHaveCount(0);
   await page.getByRole('button', { name: '扫描全部内容源', exact: true }).click();
   await page.getByRole('link', { name: '任务中心', exact: true }).click();
@@ -7079,7 +7255,18 @@ test('keeps browser hints dark through viewer exit and restores the latest syste
 });
 
 test('submits multipart uploads and follows completion', async ({ page }) => {
-  await mockApi(page, 2, undefined, ['/photos', '/family & friends']);
+  await mockApi(page);
+  await page.route('**/api/v1/content-sources', (route) =>
+    route.fulfill({
+      json: {
+        sources: [
+          savedSource('/photos', 1),
+          savedSource('/family & friends', 2),
+          { ...savedSource('/disabled', 3), enabled: false },
+        ],
+      },
+    }),
+  );
   await page.goto('/photos');
   const cancelledChooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '上传照片', exact: true }).click();
@@ -7106,6 +7293,7 @@ test('submits multipart uploads and follows completion', async ({ page }) => {
   await expect(destination).toHaveText('请选择目标目录');
   await expect(submit).toBeDisabled();
   await destination.click();
+  await expect(page.getByRole('option', { name: '/disabled' })).toHaveCount(0);
   await page.getByRole('option', { name: '/family & friends', exact: true }).click();
   const upload = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/photos/upload'),
@@ -7154,7 +7342,7 @@ test('upload selection opens the destination dialog and handles settings failure
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().endsWith('/photos/upload')) uploads++;
   });
-  await page.route('**/api/v1/settings', async (route) => {
+  await page.route('**/api/v1/content-sources', async (route) => {
     if (settingsFail) {
       await route.fulfill({
         status: 503,
@@ -7175,7 +7363,9 @@ test('upload selection opens the destination dialog and handles settings failure
   await expect(dialog.getByText(/服务暂时不可用/)).toBeVisible();
   settingsFail = false;
   await dialog.getByRole('button', { name: '重试', exact: true }).click();
-  await expect(dialog.getByText('请先在内容源设置中添加服务器目录，再上传照片。')).toBeVisible();
+  await expect(
+    dialog.getByText('请先在内容源设置中添加或启用服务器目录，再上传照片。'),
+  ).toBeVisible();
   await dialog.getByRole('link', { name: '内容源', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/sources$/);
   expect(uploads).toBe(0);

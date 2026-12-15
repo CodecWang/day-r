@@ -5,11 +5,11 @@
 
 Existing installations must apply the [people schema update](libs/db/prisma/changes/add-people.sql)
 before starting the updated API and worker, even if recognition remains off.
-See [database instructions](libs/db/README.md).
+Content sources now require a [fresh index and updated schema](libs/db/README.md#content-sources).
 
 ## API and shared DTOs
 
-- [Fastify API](apps/api/README.md): photo, album, and settings endpoints.
+- [Fastify API](apps/api/README.md): photo, album, and content source endpoints.
 - [Zod DTO library](libs/dto/README.md): shared request and response contracts.
 - [Photo worker](apps/worker/README.md): BullMQ/Redis scanning and upload ingestion.
 - [Shared queue library](libs/queue/README.md): validated jobs and connection factories.
@@ -26,12 +26,12 @@ your existing Redis instance (default `redis://127.0.0.1:6379`). Then run
 `pnpm exec nx serve api` (port 1225) and `pnpm exec nx serve worker` in separate
 terminals. The queue prefix is fixed to `day-r`.
 Both backend processes use the same storage paths. Select content sources
-after startup using the `photoDirs` setting; they must remain inside deployment
+after startup in [Content sources](docs/product-specs/content-sources.md); they must remain inside deployment
 storage roots. In container deployments, configured paths must match container
 mount targets; see the deployment storage guide above.
 `APP_DATA_ROOT` holds thumbnails, optional local models and temporary upload staging, not photo
-originals. Uploads require an explicit `targetDir` inside a configured
-`photoDirs` content source; the destination must be writable.
+originals. Uploads require an explicit `targetDir` inside an enabled
+content source; the destination must be writable and not ignored.
 
 Web defaults to port `1224`, and API defaults to `1225`. Set independent
 `WEB_PORT` and `API_PORT` values in the root `.env` or deployment environment

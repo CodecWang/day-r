@@ -81,6 +81,11 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         ),
         client.invalidateQueries({ queryKey: ['tasks', 'history'] }),
         client.invalidateQueries({ queryKey: ['tasks', 'detail'] }),
+        ...(newResults.some((task) => task.type === 'scan')
+          ? ['content-sources', 'tags', 'people'].map((name) =>
+              client.invalidateQueries({ queryKey: [name] }),
+            )
+          : []),
         ...(newResults.some((task) => task.type === 'face-recognition')
           ? ['people', 'face-settings'].map((name) =>
               client.invalidateQueries({ queryKey: [name] }),
@@ -247,8 +252,6 @@ export function useUploadController() {
   return controller;
 }
 
-class InvalidDirectoriesError extends Error {}
-
 export function UploadProvider({
   albumId,
   children,
@@ -271,24 +274,14 @@ export function UploadProvider({
   const exceedsLimit =
     selectedFiles.length > 10 || selectedFiles.some((file) => file.size > 50 * 1024 * 1024);
   const client = useQueryClient();
-  const settings = useQuery({
-    queryKey: ['settings'],
-    queryFn: api.settings,
+  const sources = useQuery({
+    queryKey: ['content-sources'],
+    queryFn: api.contentSources,
     enabled: open,
-    select: (data) => {
-      const paths = data.photoDirs;
-      if (paths === undefined) return [];
-      if (
-        !Array.isArray(paths) ||
-        !paths.every((path) => typeof path === 'string') ||
-        paths.some((path) => !path.trim())
-      ) {
-        throw new InvalidDirectoriesError(t('invalidDirectories'));
-      }
-      return paths;
-    },
+    select: ({ sources }) =>
+      sources.filter((source) => source.enabled).map((source) => source.path),
   });
-  const directories = settings.data;
+  const directories = sources.data;
   const finishDialogReturn = () => {
     if (!morphExitCompleteRef.current || !dialogCloseAutoFocusCompleteRef.current) return;
     const onReturn = dialogReturnRef.current;
@@ -311,7 +304,7 @@ export function UploadProvider({
     (directories?.length === 1
       ? directories[0]
       : directories?.find((dir) => dir === selectedDir)) ?? '';
-  const canUpload = !settings.isFetching && !settings.isError && targetDir !== '' && !exceedsLimit;
+  const canUpload = !sources.isFetching && !sources.isError && targetDir !== '' && !exceedsLimit;
   const mutation = useMutation({
     mutationFn: async ({ files, targetDir }: { files: File[]; targetDir: string }) => {
       if (!canUpload) throw new Error(t('chooseUploadDirectory'));
@@ -419,35 +412,31 @@ export function UploadProvider({
             {t('uploadSelected', { count: selectedFiles.length })}
           </p>
           {exceedsLimit && <FieldError id="upload-limit">{t('uploadLimit')}</FieldError>}
-          {settings.isPending && <SectionSkeleton variant="text" />}
+          {sources.isPending && <SectionSkeleton variant="text" />}
           <ErrorNotice
-            error={settings.error}
-            message={
-              settings.error instanceof InvalidDirectoriesError
-                ? t('invalidDirectories')
-                : undefined
-            }
-            busy={settings.isFetching}
-            retry={() => void settings.refetch()}
+            error={sources.error}
+            message={sources.error?.name === 'ZodError' ? t('invalidDirectories') : undefined}
+            busy={sources.isFetching}
+            retry={() => void sources.refetch()}
           />
-          {!settings.isError && settings.data?.length === 0 && (
+          {!sources.isError && directories?.length === 0 && (
             <EmptyText>{t('uploadNeedsSource')}</EmptyText>
           )}
-          {!settings.isError && !!settings.data?.length && (
+          {!sources.isError && !!directories?.length && (
             <Select
               value={targetDir}
               onValueChange={(dir) => {
                 setSelectedDir(dir);
                 if (mutation.isError) mutation.reset();
               }}
-              disabled={mutation.isPending || settings.isFetching}
+              disabled={mutation.isPending || sources.isFetching}
             >
               <SelectTrigger aria-label={t('uploadDirectory')} className="w-full min-w-0">
                 <SelectValue placeholder={t('chooseUploadDirectory')} />
               </SelectTrigger>
               <SelectContent position="popper" className="max-w-[calc(100vw-2rem)]">
                 <SelectGroup>
-                  {settings.data.map((path) => (
+                  {directories.map((path) => (
                     <SelectItem key={path} value={path} className="break-all">
                       {path}
                     </SelectItem>
@@ -463,9 +452,9 @@ export function UploadProvider({
                 {t('cancel')}
               </Button>
             </DialogClose>
-            {!settings.isError && settings.data?.length === 0 ? (
+            {!sources.isError && directories?.length === 0 ? (
               <Button asChild className="rounded-full">
-                <Link href="/settings/sources">{t('settings')}</Link>
+                <Link href="/settings/sources">{t('contentSources')}</Link>
               </Button>
             ) : (
               <>

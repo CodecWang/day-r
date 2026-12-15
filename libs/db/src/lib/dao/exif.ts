@@ -1,4 +1,5 @@
 import type { Prisma } from '../../../generated/prisma/client.js';
+import { visiblePhotos } from '../visibility.js';
 import type { DaoClient } from './client.js';
 
 export const EXIF_METADATA_VERSION = 2;
@@ -16,10 +17,10 @@ export type ExifData = Pick<
   | 'gpsLongitude'
 >;
 
-export function createExifDao(client: Pick<DaoClient, 'exif'>) {
+export function createExifDao(client: Pick<DaoClient, 'exif' | 'contentSource'>) {
   return {
-    findByPhotoId(photoId: string) {
-      return client.exif.findUnique({ where: { photoId } });
+    async findByPhotoId(photoId: string) {
+      return client.exif.findUnique({ where: { photoId, Photo: await visiblePhotos(client) } });
     },
 
     upsertByPhotoId(photoId: string, data: ExifData) {

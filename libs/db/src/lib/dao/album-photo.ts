@@ -1,17 +1,18 @@
+import { visiblePhotos } from '../visibility.js';
 import type { DaoClient } from './client.js';
 
-export function createAlbumPhotoDao(client: Pick<DaoClient, 'albumPhoto'>) {
+export function createAlbumPhotoDao(client: Pick<DaoClient, 'albumPhoto' | 'contentSource'>) {
   return {
-    findPhotoIds(albumId: string, photoIds: string[]) {
+    async findPhotoIds(albumId: string, photoIds: string[]) {
       return client.albumPhoto.findMany({
-        where: { albumId, photoId: { in: photoIds } },
+        where: { albumId, photoId: { in: photoIds }, Photo: await visiblePhotos(client) },
         select: { photoId: true },
       });
     },
 
-    findByAlbumAndPhotoId(albumId: string, photoId: string) {
+    async findByAlbumAndPhotoId(albumId: string, photoId: string) {
       return client.albumPhoto.findUnique({
-        where: { albumId_photoId: { albumId, photoId } },
+        where: { albumId_photoId: { albumId, photoId }, Photo: await visiblePhotos(client) },
       });
     },
 
@@ -22,9 +23,9 @@ export function createAlbumPhotoDao(client: Pick<DaoClient, 'albumPhoto'>) {
       });
     },
 
-    removePhotos(albumId: string, photoIds: string[]) {
+    async removePhotos(albumId: string, photoIds: string[]) {
       return client.albumPhoto.deleteMany({
-        where: { albumId, photoId: { in: photoIds } },
+        where: { albumId, photoId: { in: photoIds }, Photo: await visiblePhotos(client) },
       });
     },
   };

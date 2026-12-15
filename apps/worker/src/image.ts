@@ -123,7 +123,8 @@ export function createImageProcessor(
     let hash: string;
 
     try {
-      fileStat = await stat(filePath);
+      fileStat = await lstat(filePath);
+      if (!fileStat.isFile()) throw new Error('Expected a regular image file');
       hash = await hashFile(filePath);
       metadata = await sharp(filePath, { limitInputPixels: 100_000_000 }).metadata();
     } catch (error) {

@@ -14,7 +14,7 @@ const body = albumCreateBodySchema.parse({ title: 'Travel' });
 - `common`: URL-safe IDs, bounded pagination, batch results, error responses.
 - `photo`: list/group queries, delete bodies, summaries and safe detail DTOs.
 - `album`: create/update/cover/membership bodies, summaries and grouped results.
-- `setting`: JSON-valued settings and bounded batch writes.
+- `content-sources`: typed source lists, versioned replacements and cleanup results.
 - `storage`: allowed host-root listings, bounded directory-browsing contracts,
   and browser-safe comparison of normalized absolute paths for source coverage.
   This comparison is not filesystem authorization; the backend still enforces

@@ -1,4 +1,5 @@
 import { Prisma } from '../../../generated/prisma/client.js';
+import { visiblePhotos } from '../visibility.js';
 import { createAlbumPhotoDao } from './album-photo.js';
 import type { DaoClient } from './client.js';
 import { albumListSelect, albumSelect } from './select-fields.js';
@@ -9,25 +10,41 @@ export type AlbumListOptions = Pick<
 >;
 
 export function createAlbumDao(
-  client: Pick<DaoClient, 'album' | 'albumPhoto' | 'exif' | '$queryRaw'>,
+  client: Pick<DaoClient, 'album' | 'albumPhoto' | 'exif' | 'contentSource' | '$queryRaw'>,
 ) {
   const albumPhoto = createAlbumPhotoDao(client);
+
+  async function summarySelect() {
+    return {
+      ...albumSelect,
+      Photo: { where: await visiblePhotos(client), select: { photoId: true } },
+    } as const;
+  }
+
+  async function list(options: AlbumListOptions = {}) {
+    const albums = await client.album.findMany({
+      ...options,
+      select: albumListSelect(await visiblePhotos(client)),
+    });
+    return albums.map((album) => ({ ...album, coverId: album.Photo?.photoId ?? null }));
+  }
 
   return {
     count(where?: Prisma.AlbumWhereInput) {
       return client.album.count({ where });
     },
 
-    findByAlbumId(albumId: string) {
-      return client.album.findUnique({
+    async findByAlbumId(albumId: string) {
+      const album = await client.album.findUnique({
         where: { albumId },
-        select: albumSelect,
+        select: await summarySelect(),
       });
+      if (!album) return null;
+      const { Photo, ...fields } = album;
+      return { ...fields, coverId: Photo?.photoId ?? null };
     },
 
-    list(options: AlbumListOptions = {}) {
-      return client.album.findMany({ ...options, select: albumListSelect });
-    },
+    list,
 
     async listByDate(skip: number, take: number, featuredOnly = false) {
       // Order before paging. User dates are Shanghai calendar days; createdAt is UTC.
@@ -37,17 +54,19 @@ export function createAlbumDao(
         ORDER BY COALESCE(startDate, DATE_ADD(createdAt, INTERVAL 8 HOUR)) DESC,
                  createdAt DESC, albumId DESC
         LIMIT ${take} OFFSET ${skip}`;
-      const albums = await client.album.findMany({
+      const albums = await list({
         where: { albumId: { in: ids.map(({ albumId }) => albumId) } },
-        select: albumListSelect,
       });
       const positions = new Map(ids.map(({ albumId }, index) => [albumId, index]));
       return albums.sort((a, b) => positions.get(a.albumId)! - positions.get(b.albumId)!);
     },
 
-    captureRange(albumId: string) {
+    async captureRange(albumId: string) {
       return client.exif.aggregate({
-        where: { Photo: { AlbumPhoto: { some: { albumId } } }, shotTime: { not: null } },
+        where: {
+          Photo: { AlbumPhoto: { some: { albumId } }, AND: await visiblePhotos(client) },
+          shotTime: { not: null },
+        },
         _min: { shotTime: true },
         _max: { shotTime: true },
       });
@@ -57,12 +76,13 @@ export function createAlbumDao(
       return client.album.create({ data, select: albumSelect });
     },
 
-    update(albumId: string, data: Prisma.AlbumUpdateInput) {
-      return client.album.update({
+    async update(albumId: string, data: Prisma.AlbumUpdateInput) {
+      const { Photo, ...fields } = await client.album.update({
         where: { albumId },
         data,
-        select: albumSelect,
+        select: await summarySelect(),
       });
+      return { ...fields, coverId: Photo?.photoId ?? null };
     },
 
     setCover(albumId: string, photoId: string | null) {

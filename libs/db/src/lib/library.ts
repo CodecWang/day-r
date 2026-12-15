@@ -1,24 +1,71 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isAbsolute, relative, sep } from 'node:path';
 
 import { createConnection } from 'mariadb';
 
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import {
+  fileScope,
+  readSources,
+  sameSourceVersions,
+  type SourceRecord,
+  type SourceVersion,
+} from './visibility.js';
 
-export type SourcePath = { path: string; runtimePath: string };
+type SourceInput = Pick<SourceRecord, 'path' | 'enabled' | 'exclusions'> & Partial<SourceVersion>;
 export class SourceChangedError extends Error {}
 
-function contains(root: string, file: string) {
-  const child = relative(resolve(root), resolve(file));
-  return child === '' || (child !== '..' && !child.startsWith(`..${sep}`) && !isAbsolute(child));
+function childPrefix(parent: string, path: string) {
+  const child = relative(parent, path);
+  if (child === '..' || child.startsWith(`..${sep}`) || isAbsolute(child)) return null;
+  return child.split(sep).join('/') + '/';
 }
 
-function configuredPaths(value: string | null | undefined): string[] {
-  const paths: unknown = value === undefined ? [] : JSON.parse(value ?? 'null');
-  if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string'))
-    throw new Error('Stored photoDirs must be a JSON array of paths');
-  return paths;
+async function replaceSources(tx: Prisma.TransactionClient, inputs: SourceInput[]) {
+  const previous = await readSources(tx);
+  for (const { path, enabled, exclusions, id, revision } of inputs) {
+    const current = previous.find((source) => source.path === path);
+    if (current?.id !== id || current?.revision !== revision)
+      throw new SourceChangedError('Content source changed; reload settings');
+    const create = exclusions.map((relativePath) => ({ relativePath }));
+    if (!current) {
+      await tx.contentSource.create({ data: { path, enabled, Exclusions: { create } } });
+    } else {
+      const changed =
+        exclusions.length !== current.exclusions.length ||
+        exclusions.some((path, index) => current.exclusions[index] !== path);
+      if (!changed && enabled === current.enabled) continue;
+      await tx.contentSource.update({
+        where: { id: current.id },
+        data: {
+          enabled,
+          revision: { increment: 1 },
+          ...(changed && { Exclusions: { deleteMany: {}, create } }),
+        },
+      });
+    }
+  }
+  const removed = previous.filter((old) => !inputs.some((source) => source.path === old.path));
+  if (!removed.length) return [];
+  const next = (await readSources(tx)).filter((row) =>
+    inputs.some((input) => input.path === row.path),
+  );
+  for (const old of removed) {
+    // A confirmed parent/child replacement retains files still covered by a root.
+    for (const source of next) {
+      const from = childPrefix(old.path, source.path);
+      const to = childPrefix(source.path, old.path);
+      if (!from && !to) continue;
+      const prefix = from ?? '';
+      await tx.$executeRaw`
+        UPDATE PhotoFile SET sourceId = ${source.id},
+          relativePath = CONCAT(${to ?? ''}, SUBSTRING(relativePath, CHAR_LENGTH(${prefix}) + 1))
+        WHERE sourceId = ${old.id} AND BINARY LEFT(relativePath, CHAR_LENGTH(${prefix})) = BINARY ${prefix}`;
+    }
+  }
+  await tx.contentSource.deleteMany({ where: { id: { in: removed.map((row) => row.id) } } });
+  return (await pruneOrphanPhotos(tx)).thumbnails;
 }
 
 export async function pruneOrphanPhotos(tx: Prisma.TransactionClient, photoIds?: string[]) {
@@ -113,64 +160,41 @@ export function createLibrary(client: PrismaClient) {
     return result.value;
   }
 
-  async function assertSources(paths: string[]) {
-    const configured = configuredPaths(
-      (await client.setting.findUnique({ where: { key: 'photoDirs' } }))?.value,
-    );
-    if (!paths.length || paths.some((path) => !configured.includes(path)))
+  async function assertSources(paths: string[], versions: SourceVersion[]) {
+    const selected = await readSources(client, { enabled: true, path: { in: paths } });
+    if (
+      !paths.length ||
+      selected.length !== paths.length ||
+      selected.some((source) => !source.enabled || !paths.includes(source.path)) ||
+      !sameSourceVersions(selected, versions)
+    )
       throw new SourceChangedError('Content source changed; submit the operation again');
+    return selected;
   }
 
   return {
     exclusive,
     assertSources,
-    async configureSources(
-      sources: SourcePath[],
-      values: Record<string, string>,
-      runtimePath: (path: string) => string | Promise<string>,
-    ) {
-      const files = await client.$transaction(
-        async (tx) => {
-          const previous = configuredPaths(
-            (await tx.setting.findUnique({ where: { key: 'photoDirs' } }))?.value,
-          );
-          const removed = previous.filter(
-            (path) => !sources.some((source) => source.path === path),
-          );
-          for (const path of removed) {
-            const prefix = await runtimePath(path);
-            const candidates = await tx.photoFile.findMany({
-              where: { filePath: { startsWith: prefix.endsWith(sep) ? prefix : prefix + sep } },
-              select: { id: true, filePath: true },
-            });
-            const ids = candidates
-              .filter(
-                (file) => !sources.some((source) => contains(source.runtimePath, file.filePath)),
-              )
-              .map((file) => file.id);
-            for (let index = 0; index < ids.length; index += 200)
-              await tx.photoFile.deleteMany({
-                where: { id: { in: ids.slice(index, index + 200) } },
-              });
-          }
-          const orphans = await pruneOrphanPhotos(tx);
-          for (const [key, value] of Object.entries(values))
-            await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
-          return orphans.thumbnails;
-        },
-        { timeout: 60_000 },
-      );
+    sources: () => readSources(client),
+    async configureSources(sources: SourceInput[]) {
+      const files = await client.$transaction((tx) => replaceSources(tx, sources), {
+        timeout: 60_000,
+      });
       for (const file of files) remember('thumbnail', file);
     },
-    async reconcile(sources: string[], paths: string[]) {
-      await assertSources(sources);
+    async reconcile(sources: string[], paths: string[], versions: SourceVersion[]) {
+      const selected = await assertSources(sources, versions);
       const files = await client.$transaction(
         async (tx) => {
           for (let index = 0; index < paths.length; index += 200)
             await tx.photoFile.deleteMany({
-              where: { filePath: { in: paths.slice(index, index + 200) } },
+              where: { ...fileScope(selected), filePath: { in: paths.slice(index, index + 200) } },
             });
-          return (await pruneOrphanPhotos(tx)).thumbnails;
+          await tx.contentSource.updateMany({
+            where: { id: { in: selected.map((row) => row.id) } },
+            data: { lastScannedAt: new Date() },
+          });
+          return paths.length ? (await pruneOrphanPhotos(tx)).thumbnails : [];
         },
         { timeout: 60_000 },
       );

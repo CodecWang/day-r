@@ -14,13 +14,14 @@ function dateRange(from?: string, to?: string) {
 export function photoFilterWhere(
   filters: PhotoConditions,
   albumId?: string,
+  files?: Prisma.PhotoFileWhereInput,
 ): Prisma.PhotoWhereInput | undefined {
   const and: Prisma.PhotoWhereInput[] = [];
   const visible = { hidden: false, Index: { enabled: true } };
   if (filters.q) {
     and.push({
       OR: [
-        { PhotoFile: { some: { fileName: { contains: literalLike(filters.q) } } } },
+        { PhotoFile: { some: { ...files, fileName: { contains: literalLike(filters.q) } } } },
         {
           Face: {
             some: {

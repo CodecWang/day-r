@@ -1,8 +1,10 @@
-import { stat } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { lstat } from 'node:fs/promises';
+import { basename, dirname, join, relative, sep } from 'node:path';
 
+import { SourceChangedError } from '@day-r/db';
 import {
   getAppDataPaths,
+  resolveDataDirectory,
   resolveStorageDirectory,
   resolveUploadDirectory,
   resolveWithin,
@@ -11,11 +13,10 @@ import {
   type IngestionResult,
   type JobContext,
   cleanupResources,
-  containsPath,
   StorageAccessError,
 } from '@day-r/queue';
 
-import { collectImages, missingFiles } from './files.ts';
+import { collectImages, eligible, missingFiles } from './files.ts';
 import {
   createImageProcessor,
   ImageInputError,
@@ -45,12 +46,12 @@ export function createProcessor(
     const task = await repository.findTask(data.taskId);
     if (!task) throw new Error(`Queue task ${data.taskId} does not exist`);
 
-    const pending = await cleanup();
     if (
       ['completed', 'partial', 'failed'].includes(task.status) &&
       task.processed === task.total &&
       (task.total > 0 || task.status === 'completed')
     ) {
+      const pending = await cleanup();
       if (pending && !task.failed) await repository.updateTask(data.taskId, { status: 'partial' });
       return {
         total: task.total,
@@ -63,19 +64,30 @@ export function createProcessor(
 
     const counts: IngestionResult = { total: 0, processed: 0, success: 0, failed: 0, skipped: 0 };
     try {
+      const sourcePaths =
+        data.type === 'upload'
+          ? (await repository.library.sources())
+              .filter((source) => eligible(source, data.targetDir))
+              .map((source) => source.path)
+          : data.photoDirs;
+      if (data.type === 'upload' && !sourcePaths.length)
+        throw new SourceChangedError('Upload target is outside eligible content sources');
+      const assertSources = () =>
+        repository.library.assertSources(sourcePaths, data.sourceVersions);
+      const selected = await repository.library.exclusive(assertSources);
       if (data.type === 'metadata-refresh') {
-        const candidates = await repository.metadataCandidates();
+        const candidates = await repository.metadataCandidates(selected.map(({ id }) => id));
         counts.total = candidates.length;
         await repository.updateTask(data.taskId, { ...counts, status: 'running' });
         for (const photo of candidates) {
           try {
             const updated = await repository.library.exclusive(async () => {
-              await repository.library.assertSources(data.photoDirs);
+              await assertSources();
               let metadata: Awaited<ReturnType<typeof readImageMetadata>> | undefined;
               const errors: unknown[] = [];
               for (const { filePath } of photo.PhotoFile) {
                 try {
-                  if (!data.photoDirs.some((source) => containsPath(source, filePath)))
+                  if (!selected.some((source) => eligible(source, filePath)))
                     throw new ImageInputError('Metadata source is no longer configured');
                   const directory = await resolveStorageDirectory(storageConfig, dirname(filePath));
                   metadata = await readImageMetadata(
@@ -95,7 +107,7 @@ export function createProcessor(
                 throw new ImageInputError(`No readable original for ${photo.photoId}`, {
                   cause: new AggregateError(errors),
                 });
-              await repository.library.assertSources(data.photoDirs);
+              await assertSources();
               return repository.saveMetadata(photo.photoId, photo.hash, metadata);
             });
             if (updated) counts.success++;
@@ -109,6 +121,7 @@ export function createProcessor(
           await repository.updateTask(data.taskId, counts);
           await context.progress({ ...counts });
         }
+        await assertSources();
         await repository.updateTask(data.taskId, {
           status:
             counts.failed === 0
@@ -119,37 +132,39 @@ export function createProcessor(
         });
         return counts;
       }
-      let sourcePaths: string[];
-      if (data.type === 'scan') sourcePaths = data.photoDirs;
-      else {
-        const value: unknown = JSON.parse((await repository.findPhotoDirs()) ?? 'null');
-        if (!Array.isArray(value) || !value.every((path) => typeof path === 'string'))
-          throw new Error('Configure photoDirs before uploading');
-        sourcePaths = value.filter((path) => containsPath(path, data.targetDir));
-      }
-
-      await repository.library.exclusive(() => repository.library.assertSources(sourcePaths));
       await repository.updateTask(data.taskId, { ...counts, status: 'running' });
-      let targetDirectory: string | undefined;
-
-      if (data.type === 'upload') {
-        const setting = await repository.findPhotoDirs();
-        if (setting === null) throw new Error('Configure photoDirs before uploading');
-        targetDirectory = await resolveUploadDirectory(
-          storageConfig,
-          data.targetDir,
-          JSON.parse(setting),
-        );
-      }
-
-      const directories =
+      const targetDirectory =
+        data.type === 'upload'
+          ? await resolveUploadDirectory(storageConfig, data.targetDir, sourcePaths)
+          : undefined;
+      const sources = await Promise.all(
+        selected.map(async (source) => {
+          const path = await resolveStorageDirectory(storageConfig, source.path);
+          const identity = await lstat(path);
+          return {
+            ...source,
+            path,
+            async checkIdentity() {
+              const current = await lstat(path);
+              if (current.dev !== identity.dev || current.ino !== identity.ino)
+                throw new SourceChangedError('Source identity changed during ingestion');
+            },
+          };
+        }),
+      );
+      if (targetDirectory && !sources.some((source) => eligible(source, targetDirectory)))
+        throw new SourceChangedError('Upload target is no longer eligible');
+      const directories = sources.map(({ path }) => path);
+      const appData = await resolveDataDirectory(storageConfig);
+      const scan =
         data.type === 'scan'
-          ? await Promise.all(
-              data.photoDirs.map((path) => resolveStorageDirectory(storageConfig, path)),
-            )
-          : [];
-      const identities = await Promise.all(directories.map((path) => stat(path)));
-      const scan = data.type === 'scan' ? await collectImages(directories, [paths.root]) : null;
+          ? await collectImages(directories, [
+              appData,
+              ...sources.flatMap(({ path, exclusions }) =>
+                exclusions.map((item) => resolveWithin(path, item)),
+              ),
+            ])
+          : null;
       const uploadDir = resolveWithin(paths.uploads, data.taskId);
       const files = scan
         ? scan.files
@@ -162,10 +177,22 @@ export function createProcessor(
       for (const file of files) {
         try {
           const result = await repository.library.exclusive(async () => {
-            await repository.library.assertSources(sourcePaths);
+            await assertSources();
+            const source = sources.find((source) => eligible(source, targetDirectory ?? file));
+            if (!source) throw new SourceChangedError('File is no longer eligible');
+            await source.checkIdentity();
+            await resolveStorageDirectory(
+              storageConfig,
+              targetDirectory ?? dirname(file),
+              !!targetDirectory,
+            );
             const image = await prepareImage(file, targetDirectory);
-            await repository.library.assertSources(sourcePaths);
-            return repository.saveImage(image, data.type === 'upload' ? data.albumIds : []);
+            await assertSources();
+            await source.checkIdentity();
+            return repository.saveImage(image, data.type === 'upload' ? data.albumIds : [], {
+              sourceId: source.id,
+              relativePath: relative(source.path, image.filePath).split(sep).join('/'),
+            });
           });
           if (result.created) counts.success++;
           else counts.skipped++;
@@ -182,21 +209,18 @@ export function createProcessor(
 
       if (scan && counts.failed === 0) {
         await repository.library.exclusive(async () => {
-          await repository.library.assertSources(sourcePaths);
-          for (const [index, root] of directories.entries()) {
-            const current = await stat(root);
-            if (current.dev !== identities[index].dev || current.ino !== identities[index].ino)
-              throw new Error(
-                'Source identity changed during scan; index cleanup was not performed',
-              );
-          }
+          await assertSources();
           const absent = await missingFiles(
-            scan.roots,
+            sources,
             repository,
+            appData,
             data.type === 'scan' && data.confirmEmpty,
           );
-          await repository.library.reconcile(sourcePaths, absent);
+          for (const source of sources) await source.checkIdentity();
+          await repository.library.reconcile(sourcePaths, absent, data.sourceVersions);
         });
+      } else {
+        await assertSources();
       }
 
       const status =
@@ -213,14 +237,17 @@ export function createProcessor(
       });
       return counts;
     } catch (error) {
-      await cleanup();
+      const stale = error instanceof SourceChangedError;
+      if (!stale) await cleanup();
       try {
         await repository.updateTask(data.taskId, {
-          status: context.attempt < context.maxAttempts ? 'pending' : 'failed',
+          status: !stale && context.attempt < context.maxAttempts ? 'pending' : 'failed',
         });
       } catch (statusError) {
         throw new AggregateError([error, statusError], 'Import and task status update both failed');
       }
+      // BullMQ recognizes this name across package boundaries and suppresses retries.
+      if (stale) error.name = 'UnrecoverableError';
       throw error;
     }
   };

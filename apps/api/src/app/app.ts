@@ -7,16 +7,16 @@ import { getAppDataPaths, type StorageConfig } from '@day-r/queue';
 import type { Database } from './database.ts';
 import { installErrorHandler } from './http-errors.ts';
 import { albumRoutes } from './routes/album.ts';
+import { contentSourceRoutes } from './routes/content-sources.ts';
 import { ingestionRoutes } from './routes/ingestion.ts';
 import { peopleRoutes } from './routes/people.ts';
 import { photoRoutes } from './routes/photo.ts';
-import { settingRoutes } from './routes/setting.ts';
 import { storageRoutes } from './routes/storage.ts';
 import { tagRoutes } from './routes/tag.ts';
 import { createAlbumService } from './services/album.ts';
+import { createContentSourceService } from './services/content-sources.ts';
 import { createIngestionService, type IngestionOptions } from './services/ingestion.ts';
 import { createPhotoService } from './services/photo.ts';
-import { createSettingService } from './services/setting.ts';
 import { createStorageService } from './services/storage.ts';
 import { createTagService } from './services/tag.ts';
 
@@ -51,10 +51,13 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
     service: createAlbumService(options.database),
     photoService: createPhotoService(options.database),
   });
-  await fastify.register(settingRoutes, {
-    prefix: '/api/v1/settings',
-    service: createSettingService(options.database, storageService, paths.root, (error, message) =>
-      fastify.log.warn({ err: error }, message),
+  await fastify.register(contentSourceRoutes, {
+    prefix: '/api/v1/content-sources',
+    service: createContentSourceService(
+      options.database,
+      storageService,
+      paths.root,
+      (error, message) => fastify.log.warn({ err: error }, message),
     ),
   });
   await fastify.register(storageRoutes, { prefix: '/api/v1/storage', service: storageService });

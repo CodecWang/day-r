@@ -1,5 +1,5 @@
 import { readdir } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { photoDirectoriesSchema } from '@day-r/dto';
 import {
@@ -15,12 +15,6 @@ import { BadRequestError } from '../http-errors.ts';
 export function createStorageService(config: StorageConfig) {
   return {
     source: (path: string) => resolveStorageDirectory(config, path),
-    async runtimePath(path: string) {
-      const root = config.storageDirs.find((root) => containsPath(root, path));
-      if (!root) throw new BadRequestError('Source is outside configured storage roots');
-      const resolvedRoot = await resolveStorageDirectory(config, root);
-      return resolve(resolvedRoot, relative(root, path));
-    },
     uploadTarget(path: string, photoDirs: unknown) {
       return resolveUploadDirectory(config, path, photoDirs);
     },

@@ -7,7 +7,7 @@ import {
   albumUpdateBodySchema,
   photoListQuerySchema,
   photoTimelineQuerySchema,
-  settingsUpdateBodySchema,
+  contentSourcesUpdateSchema,
   storagePathContains,
   thumbnailQuerySchema,
   photoAttributesBodySchema,
@@ -248,10 +248,20 @@ describe('request DTOs', () => {
       expect(albumPhotosPatchBodySchema.safeParse(body).success).toBe(false);
   });
 
-  it('accepts JSON settings and rejects empty batches or oversized keys', () => {
-    const settings = { photoDirs: ['/photos'], nested: { enabled: true }, optional: null };
-    expect(settingsUpdateBodySchema.parse(settings)).toEqual(settings);
-    expect(settingsUpdateBodySchema.safeParse({}).success).toBe(false);
-    expect(settingsUpdateBodySchema.safeParse({ ['x'.repeat(33)]: true }).success).toBe(false);
+  it('requires a source snapshot and complete identity pairs for existing sources', () => {
+    const source = { path: '/photos', enabled: true, exclusions: [] };
+    const version = { id: 1, revision: 2 };
+    const update = { sources: [{ ...source, ...version }], sourceVersions: [version] };
+    expect(contentSourcesUpdateSchema.parse(update)).toEqual(update);
+    expect(contentSourcesUpdateSchema.safeParse({ sources: [] }).success).toBe(false);
+    expect(
+      contentSourcesUpdateSchema.safeParse({ ...update, sources: [{ ...source, id: 1 }] }).success,
+    ).toBe(false);
+    expect(
+      contentSourcesUpdateSchema.safeParse({
+        ...update,
+        sources: [{ ...source, ...version, lastScannedAt: null }],
+      }).success,
+    ).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { expect, it } from 'vitest';
 
-import { PrismaClient } from '@day-r/db';
+import { createDaos, PrismaClient, visibleFiles } from '@day-r/db';
 
 import { createPeopleService } from './people.ts';
 import { photoFilterWhere } from './photo-filters.ts';
@@ -18,13 +18,15 @@ it.skipIf(!url)(
     const service = createPeopleService(db);
     const page = { skip: 0, take: 10 };
     const photos = ['photo001', 'photo002'];
-    const search = (personIds: string[]) =>
-      db.photo.count({ where: photoFilterWhere({ personIds }) });
+    const dao = createDaos(db);
+    const search = (personIds: string[]) => dao.photo.count(photoFilterWhere({ personIds }));
     try {
       expect(await db.photo.count()).toBe(0);
       expect(await db.faceIndex.count()).toBe(0);
       expect(await db.queueTask.count({ where: { type: 'face-recognition' } })).toBe(0);
       await service.configure({ action: 'enable', model: 'standard', download: false });
+      const path = '/people-test';
+      const source = await db.contentSource.create({ data: { path } });
       try {
         const queued = await db.queueTask.findFirstOrThrow({
           where: { type: 'face-recognition', status: 'pending' },
@@ -37,6 +39,17 @@ it.skipIf(!url)(
             blurHash: '',
             birthTime: new Date(),
             modifiedTime: new Date(),
+          })),
+        });
+        await db.photoFile.createMany({
+          data: [
+            { photoId: photos[0], relativePath: 'temp-backup/one.jpg' },
+            { photoId: photos[0], relativePath: 'temp/other.jpg' },
+            { photoId: photos[1], relativePath: 'temp/two.jpg' },
+          ].map((file) => ({
+            ...file,
+            sourceId: source.id,
+            filePath: `${path}/${file.relativePath}`,
           })),
         });
         const a = 'person01';
@@ -55,6 +68,30 @@ it.skipIf(!url)(
         await service.change(a, { action: 'cover', faceId: 'face0002' });
         const main = await service.list({ ...page, group: 'main', q: '林_100%' });
         expect(main.people[0]).toMatchObject({ count: 2, cover: { faceId: 'face0002' } });
+        const exclusion = await db.contentSourceExclusion.create({
+          data: { sourceId: source.id, relativePath: 'temp' },
+        });
+        expect((await service.list({ ...page, group: 'main' })).people[0]).toMatchObject({
+          count: 1,
+          cover: { faceId: 'face0001' },
+        });
+        expect((await service.faces(a, page)).total).toBe(1);
+        expect(await service.forPhoto(photos[1])).toEqual([]);
+        expect((await service.settings()).total).toBe(1);
+        expect(await search([a])).toBe(1);
+        expect(
+          await dao.photo.count(
+            photoFilterWhere({ q: 'other.jpg' }, undefined, await visibleFiles(db)),
+          ),
+        ).toBe(0);
+        expect((await dao.photo.findByPhotoId(photos[0]))?.PhotoFile).toHaveLength(1);
+        await db.contentSourceExclusion.delete({ where: { id: exclusion.id } });
+        await db.contentSource.update({ where: { id: source.id }, data: { enabled: false } });
+        expect((await service.list({ ...page, group: 'all' })).total).toBe(0);
+        await db.contentSource.update({ where: { id: source.id }, data: { enabled: true } });
+        expect((await service.list({ ...page, group: 'main' })).people[0].cover.faceId).toBe(
+          'face0002',
+        );
         expect(await search([a, b])).toBe(2);
         expect(
           await db.photo.count({ where: photoFilterWhere({ scopePersonId: a, personIds: [b] }) }),
@@ -87,6 +124,7 @@ it.skipIf(!url)(
         expect(await db.photo.count()).toBe(2);
       } finally {
         await db.photo.deleteMany({ where: { photoId: { in: photos } } });
+        await db.contentSource.delete({ where: { id: source.id } });
         await db.person.deleteMany();
         await db.faceIndex.deleteMany();
         await db.queueTask.deleteMany({ where: { type: 'face-recognition' } });

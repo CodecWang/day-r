@@ -1,16 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { open, realpath, rm } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
-import type { createDaos } from '@day-r/db';
+import type { createDaos, SourceVersion } from '@day-r/db';
+import { taskDtoSchema, type TaskAccepted, type TaskDto, type TaskListQuery } from '@day-r/dto';
 import {
-  photoDirectoriesSchema,
-  taskDtoSchema,
-  type TaskAccepted,
-  type TaskDto,
-  type TaskListQuery,
-} from '@day-r/dto';
-import {
+  containsPath,
   getAppDataPaths,
   resolveWithin,
   type IngestionJob,
@@ -50,14 +45,19 @@ export function createIngestionService(
       updatedAt: task.updatedAt.toISOString(),
     });
   }
-  async function readPhotoDirs(): Promise<unknown> {
-    const setting = await database.daos.setting.findByKey('photoDirs');
-    if (!setting?.value) throw new BadRequestError('Configure photoDirs before ingestion');
-    try {
-      return JSON.parse(setting.value);
-    } catch (error) {
-      throw new BadRequestError('photoDirs must contain a JSON array', { cause: error });
-    }
+  async function scope(selected?: string[]) {
+    const sources = (await database.library.sources()).filter(
+      (source) => source.enabled && (!selected || selected.includes(source.path)),
+    );
+    if (
+      !sources.length ||
+      selected?.some((path) => !sources.some((source) => source.path === path))
+    )
+      throw new BadRequestError('Select enabled content sources');
+    return {
+      photoDirs: sources.map((source) => source.path),
+      sourceVersions: sources.map(({ id, revision }) => ({ id, revision })),
+    };
   }
   async function enqueue(data: IngestionJob): Promise<TaskAccepted> {
     try {
@@ -107,24 +107,18 @@ export function createIngestionService(
     },
 
     async refreshMetadata(): Promise<TaskAccepted> {
-      const configured = photoDirectoriesSchema.safeParse(await readPhotoDirs());
-      if (!configured.success)
-        throw new BadRequestError('Configure photoDirs before refreshing metadata');
+      const configured = await scope();
       const taskId = randomBytes(6).toString('base64url');
       await tasks.create({ taskId, type: 'metadata-refresh' });
-      return enqueue({ type: 'metadata-refresh', taskId, photoDirs: configured.data });
+      return enqueue({ type: 'metadata-refresh', taskId, ...configured });
     },
 
     async scan(selectedDirs?: string[], confirmEmpty = false): Promise<TaskAccepted> {
-      const configured = photoDirectoriesSchema.safeParse(await readPhotoDirs());
-      if (!configured.success) throw new BadRequestError('Configure photoDirs before scanning');
-      if (selectedDirs?.some((path) => !configured.data.includes(path))) {
-        throw new BadRequestError('Scan directories must be configured content sources');
-      }
-      const photoDirs = await storage.validatePhotoDirs(selectedDirs ?? configured.data, false);
+      const configured = await scope(selectedDirs);
+      await storage.validatePhotoDirs(configured.photoDirs, false);
       const taskId = randomBytes(6).toString('base64url');
       await tasks.create({ taskId, type: 'scan' });
-      return enqueue({ type: 'scan', taskId, photoDirs, confirmEmpty });
+      return enqueue({ type: 'scan', taskId, ...configured, confirmEmpty });
     },
 
     async upload(
@@ -133,8 +127,17 @@ export function createIngestionService(
       albumIds: string[],
       targetDir: string,
     ): Promise<TaskAccepted> {
+      let version: SourceVersion;
       try {
-        await storage.uploadTarget(targetDir, await readPhotoDirs());
+        const source = (await database.library.sources()).find(
+          (row) =>
+            row.enabled &&
+            containsPath(row.path, targetDir) &&
+            !row.exclusions.some((child) => containsPath(join(row.path, child), targetDir)),
+        );
+        if (!source) throw new BadRequestError('Select an enabled, non-ignored upload directory');
+        await storage.uploadTarget(targetDir, [source.path]);
+        version = { id: source.id, revision: source.revision };
         for (const albumId of albumIds) {
           if (!(await database.daos.album.findByAlbumId(albumId))) throw new NotFoundError('Album');
         }
@@ -143,7 +146,14 @@ export function createIngestionService(
         await rm(resolveWithin(paths.uploads, taskId), { recursive: true, force: true });
         throw error;
       }
-      return enqueue({ type: 'upload', taskId, files, albumIds, targetDir: resolve(targetDir) });
+      return enqueue({
+        type: 'upload',
+        taskId,
+        files,
+        albumIds,
+        targetDir: resolve(targetDir),
+        sourceVersions: [version],
+      });
     },
 
     async status(taskId: string, type?: 'scan' | 'upload'): Promise<TaskDto> {
