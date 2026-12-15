@@ -32,7 +32,7 @@ type Preferences = GalleryPreferences & {
 
 export const sortDefaults: Pick<Preferences, 'timeline' | 'orderBy' | 'order'> = {
   timeline: 'none',
-  orderBy: 'birthTime',
+  orderBy: 'timelineAt',
   order: 'desc',
 };
 
@@ -113,6 +113,17 @@ export const useAppStore = create<State>()(
     }),
     {
       name: 'day-r-preferences',
+      merge: (saved, current) => {
+        if (!saved || typeof saved !== 'object') return current;
+        return {
+          ...current,
+          ...saved,
+          orderBy:
+            'orderBy' in saved && saved.orderBy === 'createdAt'
+              ? 'createdAt'
+              : sortDefaults.orderBy,
+        };
+      },
       skipHydration: true,
       onRehydrateStorage: () => (_state, error) => {
         if (error) console.error('Unable to restore DayR preferences', error);

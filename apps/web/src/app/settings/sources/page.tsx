@@ -2,10 +2,11 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Folder, RefreshCw, ScanLine, Trash2, X } from 'lucide-react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/album-dialogs';
+import { RelativeTime } from '@/components/date-time';
 import { DirectoryPicker } from '@/components/directory-picker';
 import { EmptyState, ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
@@ -25,7 +26,6 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
   const t = useTranslations();
   const client = useQueryClient();
   const activity = useTaskActivity();
-  const format = useFormatter();
   const paths = sources.map(({ path }) => path);
   const hasEnabled = sources.some(({ enabled }) => enabled);
   const [editError, setEditError] = useState<Error | null>(null);
@@ -141,11 +141,8 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                       <span className="font-mono text-sm wrap-anywhere">{path}</span>
                       <p className="text-sm text-muted-foreground">
                         {lastScannedAt
-                          ? t('lastScanned', {
-                              date: format.dateTime(new Date(lastScannedAt), {
-                                dateStyle: 'medium',
-                                timeStyle: 'short',
-                              }),
+                          ? t.rich('lastScanned', {
+                              date: () => <RelativeTime value={lastScannedAt} />,
                             })
                           : t('neverScanned')}
                       </p>

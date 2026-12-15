@@ -8,7 +8,7 @@ Open the filter panel from the toolbar. It narrows the library on Photos, the cu
 | People | Match any selected person. A photo containing multiple matches appears once. See [People](people.md). |
 | Camera | Select multiple makes and models. Model choices follow the selected makes. ISO, shutter speed and aperture accept inclusive bounds. Missing values do not match a bounded field. |
 | Image | Select landscape, portrait or square in any combination. |
-| Date | Use inclusive capture dates in the Asia/Shanghai calendar. |
+| Date | Use inclusive [local photo dates](time.md), even when sorting by import time. |
 
 Different fields must all match. Multiple choices in one field match any unless noted above. The toolbar counts active groups, not individual choices. For example, at least four stars, a Travel tag and landscape orientation count as two groups. Resetting attributes leaves landscape selected.
 

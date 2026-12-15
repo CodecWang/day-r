@@ -8,7 +8,7 @@ import exifr from 'exifr';
 import sharp, { type Metadata, type Sharp } from 'sharp';
 import { z } from 'zod';
 
-import { EXIF_METADATA_VERSION } from '@day-r/db';
+import { EXIF_METADATA_VERSION, libraryTimeZone } from '@day-r/db';
 import { getAppDataPaths } from '@day-r/queue';
 
 import type { ImportedImage } from './repository.ts';
@@ -21,7 +21,8 @@ export interface WorkerLogger {
 export class ImageInputError extends Error {}
 
 const exifSchema = z.object({
-  DateTimeOriginal: z.date().optional(),
+  DateTimeOriginal: z.string().optional(),
+  OffsetTimeOriginal: z.string().optional(),
   Make: z.string().max(50).optional(),
   Model: z.string().max(50).optional(),
   ISO: z.number().int().nonnegative().optional(),
@@ -37,6 +38,24 @@ export async function hashFile(path: string) {
   return hasher.digest('hex');
 }
 
+// DATETIME carries wall-clock fields here, not a second instant.
+function calendarFields(local: Temporal.PlainDateTime) {
+  return new Date(`${local.toString({ smallestUnit: 'second' })}Z`);
+}
+
+export function captureTime(raw: string, offset: string | undefined, zone: string) {
+  const text = raw.trim().replace(/^(\d{4}):(\d\d):(\d\d) /, '$1-$2-$3T');
+  if (!/^[1-9]\d{3}-\d\d-\d\dT\d\d:\d\d:[0-5]\d$/.test(text))
+    throw new RangeError('Invalid EXIF DateTimeOriginal');
+  const local = Temporal.PlainDateTime.from(text);
+  const zoned = local.toZonedDateTime(offset ?? zone);
+  return {
+    local: calendarFields(local),
+    shotTime: new Date(zoned.epochMilliseconds),
+    shotOffsetMinutes: offset ? zoned.offsetNanoseconds / 60_000_000_000 : null,
+  };
+}
+
 async function extractExif(rawExif: Buffer | undefined, filePath: string, logger: WorkerLogger) {
   // Sharp prefixes its TIFF payload with the six-byte EXIF marker.
   const tiff = rawExif?.subarray(0, 6).equals(Buffer.from('Exif\0\0'))
@@ -44,8 +63,10 @@ async function extractExif(rawExif: Buffer | undefined, filePath: string, logger
     : rawExif;
   const parsed: unknown = tiff
     ? await exifr.parse(tiff, {
+        reviveValues: false,
         pick: [
           'DateTimeOriginal',
+          'OffsetTimeOriginal',
           'Make',
           'Model',
           'ISO',
@@ -57,6 +78,21 @@ async function extractExif(rawExif: Buffer | undefined, filePath: string, logger
       })
     : undefined;
   const exif = exifSchema.parse(parsed ?? {});
+  let capture: ReturnType<typeof captureTime> | undefined;
+  if (exif.DateTimeOriginal) {
+    let offset = exif.OffsetTimeOriginal?.trim();
+    if (!offset || !/^[+-](?:[01]\d|2[0-3]):[0-5]\d$/.test(offset)) {
+      if (offset)
+        logger.warn(new RangeError('Invalid EXIF offset'), `Using library time zone: ${filePath}`);
+      offset = undefined;
+    }
+    try {
+      capture = captureTime(exif.DateTimeOriginal, offset, libraryTimeZone);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      logger.warn(error, `Invalid EXIF capture time: ${filePath}`);
+    }
+  }
   if (exif.ISO !== undefined && exif.ISO > 32767) {
     logger.warn(
       new Error('ISO exceeds the database SmallInt range'),
@@ -64,7 +100,7 @@ async function extractExif(rawExif: Buffer | undefined, filePath: string, logger
     );
   }
   return {
-    shotTime: exif.DateTimeOriginal ?? null,
+    capture,
     cameraMake: exif.Make ?? null,
     cameraModel: exif.Model ?? null,
     iso: exif.ISO !== undefined && exif.ISO <= 32767 ? exif.ISO : null,
@@ -93,7 +129,7 @@ export async function readImageMetadata(
     if ((await hashFile(filePath)) !== expectedHash)
       throw new Error('Original content changed; scan the content source first');
     const metadata = await sharp(filePath, { limitInputPixels: 100_000_000 }).metadata();
-    const exif = await extractExif(metadata.exif, filePath, logger);
+    const { capture: _capture, ...exif } = await extractExif(metadata.exif, filePath, logger);
     const after = await stat(filePath);
     if (before.ino !== after.ino || before.size !== after.size || before.mtimeMs !== after.mtimeMs)
       throw new Error('Image changed during metadata extraction; retry is required');
@@ -207,12 +243,14 @@ export function createImageProcessor(
         .ensureAlpha()
         .raw(),
     );
-    let exif: Awaited<ReturnType<typeof extractExif>> | undefined;
+    let extracted: Awaited<ReturnType<typeof extractExif>> | undefined;
     try {
-      exif = await extractExif(metadata.exif, filePath, logger);
+      extracted = await extractExif(metadata.exif, filePath, logger);
     } catch (error) {
       logger.warn(error, `EXIF metadata could not be decoded: ${filePath}`);
     }
+    const { capture, ...attributes } = extracted ?? { capture: undefined };
+    const modifiedTime = new Date(Math.floor(fileStat.mtimeMs / 1000) * 1000);
     let storedPath = filePath;
     if (uploadDirectory !== undefined) {
       storedPath = join(uploadDirectory, `${hash}.${metadata.format}`);
@@ -246,9 +284,20 @@ export function createImageProcessor(
         4,
         3,
       ),
-      birthTime: exif?.shotTime ?? fileStat.birthtime,
-      modifiedTime: fileStat.mtime,
-      exif: exif ?? {},
+      timelineAt: capture?.shotTime ?? modifiedTime,
+      timelineLocal:
+        capture?.local ??
+        calendarFields(
+          Temporal.Instant.fromEpochMilliseconds(modifiedTime.getTime())
+            .toZonedDateTimeISO(libraryTimeZone)
+            .toPlainDateTime(),
+        ),
+      modifiedTime,
+      exif: {
+        ...attributes,
+        shotTime: capture?.shotTime ?? null,
+        shotOffsetMinutes: capture?.shotOffsetMinutes ?? null,
+      },
       thumbnails,
     };
   };

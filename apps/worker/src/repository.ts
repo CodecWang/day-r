@@ -26,7 +26,8 @@ export interface ImportedImage extends ImageMetadata {
   filePath: string;
   ratio: number;
   blurHash: string;
-  birthTime: Date;
+  timelineAt: Date;
+  timelineLocal: Date;
   modifiedTime: Date;
   thumbnails: {
     filePath: string;
@@ -140,6 +141,8 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           const dao = createDaos(tx);
           const existing = await dao.photo.findByHash(image.hash);
           const { photoId, hash, filePath, exif, thumbnails, ...metadata } = image;
+          // A duplicate must not reinterpret the original shot in a new library zone.
+          const { shotTime: _shot, shotOffsetMinutes: _offset, ...attributes } = exif;
           const previousFile = await dao.photoFile.findByPath(filePath);
           const photo = existing
             ? await dao.photo.update(existing.photoId, {
@@ -148,7 +151,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
                 height: metadata.height,
                 fileSize: metadata.fileSize,
                 blurHash: metadata.blurHash,
-                Exif: { upsert: { create: exif, update: exif } },
+                Exif: { upsert: { create: attributes, update: attributes } },
                 Thumbnail: { deleteMany: {}, createMany: { data: thumbnails } },
               })
             : await dao.photo.create({

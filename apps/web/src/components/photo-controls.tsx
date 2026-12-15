@@ -199,12 +199,12 @@ function PhotoSortControls() {
       <SelectField
         label={t('orderBy')}
         value={orderBy}
-        options={(['birthTime', 'createdAt'] as const).map((value) => ({
+        options={(['timelineAt', 'createdAt'] as const).map((value) => ({
           value,
           label: t(value),
         }))}
         onValueChange={(value) => {
-          if (value === 'birthTime' || value === 'createdAt') setPreferences({ orderBy: value });
+          if (value === 'timelineAt' || value === 'createdAt') setPreferences({ orderBy: value });
         }}
       />
       <SelectField

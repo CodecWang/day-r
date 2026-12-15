@@ -1,4 +1,5 @@
 import { Prisma } from '../../../generated/prisma/client.js';
+import { libraryTimeZone } from '../db.js';
 import { visiblePhotos } from '../visibility.js';
 import { createAlbumPhotoDao } from './album-photo.js';
 import type { DaoClient } from './client.js';
@@ -10,7 +11,7 @@ export type AlbumListOptions = Pick<
 >;
 
 export function createAlbumDao(
-  client: Pick<DaoClient, 'album' | 'albumPhoto' | 'exif' | 'contentSource' | '$queryRaw'>,
+  client: Pick<DaoClient, 'album' | 'albumPhoto' | 'photo' | 'contentSource' | '$queryRaw'>,
 ) {
   const albumPhoto = createAlbumPhotoDao(client);
 
@@ -47,11 +48,10 @@ export function createAlbumDao(
     list,
 
     async listByDate(skip: number, take: number, featuredOnly = false) {
-      // Order before paging. User dates are Shanghai calendar days; createdAt is UTC.
       const ids = await client.$queryRaw<{ albumId: string }[]>`
         SELECT albumId FROM Album
         ${featuredOnly ? Prisma.sql`WHERE featured = TRUE` : Prisma.empty}
-        ORDER BY COALESCE(startDate, DATE_ADD(createdAt, INTERVAL 8 HOUR)) DESC,
+        ORDER BY COALESCE(startDate, createdDay) DESC,
                  createdAt DESC, albumId DESC
         LIMIT ${take} OFFSET ${skip}`;
       const albums = await list({
@@ -62,18 +62,23 @@ export function createAlbumDao(
     },
 
     async captureRange(albumId: string) {
-      return client.exif.aggregate({
+      return client.photo.aggregate({
         where: {
-          Photo: { AlbumPhoto: { some: { albumId } }, AND: await visiblePhotos(client) },
-          shotTime: { not: null },
+          AlbumPhoto: { some: { albumId } },
+          AND: await visiblePhotos(client),
+          Exif: { shotTime: { not: null } },
         },
-        _min: { shotTime: true },
-        _max: { shotTime: true },
+        _min: { timelineLocal: true },
+        _max: { timelineLocal: true },
       });
     },
 
-    create(data: Prisma.AlbumCreateInput) {
-      return client.album.create({ data, select: albumSelect });
+    create(data: Omit<Prisma.AlbumCreateInput, 'createdDay' | 'createdAt'>) {
+      const createdAt = new Date();
+      const createdDay = new Date(
+        createdAt.toLocaleDateString('sv-SE', { timeZone: libraryTimeZone }),
+      );
+      return client.album.create({ data: { ...data, createdAt, createdDay }, select: albumSelect });
     },
 
     async update(albumId: string, data: Prisma.AlbumUpdateInput) {

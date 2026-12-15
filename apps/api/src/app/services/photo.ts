@@ -103,9 +103,10 @@ export function createPhotoService(database: Database) {
     async list(query: PhotoListQuery, albumId?: string): Promise<PhotoListDto> {
       const files = query.q ? fileScope(await database.library.sources()) : undefined;
       const where = photoFilterWhere(query, undefined, files);
+      const field = query.orderBy === 'timelineAt' ? 'timelineLocal' : 'createdAt';
       const options = {
         ...(where && { where }),
-        orderBy: [{ [query.orderBy]: query.order }, { photoId: query.order }],
+        orderBy: [{ [field]: query.order }, { photoId: query.order }],
         skip: query.skip,
         take: query.take,
       };
@@ -120,9 +121,10 @@ export function createPhotoService(database: Database) {
 
       const groups = groupByDate(
         photos,
-        (photo) => photo[query.orderBy],
+        (photo) => photo[field],
         query.timeline,
         query.order,
+        query.orderBy === 'createdAt' ? query.timeZone : 'UTC',
       ).map(({ title, items }) => ({
         title,
         photos: items.map((photo) => ({
@@ -144,13 +146,17 @@ export function createPhotoService(database: Database) {
         ),
       );
       let offset = 0;
-      return groupByDate(dates, (date) => date, 'month', query.order).map(
-        ({ title: month, items }) => {
-          const entry = { month, offset };
-          offset += items.length;
-          return entry;
-        },
-      );
+      return groupByDate(
+        dates,
+        (date) => date,
+        'month',
+        query.order,
+        query.orderBy === 'createdAt' ? query.timeZone : 'UTC',
+      ).map(({ title: month, items }) => {
+        const entry = { month, offset };
+        offset += items.length;
+        return entry;
+      });
     },
 
     async findByPhotoId(photoId: string): Promise<PhotoDetailDto> {
@@ -189,11 +195,13 @@ export function createPhotoService(database: Database) {
         rating: photo.rating,
         tags: photo.PhotoTag.map(({ Tag }) => Tag),
         modifiedTime: photo.modifiedTime.toISOString(),
+        timelineLocal: photo.timelineLocal.toISOString().slice(0, 19),
         exif:
           photo.Exif === null
             ? null
             : {
                 shotTime: photo.Exif.shotTime?.toISOString() ?? null,
+                shotOffsetMinutes: photo.Exif.shotOffsetMinutes,
                 cameraMake: photo.Exif.cameraMake,
                 cameraModel: photo.Exif.cameraModel,
                 iso: photo.Exif.iso,

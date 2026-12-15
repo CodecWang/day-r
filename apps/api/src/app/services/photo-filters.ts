@@ -3,11 +3,11 @@ import type { PhotoConditions } from '@day-r/dto';
 
 import { literalLike, normalizeTagName } from './search-text.ts';
 
-// Dates follow the same Shanghai calendar as the gallery's date groups.
+// These are calendar fields, not UTC instants or 24-hour intervals.
 function dateRange(from?: string, to?: string) {
   return {
-    ...(from && { gte: new Date(`${from}T00:00:00+08:00`) }),
-    ...(to && { lt: new Date(new Date(`${to}T00:00:00+08:00`).getTime() + 86400000) }),
+    ...(from && { gte: new Date(`${from}T00:00:00Z`) }),
+    ...(to && { lte: new Date(`${to}T23:59:59Z`) }),
   };
 }
 
@@ -76,8 +76,8 @@ export function photoFilterWhere(
     }
   }
   if (albumId !== undefined) and.push({ AlbumPhoto: { some: { albumId } } });
-  if (filters.birthFrom || filters.birthTo) {
-    and.push({ birthTime: dateRange(filters.birthFrom, filters.birthTo) });
+  if (filters.timelineFrom || filters.timelineTo) {
+    and.push({ timelineLocal: dateRange(filters.timelineFrom, filters.timelineTo) });
   }
   if (filters.orientation?.length) {
     and.push({

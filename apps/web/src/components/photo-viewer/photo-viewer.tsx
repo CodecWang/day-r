@@ -17,6 +17,7 @@ import * as m from 'motion/react-m';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
+import { CaptureTime, DateTime } from '@/components/date-time';
 import { usePhotoAttributesMutation } from '@/hooks/use-library';
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
@@ -851,29 +852,23 @@ export function PhotoViewer({
                       </div>
                     )}
                     <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('birthTime')}</dt>
+                      <dt className="mb-1 text-xs text-muted-foreground">{t('timelineAt')}</dt>
                       <dd>
-                        {format.dateTime(new Date(photo.birthTime), {
-                          year: 'numeric',
-                          month: 'numeric',
-                          day: 'numeric',
-                          hour: 'numeric',
-                          minute: '2-digit',
-                          second: '2-digit',
-                        })}
+                        {photo.exif?.shotTime ? (
+                          <CaptureTime
+                            value={photo.exif.shotTime}
+                            local={photo.timelineLocal}
+                            offsetMinutes={photo.exif.shotOffsetMinutes}
+                          />
+                        ) : (
+                          t('missingShotTime')
+                        )}
                       </dd>
                     </div>
                     <div>
                       <dt className="mb-1 text-xs text-muted-foreground">{t('modified')}</dt>
                       <dd>
-                        {format.dateTime(new Date(photo.modifiedTime), {
-                          year: 'numeric',
-                          month: 'numeric',
-                          day: 'numeric',
-                          hour: 'numeric',
-                          minute: '2-digit',
-                          second: '2-digit',
-                        })}
+                        <DateTime value={photo.modifiedTime} />
                       </dd>
                     </div>
                     <div>

@@ -103,8 +103,8 @@ describe('request DTOs', () => {
   });
   it('validates the same filter ranges for paginated photos and timeline queries', () => {
     const filters = {
-      birthFrom: '2026-01-01',
-      birthTo: '2026-01-01',
+      timelineFrom: '2026-01-01',
+      timelineTo: '2026-01-01',
       isoMin: '100',
       isoMax: '800',
       exposureTimeMin: '1/1000',
@@ -128,7 +128,7 @@ describe('request DTOs', () => {
         orientation: ['landscape', 'portrait'],
       });
       for (const invalid of [
-        { birthFrom: '2026-02-30' },
+        { timelineFrom: '2026-02-30' },
         { addedFrom: '2026-02-01', addedTo: '2026-01-01' },
         { modifiedTo: 'yesterday' },
         { isoMin: 800, isoMax: 100 },
@@ -167,7 +167,7 @@ describe('request DTOs', () => {
       skip: 10,
       take: 100,
       timeline: 'none',
-      orderBy: 'birthTime',
+      orderBy: 'timelineAt',
       order: 'desc',
     });
   });

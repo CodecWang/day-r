@@ -5,6 +5,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
+import { useTimeZone } from 'next-intl';
 
 import { api, ApiError, mergeAlbumPages, nextPageOffset, PAGE_SIZE } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
@@ -27,20 +28,25 @@ export function usePhotoFilterOptions(albumId: string | undefined, enabled: bool
   });
 }
 
-export function usePhotos(albumId?: string, start = 0, filters: PhotoConditions = {}) {
-  const timeline = useAppStore((state) => state.timeline);
+function usePhotoSort() {
   const orderBy = useAppStore((state) => state.orderBy);
   const order = useAppStore((state) => state.order);
+  const timeZone = useTimeZone();
+  return { orderBy, order, ...(orderBy === 'createdAt' && { timeZone }) };
+}
+
+export function usePhotos(albumId?: string, start = 0, filters: PhotoConditions = {}) {
+  const timeline = useAppStore((state) => state.timeline);
+  const sort = usePhotoSort();
   return useInfiniteQuery({
-    queryKey: ['photos', albumId ?? null, { timeline, orderBy, order, start, filters }],
+    queryKey: ['photos', albumId ?? null, { timeline, ...sort, start, filters }],
     initialPageParam: Math.max(0, start - PAGE_SIZE),
     queryFn: ({ pageParam, signal }) =>
       api.photos(
         {
           ...filters,
           timeline,
-          orderBy,
-          order,
+          ...sort,
           skip: pageParam,
           take:
             start > 0 && pageParam === Math.max(0, start - PAGE_SIZE) ? PAGE_SIZE * 3 : PAGE_SIZE,
@@ -55,11 +61,10 @@ export function usePhotos(albumId?: string, start = 0, filters: PhotoConditions 
 }
 
 export function usePhotoTimeline(albumId?: string, filters: PhotoConditions = {}) {
-  const orderBy = useAppStore((state) => state.orderBy);
-  const order = useAppStore((state) => state.order);
+  const sort = usePhotoSort();
   return useQuery({
-    queryKey: ['photos', 'timeline', albumId ?? null, { orderBy, order, filters }],
-    queryFn: ({ signal }) => api.photoTimeline({ ...filters, orderBy, order }, albumId, signal),
+    queryKey: ['photos', 'timeline', albumId ?? null, { ...sort, filters }],
+    queryFn: ({ signal }) => api.photoTimeline({ ...filters, ...sort }, albumId, signal),
   });
 }
 

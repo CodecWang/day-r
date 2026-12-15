@@ -208,7 +208,7 @@ export const api = {
     request(
       `/albums/${encodeURIComponent(id)}/photo-picker?${new URLSearchParams({
         timeline: 'month',
-        orderBy: 'birthTime',
+        orderBy: 'timelineAt',
         order: 'desc',
         skip: String(skip),
         take: String(PAGE_SIZE),

@@ -14,7 +14,7 @@ export const albumSelect = {
 export const photoSelect = {
   photoId: true,
   blurHash: true,
-  birthTime: true,
+  timelineAt: true,
   ratio: true,
   Thumbnail: {
     select: { type: true, size: true, width: true, height: true, format: true, filePath: true },
@@ -24,6 +24,7 @@ export const photoSelect = {
 export const albumListSelect = (where: Prisma.PhotoWhereInput) =>
   ({
     ...albumSelect,
+    createdDay: true,
     createdAt: true,
     _count: { select: { AlbumPhoto: { where: { Photo: where } } } },
     Photo: { where, select: photoSelect },

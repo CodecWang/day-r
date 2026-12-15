@@ -17,6 +17,7 @@ model Album {
   featured   Boolean      @default(false)
   startDate  DateTime?    @db.Date
   endDate    DateTime?    @db.Date
+  createdDay DateTime     @db.Date
   createdAt  DateTime     @default(now()) @db.DateTime(0)
   updatedAt  DateTime     @default(now()) @db.DateTime(0)
   Photo      Photo?       @relation(fields: [coverId], references: [photoId], map: "Album_ibfk_1")
@@ -38,46 +39,49 @@ model AlbumPhoto {
 }
 
 model Exif {
-  id              Int       @id @default(autoincrement())
-  photoId         String    @unique(map: "photoId") @db.Char(8)
-  shotTime        DateTime? @db.DateTime(0)
-  cameraMake      String?   @db.VarChar(50)
-  cameraModel     String?   @db.VarChar(50)
-  iso             Int?      @db.SmallInt
-  exposureTime    Float?    @db.Double
-  fNumber         Float?    @db.Double
-  metadataVersion Int       @default(0)
-  gpsLatitude     Float?    @db.Float
-  gpsLongitude    Float?    @db.Float
-  createdAt       DateTime  @default(now()) @db.DateTime(0)
-  updatedAt       DateTime  @default(now()) @db.DateTime(0)
-  Photo           Photo     @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "Exif_ibfk_1")
+  id                Int       @id @default(autoincrement())
+  photoId           String    @unique(map: "photoId") @db.Char(8)
+  shotTime          DateTime? @db.DateTime(0)
+  shotOffsetMinutes Int?      @db.SmallInt
+  cameraMake        String?   @db.VarChar(50)
+  cameraModel       String?   @db.VarChar(50)
+  iso               Int?      @db.SmallInt
+  exposureTime      Float?    @db.Double
+  fNumber           Float?    @db.Double
+  metadataVersion   Int       @default(0)
+  gpsLatitude       Float?    @db.Float
+  gpsLongitude      Float?    @db.Float
+  createdAt         DateTime  @default(now()) @db.DateTime(0)
+  updatedAt         DateTime  @default(now()) @db.DateTime(0)
+  Photo             Photo     @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "Exif_ibfk_1")
 }
 
 model Photo {
-  id           Int          @id @default(autoincrement())
-  photoId      String       @unique(map: "photoId") @db.Char(8)
-  hash         String       @unique(map: "hash") @db.Char(32)
-  ratio        Float        @db.Float
-  fileSize     BigInt?      @db.UnsignedBigInt
-  width        Int?         @db.UnsignedInt
-  height       Int?         @db.UnsignedInt
-  blurHash     String       @db.VarChar(32)
-  birthTime    DateTime     @db.DateTime(0)
-  modifiedTime DateTime     @db.DateTime(0)
-  createdAt    DateTime     @default(now()) @db.DateTime(0)
-  updatedAt    DateTime     @default(now()) @db.DateTime(0)
-  rating       Int?         @db.UnsignedTinyInt
-  PhotoTag     PhotoTag[]
-  Album        Album[]
-  AlbumPhoto   AlbumPhoto[]
-  Exif         Exif?
-  PhotoFile    PhotoFile[]
-  Thumbnail    Thumbnail[]
-  Face         Face[]
-  FaceScan     FaceScan[]
+  id            Int          @id @default(autoincrement())
+  photoId       String       @unique(map: "photoId") @db.Char(8)
+  hash          String       @unique(map: "hash") @db.Char(32)
+  ratio         Float        @db.Float
+  fileSize      BigInt?      @db.UnsignedBigInt
+  width         Int?         @db.UnsignedInt
+  height        Int?         @db.UnsignedInt
+  blurHash      String       @db.VarChar(32)
+  timelineAt    DateTime     @db.DateTime(0)
+  timelineLocal DateTime     @db.DateTime(0)
+  modifiedTime  DateTime     @db.DateTime(0)
+  createdAt     DateTime     @default(now()) @db.DateTime(0)
+  updatedAt     DateTime     @default(now()) @db.DateTime(0)
+  rating        Int?         @db.UnsignedTinyInt
+  PhotoTag      PhotoTag[]
+  Album         Album[]
+  AlbumPhoto    AlbumPhoto[]
+  Exif          Exif?
+  PhotoFile     PhotoFile[]
+  Thumbnail     Thumbnail[]
+  Face          Face[]
+  FaceScan      FaceScan[]
 
-  @@index([rating, birthTime, photoId], map: "Photo_rating_birthTime_photoId")
+  @@index([timelineLocal, photoId])
+  @@index([rating, timelineLocal, photoId])
 }
 
 model FaceIndex {

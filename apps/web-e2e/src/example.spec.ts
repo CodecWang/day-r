@@ -19,7 +19,7 @@ const photo = (index: number, ratio = 1.5) => ({
   photoId: `p${String(index).padStart(7, '0')}`,
   ratio,
   blurHash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
-  birthTime: date,
+  timelineAt: date,
   thumbnails: [
     {
       type: 'md',
@@ -579,8 +579,10 @@ async function mockApi(
             width: null,
             height: null,
             modifiedTime: date,
+            timelineLocal: '2026-01-02T12:04:05',
             exif: {
               shotTime: date,
+              shotOffsetMinutes: 540,
               cameraMake: 'Test',
               cameraModel: 'Camera',
               iso: 100,
@@ -2818,7 +2820,7 @@ async function mockTimeline(page: Page) {
     const photos = Array.from({ length: Math.min(take, 60 - skip) }, (_, index) => {
       const position = skip + index;
       const period = descendingOffsets.find((month) => month.offset <= position)!;
-      return { ...photo(position + 1), birthTime: `${period.month}-15T00:00:00Z` };
+      return { ...photo(position + 1), timelineAt: `${period.month}-15T00:00:00Z` };
     });
     return route.fulfill({ json: { skip, take, total: 60, groups: [{ title: '', photos }] } });
   });
@@ -4870,6 +4872,7 @@ test('resizes the viewer with its details sidebar and dismisses only the active 
   await expect(panel.getByText('IMG_p0000001.jpg', { exact: true })).toHaveCount(0);
   await expect(panel.getByText('/旅行', { exact: true })).toBeVisible();
   await expect(panel.getByText('1/125 s', { exact: true })).toBeAttached();
+  await expect(panel.getByText(/^2026-01-02 12:04:05/)).toBeAttached();
   await expect(panel.getByText('f/2.8', { exact: true })).toBeAttached();
   await viewer.getByRole('button', { name: '加入相册', exact: true }).click();
   const picker = page.getByRole('dialog', { name: '加入相册', exact: true });
@@ -4929,8 +4932,10 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
         width: 6000,
         height: 4000,
         modifiedTime: date,
+        timelineLocal: date.slice(0, 19),
         exif: {
-          shotTime: date,
+          shotTime: null,
+          shotOffsetMinutes: null,
           cameraMake: 'Test',
           cameraModel: 'Camera',
           fNumber: 1.7799999713880652,
@@ -4967,6 +4972,7 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
       .toBeCloseTo(width - expectedWidth, 0);
     await expect(panel.getByRole('heading', { name: '照片信息', exact: true })).toBeVisible();
     await expect(panel.getByText('Test Camera', { exact: true })).toBeVisible();
+    await expect(panel.getByText('未知，时间轴使用文件修改时间', { exact: true })).toBeVisible();
     for (const value of ['文件 (4)', 'Vacation.jpg', '4.25 MB', '6000 × 4000']) {
       await expect(panel.getByText(value, { exact: true })).toBeVisible();
     }
@@ -6550,6 +6556,9 @@ test('content source conflict reloads concurrent additions', async ({ page }) =>
   await page.getByRole('switch').click();
   await expect(page.getByText('/other', { exact: true })).toBeVisible();
   await expect(page.getByText(/上次成功扫描/)).toBeVisible();
+  const timestamp = page.locator(`time[datetime="${date}"]`);
+  await timestamp.click();
+  await expect(page.getByRole('tooltip')).toContainText(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d GMT[+-]/);
   await expect(page.getByRole('switch').first()).toBeChecked();
 });
 
@@ -7858,7 +7867,7 @@ test('face recognition appears in the task bar and retains its task center histo
     'completed',
   );
   await page.keyboard.press('Escape');
-  await card.getByRole('button').click();
+  await card.getByRole('button', { name: '人物识别', exact: true }).click();
   await expect(card.getByRole('link', { name: /人物识别 · face0001 · 已完成/ })).toBeVisible();
 });
 
@@ -7895,7 +7904,10 @@ test('scan results distinguish file outcomes from processing progress', async ({
       'value',
       processed === 2 ? '100' : '50',
     );
-    await expect(scan.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+    await expect(scan.getByRole('button', { name: '扫描目录', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
     const row = scan.getByRole('link', { name: /scan0001/ });
     await expect(row).toBeVisible();
     if (processed === 2) await expect(row).not.toContainText('100%');
@@ -7949,14 +7961,20 @@ test('task summaries prefer active work and retain the latest completed result w
   await expect(card.getByText('40%', { exact: true })).toBeVisible();
   await expect(card.getByRole('progressbar')).toHaveAttribute('value', '40');
   await expect(card.getByText('已处理 4 / 10')).toBeVisible();
-  await expect(card.getByRole('button')).toHaveAttribute('aria-expanded', 'false');
+  await expect(card.getByRole('button', { name: '扫描目录', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   running = false;
   await expect(card.getByText('100%', { exact: true })).toBeVisible();
   await expect(card.getByText('已处理 0 个文件')).toBeVisible();
   await expect(card.locator('time')).toHaveAttribute('datetime', latest.updatedAt);
   await page.reload();
   await expect(card.getByText('100%', { exact: true })).toBeVisible();
-  await expect(card.getByRole('button')).toHaveAttribute('aria-expanded', 'false');
+  await expect(card.getByRole('button', { name: '扫描目录', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
 });
 
 test('task results retain simultaneous failures and fast completions until viewed, without replaying history', async ({
@@ -8570,7 +8588,7 @@ for (const appearance of [
     await expect(groups.locator(':scope > [data-slot="separator"]')).toHaveCount(3);
     await expect(groups.last().locator('[data-slot="separator"]')).toHaveCount(0);
     const groupTriggers = groups.locator('button[aria-expanded]');
-    await expect(groupTriggers).toHaveText(['整理', '拍摄设备', '画面', '时间北京时间（UTC+8）']);
+    await expect(groupTriggers).toHaveText(['整理', '拍摄设备', '画面', '时间']);
     for (let index = 0; index < 4; index++) {
       await expect(groupTriggers.nth(index)).toHaveAttribute('aria-expanded', String(index === 0));
     }
@@ -8584,7 +8602,8 @@ for (const appearance of [
       await groupTriggers.nth(index).press('Enter');
     }
     const mutedLabelColor = await panel
-      .getByText('北京时间（UTC+8）', { exact: true })
+      .locator('output.text-muted-foreground')
+      .first()
       .evaluate((element) => getComputedStyle(element).color);
     const groupLayouts = await groups.evaluateAll((elements) =>
       elements.map((group) => {
@@ -8639,9 +8658,7 @@ for (const appearance of [
       expect(panelBounds.width).toBeCloseTo(384, 0);
       expect(panelBounds.x).toBeCloseTo(appearance.width - 384, 0);
     }
-    await expect(
-      panel.getByRole('button', { name: '时间 北京时间（UTC+8）', exact: true }),
-    ).toBeVisible();
+    await expect(panel.getByRole('button', { name: '时间', exact: true })).toBeVisible();
     await expect(panel.locator('input[type="date"]')).toHaveCount(2);
     const dates = await panel.locator('input[type="date"]').evaluateAll((inputs) =>
       inputs.map((input) => ({
@@ -9030,7 +9047,7 @@ test('photo filter sidebar moves the header and gallery together without scaling
   const count = trigger.locator('span[aria-hidden="true"]');
   await expect(count).toHaveText('1');
   expect(await count.evaluate((element) => getComputedStyle(element).position)).toBe('static');
-  await panel.getByRole('button', { name: '时间 北京时间（UTC+8）', exact: true }).click();
+  await panel.getByRole('button', { name: '时间', exact: true }).click();
   await page.evaluate(() => window.scrollTo(0, 300));
   expect((await page.locator('main header').boundingBox())!.y).toBeCloseTo(0, 0);
   await trigger.click();

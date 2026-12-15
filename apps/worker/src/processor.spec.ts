@@ -7,6 +7,7 @@ import {
   rename,
   rm,
   symlink,
+  utimes,
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -18,7 +19,13 @@ import { SourceChangedError, type Library, type SourceRecord } from '@day-r/db';
 import type { JobContext } from '@day-r/queue';
 
 import { collectImages } from './files.ts';
-import { createImageProcessor, hashFile, readImageMetadata, type WorkerLogger } from './image.ts';
+import {
+  captureTime,
+  createImageProcessor,
+  hashFile,
+  readImageMetadata,
+  type WorkerLogger,
+} from './image.ts';
 import { createProcessor } from './processor.ts';
 import type { WorkerRepository } from './repository.ts';
 
@@ -93,6 +100,26 @@ describe('image ingestion', () => {
     };
   }
 
+  it('keeps the camera clock when inferring instants through a DST gap or overlap', () => {
+    expect(captureTime('2026:03:08 02:30:00', undefined, 'America/New_York')).toEqual({
+      local: new Date('2026-03-08T02:30:00Z'),
+      shotTime: new Date('2026-03-08T07:30:00Z'),
+      shotOffsetMinutes: null,
+    });
+    expect(captureTime('2026:11:01 01:30:00', undefined, 'America/New_York').shotTime).toEqual(
+      new Date('2026-11-01T05:30:00Z'),
+    );
+  });
+
+  it('uses file modification time for the timeline without inventing an EXIF date', async () => {
+    const source = await image();
+    const modified = new Date('2001-02-03T04:05:06Z');
+    await utimes(source, modified, modified);
+    const result = await createImageProcessor(join(directory, 'media'), logger)(source);
+    expect(result.timelineAt).toEqual(modified);
+    expect(result.exif.shotTime).toBeNull();
+  });
+
   it('orients images, deduplicates small AVIF previews and preserves scanned originals', async () => {
     const source = join(directory, 'rotated.jpg');
     await sharp({ create: { width: 80, height: 40, channels: 3, background: '#00ff00' } })
@@ -100,13 +127,21 @@ describe('image ingestion', () => {
       .withMetadata({ orientation: 6 })
       .withExif({
         IFD0: { Make: 'Test Camera', Model: 'Test Model' },
-        IFD2: { ExposureTime: '1/125', FNumber: '28/10' },
+        IFD2: {
+          ExposureTime: '1/125',
+          FNumber: '28/10',
+          DateTimeOriginal: '2020:05:06 00:30:00',
+          OffsetTimeOriginal: '+05:45',
+        },
       })
       .toFile(source);
     const original = await readFile(source);
     const result = await createImageProcessor(join(directory, 'media'), logger)(source);
 
     expect(result.ratio).toBe(0.5);
+    expect(result.timelineAt).toEqual(new Date('2020-05-05T18:45:00Z'));
+    expect(result.timelineLocal).toEqual(new Date('2020-05-06T00:30:00Z'));
+    expect(result.exif.shotOffsetMinutes).toBe(345);
     expect(result).toMatchObject({ width: 40, height: 80, fileSize: BigInt(original.length) });
     expect(result.exif).toMatchObject({
       cameraMake: 'Test Camera',

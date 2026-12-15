@@ -37,7 +37,8 @@ it.skipIf(!url)(
             hash: photoId.padEnd(32, '0'),
             ratio: 1,
             blurHash: '',
-            birthTime: new Date(),
+            timelineAt: new Date(),
+            timelineLocal: new Date(),
             modifiedTime: new Date(),
           })),
         });

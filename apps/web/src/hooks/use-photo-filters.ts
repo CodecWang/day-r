@@ -42,7 +42,7 @@ export const filterGroups = [
   },
   {
     name: 'dates',
-    fields: [{ label: 'birthTime', keys: ['birthFrom', 'birthTo'], type: 'date' }],
+    fields: [{ label: 'timelineAt', keys: ['timelineFrom', 'timelineTo'], type: 'date' }],
   },
 ] as const;
 

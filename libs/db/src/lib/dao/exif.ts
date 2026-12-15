@@ -7,6 +7,7 @@ export const EXIF_METADATA_VERSION = 2;
 export type ExifData = Pick<
   Prisma.ExifCreateInput,
   | 'shotTime'
+  | 'shotOffsetMinutes'
   | 'cameraMake'
   | 'cameraModel'
   | 'iso'

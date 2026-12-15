@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { photoListDtoSchema, type PhotoDto, type ThumbnailDto, type TaskDto } from '@day-r/dto';
 
 import { GET as proxyGet, POST as proxyPost } from '../src/app/api/v1/[...path]/route';
+import { CaptureTime, RelativeTime } from '../src/components/date-time';
 import { FaceAvatar } from '../src/components/face-avatar';
 import { ActionButton, InlineLoading, SectionSkeleton } from '../src/components/loading';
 import { PhotoViewerLoading } from '../src/components/photo-viewer/photo-viewer-loading';
+import { TooltipProvider } from '../src/components/ui/tooltip';
 import {
   countPhotoFilters,
   filterGroups,
@@ -15,8 +17,10 @@ import {
   parsePhotoFilters,
   usePhotoFilters,
 } from '../src/hooks/use-photo-filters';
+import { messages } from '../src/i18n/config';
 import { ApiError, api, mergePhotoPages, nextPageOffset, request } from '../src/lib/api';
 import { canIgnoreDirectory, relativeDirectory } from '../src/lib/content-sources';
+import { elapsedTime, timestampFormatter } from '../src/lib/date-time';
 import { formatExposureTime } from '../src/lib/exposure';
 import { selectPreview } from '../src/lib/photo-previews';
 import { readPhotoSearch, withSearchFilters, withSearchQuery } from '../src/lib/photo-search';
@@ -25,6 +29,61 @@ import { getApiOrigin, getWebPort } from '../src/lib/server-config.mjs';
 import { useAppStore } from '../src/lib/store';
 import { parseTagNameList } from '../src/lib/tag-name-url';
 import { taskPercentage } from '../src/lib/task-state';
+
+it('uses elapsed, not calendar, units up to exactly seven days', () => {
+  expect(elapsedTime(-1)).toEqual({ unit: 'future' });
+  expect(elapsedTime(59_999)).toEqual({ unit: 'now' });
+  expect(elapsedTime(60_000)).toEqual({ unit: 'minute', count: 1 });
+  expect(elapsedTime(3_599_999)).toEqual({ unit: 'minute', count: 59 });
+  expect(elapsedTime(3_600_000)).toEqual({ unit: 'hour', count: 1 });
+  expect(elapsedTime(86_399_999)).toEqual({ unit: 'hour', count: 23 });
+  expect(elapsedTime(86_400_000)).toEqual({ unit: 'day', count: 1 });
+  expect(elapsedTime(604_799_999)).toEqual({ unit: 'day', count: 6 });
+  expect(elapsedTime(604_800_000)).toEqual({ unit: 'absolute' });
+});
+
+it('uses the offset at the instant, including the skipped spring hour', () => {
+  const format = timestampFormatter('America/New_York');
+  expect(format(new Date('2026-03-08T06:59:59Z'))).toEqual({
+    full: '2026-03-08 01:59:59',
+    offset: 'GMT-05:00',
+  });
+  expect(format(new Date('2026-03-08T07:00:00Z'))).toEqual({
+    full: '2026-03-08 03:00:00',
+    offset: 'GMT-04:00',
+  });
+});
+
+it.each(['zh', 'en'] as const)(
+  'refreshes recent %s events but preserves local camera time',
+  (locale) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-02T00:00:00Z'));
+    try {
+      const view = render(
+        <NextIntlClientProvider locale={locale} messages={messages[locale]} timeZone="UTC">
+          <TooltipProvider>
+            <RelativeTime value="2026-01-01T23:59:10Z" />
+            <RelativeTime value="2025-12-26T00:00:00Z" />
+            <CaptureTime
+              value="2026-01-01T23:59:10Z"
+              local="2026-01-02T05:44:10"
+              offsetMinutes={345}
+            />
+          </TooltipProvider>
+        </NextIntlClientProvider>,
+      );
+      expect(view.getByText(locale === 'zh' ? '刚刚' : 'Just now')).toBeTruthy();
+      expect(view.getByText('2025-12-26 00:00')).toBeTruthy();
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(view.getByText(locale === 'zh' ? '1 分钟前' : '1 minute ago')).toBeTruthy();
+      expect(view.getByText('2026-01-02 05:44:10 GMT+05:45')).toBeTruthy();
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
 
 it('limits exclusions to distinct subtrees and stores relative slash paths', () => {
   for (const path of [
@@ -132,7 +191,7 @@ const photo = (photoId: string): PhotoDto => ({
   photoId,
   blurHash: '',
   ratio: 1.5,
-  birthTime: '2026-01-01T00:00:00.000Z',
+  timelineAt: '2026-01-01T00:00:00.000Z',
   thumbnails: [],
 });
 
@@ -368,8 +427,8 @@ describe('photo filter requests', () => {
   });
   it('counts changed groups once regardless of their changed fields', () => {
     const draft = {
-      birthFrom: '2026-01-01',
-      birthTo: '2026-02-01',
+      timelineFrom: '2026-01-01',
+      timelineTo: '2026-02-01',
       isoMin: '100',
       isoMax: '800',
       cameraMake: ['Canon', 'Nikon'],
@@ -380,8 +439,8 @@ describe('photo filter requests', () => {
     expect(parsePhotoFilters(draft)).toMatchObject({
       success: true,
       data: {
-        birthFrom: draft.birthFrom,
-        birthTo: draft.birthTo,
+        timelineFrom: draft.timelineFrom,
+        timelineTo: draft.timelineTo,
         isoMin: 100,
         isoMax: 800,
         orientation: ['portrait', 'square'],
@@ -425,20 +484,20 @@ describe('photo filter requests', () => {
       cameraModel: ['a & b,100%', 'EOS'],
       cameraMake: [],
       isoMin: 100,
-      birthFrom: undefined,
+      timelineFrom: undefined,
     };
     await api.photos(
-      { ...filters, orderBy: 'birthTime', order: 'desc', timeline: 'none', take: 10, skip: 0 },
+      { ...filters, orderBy: 'timelineAt', order: 'desc', timeline: 'none', take: 10, skip: 0 },
       'album001',
     );
-    await api.photoTimeline({ ...filters, orderBy: 'birthTime', order: 'desc' }, 'album001');
+    await api.photoTimeline({ ...filters, orderBy: 'timelineAt', order: 'desc' }, 'album001');
     for (const [path] of fetch.mock.calls) {
       const url = new URL(String(path), 'http://localhost');
       expect(url.pathname).toContain('/albums/album001/photos');
       expect(url.searchParams.getAll('cameraModel')).toEqual(filters.cameraModel);
       expect(url.searchParams.has('cameraMake')).toBe(false);
       expect(url.searchParams.get('isoMin')).toBe('100');
-      expect(url.searchParams.has('birthFrom')).toBe(false);
+      expect(url.searchParams.has('timelineFrom')).toBe(false);
     }
   });
 });

@@ -174,7 +174,14 @@
   "sourceCount": "{count, plural, one {# content source} other {# content sources}}",
   "sourcesHint": "Disabling a source or ignoring a directory hides its files without deleting them. Changes take effect immediately. Scan manually to discover new files.",
   "enableSource": "Enable source 「{path}」",
-  "lastScanned": "Last successful scan: {date}",
+  "lastScanned": "Last successful scan: <date></date>",
+  "time": {
+    "now": "Just now",
+    "minute": "{count, plural, one {# minute ago} other {# minutes ago}}",
+    "hour": "{count, plural, one {# hour ago} other {# hours ago}}",
+    "day": "{count, plural, one {# day ago} other {# days ago}}",
+    "inferred": "Time zone inferred from library settings"
+  },
   "neverScanned": "Never scanned",
   "ignoreDirectory": "Add ignored subdirectory",
   "ignoreDirectoryLabel": "Add ignored subdirectory under 「{path}」",
@@ -306,7 +313,6 @@
   "sortAndGroupHint": "Choose how photos are sorted and grouped by time.",
   "photoFilters": {
     "hint": "Filter photos by capture date, orientation, camera, star rating, or tags.",
-    "dateTimeZone": "Beijing time (UTC+8)",
     "active": "Filter photos ({count} active groups)",
     "matches": "{count, plural, one {# matching photo} other {# matching photos}}",
     "resetAll": "Reset all filters",
@@ -355,7 +361,8 @@
   "more": "More actions",
   "hideDetails": "Hide details",
   "orderBy": "Sort by",
-  "birthTime": "Date taken",
+  "timelineAt": "Date taken",
+  "missingShotTime": "Unknown. The timeline uses the file modification time.",
   "createdAt": "Date added",
   "order": "Order",
   "desc": "Newest first",

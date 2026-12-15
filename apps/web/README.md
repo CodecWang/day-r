@@ -230,7 +230,8 @@ No new Nx libraries or legacy reference-project structure are required.
 Components use `useTranslations`, `useLocale` and `useFormatter` directly.
 `NextIntlClientProvider` uses the language preference from Zustand, preserving
 instant switching and localStorage persistence without changing existing URLs.
-Dates use the browser's time zone, as before. This client-rendered app does not
+System events use the browser zone; [photo times and calendar dates](../../docs/product-specs/time.md)
+retain their original calendar fields. This client-rendered app does not
 need locale-prefixed routing or server request configuration.
 
 Language catalogs live in `src/messages/{locale}.json`. To add a language:

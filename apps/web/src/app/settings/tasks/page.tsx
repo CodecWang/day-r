@@ -66,23 +66,23 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
             const percentage = taskPercentage(task);
             return (
               <li key={task.taskId}>
-                <Link
-                  href={`/settings/tasks/${task.taskId}`}
-                  aria-label={`${t(taskLabels[type])} · ${task.taskId} · ${t(task.status)}`}
-                  className="flex items-center gap-3 rounded-sm p-3 transition-colors hover:bg-muted"
-                >
+                <div className="relative flex items-center gap-3 rounded-sm p-3 transition-colors hover:bg-muted">
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <Link
+                      href={`/settings/tasks/${task.taskId}`}
+                      aria-label={`${t(taskLabels[type])} · ${task.taskId} · ${t(task.status)}`}
+                      className="flex flex-wrap items-center gap-x-4 gap-y-2 after:absolute after:inset-0 after:rounded-sm focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                    >
                       <span className="font-mono text-sm">{task.taskId}</span>
                       {percentage !== null && percentage < 100 && (
                         <span className="text-xs tabular-nums">{percentage}%</span>
                       )}
-                    </div>
+                    </Link>
                     <TaskUpdatedAt task={task} />
                   </div>
                   <TaskStatus status={task.status} iconOnly />
                   <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
-                </Link>
+                </div>
               </li>
             );
           })}

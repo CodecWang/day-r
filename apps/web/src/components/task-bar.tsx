@@ -58,6 +58,7 @@ function TaskLinkCard({ task }: { task: TaskDto }) {
 }
 
 export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClose: () => void }) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const t = useTranslations();
   const activity = useTaskActivity();
   const tasks = activity.data?.tasks ?? [];
@@ -172,6 +173,10 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
         </m.div>
         <DialogContent
           morphFrom="tasks"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            titleRef.current?.focus();
+          }}
           onCloseAutoFocus={(event) => {
             if (!visibleRef.current) {
               event.preventDefault();
@@ -184,7 +189,9 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
           }}
         >
           <DialogHeader>
-            <DialogTitle>{t('taskActivity')}</DialogTitle>
+            <DialogTitle ref={titleRef} tabIndex={-1}>
+              {t('taskActivity')}
+            </DialogTitle>
             <DialogDescription>{t('activeTasksHint')}</DialogDescription>
           </DialogHeader>
           <ErrorNotice error={activity.error} retry={() => void activity.refetch()} />

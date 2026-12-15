@@ -19,7 +19,8 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
         hash: `attributes-test-${index}`.padEnd(32, '0'),
         ratio: 1,
         blurHash: '',
-        birthTime: new Date(),
+        timelineAt: new Date(),
+        timelineLocal: new Date(),
         modifiedTime: new Date(),
       })),
     });

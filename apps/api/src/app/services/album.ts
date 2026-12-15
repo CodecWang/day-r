@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
 
-import { PHOTO_DATE_TIME_ZONE } from '@day-r/dto';
 import type {
   AlbumCreateBody,
   AlbumDto,
@@ -16,13 +15,6 @@ import type { ApiDaos, Database } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
 import { photoPreview } from './photo-preview.ts';
-
-const captureDay = new Intl.DateTimeFormat('en-CA', {
-  timeZone: PHOTO_DATE_TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
 
 function albumDto(album: Awaited<ReturnType<typeof requireAlbum>>): AlbumDto {
   return {
@@ -76,7 +68,7 @@ export function createAlbumService(database: Database) {
       ]);
       const groups = groupByDate(
         albums,
-        (album) => album.startDate ?? album.createdAt,
+        (album) => album.startDate ?? album.createdDay,
         query.groupBy,
         'desc',
       ).map(({ title, items }) => ({
@@ -98,8 +90,8 @@ export function createAlbumService(database: Database) {
     async captureRange(albumId: string) {
       await requireAlbum(database.daos, albumId);
       const { _min, _max } = await database.daos.album.captureRange(albumId);
-      const startDate = _min.shotTime ? captureDay.format(_min.shotTime) : null;
-      const endDate = _max.shotTime ? captureDay.format(_max.shotTime) : null;
+      const startDate = _min.timelineLocal?.toISOString().slice(0, 10) ?? null;
+      const endDate = _max.timelineLocal?.toISOString().slice(0, 10) ?? null;
       return { startDate, endDate: endDate === startDate ? null : endDate };
     },
 

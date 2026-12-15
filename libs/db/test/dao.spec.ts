@@ -47,7 +47,7 @@ beforeEach(() => {
 const previewSelect = {
   photoId: true,
   blurHash: true,
-  birthTime: true,
+  timelineAt: true,
   ratio: true,
   Thumbnail: {
     select: { type: true, size: true, width: true, height: true, format: true, filePath: true },
@@ -56,7 +56,7 @@ const previewSelect = {
 type PreviewPhoto = {
   photoId: string;
   blurHash: string;
-  birthTime: Date;
+  timelineAt: Date;
   ratio: number;
   Thumbnail: {
     type: string;
@@ -208,6 +208,7 @@ describe('DAO', () => {
         featured: true,
         startDate: true,
         endDate: true,
+        createdDay: true,
         createdAt: true,
         _count: { select: { AlbumPhoto: { where: { Photo: visible } } } },
         Photo: { where: visible, select: previewSelect },
@@ -222,6 +223,7 @@ describe('DAO', () => {
         featured: boolean;
         startDate: Date | null;
         endDate: Date | null;
+        createdDay: Date;
         createdAt: Date;
         _count: { AlbumPhoto: number };
         Photo: PreviewPhoto | null;
@@ -238,7 +240,7 @@ describe('DAO', () => {
 
     const result = await createPhotoDao(client).listByAlbumId('album001', {
       where,
-      orderBy: { birthTime: 'desc' },
+      orderBy: { timelineLocal: 'desc' },
       take: 20,
     });
 
@@ -247,11 +249,13 @@ describe('DAO', () => {
         AlbumPhoto: { some: { albumId: 'album001' } },
         AND: { AND: [visible, where] },
       },
-      orderBy: { birthTime: 'desc' },
+      orderBy: { timelineLocal: 'desc' },
       take: 20,
-      select: { ...previewSelect, createdAt: true },
+      select: { ...previewSelect, timelineLocal: true, createdAt: true },
     });
-    expectTypeOf(result).toEqualTypeOf<(PreviewPhoto & { createdAt: Date })[]>();
+    expectTypeOf(result).toEqualTypeOf<
+      (PreviewPhoto & { createdAt: Date; timelineLocal: Date })[]
+    >();
   });
 
   it('supports album photo listing without extra filters', async () => {
@@ -264,7 +268,7 @@ describe('DAO', () => {
         AlbumPhoto: { some: { albumId: 'album001' } },
         AND: visible,
       },
-      select: { ...previewSelect, createdAt: true },
+      select: { ...previewSelect, timelineLocal: true, createdAt: true },
     });
   });
 

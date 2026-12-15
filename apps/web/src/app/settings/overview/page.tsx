@@ -19,7 +19,7 @@ export default function OverviewPage() {
           skip: 0,
           take: 1,
           timeline: 'none',
-          orderBy: 'birthTime',
+          orderBy: 'timelineAt',
           order: 'desc',
         },
         undefined,

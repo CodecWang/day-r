@@ -20,6 +20,7 @@ import { isTaskActive, taskPercentage } from '@/lib/task-state';
 import { cn } from '@/lib/utils';
 import type { TaskDto } from '@day-r/dto';
 
+import { DateTime, RelativeTime } from './date-time';
 import { EmptyText, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
 import { ActionButton, SectionSkeleton } from './loading';
@@ -146,13 +147,9 @@ export function TaskStatus({
 
 export function TaskUpdatedAt({ task }: { task: TaskDto }) {
   const t = useTranslations();
-  const format = useFormatter();
   return (
     <p className="text-xs text-muted-foreground">
-      {t('taskUpdatedAt')}{' '}
-      <time dateTime={task.updatedAt}>
-        {format.dateTime(new Date(task.updatedAt), { dateStyle: 'medium', timeStyle: 'medium' })}
-      </time>
+      {t('taskUpdatedAt')} <RelativeTime value={task.updatedAt} />
     </p>
   );
 }
@@ -216,12 +213,7 @@ export function TaskDetails({ task }: { task: TaskDto }) {
               {t(key === 'createdAt' ? 'taskCreatedAt' : 'taskUpdatedAt')}
             </dt>
             <dd>
-              <time dateTime={task[key]}>
-                {format.dateTime(new Date(task[key]), {
-                  dateStyle: 'medium',
-                  timeStyle: 'medium',
-                })}
-              </time>
+              <DateTime value={task[key]} />
             </dd>
           </div>
         ))}

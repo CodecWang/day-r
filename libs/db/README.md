@@ -36,6 +36,20 @@ These tables are required even with recognition disabled. See the
 
 Run `nx build db` to build the library.
 
+The [time model](../../docs/product-specs/time.md) requires a fresh schema,
+not just empty rows. API and worker sessions use UTC, including database
+timestamp defaults. `Photo.timelineLocal` stores calendar fields in DATETIME;
+read those fields without converting zones. `Album.createdDay` is the library
+calendar date at creation. Deploy both services with the same `LIBRARY_TIME_ZONE`.
+
+Prisma CLI reads `DATABASE_URL` from the shell, then `libs/db/.env`, then
+the workspace-root `.env` (first value wins). For a fresh, empty database,
+run from the workspace root:
+
+```sh
+pnpm --filter @day-r/db exec prisma db push --schema prisma/schema.prisma
+```
+
 Generate the Prisma client before building (no database connection required):
 
 ```sh

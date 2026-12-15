@@ -174,7 +174,14 @@
   "sourceCount": "{count, number} 个内容源",
   "sourcesHint": "停用内容源或忽略目录会立即隐藏其中的文件，不会删除原始文件。更改设置不会自动扫描，请手动扫描以发现新文件。",
   "enableSource": "启用内容源「{path}」",
-  "lastScanned": "上次成功扫描：{date}",
+  "lastScanned": "上次成功扫描：<date></date>",
+  "time": {
+    "now": "刚刚",
+    "minute": "{count} 分钟前",
+    "hour": "{count} 小时前",
+    "day": "{count} 天前",
+    "inferred": "时区按内容库设置推算"
+  },
   "neverScanned": "尚未扫描",
   "ignoreDirectory": "添加忽略子目录",
   "ignoreDirectoryLabel": "为「{path}」添加忽略子目录",
@@ -306,7 +313,6 @@
   "sortAndGroupHint": "设置照片的排序依据、顺序和时间分组。",
   "photoFilters": {
     "hint": "按拍摄日期、画面方向、拍摄设备、星级或标签筛选照片。",
-    "dateTimeZone": "北京时间（UTC+8）",
     "active": "筛选照片（{count} 组条件）",
     "matches": "匹配 {count, number} 张照片",
     "resetAll": "重置全部筛选",
@@ -355,7 +361,8 @@
   "more": "更多操作",
   "hideDetails": "隐藏信息",
   "orderBy": "排序依据",
-  "birthTime": "拍摄时间",
+  "timelineAt": "拍摄时间",
+  "missingShotTime": "未知，时间轴使用文件修改时间",
   "createdAt": "导入时间",
   "order": "排序方向",
   "desc": "从新到旧",

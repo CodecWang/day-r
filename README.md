@@ -3,6 +3,8 @@
 [Product specifications](docs/product-specs/README.md) ·
 [Offline people recognition](docs/product-specs/people.md)
 
+Use Node.js 26 or newer. The photo worker uses the native Temporal API.
+
 Existing installations must apply the [people schema update](libs/db/prisma/changes/add-people.sql)
 before starting the updated API and worker, even if recognition remains off.
 Content sources now require a [fresh index and updated schema](libs/db/README.md#content-sources).

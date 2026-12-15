@@ -110,6 +110,8 @@ beforeAll(async () => {
   const env = {
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
+    LIBRARY_TIME_ZONE: 'America/New_York',
+    TZ: 'Europe/London',
     APP_DATA_ROOT: mediaRoot,
     STORAGE_DIRS: JSON.stringify([{ path: scanRoot }]),
     HOST: '127.0.0.1',
@@ -157,7 +159,12 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
     .jpeg()
     .withExif({
       IFD0: { Make: 'Metadata Test' },
-      IFD2: { ExposureTime: '1/125', FNumber: '28/10' },
+      IFD2: {
+        ExposureTime: '1/125',
+        FNumber: '28/10',
+        DateTimeOriginal: '2026:01:01 00:15:00',
+        OffsetTimeOriginal: '+09:00',
+      },
     })
     .toBuffer();
   const hash = createHash('md5').update(bytes).digest('hex');
@@ -172,6 +179,8 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
     include: { Exif: true, Thumbnail: true, PhotoFile: true },
   });
   expect(imported.Exif).toMatchObject({ exposureTime: 0.008, fNumber: 2.8, metadataVersion: 2 });
+  expect(imported.timelineAt.toISOString()).toBe('2025-12-31T15:15:00.000Z');
+  expect(Math.abs(Date.now() - imported.createdAt.getTime())).toBeLessThan(60_000);
   const original = { fileSize: BigInt(bytes.length), width: 70, height: 50 };
   expect(imported).toMatchObject(original);
   const photoId = imported.photoId;
@@ -214,8 +223,16 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
     width: 70,
     height: 50,
     fileSize: bytes.length,
-    exif: { exposureTime: 0.008, fNumber: 2.8 },
+    timelineLocal: '2026-01-01T00:15:00',
+    exif: {
+      exposureTime: 0.008,
+      fNumber: 2.8,
+      shotOffsetMinutes: 540,
+      shotTime: '2025-12-31T15:15:00.000Z',
+    },
   });
+  const local = await request('/photos?timeline=day&timelineFrom=2026-01-01&timelineTo=2026-01-01');
+  expect(photoListDtoSchema.parse(await local.json()).groups[0].title).toBe('2026-01-01');
   const matches = await request(
     '/photos?exposureTimeMin=1/125&exposureTimeMax=1/125&fNumberMin=2.8&fNumberMax=2.8',
   );
@@ -343,7 +360,7 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
     include: { PhotoFile: true },
   });
   expect(saved.photoId).toBe(first.photoId);
-  expect(saved.birthTime).toEqual(first.birthTime);
+  expect(saved.timelineAt).toEqual(first.timelineAt);
   expect(saved.PhotoFile).toHaveLength(2);
   expect(await prisma.albumPhoto.count({ where: { albumId: album.albumId } })).toBe(2);
   expect(

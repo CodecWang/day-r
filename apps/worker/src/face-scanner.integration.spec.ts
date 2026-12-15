@@ -60,7 +60,8 @@ it.skipIf(!url)(
             hash: await hashFile(path),
             ratio: 1,
             blurHash: '',
-            birthTime: new Date(),
+            timelineAt: new Date(),
+            timelineLocal: new Date(),
             modifiedTime: new Date(),
             PhotoFile: {
               create: [

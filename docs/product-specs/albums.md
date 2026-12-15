@@ -9,7 +9,7 @@ Choose **New album** from the toolbar, the [empty state](empty-states.md) or the
 - Titles must be unique across the library, not just within a year. Trim surrounding whitespace and require 1–64 characters. A duplicate or invalid title keeps the form open with the draft intact and an error beside the field.
 - **Album dates (optional)** starts collapsed in both forms. Show the current date or range in the collapsed summary. Expanding reveals the date rules and inputs. Collapsing preserves the draft; clear both inputs and save to remove dates. Keep date errors visible even when collapsed.
 - Dates describe the event, not when the album was created. Editing them never changes the creation timestamp. Show saved dates on the large cover and in album details.
-- **Use photo capture dates** in the editor fills the earliest and latest available capture dates across the album, using the Shanghai calendar. Ignore photos without capture metadata. If none have it, explain why and keep the existing inputs. The suggestion is editable and takes effect only on **Save**. Adding or removing photos never changes saved dates automatically.
+- **Use photo capture dates** in the editor fills the earliest and latest available capture dates across the album, using each photo's [local calendar](time.md). Ignore photos without capture metadata. If none have it, explain why and keep the existing inputs. The suggestion is editable and takes effect only on **Save**. Adding or removing photos never changes saved dates automatically.
 
 | Dates entered | Meaning | Example year |
 | --- | --- | --- |

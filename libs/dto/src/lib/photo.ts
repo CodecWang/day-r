@@ -65,8 +65,8 @@ export const photoFilterOptionsDtoSchema = z.strictObject({
   ),
 });
 const filterFields = z.strictObject({
-  birthFrom: z.iso.date().optional(),
-  birthTo: z.iso.date().optional(),
+  timelineFrom: z.iso.date().optional(),
+  timelineTo: z.iso.date().optional(),
   orientation: multiple(z.enum(['landscape', 'portrait', 'square'])),
   cameraMake: multiple(cameraName),
   cameraModel: multiple(cameraName),
@@ -94,7 +94,7 @@ function validateFilterRanges(value: z.infer<typeof filterFields>, ctx: z.Refine
     });
   }
   for (const [from, to] of [
-    ['birthFrom', 'birthTo'],
+    ['timelineFrom', 'timelineTo'],
     ['isoMin', 'isoMax'],
     ['exposureTimeMin', 'exposureTimeMax'],
     ['fNumberMin', 'fNumberMax'],
@@ -120,7 +120,21 @@ export const photoSuggestionsDtoSchema = z.strictObject({
   albums: z.array(z.strictObject({ albumId: idSchema, title: z.string() })).max(3),
 });
 const photoSortFields = {
-  orderBy: z.enum(['createdAt', 'birthTime']).default('birthTime'),
+  timeZone: z
+    .string()
+    .min(1)
+    .max(100)
+    .refine((value) => {
+      try {
+        new Intl.DateTimeFormat('en', { timeZone: value });
+        return true;
+      } catch (error) {
+        if (error instanceof RangeError) return false;
+        throw error;
+      }
+    }, 'Invalid time zone')
+    .optional(),
+  orderBy: z.enum(['createdAt', 'timelineAt']).default('timelineAt'),
   order: z.enum(['asc', 'desc']).default('desc'),
 } as const;
 const scopeFields = {
@@ -150,7 +164,6 @@ export const photoTimelineDtoSchema = z.array(
     offset: z.number().int().nonnegative(),
   }),
 );
-export const PHOTO_DATE_TIME_ZONE = 'Asia/Shanghai';
 
 export const thumbnailDtoSchema = z.strictObject({
   type: z.enum(['sm', 'md', 'lg', 'xl']),
@@ -165,7 +178,7 @@ export const photoDtoSchema = z.strictObject({
   photoId: idSchema,
   ratio: z.number().positive(),
   blurHash: z.string().max(32),
-  birthTime: z.iso.datetime(),
+  timelineAt: z.iso.datetime(),
   createdAt: z.iso.datetime().optional(),
   thumbnails: z.array(thumbnailDtoSchema),
 });
@@ -191,9 +204,11 @@ export const photoDetailDtoSchema = photoDtoSchema.extend({
   rating: ratingSchema,
   tags: z.array(tagDtoSchema),
   modifiedTime: z.iso.datetime(),
+  timelineLocal: z.iso.datetime({ local: true, precision: 0 }).length(19),
   exif: z
     .strictObject({
       shotTime: z.iso.datetime().nullable(),
+      shotOffsetMinutes: z.number().int().min(-1439).max(1439).nullable(),
       cameraMake: z.string().nullable(),
       cameraModel: z.string().nullable(),
       iso: z.number().int().nullable(),

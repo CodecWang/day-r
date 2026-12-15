@@ -22,7 +22,9 @@ const body = albumCreateBodySchema.parse({ title: 'Travel' });
 
 Query schemas coerce HTTP pagination strings and supply documented defaults.
 Request objects reject unknown fields. Response timestamps are UTC ISO strings,
-not `Date` instances. See [API documentation](../../apps/api/README.md) for
+not `Date` instances. Photo detail `timelineLocal` is a wall clock string
+(`YYYY-MM-DDTHH:mm:ss`, no offset), not an instant. `exif.shotOffsetMinutes`
+is null when no offset was recorded. See [API documentation](../../apps/api/README.md) for
 routes, defaults, grouping semantics, and limits.
 
 ## Building

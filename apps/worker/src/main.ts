@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { z } from 'zod';
 
-import { PrismaClient } from '@day-r/db';
+import { PrismaClient, utcDatabaseUrl } from '@day-r/db';
 import {
   createFaceWorker,
   createIngestionWorker,
@@ -32,7 +32,9 @@ async function main() {
     await mkdir(directory, { recursive: true });
   }
 
-  const prisma = new PrismaClient({ adapter: new PrismaMariaDb(config.DATABASE_URL) });
+  const prisma = new PrismaClient({
+    adapter: new PrismaMariaDb(utcDatabaseUrl(config.DATABASE_URL)),
+  });
   const repository = createWorkerRepository(prisma);
   const logger = {
     error: (error: unknown, message: string) => console.error(message, error),

@@ -3,7 +3,7 @@ import { visibleFiles, visiblePhotos } from '../visibility.js';
 import type { DaoClient } from './client.js';
 import { photoDetailsInclude, photoSelect } from './select-fields.js';
 
-const photoListSelect = { ...photoSelect, createdAt: true } as const;
+const photoListSelect = { ...photoSelect, timelineLocal: true, createdAt: true } as const;
 
 export type PhotoListOptions = Pick<
   Prisma.PhotoFindManyArgs,
@@ -89,11 +89,11 @@ export function createPhotoDao(
       return client.photo.count({ where: await scope(where) });
     },
 
-    async listDates(field: 'birthTime' | 'createdAt', filters?: Prisma.PhotoWhereInput) {
+    async listDates(field: 'timelineAt' | 'createdAt', filters?: Prisma.PhotoWhereInput) {
       const where = await scope(filters);
-      return field === 'birthTime'
-        ? (await client.photo.findMany({ where, select: { birthTime: true } })).map(
-            ({ birthTime }) => birthTime,
+      return field === 'timelineAt'
+        ? (await client.photo.findMany({ where, select: { timelineLocal: true } })).map(
+            ({ timelineLocal }) => timelineLocal,
           )
         : (await client.photo.findMany({ where, select: { createdAt: true } })).map(
             ({ createdAt }) => createdAt,

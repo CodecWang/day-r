@@ -115,7 +115,13 @@ Photo queries support:
   Both exposure filters also apply to album photos and timeline queries.
   Unknown values do not match a supplied range.
 - `timeline`: `none` (default), `year`, `month`, `day`.
-- `orderBy`: `birthTime` (default), `createdAt`.
+- `orderBy`: `timelineAt` (default), `createdAt`.
+  `timelineAt` is the EXIF capture time or, if unavailable, the file modification
+  time at first import. Sorting, grouping and inclusive `timelineFrom` and
+  `timelineTo` filters use the corresponding local calendar fields (`timelineLocal`).
+  Use `exif.shotTime` in photo details for the actual recorded capture time.
+- `timeZone`: browser IANA zone for `createdAt` grouping and month offsets
+  (defaults to UTC). It does not reinterpret local capture dates.
 - `order`: `desc` (default), `asc`.
 - `skip`: nonnegative integer, default `0`.
 - `take`: integer from `1` to `100`, default `50`.
@@ -131,7 +137,9 @@ uses the same start or creation date; cross-year albums appear only once.
 remain UTC ISO strings. Use just a start for a single day. Send both dates
 to replace a range, or a null start to clear it. An end requires a start in
 the request and cannot precede it. Missing EXIF dates yield null suggestions.
-Group titles and capture dates use `Asia/Shanghai`. Grouping happens **after pagination**,
+Configure `LIBRARY_TIME_ZONE` identically for API and worker (default
+`Asia/Shanghai`). An undated album uses its creation day in this zone.
+See [time semantics](../../docs/product-specs/time.md). Grouping happens **after pagination**,
 so groups contain only the current page. Ungrouped nonempty results use one
 group with `title: ""`; empty results are `[]`.
 

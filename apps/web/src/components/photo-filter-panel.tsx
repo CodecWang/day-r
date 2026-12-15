@@ -263,14 +263,7 @@ function FilterFields({
                   variant="ghost"
                   className="group min-w-0 flex-1 justify-between rounded-full"
                 >
-                  <span className="flex items-center gap-2">
-                    {groupLabel}
-                    {group.name === 'dates' && (
-                      <span className="text-xs text-muted-foreground">
-                        {t('photoFilters.dateTimeZone')}
-                      </span>
-                    )}
-                  </span>
+                  <span>{groupLabel}</span>
                   <ChevronDown
                     data-icon="inline-end"
                     className="transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
@@ -309,7 +302,7 @@ function FilterFields({
                     {group.fields.map((field) => {
                       if (field.label === 'cameraModel' && !makes.length) return null;
                       const label =
-                        field.label === 'birthTime'
+                        field.label === 'timelineAt'
                           ? t(field.label)
                           : t(`photoFilters.fields.${field.label}`);
                       const invalid = field.keys.some((key) => state.errors.includes(key));

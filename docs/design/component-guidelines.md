@@ -383,9 +383,8 @@ for document scrolling with manually calculated toolbar transforms.
   Only organization starts expanded; the other three start collapsed.
   Animate chevron rotation as in the album date section unless motion is reduced.
   Date range
-  endpoints share a row; use the gallery's Shanghai calendar and include both
-  end dates. Show the UTC+8 note in the date section header, not in the general
-  filter description. Keep ISO ranges, but no import/modified dates, metadata-presence,
+  endpoints share a row; include both [local photo dates](../product-specs/time.md).
+  Omit a global time zone label. Keep ISO ranges, but no import/modified dates, metadata-presence,
   file-path or album-membership filters in the UI or API.
 - Separate filter groups only between sections, with 12px of space on either
   side of each separator, including when collapsed. Align expanded content to

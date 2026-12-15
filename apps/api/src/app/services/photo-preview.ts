@@ -6,7 +6,7 @@ export function photoPreview(photo: {
   photoId: string;
   blurHash: string;
   ratio: number;
-  birthTime: Date;
+  timelineAt: Date;
   Thumbnail: {
     type: string;
     size: number;
@@ -20,7 +20,7 @@ export function photoPreview(photo: {
     photoId: photo.photoId,
     blurHash: photo.blurHash,
     ratio: photo.ratio,
-    birthTime: photo.birthTime.toISOString(),
+    timelineAt: photo.timelineAt.toISOString(),
     thumbnails: photo.Thumbnail.map((thumbnail) =>
       thumbnailDtoSchema.parse({
         type: thumbnail.type,

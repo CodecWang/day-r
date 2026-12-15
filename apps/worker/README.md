@@ -20,6 +20,8 @@ or worker is created just by importing a library.
 
 ## Run
 
+Node.js 26 or newer is required for native Temporal support.
+
 Use your existing Redis instance. Configure these variables for **both API and worker**, using your process
 manager or workspace-root Nx environment configuration:
 
@@ -31,6 +33,7 @@ precedence. The local `.env` file is ignored by Git.
 ```sh
 DATABASE_URL=mysql://USER:PASSWORD@127.0.0.1:3306/DATABASE
 REDIS_URL=redis://127.0.0.1:6379
+LIBRARY_TIME_ZONE=Asia/Shanghai
 APP_DATA_ROOT=/absolute/path/to/.day-r
 STORAGE_DIRS='[{"path":"/absolute/path/to/photos"}]'
 ```
@@ -78,7 +81,13 @@ pnpm exec nx serve api
   aperture f-number and GPS are extracted from
   Sharp's EXIF buffer, avoiding filesystem-reader compatibility issues on newer
   Node versions. Missing EXIF is valid; malformed EXIF is logged and the image
-  is imported using filesystem dates.
+  is imported without a recorded shot time. At first import `Photo.timelineAt`
+  uses `Exif.shotTime` when available, otherwise the source file's modification
+  time, not its creation time. For uploads this may be the staging file's mtime.
+  Interpret camera readings using `OffsetTimeOriginal` first, otherwise
+  `LIBRARY_TIME_ZONE` (default `Asia/Shanghai`, the same IANA zone as the API).
+  The [local calendar](../../docs/product-specs/time.md) and original offset
+  are preserved on duplicates and metadata refresh.
 - **Face recognition:** when enabled and not blocked by a model error, completed
   and partially successful scans and uploads schedule a separate `face-recognition`
   task. The `photo-faces` queue processes outstanding photos locally, resuming

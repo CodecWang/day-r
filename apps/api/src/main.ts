@@ -4,7 +4,7 @@ import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import Fastify from 'fastify';
 import { z } from 'zod';
 
-import { createDaos, PrismaClient } from '@day-r/db';
+import { createDaos, PrismaClient, utcDatabaseUrl } from '@day-r/db';
 import { createIngestionQueue, storageEnvSchema } from '@day-r/queue';
 
 import { app } from './app/app.ts';
@@ -22,7 +22,7 @@ async function main() {
     .parse(process.env);
 
   const prisma = new PrismaClient({
-    adapter: new PrismaMariaDb(config.DATABASE_URL),
+    adapter: new PrismaMariaDb(utcDatabaseUrl(config.DATABASE_URL)),
   });
   const server = Fastify({ logger: true });
   const queue = createIngestionQueue({ redisUrl: config.REDIS_URL }, (error) =>
