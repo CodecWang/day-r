@@ -44,12 +44,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [searchMode, setSearchMode] = useState<SearchMode>('closed');
   const [filter, setFilter] = useState({ path: '', fromShell: false });
   const filterOpen = filter.path === pathname;
+  const navigationRef = useRef<HTMLDivElement>(null);
   const shellTriggerRef = useRef<HTMLButtonElement>(null);
   const pendingSearchEntryRef = useRef(false);
   const pendingCollectionRef = useRef<string | null>(null);
   const anchor = useMemo(
     () => ({
       layoutId,
+      getElement: () => navigationRef.current,
       setExpanded: (open: boolean) => {
         setExpanded(open);
         if (open) setSearchMode('closed');
@@ -92,6 +94,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <LayoutGroup>
             <Suspense>
               <ShellDock
+                navigationRef={navigationRef}
                 pendingCollectionRef={pendingCollectionRef}
                 pendingSearchEntryRef={pendingSearchEntryRef}
                 layoutId={layoutId}
@@ -111,6 +114,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function ShellDock({
+  navigationRef,
   pendingCollectionRef,
   pendingSearchEntryRef,
   layoutId,
@@ -121,6 +125,7 @@ function ShellDock({
   showFilter,
   closeFilter,
 }: {
+  navigationRef: React.RefObject<HTMLDivElement | null>;
   layoutId: string;
   expanded: boolean;
   filterOpen: boolean;
@@ -139,7 +144,6 @@ function ShellDock({
   const reducedMotion = useReducedMotion();
   const iconId = useId();
   const dockRef = useRef<HTMLDivElement>(null);
-  const navigationRef = useRef<HTMLDivElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef(false);
@@ -178,7 +182,7 @@ function ShellDock({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [expanded, viewingPhoto, searching, setSearchMode]);
+  }, [expanded, viewingPhoto, searching, setSearchMode, navigationRef]);
 
   useLayoutEffect(() => {
     if (previousPathRef.current !== pathname) {

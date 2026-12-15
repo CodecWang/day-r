@@ -172,6 +172,7 @@ function AlbumPhotoPicker({
     >
       <DialogContent
         morphFrom={morphFrom}
+        alignToolbar={morphFrom === 'toolbar'}
         morphResize
         morphFrameClassName={confirmation ? undefined : 'w-[64rem]'}
         className={confirmation ? undefined : 'p-0 sm:max-w-5xl'}

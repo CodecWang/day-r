@@ -8937,6 +8937,62 @@ for (const path of ['/photos', '/albums/album001']) {
   });
 }
 
+test('person filter morph follows the shifted Shell bar on opening and closing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page, 30);
+  await page.goto('/settings/people');
+  await page.getByRole('button', { name: '下载并开启' }).click();
+  await expect(page.getByRole('button', { name: '关闭识别' })).toBeVisible();
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  const trigger = page.getByRole('button', { name: '添加人物', exact: true });
+  await expect(trigger).toBeVisible();
+  const shell = page.locator('[data-slot="shell-bar"]');
+  await expect(page.locator('[data-slot="shell-dock"]')).toHaveCSS('transform', 'none');
+  await page.evaluate(() => window.scrollTo(0, 300));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await trigger.scrollIntoViewIfNeeded();
+  const bar = (await shell.boundingBox())!;
+  const center = bar.x + bar.width / 2;
+  expect(center).toBeLessThan(640);
+  const selectors = {
+    surfaceSelector: '[data-slot="shell-surface"]',
+    panelSelector: '[data-shell-panel]',
+    contentSelector: '[data-slot="shell-content"]',
+  };
+  const opening = await sampleSurfaceMorph(page, () => trigger.click(), selectors);
+  const dialog = page.getByRole('dialog', { name: '添加人物' });
+  const box = (await dialog.boundingBox())!;
+  expect(box.x + box.width / 2).toBeCloseTo(center, 0);
+  const closing = await sampleSurfaceMorph(page, () => page.keyboard.press('Escape'), selectors);
+  for (const frames of [opening, closing]) {
+    expect(frames.length).toBeGreaterThan(0);
+    for (const frame of frames) {
+      expect(Math.abs(frame.panelCenterX - center)).toBeLessThan(2);
+      expect(Math.abs(frame.panelBottom - bar.y - bar.height)).toBeLessThan(2);
+    }
+  }
+  await expect(trigger).toBeFocused();
+});
+
+test('album photo picker fits beside the filter sidebar and aligns with its toolbar', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await mockApi(page);
+  await page.goto('/albums/album001');
+  const toolbar = page.locator('[data-slot="action-toolbar"]');
+  await toolbar.getByRole('button', { name: '筛选照片', exact: true }).click();
+  await toolbar.getByRole('button', { name: '添加照片', exact: true }).click();
+  await expect(page.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+  const bar = (await toolbar.boundingBox())!;
+  const box = (await page.getByRole('dialog').boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeCloseTo(bar.x + bar.width, 0);
+});
+
 test('layout and sort dialogs align with the shifted toolbar while filters are open', async ({
   page,
 }) => {

@@ -127,37 +127,49 @@ function DialogContent({
   const bottomOrigin = morphFrom === 'shell' || morphFrom === 'tasks';
   const open = React.useContext(DialogOpenContext);
   const reducedMotion = useReducedMotion();
-  const toolbarRight = useMotionValue(16);
-  const [toolbarPositioned, setToolbarPositioned] = React.useState(false);
+  const anchorPosition = useMotionValue(0);
+  const frameMaxWidth = useMotionValue('');
+  const [positioned, setPositioned] = React.useState(false);
+  const followsShell = morphFrom === 'shell' && !!anchor?.getElement;
   const followsToolbar = alignToolbar && morphFrom === 'toolbar' && !!anchor?.getElement;
-  if (!open && toolbarPositioned) setToolbarPositioned(false);
+  const followsAnchor = followsShell || followsToolbar;
+  if (!open && positioned) setPositioned(false);
+  const showPanel = open && (!followsAnchor || positioned);
   const isMorphPanel = !!anchor;
   const MorphRoot = morphResize ? ResizingMorphRoot : React.Fragment;
   React.useLayoutEffect(() => {
-    if (!anchor || !open) return;
+    if (!anchor || !showPanel) return;
     anchor.setExpanded(true);
     return () => anchor.setExpanded(false);
-  }, [anchor, open]);
+  }, [anchor, showPanel]);
   React.useLayoutEffect(() => {
-    const getToolbar = anchor?.getElement;
-    if (!followsToolbar || !open || !getToolbar) return;
+    const getElement = anchor?.getElement;
+    if (!followsAnchor || !open || !getElement) return;
     let frame = 0;
-    let positioned = false;
+    let measured = false;
     const update = () => {
-      const bounds = getToolbar()?.getBoundingClientRect();
+      const bounds = getElement()?.getBoundingClientRect();
       if (bounds) {
-        toolbarRight.set(Math.max(8, window.innerWidth - bounds.right));
-        if (!positioned) {
-          positioned = true;
+        if (followsShell) {
+          const center = bounds.left + bounds.width / 2;
+          anchorPosition.set(center);
+          frameMaxWidth.set(`calc(${2 * Math.min(center, window.innerWidth - center)}px - 2rem)`);
+        } else {
+          const right = Math.max(8, window.innerWidth - bounds.right);
+          anchorPosition.set(right);
+          frameMaxWidth.set(`calc(100% - ${right}px - 0.75rem)`);
+        }
+        if (!measured) {
+          measured = true;
           // Mount only after positioning so Motion's first layout measurement is correct.
-          setToolbarPositioned(true);
+          setPositioned(true);
         }
       }
       frame = requestAnimationFrame(update);
     };
     update();
     return () => cancelAnimationFrame(frame);
-  }, [followsToolbar, anchor, open, toolbarRight]);
+  }, [followsAnchor, followsShell, anchor, open, anchorPosition, frameMaxWidth]);
   const closeButton = showCloseButton && (
     <DialogPrimitive.Close
       data-slot="dialog-close"
@@ -207,7 +219,7 @@ function DialogContent({
   if (anchor) {
     return (
       <AnimatePresence onExitComplete={onMorphExitComplete}>
-        {open && (!followsToolbar || toolbarPositioned) && (
+        {showPanel && (
           <DialogPortal forceMount>
             <DialogPrimitive.Overlay forceMount asChild>
               <m.div
@@ -231,6 +243,7 @@ function DialogContent({
                   data-morph-origin={morphFrom}
                   layout
                   layoutRoot={!morphResize}
+                  layoutScroll={followsShell}
                   transition={morphResize ? morphTransition : undefined}
                   className={cn(
                     'fixed z-50 outline-none',
@@ -243,7 +256,13 @@ function DialogContent({
                         ),
                     morphFrameClassName,
                   )}
-                  style={alignToolbar ? { right: toolbarRight } : undefined}
+                  style={
+                    followsShell
+                      ? { left: anchorPosition, maxWidth: frameMaxWidth }
+                      : followsToolbar
+                        ? { right: anchorPosition, maxWidth: frameMaxWidth }
+                        : undefined
+                  }
                 >
                   <m.div
                     data-toolbar-panel={morphFrom === 'toolbar' ? '' : undefined}

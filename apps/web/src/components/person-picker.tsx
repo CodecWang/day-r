@@ -3,6 +3,7 @@ import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 
 import { useFaceSettings, usePeople, usePerson } from '@/hooks/use-people';
+import { cn } from '@/lib/utils';
 import type { PersonDto } from '@day-r/dto';
 
 import { FaceAvatar } from './face-avatar';
@@ -24,9 +25,11 @@ import { Input } from './ui/input';
 export function PersonPicker({
   exclude,
   onPick,
+  reserveResults = false,
 }: {
   exclude: string[];
   onPick: (person: PersonDto) => void;
+  reserveResults?: boolean;
 }) {
   const t = useTranslations('people');
   const [term, setTerm] = useState('');
@@ -47,7 +50,12 @@ export function PersonPicker({
           onChange={(event) => setTerm(event.target.value)}
         />
       </Field>
-      <div className="flex max-h-[35dvh] flex-col gap-1 overflow-y-auto overscroll-contain">
+      <div
+        className={cn(
+          'flex flex-col gap-1 overflow-y-auto overscroll-contain',
+          reserveResults ? 'h-[35dvh]' : 'max-h-[35dvh]',
+        )}
+      >
         {query.isPending && <InlineLoading />}
         {!query.isFetchNextPageError && (
           <ErrorNotice error={query.error} retry={() => void query.refetch()} />
@@ -132,6 +140,7 @@ export function PersonFilter({ ids, onChange }: Selection) {
             <DialogDescription>{t('matchAny')}</DialogDescription>
           </DialogHeader>
           <PersonPicker
+            reserveResults
             exclude={ids}
             onPick={({ personId }) => {
               onChange([...ids, personId]);

@@ -181,7 +181,14 @@ for document scrolling with manually calculated toolbar transforms.
   Shell bar, as do Explore person editors and the confirmation for clearing face data in Settings.
   Person details use the toolbar instead; viewer edits stay within the viewer.
   Refresh Explore after the closing morph so removing a person cannot interrupt it.
-  These panels expand upward from the bottom center and return on dismissal.
+  Shell panels expand upward from the actual center of the Shell bar and
+  return there on dismissal, including the filter's Add person dialog. Measure
+  the bar before mounting the frame and track it as the viewport or dock
+  changes. Keep wide panels within the available space on both sides.
+  Keep `layoutScroll` on the fixed Shell and its dialog frame so both use
+  viewport coordinates after document scrolling.
+  Reserve the Add person result list's height during loading so incoming
+  results do not shift the panel mid-morph.
 - The Shell bar is only a visual origin. Radix owns the independent dialog,
   modal semantics and focus handling; dialog controls are never navigation items.
 - Fade and inert the Shell navigation content while its panel is expanded.
@@ -328,7 +335,8 @@ for document scrolling with manually calculated toolbar transforms.
   when saving changes to existing members.
 - Keep the header and save controls outside the scrolling photo list. A wide
   picker opened from the toolbar retains the toolbar morph origin; its frame
-  expands within viewport bounds. The empty-album entry explicitly uses the
+  follows the toolbar's right edge and fits beside an open filter sidebar.
+  The empty-album entry explicitly uses the
   Shell bar, expanding upward and restoring focus to its page trigger on
   dismissal. Panel size alone does not change the toolbar entry's origin.
   Discard and removal confirmations resize the same dialog to a compact
