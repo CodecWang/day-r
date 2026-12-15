@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  BrainCircuit,
   ChevronRight,
   FolderOpen,
   LayoutDashboard,
@@ -9,7 +10,6 @@ import {
   PanelLeftOpen,
   ListTodo,
   Tags,
-  UsersRound,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -38,7 +38,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       items: [
         { title: 'contentSources', href: '/settings/sources', icon: FolderOpen },
         { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
-        { title: 'recognition.title', href: '/settings/people', icon: UsersRound },
+        { title: 'aiModels', href: '/settings/people', icon: BrainCircuit },
         { title: 'tagManagement', href: '/settings/tags', icon: Tags },
         { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
       ],

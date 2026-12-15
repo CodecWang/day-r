@@ -1,5 +1,6 @@
 .galleryHeader::before {
   content: '';
+  opacity: var(--header-opacity, 0);
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -17,6 +18,7 @@
 }
 
 .scrim {
+  opacity: var(--title-opacity, 0);
   position: absolute;
   top: 50%;
   left: -1rem;
@@ -39,28 +41,4 @@
     rgb(0 0 0 / 3%) 90%,
     transparent
   );
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: scroll(root)) and (animation-range: 0px 36px) {
-    .galleryHeader::before,
-    .scrim {
-      animation: reveal cubic-bezier(0.3, 0, 0.3, 1) both;
-      animation-timeline: scroll(root);
-      animation-range: 0px 36px;
-    }
-
-    .galleryHeader::before {
-      animation-range-end: 30px;
-    }
-  }
-}
-
-@keyframes reveal {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }

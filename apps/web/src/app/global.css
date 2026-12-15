@@ -40,6 +40,8 @@
   --radius: 0.625rem;
   /* The floating Shell and empty pages must reserve the same safe-area offset. */
   --shell-bottom: max(1rem, env(safe-area-inset-bottom));
+  /* Resting Shell row (h-9), p-1 and borders. */
+  --shell-clearance: calc(2.75rem + 2px + var(--shell-bottom));
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -113,13 +115,20 @@
 }
 
 @layer components {
+  .shell-main {
+    padding-bottom: var(--shell-clearance);
+  }
+
+  .shell-main:has([data-slot='photo-gallery'], .empty-page [data-illustration]) {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
   /* Only illustration-based empty states fill the available space across page layouts. */
   .empty-page:has([data-illustration]) {
     display: flex;
     flex-direction: column;
     min-height: calc(100dvh - env(safe-area-inset-bottom));
-    /* Resting Shell row (h-9), p-1 and borders. Main already owns the safe area. */
-    padding-bottom: calc(2.75rem + 2px + var(--shell-bottom) - env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--shell-clearance) - env(safe-area-inset-bottom));
 
     .empty-fill {
       display: flex;

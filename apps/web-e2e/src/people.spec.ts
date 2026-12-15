@@ -7,8 +7,18 @@ test('people: offline activation, person details, suggestion links, viewer names
   page,
 }) => {
   await mockApi(page, 3);
-  await page.goto('/settings/people');
-  await page.getByRole('radio', { name: '轻量' }).click();
+  await page.goto('/settings');
+  await page.getByRole('link', { name: 'AI模型' }).click();
+  const models = page.getByRole('region', { name: 'AI模型' });
+  const recognition = models.getByRole('tabpanel', { name: '人脸识别' });
+  const light = recognition.getByRole('radio', { name: '轻量' });
+  await light.click();
+  const semantic = models.getByRole('tab', { name: '语义理解' });
+  await semantic.click();
+  await expect(recognition).toBeHidden();
+  await expect(models.getByRole('tabpanel', { name: '语义理解' })).toBeEmpty();
+  await semantic.press('ArrowLeft');
+  await expect(light).toBeChecked();
   const install = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/people/settings'),
   );

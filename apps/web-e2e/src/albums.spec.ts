@@ -4,6 +4,52 @@ import { touchTest } from './support/fixtures';
 import { loadAllPhotoPages, sampleSurfaceMorph } from './support/helpers';
 import { albumDefaults, date, mockApi, photo } from './support/mock-api';
 
+test('first pin and last unpin move the year smoothly without resizing the cover', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto('/albums');
+  const year = page.getByRole('heading', { name: '2026', exact: true });
+  const pinned = page.getByRole('region', { name: '已置顶' });
+  const top = (await year.boundingBox())!.y;
+  async function toggle(label: string) {
+    await page.getByRole('button', { name: '更多操作', exact: true }).click();
+    const frames = year.evaluate(async (heading) => {
+      const samples = [];
+      const deadline = performance.now() + 2000;
+      while (performance.now() < deadline) {
+        await new Promise(requestAnimationFrame);
+        const row = document.querySelector('section[aria-label="已置顶"]');
+        if (!row) {
+          if (samples.length) break;
+          continue;
+        }
+        const opacity = Number(getComputedStyle(row).opacity);
+        if (opacity > 0 && opacity < 1) {
+          samples.push({
+            y: heading.getBoundingClientRect().y,
+            width: row.querySelector('a')!.getBoundingClientRect().width,
+          });
+        } else if (samples.length) break;
+      }
+      return samples;
+    });
+    await page.getByRole('menuitem', { name: label, exact: true }).click();
+    return frames;
+  }
+  const opening = await toggle('置顶');
+  await expect(pinned).toHaveCSS('opacity', '1');
+  const expanded = (await year.boundingBox())!.y;
+  const width = (await pinned.getByRole('link').boundingBox())!.width;
+  const closing = await toggle('取消置顶');
+  await expect(pinned).toHaveCount(0);
+  await expect.poll(async () => (await year.boundingBox())!.y).toBe(top);
+  for (const frames of [opening, closing]) {
+    expect(frames.some((frame) => frame.y > top && frame.y < expanded)).toBe(true);
+    expect(frames.every((frame) => frame.width === width)).toBe(true);
+  }
+});
+
 test('pinned album shortcuts remain visible when individual album years collapse', async ({
   page,
 }) => {
@@ -263,9 +309,9 @@ test('album editor preserves duplicate drafts, validates ranges and fills captur
   const save = dialog.getByRole('button', { name: '保存', exact: true });
   const start = dialog.getByLabel('开始日期', { exact: true });
   const end = dialog.getByLabel('结束日期', { exact: true });
-  const dates = dialog.getByRole('button', { name: /^相册日期/ });
+  const dates = dialog.getByRole('button', { name: /^日期范围/ });
+  await expect(dialog).toHaveAccessibleDescription('');
   const checkDates = async () => {
-    await expect(dialog).toHaveAccessibleDescription('请输入 1–64 个字符的相册名称。');
     await dates.click();
     await expect(start).toBeVisible();
     await expect(dialog.locator('[data-slot="collapsible-content"]')).toHaveCSS(

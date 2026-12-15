@@ -90,7 +90,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             close: closeFilter,
           }}
         >
-          <main className="min-h-dvh pb-[env(safe-area-inset-bottom)]">{children}</main>
+          <main className="shell-main min-h-dvh">{children}</main>
           <LayoutGroup>
             <Suspense>
               <ShellDock

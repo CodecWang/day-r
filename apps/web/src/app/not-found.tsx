@@ -1,6 +1,6 @@
 'use client';
 
-import { Images } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 
@@ -19,7 +19,7 @@ export default function NotFound() {
       >
         <Button asChild className="rounded-full">
           <Link href="/photos" replace>
-            <Images data-icon="inline-start" />
+            <ArrowLeft data-icon="inline-start" />
             {t('backToLibrary')}
           </Link>
         </Button>

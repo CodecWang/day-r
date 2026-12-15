@@ -1,15 +1,19 @@
 'use client';
 
 import { ArrowLeft } from 'lucide-react';
+import { cubicBezier } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
+import { useLayoutEffect, useRef } from 'react';
 
 import { cn } from '@/lib/utils';
 
 import { IconButton } from './icon-button';
 
 import styles from './page-header.module.css';
+
+const reveal = cubicBezier(0.3, 0, 0.3, 1);
 
 export function PageHeader({
   title,
@@ -31,9 +35,34 @@ export function PageHeader({
   children?: React.ReactNode;
 }) {
   const t = useTranslations();
+  const headerRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!photoScrim || !header) return;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let previous = -1;
+    const update = () => {
+      const distance = Math.max(0, Math.min(window.scrollY, 36));
+      const progress = reduced.matches && distance > 0 ? 36 : distance;
+      if (progress === previous) return;
+      previous = progress;
+      header.style.setProperty('--header-opacity', String(reveal(Math.min(progress / 30, 1))));
+      header.style.setProperty('--title-opacity', String(reveal(progress / 36)));
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    reduced.addEventListener('change', update);
+    return () => {
+      window.removeEventListener('scroll', update);
+      reduced.removeEventListener('change', update);
+    };
+  }, [photoScrim]);
+
   // Snapshot the sticky root so child projection cancels document-scroll changes.
   return (
     <m.header
+      ref={headerRef}
       layout
       layoutRoot
       className={cn(
@@ -42,7 +71,7 @@ export function PageHeader({
       )}
     >
       <div className={cn('flex min-w-0 items-center gap-2', photoScrim && 'relative')}>
-        {photoScrim && <div aria-hidden="true" className={styles.scrim} />}
+        {photoScrim && <div aria-hidden="true" data-slot="title-scrim" className={styles.scrim} />}
         {backButton}
         {backHref && (
           <IconButton label={t('back')} asChild>

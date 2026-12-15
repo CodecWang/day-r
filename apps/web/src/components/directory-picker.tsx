@@ -1,5 +1,5 @@
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowUp, ChevronRight, Folder, FolderPlus, HardDrive, Plus } from 'lucide-react';
+import { ArrowUp, ChevronRight, Folder, HardDrive, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useLayoutEffect, useRef, useState } from 'react';
 
@@ -29,18 +29,20 @@ interface SourceSelection {
 export function DirectoryPicker({
   selectedPaths = [],
   source,
+  onClose,
   onSelect,
   disabled,
 }: {
   selectedPaths?: string[];
   source?: { path: string; exclusions: string[] };
+  onClose?: () => void;
   onSelect: (path: string, replacePaths: string[]) => Promise<unknown>;
   disabled: boolean;
 }) {
   const t = useTranslations();
   const title = t(source ? 'ignoreDirectory' : 'addSource');
-  const [open, setOpen] = useState(false);
-  const [path, setPath] = useState<string | null>(null);
+  const [open, setOpen] = useState(!!source);
+  const [path, setPath] = useState<string | null>(source?.path ?? null);
   const [replacement, setReplacement] = useState<SourceSelection | null>(null);
   const selectButtonRef = useRef<HTMLButtonElement>(null);
   const confirmationTitleRef = useRef<HTMLHeadingElement>(null);
@@ -117,26 +119,23 @@ export function DirectoryPicker({
         }
       }}
     >
-      <DialogTrigger asChild>
-        {source ? (
-          <IconButton
-            label={title}
-            aria-label={t('ignoreDirectoryLabel', { path: source.path })}
-            disabled={disabled}
-          >
-            <FolderPlus />
-          </IconButton>
-        ) : (
+      {!source && (
+        <DialogTrigger asChild>
           <Button className="rounded-full" disabled={disabled}>
             <Plus data-icon="inline-start" />
             {title}
           </Button>
-        )}
-      </DialogTrigger>
+        </DialogTrigger>
+      )}
       <DialogContent
         className="grid-cols-1 [&_[data-slot=toolbar-panel-body]]:grid-cols-1"
         morphFrom="shell"
         morphResize
+        onCloseAutoFocus={(event) => {
+          if (!onClose) return;
+          event.preventDefault();
+          onClose();
+        }}
         onMorphExitComplete={() => setReplacement(null)}
       >
         {replacement === null ? (
@@ -181,7 +180,9 @@ export function DirectoryPicker({
                 (path === null ? (
                   <EmptyState icon={HardDrive} title={t('noStorageRoots')} />
                 ) : (
-                  <EmptyText>{t('noSubdirectories')}</EmptyText>
+                  <div className="px-3">
+                    <EmptyText>{t('noSubdirectories')}</EmptyText>
+                  </div>
                 ))}
               {!query.isError && !!entries?.length && (
                 <ul aria-label={t('availableDirectories')} className="flex min-w-0 flex-col gap-1">

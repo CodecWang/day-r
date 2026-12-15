@@ -464,7 +464,7 @@ for (const width of [390, 1280]) {
     await page.getByRole('menuitem', { name: '设置星级', exact: true }).click();
     const editor = page.getByRole('dialog', { name: '设置星级', exact: true });
     const done = editor.getByRole('button', { name: '完成', exact: true });
-    await expect(editor).toHaveAccessibleDescription('设置照片的星级。');
+    await expect(editor).toHaveAccessibleDescription('选择 1–5 星，为照片评分。');
     await expect(editor.getByRole('radio', { name: '2 星', exact: true })).toBeChecked();
     await expect(editor.getByRole('button', { name: /应用|取消|添加标签/ })).toHaveCount(0);
     await editor.getByRole('radio', { name: '4 星', exact: true }).click();

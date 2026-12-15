@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Folder, ScanLine, Trash2, X } from 'lucide-react';
+import { Ellipsis, Folder, FolderPlus, ScanLine, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
@@ -14,12 +14,96 @@ import { ActionButton, ActionIcon, SectionSkeleton } from '@/components/loading'
 import { TagChip } from '@/components/tag-chip';
 import { useTaskActivity } from '@/components/tasks';
 import { Alert } from '@/components/ui/alert';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useNotify } from '@/components/ui/sonner';
 import { Switch } from '@/components/ui/switch';
 import { api, ApiError } from '@/lib/api';
 import { sourceUpdate } from '@/lib/content-sources';
 import { errorKey } from '@/lib/error-message';
 import type { ContentSourceDto } from '@day-r/dto';
+
+function SourceMenu({
+  source,
+  disabled,
+  onIgnore,
+  onRemove,
+}: {
+  source: ContentSourceDto;
+  disabled: boolean;
+  onIgnore: (directory: string) => Promise<unknown>;
+  onRemove: (trigger: HTMLButtonElement | null) => void;
+}) {
+  const t = useTranslations();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [picking, setPicking] = useState(false);
+  const openingDialogRef = useRef(false);
+  return (
+    <>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <IconButton
+            ref={triggerRef}
+            label={t('more')}
+            aria-label={t('sourceActions', { path: source.path })}
+            disabled={disabled}
+          >
+            <Ellipsis />
+          </IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            if (openingDialogRef.current) event.preventDefault();
+            openingDialogRef.current = false;
+          }}
+        >
+          <DropdownMenuGroup>
+            <DropdownMenuItem
+              disabled={disabled}
+              onSelect={() => {
+                openingDialogRef.current = true;
+                setPicking(true);
+              }}
+            >
+              <FolderPlus />
+              {t('ignoreDirectory')}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={disabled}
+              onSelect={() => {
+                openingDialogRef.current = true;
+                onRemove(triggerRef.current);
+              }}
+            >
+              <Trash2 />
+              {t('removeSource')}
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {picking && (
+        <DirectoryPicker
+          source={source}
+          disabled={disabled}
+          onSelect={onIgnore}
+          onClose={() => {
+            setPicking(false);
+            triggerRef.current?.focus();
+          }}
+        />
+      )}
+    </>
+  );
+}
 
 function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
   const notify = useNotify();
@@ -132,7 +216,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                     <Folder aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
                     <div className="flex min-w-0 flex-col gap-1">
                       <span className="font-mono text-sm wrap-anywhere">{path}</span>
-                      <p className="text-sm text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {lastScannedAt
                           ? t.rich('lastScanned', {
                               date: () => <RelativeTime value={lastScannedAt} />,
@@ -151,13 +235,6 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                         void update(source, { enabled }).catch(setEditError)
                       }
                     />
-                    <DirectoryPicker
-                      source={source}
-                      disabled={busy}
-                      onSelect={(directory) =>
-                        update(source, { exclusions: [...exclusions, directory] })
-                      }
-                    />
                     <IconButton
                       label={t('scanSourceLabel', { path })}
                       aria-busy={scan.isPending && scan.variables?.[0] === path}
@@ -169,16 +246,17 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                         icon={ScanLine}
                       />
                     </IconButton>
-                    <IconButton
-                      label={t('removeSourceLabel', { path })}
+                    <SourceMenu
+                      source={source}
                       disabled={busy}
-                      onClick={(event) => {
-                        removeTriggerRef.current = event.currentTarget;
+                      onIgnore={(directory) =>
+                        update(source, { exclusions: [...exclusions, directory] })
+                      }
+                      onRemove={(trigger) => {
+                        removeTriggerRef.current = trigger;
                         setRemoving(path);
                       }}
-                    >
-                      <Trash2 />
-                    </IconButton>
+                    />
                   </div>
                 </div>
                 {exclusions.length > 0 && (

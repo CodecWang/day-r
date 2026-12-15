@@ -21,24 +21,46 @@ test('sorts from the independent toolbar dialog and selects an entire timeline g
   await expect(panel).toHaveCount(0);
   const heading = page.getByRole('heading', { name: '2026年1月', exact: true });
   const checkbox = page.getByRole('checkbox', { name: '选择分组 2026年1月', exact: true });
-  await expect(checkbox).toHaveCSS('opacity', '0');
+  const indicator = checkbox.locator('[data-slot="group-indicator"]');
+  const title = heading.getByText('2026年1月', { exact: true });
+  await expect(indicator).toHaveCSS('opacity', '0');
   await checkbox.focus();
-  await expect(checkbox).toHaveCSS('opacity', '1');
+  await expect(indicator).toHaveCSS('opacity', '1');
   await page.mouse.move(0, 0);
   await page.getByRole('heading', { name: '照片', exact: true }).click();
-  await expect(checkbox).toHaveCSS('opacity', '0');
-  await heading.hover();
-  await expect(checkbox).toHaveCSS('opacity', '1');
-  await expect(checkbox).toHaveCSS('width', '16px');
+  await expect(indicator).toHaveCSS('opacity', '0');
+  const start = (await title.boundingBox())!;
+  const frames = indicator.evaluate(async (box) => {
+    const title = box.nextElementSibling!;
+    const samples = [];
+    const deadline = performance.now() + 2000;
+    while (performance.now() < deadline) {
+      await new Promise(requestAnimationFrame);
+      const opacity = Number(getComputedStyle(box).opacity);
+      samples.push({ opacity, x: title.getBoundingClientRect().x });
+      if (opacity === 1) break;
+    }
+    return samples;
+  });
+  await title.hover();
+  await expect(indicator).toHaveCSS('opacity', '1');
+  await expect(checkbox).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const end = (await title.boundingBox())!;
   expect(
-    await checkbox.evaluate((element) => parseFloat(getComputedStyle(element).borderRadius)),
+    (await frames).some(({ opacity, x }) => opacity > 0 && opacity < 1 && x > start.x && x < end.x),
+  ).toBe(true);
+  expect(end.y).toBe(start.y);
+  await expect(indicator).toHaveCSS('width', '16px');
+  expect(
+    await indicator.evaluate((element) => parseFloat(getComputedStyle(element).borderRadius)),
   ).toBeGreaterThanOrEqual(8);
-  await checkbox.click();
+  await title.click();
   await expect(page.getByText('已选择：5', { exact: true })).toBeVisible();
   await page.mouse.move(0, 0);
-  await expect(checkbox).toBeVisible();
+  await expect(indicator).toHaveCSS('opacity', '1');
   await expect(checkbox).toBeChecked();
-  await checkbox.click();
+  await expect(checkbox).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await checkbox.getByText('5', { exact: true }).click();
   await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
 });
 

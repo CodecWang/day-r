@@ -84,6 +84,7 @@ export function AlbumTitleDialog({
         </DialogTrigger>
       )}
       <DialogContent
+        {...(!album && { 'aria-describedby': undefined })}
         morphFrom={morphFrom}
         morphResize
         alignToolbar={alignToolbar}
@@ -141,9 +142,11 @@ function AlbumTitleForm({
     <>
       <DialogHeader>
         <DialogTitle>{label}</DialogTitle>
-        <DialogDescription className={invalid && !conflict ? 'sr-only' : undefined}>
-          {t('invalidTitle')}
-        </DialogDescription>
+        {album && (
+          <DialogDescription className={invalid && !conflict ? 'sr-only' : undefined}>
+            {t('invalidTitle')}
+          </DialogDescription>
+        )}
       </DialogHeader>
       <form
         className="flex flex-col gap-4"
@@ -452,6 +455,7 @@ export function AddToAlbumDialog({
         )}
       </DialogTrigger>
       <DialogContent
+        {...(creating && { 'aria-describedby': undefined })}
         morphFrom="toolbar"
         morphResize
         morphFrameClassName={creating ? undefined : 'w-120'}

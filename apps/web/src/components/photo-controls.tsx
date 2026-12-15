@@ -129,12 +129,12 @@ export function PhotoLayoutDialog({ disabled = false }: { disabled?: boolean }) 
             ))}
           </fieldset>
           <RangeField
-            label={t('photoSize')}
-            value={photoSize}
-            min={100}
-            max={600}
-            step={20}
-            onChange={(value) => setPreferences({ photoSize: value })}
+            label={t('photoRadius')}
+            value={photoRadius}
+            min={0}
+            max={48}
+            step={4}
+            onChange={(value) => setPreferences({ photoRadius: value })}
           />
           <RangeField
             label={t('photoSpacing')}
@@ -144,13 +144,14 @@ export function PhotoLayoutDialog({ disabled = false }: { disabled?: boolean }) 
             onChange={(value) => setPreferences({ photoSpacing: value })}
           />
           <RangeField
-            label={t('photoRadius')}
-            value={photoRadius}
-            min={0}
-            max={48}
-            step={4}
-            onChange={(value) => setPreferences({ photoRadius: value })}
+            label={t('photoSize')}
+            value={photoSize}
+            min={100}
+            max={600}
+            step={20}
+            onChange={(value) => setPreferences({ photoSize: value })}
           />
+
           {changed && (
             <Button
               variant="ghost"

@@ -22,7 +22,7 @@ export function SearchExitButton({ iconOnly = false }: { iconOnly?: boolean }) {
       <ArrowLeft />
     </IconButton>
   ) : (
-    <Button variant="ghost" className="rounded-full" onClick={exit}>
+    <Button className="rounded-full" onClick={exit}>
       <ArrowLeft data-icon="inline-start" />
       {t('exit')}
     </Button>
