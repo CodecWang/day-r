@@ -5,9 +5,10 @@
 
 Use Node.js 26 or newer. The photo worker uses the native Temporal API.
 
-Existing installations must apply the [people schema update](libs/db/prisma/changes/add-people.sql)
-before starting the updated API and worker, even if recognition remains off.
-Content sources now require a [fresh index and updated schema](libs/db/README.md#content-sources).
+For a new installation, [initialize an empty MySQL 8.4 database](libs/db/README.md#initializing-a-new-database)
+with [schema.sql](libs/db/prisma/schema.sql), then generate Prisma Client.
+Do not import the snapshot into an existing library. See the
+[database upgrade notes](libs/db/README.md#content-sources) instead.
 
 ## API and shared DTOs
 
@@ -141,7 +142,8 @@ Full regression → Run workflow**. Neither workflow deploys or needs Nx Cloud.
   Prisma Client before running `pnpm nx run-many -t lint typecheck` and
   `pnpm nx run-many -t build`.
 - A separate job runs [MySQL integration tests](libs/db/README.md).
-  Four isolated databases and a Redis service cover photo attributes, API and
+  CI imports the same SQL snapshot into four isolated databases and checks
+  for Prisma model drift. These databases and a Redis service cover photo attributes, API and
   worker recognition state, and [ingestion E2E](apps/api-e2e/README.md#ingestion-e2e).
   The latter starts its own API and worker and checks HTTP health. No local
   photo library, external model weights or production credentials are needed.

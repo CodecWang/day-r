@@ -133,9 +133,13 @@ jobs:
         run: |
           for url in "$TEST_DATABASE_URL" "$PEOPLE_TEST_DATABASE_URL" "$WORKER_PEOPLE_TEST_DATABASE_URL" "$PHOTO_ATTRIBUTES_TEST_DATABASE_URL"; do
             docker exec "${{ job.services.mysql.id }}" mysql -uroot -e "CREATE DATABASE ${url##*/}"
-            DATABASE_URL="$url" pnpm --filter @day-r/db exec prisma db push
-            docker exec -i "${{ job.services.mysql.id }}" mysql -uroot "${url##*/}" < libs/db/prisma/changes/fresh-schema-constraints.sql
+            docker exec -i "${{ job.services.mysql.id }}" mysql -uroot "${url##*/}" < libs/db/prisma/schema.sql
           done
+      - name: Check SQL schema against Prisma models
+        working-directory: libs/db
+        run: |
+          DATABASE_URL="$TEST_DATABASE_URL" pnpm exec prisma migrate diff \
+            --from-config-datasource --to-schema prisma/schema.prisma --exit-code
       - name: MySQL integration tests
         run: pnpm nx run-many -p db api worker -t test -- integration.spec.ts
       - name: HTTP, Redis and worker end-to-end tests

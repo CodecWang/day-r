@@ -44,13 +44,15 @@ directories, and stops only the processes it created. It verifies scanning,
 uploading, hash deduplication, album associations, thumbnails, invalid images
 and stale-path reconciliation against real MySQL and Redis.
 
-Provision dedicated test MySQL/Redis instances first, then apply the schema
-**only to the test database**:
+Provision dedicated MySQL 8.4 and Redis instances first. From the workspace
+root, import the schema **once into an empty test database**. Use the same
+MySQL host, port, user and database as `TEST_DATABASE_URL`:
 
 ```sh
 export TEST_DATABASE_URL='mysql://USER:PASSWORD@127.0.0.1:3307/day_r_test_ingestion'
 export TEST_REDIS_URL='redis://127.0.0.1:6380'
-DATABASE_URL="$TEST_DATABASE_URL" pnpm --filter @day-r/db exec prisma db push
+mysql -h 127.0.0.1 -P 3307 -u USER -p day_r_test_ingestion < libs/db/prisma/schema.sql
+pnpm --filter @day-r/db exec prisma generate
 pnpm exec nx run api-e2e:ingestion-e2e
 ```
 

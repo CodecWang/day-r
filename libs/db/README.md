@@ -1,6 +1,45 @@
 # db
 
-This library was generated with [Nx](https://nx.dev).
+## Initializing a new database
+
+[schema.sql](prisma/schema.sql) is the complete, structure-only snapshot for
+an **empty MySQL 8.4 database**. It creates the tables in dependency order
+with foreign keys enabled. It contains no data, database selection, accounts,
+or current auto-increment counters. From the workspace root, substitute your
+host, port, user and empty database name:
+
+```sh
+mysql -h 127.0.0.1 -P 3306 -u USER -p DATABASE < libs/db/prisma/schema.sql
+pnpm --filter @day-r/db exec prisma generate
+pnpm nx build db
+```
+
+The MySQL client does not read `DATABASE_URL`. Configure the API and worker
+to use the same database. Prisma CLI reads `DATABASE_URL` from the shell,
+then `libs/db/.env`, then the workspace-root `.env` (first value wins).
+Client generation does not connect to MySQL or create tables.
+
+Do not run `prisma db push` or replay [incremental changes](prisma/changes)
+on top of this snapshot. Do not import it into existing databases. Back up
+existing installations and apply only the reviewed changes for their version.
+
+### Keeping the two schemas aligned
+
+Update [schema.prisma](prisma/schema.prisma) for Prisma Client and the SQL
+snapshot together. Preserve the rating and album date CHECK constraints
+and the binary collations on normalized tag names and source paths. Do not
+export business rows, `USE`, `DROP`, or environment-specific table counters.
+CI imports the snapshot into disposable databases and uses the following
+read-only check from `libs/db` with `DATABASE_URL` pointing at
+one of them:
+
+```sh
+pnpm exec prisma migrate diff \
+  --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+```
+
+This compares only structures Prisma understands. The MySQL integration
+tests cover constraints and collations that Prisma cannot represent.
 
 ## Content sources
 
@@ -10,7 +49,7 @@ apply [drop-setting.sql](prisma/changes/drop-setting.sql) to remove the obsolete
 `Setting` table. This permanently discards its contents. Fresh databases do
 not need this step.
 
-Use a fresh database with the current Prisma schema, or apply
+Use the [fresh database snapshot](prisma/schema.sql), or apply
 [add-content-sources.sql](prisma/changes/add-content-sources.sql) once to a
 previous schema with **no indexed files**, before starting the new API and
 worker. Back up existing data first. There is no migration of the old JSON
@@ -40,10 +79,9 @@ once to existing installations. The unique index follows the title column's
 collation. The script does not delete or rename albums. Regenerate Prisma
 and restart the API after migration.
 
-Before deploying the people feature, back up the database and apply
-[`prisma/changes/add-people.sql`](./prisma/changes/add-people.sql) once to existing
-databases. Match the character set and collation of `Photo.photoId` before applying.
-These tables are required even with recognition disabled. See the
+The snapshot includes the people tables, required even with recognition
+disabled. For upgrades, match the character set and collation of `Photo.photoId`.
+See the
 [people spec](../../docs/product-specs/people.md) for offline operation.
 
 Run `nx build db` to build the library.
@@ -53,21 +91,6 @@ not just empty rows. API and worker sessions use UTC, including database
 timestamp defaults. `Photo.timelineLocal` stores calendar fields in DATETIME;
 read those fields without converting zones. `Album.createdDay` is the library
 calendar date at creation. Deploy both services with the same `LIBRARY_TIME_ZONE`.
-
-Prisma CLI reads `DATABASE_URL` from the shell, then `libs/db/.env`, then
-the workspace-root `.env` (first value wins). For a fresh, empty database,
-run from the workspace root:
-
-```sh
-pnpm --filter @day-r/db exec prisma db push --schema prisma/schema.prisma
-```
-
-On a fresh MySQL 8.4 database, apply
-[fresh-schema-constraints.sql](prisma/changes/fresh-schema-constraints.sql)
-once after `db push` for rating and album date checks and binary comparisons
-of normalized tags and source paths. Prisma does not express these in its
-schema. CI exercises this same initialization on disposable databases. This
-is not an upgrade script for existing installations.
 
 Generate the Prisma client before building (no database connection required):
 
@@ -173,19 +196,13 @@ extraction writes `EXIF_METADATA_VERSION`, including when the original has no
 EXIF. Increase that constant when adding extraction fields/rules requiring a
 backfill. Failed extraction must not advance the version.
 
-Before deploying these fields, back up the database and apply
-[`prisma/changes/add-exposure-metadata.sql`](./prisma/changes/add-exposure-metadata.sql)
-once using your database administration tool, then regenerate the Prisma client.
-Like the attribute change below, this is additive SQL, not a new Prisma Migrate
-history. Do not blindly rerun DDL after a failure. Deploy API, worker and web
-together; use Settings > Tasks > Advanced maintenance to manually backfill
-old photos. Database schema generation alone does not apply this SQL.
+The snapshot includes these fields. For older installations, verify the
+columns exist before deploying API, worker and web together. Use Settings >
+Tasks > Advanced maintenance to manually backfill old photos.
 
 ## Original file details
 
-Back up the database and apply
-[`prisma/changes/add-original-metadata.sql`](./prisma/changes/add-original-metadata.sql)
-once before deploying. Regenerate the Prisma client, rebuild `db`, and deploy
+After any schema upgrade, regenerate the Prisma client, rebuild `db`, and deploy
 the worker, API and web together. The worker automatically backfills outdated
 metadata without regenerating thumbnails.
 Version 2 stores original byte length (`Photo.fileSize`) and orientation-corrected
@@ -200,10 +217,9 @@ only the schema above. For existing databases, stop the worker, back up the
 database and check `SHOW CREATE TABLE PhotoFile`. If `fileName` is a virtual
 generated column, replace it with a writable column first:
 `ALTER TABLE PhotoFile DROP COLUMN fileName, ADD COLUMN fileName VARCHAR(255) NULL;`
-For a normal nullable column, skip that step. Apply
-[`prisma/changes/require-photo-filename.sql`](./prisma/changes/require-photo-filename.sql)
-before pushing the new schema. It backfills existing filenames without a
-rescan and makes the column required. Regenerate the Prisma client, rebuild
+For a normal nullable column, skip that step. Backfill existing filenames
+from the basename of each stored path before making the column required
+as shown in the snapshot. Regenerate the Prisma client, rebuild
 `db`, and restart the API and worker with the updated code.
 The API matches literal substrings of filenames and tag names, never directory
 names. Album titles are searched separately for suggestions.
@@ -227,14 +243,14 @@ photo timestamps.
 ### Applying the database change
 
 The repository has an introspected schema and no established Prisma migration
-baseline. The additive SQL is
-[`prisma/changes/add-photo-attributes.sql`](./prisma/changes/add-photo-attributes.sql).
-It is deliberately **not** registered as a new Prisma migration history.
+baseline. For a legacy database without ratings and tags, prepare an additive
+migration against a backup using [schema.sql](prisma/schema.sql) as a
+reference, not as an upgrade script.
 
 1. Back up the database and rehearse on a copy. Confirm MySQL 8.0.16+ or MariaDB
    10.2.1+ so the rating CHECK constraint is enforced.
 2. Run `SHOW FULL COLUMNS FROM Photo` and verify the `photoId` character set and
-   collation. The script assumes `utf8mb4_unicode_ci`; if yours differs, match
+   collation. The snapshot uses `utf8mb4_unicode_ci`; if yours differs, match
    **only `PhotoTag.photoId`** to the existing column before executing it.
    Keep `Tag.normalizedName` explicitly `utf8mb4_bin` so Unicode-normalized,
    lowercase names use the same uniqueness semantics as the application.

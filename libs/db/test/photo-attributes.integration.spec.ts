@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createDaos, PrismaClient } from '../src/index.js';
 
-// Opt in only with a disposable database containing the reviewed SQL migration.
+// Opt in only with a disposable database initialized from schema.sql.
 const url = process.env['PHOTO_ATTRIBUTES_TEST_DATABASE_URL'];
 describe.skipIf(!url)('photo attributes on MySQL', () => {
   let client: PrismaClient;
@@ -124,6 +124,38 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
     ).rejects.toThrow();
     expect(await client.photo.count({ where: { photoId: { in: ids }, rating: null } })).toBe(2);
     expect(await client.photoTag.count({ where: { photoId: { in: ids } } })).toBe(0);
+  });
+
+  it('rejects album end dates without a valid start date', async () => {
+    const albumId = 'attr0004';
+    const endDate = new Date('2026-01-01T00:00:00Z');
+    const albums = createDaos(client).album;
+    try {
+      await albums.create({ albumId, title: 'Date range', startDate: endDate, endDate });
+      for (const startDate of [null, new Date('2026-01-02T00:00:00Z')]) {
+        await expect(
+          client.album.update({ where: { albumId }, data: { startDate } }),
+        ).rejects.toThrow();
+      }
+    } finally {
+      await client.album.deleteMany({ where: { albumId } });
+    }
+  });
+
+  it('uses binary comparisons for source paths and normalized tag names', async () => {
+    const columns = await client.$queryRaw<{ field: string }[]>`
+      SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) AS field
+      FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND COLLATION_NAME = 'utf8mb4_bin'
+    `;
+    expect(columns.map(({ field }) => field)).toEqual(
+      expect.arrayContaining([
+        'ContentSource.path',
+        'ContentSourceExclusion.relativePath',
+        'PhotoFile.relativePath',
+        'Tag.normalizedName',
+      ]),
+    );
   });
 
   it('enforces rating/name constraints and cascades deleted tags without deleting photos', async () => {
