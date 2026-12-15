@@ -1,3 +1,5 @@
+import { basename } from 'node:path';
+
 import type { DaoClient } from './client.js';
 
 type FileOrigin = { sourceId: number; relativePath: string };
@@ -13,14 +15,17 @@ export function createPhotoFileDao(client: Pick<DaoClient, 'photoFile'>) {
     },
 
     addToPhoto(photoId: string, filePath: string, origin: FileOrigin) {
-      return client.photoFile.create({ data: { photoId, filePath, ...origin } });
+      return client.photoFile.create({
+        data: { photoId, filePath, ...origin, fileName: basename(filePath) },
+      });
     },
 
     upsertByPath(photoId: string, filePath: string, origin: FileOrigin) {
+      const data = { photoId, filePath, ...origin, fileName: basename(filePath) };
       return client.photoFile.upsert({
         where: { filePath },
-        create: { photoId, filePath, ...origin },
-        update: { photoId, ...origin, updatedAt: new Date() },
+        create: data,
+        update: { ...data, updatedAt: new Date() },
       });
     },
 

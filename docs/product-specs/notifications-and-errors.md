@@ -77,6 +77,8 @@ modal.
 
 The task pill distinguishes failed, partial, cancelled and successful results
 without completion toasts. A failed poll keeps a retryable entry visible
-instead of reporting idle. Unread results persist across reloads. Closing
-the task dialog acknowledges displayed results; visiting a finished task's
-detail page acknowledges only that task. History remains in the task center.
+instead of reporting idle. Unread results persist across reloads. Opening the
+dialog acknowledges successful and cancelled results; closing it also covers
+arrivals while open. Failed and partial results require an explicit mark as
+read, individually on the detail page or together in the dialog. History remains
+in the task center.

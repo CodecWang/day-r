@@ -4,6 +4,8 @@ Face recognition is disabled by default. Self-hosted libraries can group similar
 
 ## Using face recognition
 
+When recognition is off, Explore shows an illustrated prompt linking to Settings > People. Opening settings does not enable recognition.
+
 1. In Settings, select the standard or light profile and explicitly download the models or verify local files. Initial activation indexes existing photos. Scans and uploads trigger incremental recognition while enabled. Review each run in the [task center](task-center.md) or task bar. Photos without faces count as processed. Failed photos can be retried.
 2. Explore previews up to eight people in a single horizontal row, named people first. Each portrait has an album-style name and distinct photo count. More appears over the portrait on hover or keyboard focus and stays visible on touch and narrow screens. View all expands a searchable grid with separate groups for unnamed people appearing once and hidden people. Visible person cards, photo details and suggestions open `/people/:personId`. More offers naming, cover selection, correction, merging and hiding, not permanent deletion. Multiple file copies of one photo count once.
 3. Name or rename a person, pick a cover from their faces, merge into another person, or move one or more misclassified faces to an existing or new person. Merging preserves the destination's name and cover and redirects old IDs. Hiding a person is reversible and does not hide photos. If a cover photo is removed, another available face becomes the cover.

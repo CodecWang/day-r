@@ -111,6 +111,8 @@ function createTestDatabase() {
       findByHash: vi.fn<ApiDaos['photo']['findByHash']>(),
       findByPhotoId: vi.fn<ApiDaos['photo']['findByPhotoId']>().mockResolvedValue({
         ...photo,
+        previewVersion: 0,
+        previewRequestedAt: null,
         rating: null,
         PhotoTag: [],
         id: 1,
@@ -143,6 +145,9 @@ function createTestDatabase() {
             filePath: '/private/photos/image.jpg',
             sourceId: 1,
             relativePath: 'image.jpg',
+            indexedSize: null,
+            indexedMtimeNs: null,
+            missingSince: null,
             fileName: 'image.jpg',
             createdAt: photo.timelineAt,
             updatedAt: photo.timelineAt,
@@ -484,6 +489,7 @@ describe('API', () => {
     let root: string;
     let database: Database;
     let options: IngestionOptions;
+    const listeners = new Set<(connected: boolean) => void>();
     const task = {
       id: 1,
       taskId: 'task0001',
@@ -494,6 +500,13 @@ describe('API', () => {
       success: 0,
       failed: 0,
       skipped: 0,
+      phase: null,
+      errorCode: null,
+      errorItem: null,
+      updated: 0,
+      removed: 0,
+      duplicates: 0,
+      unchanged: 0,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -502,6 +515,12 @@ describe('API', () => {
       root = await mkdtemp(join(tmpdir(), 'day-r-upload-unit-'));
       database = createTestDatabase();
       options = {
+        publish: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+        listen(listener) {
+          listeners.add(listener);
+          listener(true);
+          return () => listeners.delete(listener);
+        },
         queue: {
           add: vi
             .fn<IngestionOptions['queue']['add']>()
@@ -574,6 +593,23 @@ describe('API', () => {
       return parts.join('') + '--test-boundary--\r\n';
     }
 
+    it('streams only invalidations, signals offline mode and unsubscribes on disconnect', async () => {
+      const address = await server.listen({ host: '127.0.0.1', port: 0 });
+      const response = await fetch(`${address}/api/v1/photos/tasks/events`);
+      expect(response.headers.get('content-type')).toContain('text/event-stream');
+      const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+      try {
+        expect((await reader.read()).value).toBe('data: changed\n\n');
+        for (const listener of listeners) listener(false);
+        expect((await reader.read()).value).toBe('data: offline\n\n');
+        for (const listener of listeners) listener(true);
+        expect((await reader.read()).value).toBe('data: changed\n\n');
+      } finally {
+        await reader.cancel();
+      }
+      await vi.waitFor(() => expect(listeners.size).toBe(0));
+    });
+
     it('lists persisted tasks by type with bounded pagination and stable ordering', async () => {
       vi.mocked(options.daos.queueTask.list).mockResolvedValue([task]);
       vi.mocked(options.daos.queueTask.count).mockResolvedValue(21);
@@ -618,7 +654,7 @@ describe('API', () => {
       expect((await server.inject('/api/v1/photos/tasks/activity')).json()).toEqual({
         tasks: [],
         finished: [],
-        completionCursor: expect.any(String),
+        completionCursor: expect.stringMatching(/\.000Z$/),
       });
       vi.mocked(options.daos.queueTask.list).mockRejectedValueOnce(
         new Error('Database unavailable'),
@@ -651,6 +687,35 @@ describe('API', () => {
         400,
       );
     });
+
+    it('exposes discovery and scan counters without exposing internal task fields', async () => {
+      const stats = { phase: 'discovering', unchanged: 15, updated: 2, duplicates: 3, removed: 1 };
+      vi.mocked(options.daos.queueTask.findByTaskId).mockResolvedValueOnce({ ...task, ...stats });
+      const response = await server.inject('/api/v1/photos/tasks/task0001');
+      expect(response.json()).toMatchObject(stats);
+    });
+
+    it.each(['metadata-refresh', 'preview'])(
+      'scopes forced %s maintenance to enabled sources',
+      async (type) => {
+        vi.mocked(database.library.sources).mockResolvedValue([source(photoPath())]);
+        vi.mocked(options.queue.add).mockResolvedValue({ jobId: 'task0001' });
+        const url = `/api/v1/photos/${type}`;
+        expect(
+          (await server.inject({ method: 'POST', url, payload: { force: 'yes' } })).statusCode,
+        ).toBe(400);
+        const response = await server.inject({ method: 'POST', url, payload: { force: true } });
+        expect(response.statusCode).toBe(202);
+        expect(options.queue.add).toHaveBeenCalledExactlyOnceWith({
+          type,
+          force: true,
+          taskId: response.json().taskId,
+          photoDirs: [photoPath()],
+          sourceVersions: [{ id: 1, revision: 1 }],
+        });
+        expect(options.publish).toHaveBeenCalledTimes(1);
+      },
+    );
 
     it('loads task details by ID without requiring a type and reports missing records', async () => {
       const response = await server.inject('/api/v1/photos/tasks/task0001');
@@ -699,6 +764,7 @@ describe('API', () => {
       ).toBe(503);
       expect(options.daos.queueTask.update).toHaveBeenLastCalledWith(expect.any(String), {
         status: 'failed',
+        errorCode: 'queue',
       });
     });
 
@@ -726,7 +792,7 @@ describe('API', () => {
       expect(response.json()).toMatchObject({ error: { code: 'QUEUE_UNAVAILABLE' } });
       expect(options.daos.queueTask.update).toHaveBeenCalledWith(
         expect.stringMatching(/^[A-Za-z0-9_-]{8}$/),
-        { status: 'failed' },
+        { status: 'failed', errorCode: 'queue' },
       );
       expect(options.queue.add).toHaveBeenCalledWith(
         expect.objectContaining({ photoDirs: [photoPath()] }),
@@ -750,12 +816,13 @@ describe('API', () => {
       const response = await server.inject({
         method: 'POST',
         url: '/api/v1/photos/scan',
-        payload: { photoDirs: [photoPath()] },
+        payload: { photoDirs: [photoPath()], deep: true },
       });
       expect(response.statusCode).toBe(202);
       expect(options.queue.add).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'scan',
+          deep: true,
           photoDirs: [photoPath()],
         }),
       );
@@ -857,7 +924,10 @@ describe('API', () => {
       const files = await readdir(join(root, 'uploads', directory));
       expect(files).toHaveLength(1);
       expect(files[0]).toMatch(/^[A-Za-z0-9_-]{8}$/);
-      expect(options.daos.queueTask.update).toHaveBeenCalledWith(directory, { status: 'failed' });
+      expect(options.daos.queueTask.update).toHaveBeenCalledWith(directory, {
+        status: 'failed',
+        errorCode: 'queue',
+      });
     });
 
     it.each([1, 10])(
@@ -1528,6 +1598,7 @@ describe('API', () => {
     });
     const response = await server.inject('/api/v1/photos/photo001');
     expect(response.statusCode).toBe(200);
+    expect(database.daos.photo.findByPhotoId).toHaveBeenLastCalledWith('photo001', true);
     expect(response.json().timelineLocal).toBe('2026-01-01T01:30:00');
     expect(response.json().exif).toMatchObject({
       exposureTime: 0.008,

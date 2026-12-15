@@ -80,13 +80,16 @@ async function request(path: string, options?: RequestInit) {
   });
 }
 
-async function finish(path: 'scan' | 'upload' | 'metadata-refresh', response: Response) {
+async function finish(
+  path: 'scan' | 'upload' | 'metadata-refresh' | 'preview',
+  response: Response,
+) {
   expect(response.status).toBe(202);
   const accepted = taskAcceptedSchema.parse(await response.json());
   taskIds.push(accepted.taskId);
   return waitFor(async () => {
     const response = await request(
-      `/photos/${path === 'metadata-refresh' ? 'tasks' : path}/${accepted.taskId}`,
+      `/photos/${path === 'scan' || path === 'upload' ? path : 'tasks'}/${accepted.taskId}`,
     );
     expect(response.status).toBe(200);
     const task = taskDtoSchema.parse(await response.json());
@@ -110,6 +113,8 @@ beforeAll(async () => {
   const env = {
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
+    AUTO_SCAN_ENABLED: 'false',
+    AUTO_MAINTENANCE_ENABLED: 'false',
     LIBRARY_TIME_ZONE: 'America/New_York',
     TZ: 'Europe/London',
     APP_DATA_ROOT: mediaRoot,
@@ -314,11 +319,27 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
     failed: 0,
     skipped: 0,
   });
+  const initial = await prisma.photo.findUniqueOrThrow({
+    where: { hash },
+    include: { Thumbnail: true },
+  });
+  expect(initial.Thumbnail.map((t) => t.type)).toEqual(['sm']);
+  expect(
+    await finish('preview', await request('/photos/preview', { method: 'POST' })),
+  ).toMatchObject({ status: 'completed', success: 1 });
   const first = await prisma.photo.findUniqueOrThrow({
     where: { hash },
     include: { Thumbnail: true },
   });
+  expect(first.photoId).toBe(initial.photoId);
   expect(first.Thumbnail).toHaveLength(3);
+  expect(await finish('scan', await request('/photos/scan', { method: 'POST' }))).toMatchObject({
+    unchanged: 1,
+    success: 0,
+  });
+  expect(
+    await prisma.thumbnail.findMany({ where: { photoId: first.photoId }, orderBy: { id: 'asc' } }),
+  ).toEqual([...first.Thumbnail].sort((a, b) => a.id - b.id));
   expect(await readFile(original)).toEqual(bytes);
 
   const albumResponse = await request('/albums', {
@@ -413,6 +434,8 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
   const failed = await finish('scan', await request('/photos/scan', { method: 'POST' }));
   expect(failed).toMatchObject({
     status: 'partial',
+    errorCode: 'image',
+    errorItem: 'broken.jpg',
     total: 3,
     processed: 3,
     success: 0,

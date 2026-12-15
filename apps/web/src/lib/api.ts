@@ -231,16 +231,16 @@ export const api = {
     request(`/storage/directories?${new URLSearchParams({ path })}`, storageBrowseDtoSchema, {
       signal,
     }),
-  scan: (photoDirs?: string[]) =>
+  scan: (photoDirs?: string[], deep?: boolean) =>
     request(
       '/photos/scan',
       taskAcceptedSchema,
-      photoDirs ? json('POST', { photoDirs }) : { method: 'POST' },
+      photoDirs || deep ? json('POST', { photoDirs, deep }) : { method: 'POST' },
     ),
   upload: (body: FormData) =>
     request('/photos/upload', taskAcceptedSchema, { method: 'POST', body }),
-  refreshMetadata: () =>
-    request('/photos/metadata-refresh', taskAcceptedSchema, { method: 'POST' }),
+  maintain: (type: 'metadata-refresh' | 'preview', force: boolean) =>
+    request(`/photos/${type}`, taskAcceptedSchema, json('POST', { force })),
   task: (type: 'scan' | 'upload', id: string, signal?: AbortSignal) =>
     request(`/photos/${type}/${encodeURIComponent(id)}`, taskDtoSchema, { signal }),
   tasks: (query: TaskListQuery, signal?: AbortSignal) =>

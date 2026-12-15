@@ -194,7 +194,8 @@ export function createLibrary(client: PrismaClient) {
             where: { id: { in: selected.map((row) => row.id) } },
             data: { lastScannedAt: new Date() },
           });
-          return paths.length ? (await pruneOrphanPhotos(tx)).thumbnails : [];
+          // Replacements may have detached photos that moved elsewhere in this scan.
+          return (await pruneOrphanPhotos(tx)).thumbnails;
         },
         { timeout: 60_000 },
       );

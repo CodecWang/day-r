@@ -12,6 +12,7 @@ import { EXIF_METADATA_VERSION, libraryTimeZone } from '@day-r/db';
 import { getAppDataPaths } from '@day-r/queue';
 
 import type { ImportedImage } from './repository.ts';
+import { TaskFailure } from './task-error.ts';
 
 export interface WorkerLogger {
   error(error: unknown, message: string): void;
@@ -36,6 +37,38 @@ export async function hashFile(path: string) {
   const hasher = createHash('md5');
   for await (const chunk of createReadStream(path)) hasher.update(chunk);
   return hasher.digest('hex');
+}
+
+export async function hashOriginal(path: string) {
+  try {
+    return await hashFile(path);
+  } catch (cause) {
+    throw new ImageInputError('Cannot hash original', { cause });
+  }
+}
+
+export async function storeUpload(filePath: string, uploadDirectory: string, hash: string) {
+  const metadata = await sharp(filePath, { limitInputPixels: 100_000_000 })
+    .metadata()
+    .catch((cause: unknown) => {
+      throw new ImageInputError('Cannot read upload metadata', { cause });
+    });
+  const storedPath = join(uploadDirectory, `${hash}.${metadata.format}`);
+  if (storedPath.length > 255)
+    throw new TaskFailure('pathLength', 'Photo path exceeds the database limit of 255 characters');
+  try {
+    await copyFile(filePath, storedPath, constants.COPYFILE_EXCL);
+  } catch (error) {
+    if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
+    if (!(await lstat(storedPath)).isFile() || (await hashFile(storedPath)) !== hash) {
+      throw new TaskFailure(
+        'uploadConflict',
+        'Upload destination already exists with different content',
+        { cause: error },
+      );
+    }
+  }
+  return storedPath;
 }
 
 // DATETIME carries wall-clock fields here, not a second instant.
@@ -152,6 +185,11 @@ export function createImageProcessor(
   return async function prepareImage(
     filePath: string,
     uploadDirectory?: string,
+    options?: {
+      hash?: string;
+      basic?: boolean;
+      defer?: (publish: () => Promise<void>) => void;
+    },
   ): Promise<ImportedImage> {
     const photoId = randomBytes(6).toString('base64url');
     let metadata: Metadata;
@@ -161,7 +199,7 @@ export function createImageProcessor(
     try {
       fileStat = await lstat(filePath);
       if (!fileStat.isFile()) throw new Error('Expected a regular image file');
-      hash = await hashFile(filePath);
+      hash = options?.hash ?? (await hashFile(filePath));
       metadata = await sharp(filePath, { limitInputPixels: 100_000_000 }).metadata();
     } catch (error) {
       throw new ImageInputError(`Cannot read image: ${filePath}`, { cause: error });
@@ -193,6 +231,7 @@ export function createImageProcessor(
       .filter((tier, index, all) => index === 0 || tier.size !== all[index - 1].size);
 
     for (const [index, { type, size }] of tiers.entries()) {
+      if (options?.basic && index > 0) break;
       const { data, info } = await render(
         base
           .clone()
@@ -214,13 +253,17 @@ export function createImageProcessor(
       const filename = `${type}-${version}.avif`;
       const target = join(thumbnailDir, filename);
       const temporary = `${target}.${photoId}.tmp`;
-      await remember?.(`${hash}/${filename}`, `${hash}/${filename}.${photoId}.tmp`);
-      try {
-        await writeFile(temporary, data, { flag: 'wx' });
-        await rename(temporary, target);
-      } finally {
-        await rm(temporary, { force: true });
+      async function publish() {
+        await remember?.(`${hash}/${filename}`, `${hash}/${filename}.${photoId}.tmp`);
+        try {
+          await writeFile(temporary, data, { flag: 'wx' });
+          await rename(temporary, target);
+        } finally {
+          await rm(temporary, { force: true });
+        }
       }
+      if (options?.defer) options.defer(publish);
+      else await publish();
       thumbnails.push({
         type,
         filePath: `${hash}/${filename}`,
@@ -251,22 +294,13 @@ export function createImageProcessor(
     }
     const { capture, ...attributes } = extracted ?? { capture: undefined };
     const modifiedTime = new Date(Math.floor(fileStat.mtimeMs / 1000) * 1000);
-    let storedPath = filePath;
-    if (uploadDirectory !== undefined) {
-      storedPath = join(uploadDirectory, `${hash}.${metadata.format}`);
-      try {
-        await copyFile(filePath, storedPath, constants.COPYFILE_EXCL);
-      } catch (error) {
-        if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
-        if (!(await lstat(storedPath)).isFile() || (await hashFile(storedPath)) !== hash) {
-          throw new Error('Upload destination already exists with different content', {
-            cause: error,
-          });
-        }
-      }
-    }
+    const storedPath =
+      uploadDirectory === undefined ? filePath : await storeUpload(filePath, uploadDirectory, hash);
     if (storedPath.length > 255)
-      throw new Error('Photo path exceeds the database limit of 255 characters');
+      throw new TaskFailure(
+        'pathLength',
+        'Photo path exceeds the database limit of 255 characters',
+      );
     const currentStat = await stat(filePath);
     if (currentStat.size !== fileStat.size || currentStat.mtimeMs !== fileStat.mtimeMs) {
       throw new Error(`Image changed during import; retry is required: ${filePath}`);

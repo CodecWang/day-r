@@ -47,7 +47,7 @@ import {
   type ImageOrigin,
   type ViewerFrame,
 } from './photo-viewer-image';
-import { PhotoViewerLoading } from './photo-viewer-loading';
+import { PhotoViewerLoading, PreviewStatus } from './photo-viewer-loading';
 
 import styles from './photo-viewer.module.css';
 
@@ -433,6 +433,14 @@ export function PhotoViewer({
   }, [id, previous, next, frame?.id, present, client, photos, viewport]);
 
   const photo = query.data;
+  const basicPreviewOnly =
+    frame?.id === id &&
+    !loading &&
+    !imageQuery.isError &&
+    candidate?.type === 'sm' &&
+    photo?.thumbnails.length === 1 &&
+    photo.thumbnails[0].type === 'sm' &&
+    Math.max(photo.width ?? 0, photo.height ?? 0) > Math.max(candidate.width, candidate.height);
   return (
     <PortalScope className="dark text-foreground" data-material={material}>
       <Dialog
@@ -631,6 +639,7 @@ export function PhotoViewer({
                     </div>
                   )}
                   {loading && <PhotoViewerLoading />}
+                  {basicPreviewOnly && <PreviewStatus />}
                   <div className="flex justify-center">
                     {activeRatingFeedback ? (
                       <m.output

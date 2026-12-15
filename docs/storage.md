@@ -127,8 +127,9 @@ All paths below are relative to `/api/v1`:
   revisions, paths, enabled flags, relative exclusions and `lastScannedAt`.
 - `POST /photos/scan` requires enabled sources, rechecks their availability
   and boundaries, and enqueues configured paths. Workers revalidate them using
-  their own allowlist before reading. Saving settings does not start
-  a scan. Removing sources does remove indexes that have no remaining source.
+  their own allowlist before reading. The worker detects new or changed
+  enabled sources automatically. Removing sources removes indexes that have no remaining source.
+  Use `{"deep":true}` to verify content even when size and nanosecond mtime match.
   An omitted body or `{}` scans all enabled sources. An optional request
   `{ "photoDirs": ["/volume1/photos/school"] }` scans only those exact configured
   entries. Empty or unconfigured selections are rejected. Unselected offline
@@ -154,7 +155,8 @@ All paths below are relative to `/api/v1`:
 
 - `GET /photos/tasks?type=scan&skip=0&take=20` returns
   `{ total, skip, take, tasks }`, newest first with a stable ID tie-breaker.
-  `type` is optional (`scan` or `upload`); `take` is limited to 100.
+  `type` is optional (`scan`, `upload`, `preview`, `metadata-refresh` or
+  `face-recognition`); `take` is limited to 100.
   Records come from the server database, not the current browser's preferences.
 - `GET /photos/tasks/activity?since=<ISO timestamp>` returns active `tasks`,
   terminal `finished` records, and a `completionCursor`. Without `since`, it
@@ -179,6 +181,16 @@ source or changing exclusions invalidates old work without pruning its index.
 Index deletion and file reclamation run in the scan/source-removal operation
 itself, with no separate cleanup queue.
 
+The worker checks enabled sources on startup and every six hours by default
+(`AUTO_SCAN_ENABLED`, `AUTO_SCAN_INTERVAL_MS=21600000`). Opt in to recursive
+watching with `AUTO_SCAN_WATCH=true` where supported; a quiet window
+(`AUTO_SCAN_DEBOUNCE_MS=5000`) coalesces changes into a source-level scan.
+The periodic fallback remains active. `AUTOMATION_POLL_MS=5000` controls
+scheduler checks, not full file traversal. `AUTO_MAINTENANCE_ENABLED=true`
+independently schedules preview and metadata version backfills. Set both
+enable flags false for manual-only operation. Deploy all services together;
+uploads and maintenance use separate BullMQ lanes from scans.
+
 After a complete, error-free scan, the worker checks indexed paths within only
 the scanned roots. Confirmed missing paths are detached. Root identity and
 accessibility are checked again before reconciliation; failed traversal,
@@ -189,6 +201,9 @@ directory. Verify the source first, then explicitly submit
 `POST /api/v1/photos/scan` with
 `{ "photoDirs": ["/volume1/photos/school"], "confirmEmpty": true }` to authorize
 that reconciliation. This confirmation never deletes originals.
+Automatic scans require two observations at least 15 minutes apart before
+detaching missing paths. A loss of at least ten paths representing at least
+25% of a source stops automatic reconciliation for manual review.
 
 A photo is removed only when it has no `PhotoFile` references left. The
 transaction clears album covers pointing at the removed photo and deletes the
@@ -210,7 +225,7 @@ album memberships or old photo IDs automatically.
 The API and ingestion worker use a database-scoped MariaDB/MySQL advisory lock
 on a dedicated connection while modifying source/index state or publishing and
 reclaiming previews. The lock adds no table or rows; disconnecting releases it.
-This intentionally serializes those mutations, including per-photo encoding,
+This intentionally serializes those mutations, but not hashing and AVIF encoding,
 but does not lock normal library reads. Source removal and large cleanup
 operations can therefore take longer or report the library as busy. Do not mix
 old and new API/worker releases, since older writers do not participate in this
@@ -271,7 +286,7 @@ The worker disables Sharp/libvips operation caching because a source path can be
 overwritten between scans. Otherwise a long-running process can combine a new
 file hash with cached dimensions or decoded pixels from the previous file.
 Deleting generated files does not clear that in-memory cache. Restart workers
-when deploying this policy, then rescan sources to replace affected previews.
+when deploying this policy, then rebuild affected previews from maintenance.
 This does not disable HTTP/browser caching of versioned preview URLs.
 
 Previews are extra storage alongside originals, not replacements for them.
@@ -299,19 +314,18 @@ candidate. Content-versioned AVIF filenames change the cache key when the
 encoded representation changes, without overwriting the old preview bytes.
 
 Existing WebP records remain readable using their stored format and dimensions;
-the frontend does not infer a size from `sm`/`md`/`lg`. To upgrade existing photos,
-trigger a scan for their configured content source from Settings, or use
-`POST /api/v1/photos/scan` with the selected configured `photoDirs`. No
-whole-library re-encoding runs automatically at startup, and no database schema
-migration is required.
+the frontend does not infer a size from `sm`/`md`/`lg`. Apply the
+[schema upgrade](../libs/db/README.md) before deploying. New imports first
+publish `sm`. A separate maintenance job fills outdated versions (including
+pre-upgrade photos) and prioritizes pending photos opened in detail. Normal
+scans also flag missing or size-mismatched preview files for regeneration.
 
-During rescan the worker writes all new files before transactionally replacing
+During preview generation the worker writes all new files before transactionally replacing
 the photo's preview records. Only after the database update succeeds does it
 remove replaced files referenced by the previous records. Cleanup errors are
 logged and make the operation partial; they do not undo a successful
-replacement. Existing-photo scan counters
-continue counting the photo as skipped/deduplicated even though its previews
-are refreshed. Originals, photo IDs, album memberships, and cover IDs are kept.
+replacement. Unchanged originals do not need to be decoded during scans.
+Originals, photo IDs, album memberships, and cover IDs are kept.
 Keep the API, worker, and web application on the same release for the new
 candidate metadata contract; older API responses without candidate metadata are
 not the legacy-asset compatibility mechanism.

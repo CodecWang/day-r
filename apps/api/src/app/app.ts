@@ -36,6 +36,7 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
   await fastify.register(peopleRoutes, {
     prefix: '/api/v1/people',
     service: options.database.people,
+    publish: options.ingestion?.publish,
   });
   await fastify.register(tagRoutes, {
     prefix: '/api/v1/tags',
@@ -75,6 +76,7 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
         paths.root,
       ),
       mediaRoot: paths.root,
+      listen: options.ingestion.listen,
     });
   }
 }

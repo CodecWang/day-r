@@ -15,6 +15,7 @@ These documents describe how DayR works today.
 | [Albums](albums.md) | Organize albums by date, pin shortcuts and browse featured covers. |
 | [Album picker](album-picker.md) | Choose a destination album, edit membership or upload new photos. |
 | [Task center](task-center.md) | Track background work and review previous runs. |
+| [Background work](background-work.md) | Browse new photos early and keep the library current automatically. |
 | [Content sources](content-sources.md) | Pause a source or exclude subdirectories without losing the index. |
 | [People](people.md) | Group faces locally, correct matches and find photos of specific people. |
 

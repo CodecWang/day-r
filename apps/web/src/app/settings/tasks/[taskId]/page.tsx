@@ -13,7 +13,7 @@ import { TaskDetails, TaskProgress, TaskStatus, useTaskActivity } from '@/compon
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { api } from '@/lib/api';
-import { isTaskActive, taskHints, taskLabels } from '@/lib/task-state';
+import { isTaskActive, needsAcknowledgement, taskHints, taskLabels } from '@/lib/task-state';
 
 export default function TaskDetailPage() {
   const { taskId } = useParams<{ taskId: string }>();
@@ -23,12 +23,10 @@ export default function TaskDetailPage() {
     queryKey: ['tasks', 'detail', taskId],
     queryFn: ({ signal }) => api.taskById(taskId, signal),
     staleTime: 0,
-    refetchInterval: (query) =>
-      !query.state.error && (!query.state.data || isTaskActive(query.state.data)) ? 1500 : false,
   });
   const task = query.data;
   useEffect(() => {
-    if (task && !isTaskActive(task)) acknowledgeTasks([task.taskId]);
+    if (task && !isTaskActive(task) && !needsAcknowledgement(task)) acknowledgeTasks([task.taskId]);
   }, [task, notifications, acknowledgeTasks]);
   return (
     <section aria-labelledby="task-detail-title" className="flex flex-col gap-6">
@@ -56,6 +54,16 @@ export default function TaskDetailPage() {
           <CardContent className="flex flex-col gap-6">
             <TaskProgress task={task} />
             <TaskDetails task={task} />
+            {needsAcknowledgement(task) &&
+              notifications.some((item) => item.taskId === task.taskId) && (
+                <Button
+                  className="self-start rounded-full"
+                  variant="outline"
+                  onClick={() => acknowledgeTasks([task.taskId])}
+                >
+                  {t('markTaskRead')}
+                </Button>
+              )}
           </CardContent>
         </Card>
       )}

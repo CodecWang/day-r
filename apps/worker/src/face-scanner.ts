@@ -63,6 +63,7 @@ export function createFaceScanner(
   config: StorageConfig,
   logger: WorkerLogger,
   stopping: () => boolean,
+  publish?: () => Promise<void>,
 ) {
   return async () => {
     const state = await db.faceIndex.findUnique({ where: { id: 1 } });
@@ -88,6 +89,7 @@ export function createFaceScanner(
     const type = 'face-recognition';
     let installed = false;
     let taskId: string | undefined;
+    let lastEvent = 0;
     try {
       if (state.uninstall) {
         const { uninstallFaceModels } = await import('./face-engine.ts');
@@ -130,6 +132,7 @@ export function createFaceScanner(
       });
       if (!task) return;
       taskId = task.taskId;
+      await publish?.();
       const { openFaceEngine } = await import('./face-engine.ts');
       const engine = await openFaceEngine(config.appDataRoot, model, state.download);
       installed = true;
@@ -210,12 +213,11 @@ export function createFaceScanner(
                   occupied.add(personId);
                   if (box.quality >= 0.9) index?.add(personId, { vector, quality: box.quality });
                 }
-                await tx.faceEmbedding.create({
-                  data: {
-                    faceId,
-                    model,
-                    vector: new Uint8Array(Float32Array.from(vector).buffer),
-                  },
+                const bytes = new Uint8Array(Float32Array.from(vector).buffer);
+                await tx.faceEmbedding.upsert({
+                  where: { faceId_model: { faceId, model } },
+                  create: { faceId, model, vector: bytes },
+                  update: { vector: bytes },
                 });
               }
               await tx.faceScan.create({
@@ -235,6 +237,7 @@ export function createFaceScanner(
                 data: {
                   processed: task.processed,
                   failed: task.failed,
+                  ...(!detected && task.failed === 1 && { errorCode: 'faces', errorItem: photoId }),
                   success: task.success,
                   skipped: task.skipped,
                   updatedAt: new Date(),
@@ -243,6 +246,10 @@ export function createFaceScanner(
               return true;
             });
             if (!current) return;
+            if (Date.now() - lastEvent >= 750) {
+              lastEvent = Date.now();
+              await publish?.();
+            }
           }
         }
         if (stopping()) return;
@@ -316,10 +323,17 @@ export function createFaceScanner(
         if (updated.count)
           await tx.queueTask.updateMany({
             where: { type, status: { in: ['running', 'pending'] } },
-            data: { status: 'failed', updatedAt: new Date() },
+            data: {
+              status: 'failed',
+              errorCode: 'faceEngine',
+              errorItem: null,
+              updatedAt: new Date(),
+            },
           });
       });
       throw error;
+    } finally {
+      if (taskId || state.busy) await publish?.();
     }
   };
 }

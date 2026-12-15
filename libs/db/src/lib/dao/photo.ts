@@ -107,12 +107,19 @@ export function createPhotoDao(
       });
     },
 
-    async findByPhotoId(photoId: string) {
+    async findByPhotoId(photoId: string, prioritizePreview = false) {
       const files = await visibleFiles(client);
-      return client.photo.findUnique({
+      const photo = await client.photo.findUnique({
         where: { photoId, PhotoFile: { some: files } },
         include: { ...photoDetailsInclude, PhotoFile: { where: files } },
       });
+      if (prioritizePreview && photo && photo.previewVersion < 1 && !photo.previewRequestedAt) {
+        await client.photo.updateMany({
+          where: { photoId, previewVersion: { lt: 1 }, previewRequestedAt: null },
+          data: { previewRequestedAt: new Date() },
+        });
+      }
+      return photo;
     },
 
     async list(options: PhotoListOptions = {}) {

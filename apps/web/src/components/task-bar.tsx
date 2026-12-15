@@ -14,7 +14,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { taskLabels } from '@/lib/task-state';
+import { needsAcknowledgement, taskLabels } from '@/lib/task-state';
 import { cn } from '@/lib/utils';
 import type { TaskDto } from '@day-r/dto';
 
@@ -61,7 +61,8 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
   const titleRef = useRef<HTMLHeadingElement>(null);
   const t = useTranslations();
   const activity = useTaskActivity();
-  const tasks = activity.data?.tasks ?? [];
+  // The activity API returns oldest first, including the database ID tie-breaker.
+  const tasks = [...(activity.data?.tasks ?? [])].reverse();
   const [open, setOpen] = useState(false);
   const [retained, setRetained] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -71,7 +72,11 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
   const reducedMotion = useReducedMotion();
   const results = [
     ...new Map([...viewed, ...activity.notifications].map((task) => [task.taskId, task])).values(),
-  ];
+  ]
+    .reverse()
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const issues = results.filter(needsAcknowledgement);
+  const { acknowledgeTasks } = activity;
   const status = activity.isError
     ? 'error'
     : results.some((task) => task.status === 'failed')
@@ -104,12 +109,14 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
         open={open}
         onOpenChange={(value) => {
           setOpen(value);
+          // Keep the snapshot through the closing morph, including arrivals while open.
+          setViewed(results.slice().reverse());
+          acknowledgeTasks(
+            results.filter((task) => !needsAcknowledgement(task)).map((task) => task.taskId),
+          );
           if (value) {
             onOpen();
             setRetained(true);
-          } else {
-            setViewed(results);
-            activity.acknowledgeTasks(results.map((task) => task.taskId));
           }
         }}
       >
@@ -206,6 +213,19 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
           {results.map((task) => (
             <TaskLinkCard key={task.taskId} task={task} />
           ))}
+          {issues.length > 0 && (
+            <DialogClose asChild>
+              <Button
+                variant="outline"
+                className="rounded-full"
+                onClick={() => {
+                  acknowledgeTasks(issues.map((task) => task.taskId));
+                }}
+              >
+                {t('readTaskIssues', { count: issues.length })}
+              </Button>
+            </DialogClose>
+          )}
           <DialogClose asChild>
             <Button asChild variant="outline" className="rounded-full">
               <Link href="/settings/tasks">{t('viewTaskCenter')}</Link>

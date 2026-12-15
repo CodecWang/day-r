@@ -21,6 +21,18 @@ on case-sensitive filesystems.
 
 ## Building
 
+To show task failure details on an existing installation, back up the database
+and apply [add-task-errors.sql](prisma/changes/add-task-errors.sql) once before
+regenerating Prisma and deploying API and worker. This is separate from the
+incremental ingestion upgrade; fresh schemas include both. Existing task history
+has no recorded cause and retains the generic error message.
+
+Before deploying incremental ingestion, stop API and worker, back up the
+database, apply [add-ingestion.sql](prisma/changes/add-ingestion.sql) once
+to existing installations and regenerate Prisma. Fresh schemas already include
+these fields. The first scan verifies existing files without fingerprints;
+outdated preview versions are filled by background maintenance.
+
 Before deploying album dates and featured covers, back up the database,
 resolve duplicate album titles, and apply
 [`prisma/changes/add-album-details.sql`](./prisma/changes/add-album-details.sql)
@@ -159,7 +171,7 @@ Before deploying these fields, back up the database and apply
 once using your database administration tool, then regenerate the Prisma client.
 Like the attribute change below, this is additive SQL, not a new Prisma Migrate
 history. Do not blindly rerun DDL after a failure. Deploy API, worker and web
-together; use Settings > Content sources > Update capture metadata to backfill
+together; use Settings > Tasks > Advanced maintenance to manually backfill
 old photos. Database schema generation alone does not apply this SQL.
 
 ## Original file details
@@ -167,8 +179,8 @@ old photos. Database schema generation alone does not apply this SQL.
 Back up the database and apply
 [`prisma/changes/add-original-metadata.sql`](./prisma/changes/add-original-metadata.sql)
 once before deploying. Regenerate the Prisma client, rebuild `db`, and deploy
-the worker, API and web together. Run Settings > Content sources > Update
-capture metadata to backfill older photos without regenerating thumbnails.
+the worker, API and web together. The worker automatically backfills outdated
+metadata without regenerating thumbnails.
 Version 2 stores original byte length (`Photo.fileSize`) and orientation-corrected
 pixel dimensions (`Photo.width`, `Photo.height`) per content hash. They remain
 null until extraction succeeds. Names come from `PhotoFile.fileName` (see
@@ -176,12 +188,16 @@ below); uploads stored under a hash use that on-disk name.
 
 ## Photo search
 
-Before deploying, back up the database and apply
-[`prisma/changes/add-photo-search.sql`](./prisma/changes/add-photo-search.sql)
-once with your database administration tool. Regenerate the Prisma client,
-rebuild `db`, and deploy the API, worker, and web together. The virtual column
-derives filenames from existing and new file records; originals do not need
-to be rescanned.
+The PhotoFile DAO stores the basename on every write. Fresh databases need
+only the schema above. For existing databases, stop the worker, back up the
+database and check `SHOW CREATE TABLE PhotoFile`. If `fileName` is a virtual
+generated column, replace it with a writable column first:
+`ALTER TABLE PhotoFile DROP COLUMN fileName, ADD COLUMN fileName VARCHAR(255) NULL;`
+For a normal nullable column, skip that step. Apply
+[`prisma/changes/require-photo-filename.sql`](./prisma/changes/require-photo-filename.sql)
+before pushing the new schema. It backfills existing filenames without a
+rescan and makes the column required. Regenerate the Prisma client, rebuild
+`db`, and restart the API and worker with the updated code.
 The API matches literal substrings of filenames and tag names, never directory
 names. Album titles are searched separately for suggestions.
 

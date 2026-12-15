@@ -16,14 +16,18 @@ import {
   StorageAccessError,
 } from '@day-r/queue';
 
-import { collectImages, eligible, missingFiles } from './files.ts';
+import { eligible } from './files.ts';
 import {
   createImageProcessor,
+  hashOriginal,
+  storeUpload,
   ImageInputError,
   readImageMetadata,
   type WorkerLogger,
 } from './image.ts';
 import type { WorkerRepository } from './repository.ts';
+import { fileStamp, scanFiles, verifyStamp } from './scan.ts';
+import { taskErrorCode, taskIssue } from './task-error.ts';
 
 export function createProcessor(
   repository: WorkerRepository,
@@ -63,6 +67,7 @@ export function createProcessor(
     }
 
     const counts: IngestionResult = { total: 0, processed: 0, success: 0, failed: 0, skipped: 0 };
+    let issue: ReturnType<typeof taskIssue> | undefined;
     try {
       const sourcePaths =
         data.type === 'upload'
@@ -75,27 +80,61 @@ export function createProcessor(
       const assertSources = () =>
         repository.library.assertSources(sourcePaths, data.sourceVersions);
       const selected = await repository.library.exclusive(assertSources);
-      if (data.type === 'metadata-refresh') {
-        const candidates = await repository.metadataCandidates(selected.map(({ id }) => id));
+      if (data.type === 'metadata-refresh' || data.type === 'preview') {
+        const ids = selected.map(({ id }) => id);
+        const candidates =
+          data.type === 'preview'
+            ? await repository.previewCandidates(ids, !!data.force)
+            : await repository.metadataCandidates(ids, data.force);
         counts.total = candidates.length;
         await repository.updateTask(data.taskId, { ...counts, status: 'running' });
-        for (const photo of candidates) {
+        let lastProgress = 0;
+        const remaining = new Map(candidates.map((photo) => [photo.photoId, photo]));
+        const order = remaining.keys();
+        while (remaining.size) {
+          const requested =
+            data.type === 'preview' && remaining.size > 1
+              ? (await repository.requestedPreviews()).find((id) => remaining.has(id))
+              : undefined;
+          const next = requested ?? order.next().value;
+          const photo = next && remaining.get(next);
+          if (!photo) throw new Error('Maintenance candidate missing from work list');
+          remaining.delete(photo.photoId);
           try {
-            const updated = await repository.library.exclusive(async () => {
+            const update = async () => {
               await assertSources();
-              let metadata: Awaited<ReturnType<typeof readImageMetadata>> | undefined;
               const errors: unknown[] = [];
               for (const { filePath } of photo.PhotoFile) {
                 try {
                   if (!selected.some((source) => eligible(source, filePath)))
                     throw new ImageInputError('Metadata source is no longer configured');
                   const directory = await resolveStorageDirectory(storageConfig, dirname(filePath));
-                  metadata = await readImageMetadata(
-                    join(directory, basename(filePath)),
-                    photo.hash,
-                    logger,
-                  );
-                  break;
+                  const file = join(directory, basename(filePath));
+                  const stamp = await fileStamp(file);
+                  const publish: Array<() => Promise<void>> = [];
+                  if (data.type === 'preview') {
+                    const hash = await hashOriginal(file);
+                    if (hash !== photo.hash) throw new ImageInputError('Original hash changed');
+                    const image = await prepareImage(file, undefined, {
+                      hash: photo.hash,
+                      defer: (fn) => publish.push(fn),
+                    });
+                    return await repository.library.exclusive(async () => {
+                      await assertSources();
+                      await resolveStorageDirectory(storageConfig, directory);
+                      await verifyStamp(file, stamp);
+                      for (const write of publish) await write();
+                      return repository.savePreviews(photo.photoId, image);
+                    });
+                  }
+                  const metadata = await readImageMetadata(file, photo.hash, logger);
+                  return await repository.library.exclusive(async () => {
+                    await assertSources();
+                    await verifyStamp(file, stamp);
+                    return data.force
+                      ? repository.saveMetadata(photo.photoId, photo.hash, metadata, true)
+                      : repository.saveMetadata(photo.photoId, photo.hash, metadata);
+                  });
                 } catch (error) {
                   if (!(error instanceof ImageInputError) && !(error instanceof StorageAccessError))
                     throw error;
@@ -103,29 +142,43 @@ export function createProcessor(
                   logger.warn(error, `Metadata source could not be read: ${filePath}`);
                 }
               }
-              if (!metadata)
-                throw new ImageInputError(`No readable original for ${photo.photoId}`, {
-                  cause: new AggregateError(errors),
-                });
-              await assertSources();
-              return repository.saveMetadata(photo.photoId, photo.hash, metadata);
-            });
+              throw new ImageInputError(`No readable original for ${photo.photoId}`, {
+                cause: new AggregateError(errors),
+              });
+            };
+            const updated = await update();
             if (updated) counts.success++;
             else counts.skipped++;
           } catch (error) {
             if (!(error instanceof ImageInputError)) throw error;
             counts.failed++;
-            logger.error(error, `Metadata refresh failed: ${photo.photoId}`);
+            issue ??= taskIssue(
+              error,
+              data.type === 'preview' ? 'preview' : 'metadata',
+              photo.photoId,
+            );
+            logger.error(
+              error,
+              `${data.type === 'preview' ? 'Preview generation' : 'Metadata refresh'} failed: ${photo.photoId}`,
+            );
           }
           counts.processed++;
-          await repository.updateTask(data.taskId, counts);
-          await context.progress({ ...counts });
+          if (Date.now() - lastProgress >= 750 || counts.processed === counts.total) {
+            lastProgress = Date.now();
+            await repository.updateTask(data.taskId, { ...counts });
+            await context.progress({ ...counts });
+          }
+          if (counts.processed % 32 === 0) await cleanup();
         }
         await assertSources();
+        const pending = await cleanup();
         await repository.updateTask(data.taskId, {
+          ...issue,
           status:
             counts.failed === 0
-              ? 'completed'
+              ? pending
+                ? 'partial'
+                : 'completed'
               : counts.failed === counts.total
                 ? 'failed'
                 : 'partial',
@@ -154,78 +207,83 @@ export function createProcessor(
       );
       if (targetDirectory && !sources.some((source) => eligible(source, targetDirectory)))
         throw new SourceChangedError('Upload target is no longer eligible');
-      const directories = sources.map(({ path }) => path);
       const appData = await resolveDataDirectory(storageConfig);
-      const scan =
-        data.type === 'scan'
-          ? await collectImages(directories, [
-              appData,
-              ...sources.flatMap(({ path, exclusions }) =>
-                exclusions.map((item) => resolveWithin(path, item)),
-              ),
-            ])
-          : null;
-      const uploadDir = resolveWithin(paths.uploads, data.taskId);
-      const files = scan
-        ? scan.files
-        : data.type === 'upload'
-          ? data.files.map((file) => resolveWithin(uploadDir, file.path))
-          : [];
-      counts.total = files.length;
-      await repository.updateTask(data.taskId, counts);
-
-      for (const file of files) {
-        try {
-          const result = await repository.library.exclusive(async () => {
-            await assertSources();
-            const source = sources.find((source) => eligible(source, targetDirectory ?? file));
-            if (!source) throw new SourceChangedError('File is no longer eligible');
-            await source.checkIdentity();
-            await resolveStorageDirectory(
-              storageConfig,
-              targetDirectory ?? dirname(file),
-              !!targetDirectory,
-            );
-            const image = await prepareImage(file, targetDirectory);
-            await assertSources();
-            await source.checkIdentity();
-            return repository.saveImage(image, data.type === 'upload' ? data.albumIds : [], {
-              sourceId: source.id,
-              relativePath: relative(source.path, image.filePath).split(sep).join('/'),
-            });
-          });
-          if (result.created) counts.success++;
-          else counts.skipped++;
-        } catch (error) {
-          if (!(error instanceof ImageInputError)) throw error;
-          counts.failed++;
-          logger.error(error, `Image import failed: ${file}`);
-        }
-        await cleanup();
-        counts.processed++;
-        await repository.updateTask(data.taskId, counts);
-        await context.progress({ ...counts });
-      }
-
-      if (scan && counts.failed === 0) {
-        await repository.library.exclusive(async () => {
-          await assertSources();
-          const absent = await missingFiles(
-            sources,
-            repository,
-            appData,
-            data.type === 'scan' && data.confirmEmpty,
-          );
-          for (const source of sources) await source.checkIdentity();
-          await repository.library.reconcile(sourcePaths, absent, data.sourceVersions);
-        });
+      let scanStats: Awaited<ReturnType<typeof scanFiles>> | undefined;
+      if (data.type === 'scan') {
+        scanStats = await scanFiles(
+          data,
+          sources,
+          appData,
+          storageConfig,
+          repository,
+          logger,
+          context,
+          counts,
+          cleanup,
+        );
       } else {
+        if (!targetDirectory) throw new SourceChangedError('Upload target is unavailable');
+        const uploadDir = resolveWithin(paths.uploads, data.taskId);
+        const files = data.files.map((file) => resolveWithin(uploadDir, file.path));
+        counts.total = files.length;
+        await repository.updateTask(data.taskId, counts);
+
+        for (const [index, file] of files.entries()) {
+          try {
+            const stamp = await fileStamp(file);
+            const hash = await hashOriginal(file);
+            const publish: Array<() => Promise<void>> = [];
+            const prepared = (await repository.hasPhoto(hash))
+              ? { hash }
+              : await prepareImage(file, undefined, {
+                  hash,
+                  basic: true,
+                  defer: (fn) => publish.push(fn),
+                });
+            const result = await repository.library.exclusive(async () => {
+              await assertSources();
+              const source = sources.find((source) => eligible(source, targetDirectory));
+              if (!source) throw new SourceChangedError('File is no longer eligible');
+              await source.checkIdentity();
+              await resolveStorageDirectory(storageConfig, targetDirectory, true);
+              await verifyStamp(file, stamp);
+              const filePath = await storeUpload(file, targetDirectory, hash);
+              await verifyStamp(file, stamp);
+              await assertSources();
+              await source.checkIdentity();
+              for (const write of publish) await write();
+              const image = { ...prepared, filePath, fingerprint: await fileStamp(filePath) };
+              return repository.saveImage(image, data.albumIds, {
+                sourceId: source.id,
+                relativePath: relative(source.path, image.filePath).split(sep).join('/'),
+              });
+            });
+            if (result.created) counts.success++;
+            else counts.skipped++;
+          } catch (error) {
+            if (!(error instanceof ImageInputError)) throw error;
+            counts.failed++;
+            issue ??= taskIssue(error, 'image', data.files[index].name);
+            logger.error(error, `Image import failed: ${file}`);
+          }
+          await cleanup();
+          counts.processed++;
+          await repository.updateTask(data.taskId, counts);
+          await context.progress({ ...counts });
+        }
+
         await assertSources();
       }
 
       const status =
         counts.failed === 0 ? 'completed' : counts.failed === counts.total ? 'failed' : 'partial';
-      await repository.updateTask(data.taskId, { ...counts, status });
+      await repository.updateTask(data.taskId, {
+        ...counts,
+        ...scanStats,
+        ...issue,
+        phase: null,
+        status,
+      });
 
       if (data.type === 'upload' && status === 'completed') {
         await repository.library.scheduleUploadDeletion(data.taskId);
@@ -240,8 +298,11 @@ export function createProcessor(
       const stale = error instanceof SourceChangedError;
       if (!stale) await cleanup();
       try {
+        const retry = !stale && context.attempt < context.maxAttempts;
+        const errorCode = taskErrorCode(error);
         await repository.updateTask(data.taskId, {
-          status: !stale && context.attempt < context.maxAttempts ? 'pending' : 'failed',
+          status: retry ? 'pending' : 'failed',
+          ...(!retry && errorCode && { errorCode }),
         });
       } catch (statusError) {
         throw new AggregateError([error, statusError], 'Import and task status update both failed');

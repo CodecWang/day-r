@@ -32,6 +32,7 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
         photoId,
         sourceId,
         relativePath: `${photoId}.jpg`,
+        fileName: `${photoId}.jpg`,
         filePath: `${path}/${photoId}.jpg`,
       })),
     });

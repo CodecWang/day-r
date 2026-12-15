@@ -36,11 +36,11 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
     {
       label: 'settingsLibrary',
       items: [
-        { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
         { title: 'contentSources', href: '/settings/sources', icon: FolderOpen },
-        { title: 'tagManagement', href: '/settings/tags', icon: Tags },
-        { title: 'recognition.title', href: '/settings/people', icon: UsersRound },
         { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
+        { title: 'recognition.title', href: '/settings/people', icon: UsersRound },
+        { title: 'tagManagement', href: '/settings/tags', icon: Tags },
+        { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
       ],
     },
   ] as const;

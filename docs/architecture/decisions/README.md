@@ -23,3 +23,4 @@ and link the ADR to that report. A later benchmark does not silently change an
 accepted decision.
 
 - [2026-12-11: Photo-preview compression benchmark](../benchmarks/2026-12-11-photo-preview-compression.md)
+- [2026-12-15: Incremental ingestion and time to browse](../benchmarks/2026-12-15-ingestion.md)

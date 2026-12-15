@@ -3,7 +3,7 @@
 Nx-generated backend library shared by API producers and the worker.
 
 - BullMQ 6 with its explicit node-redis adapter; no global Redis singleton.
-- `ingestionJobSchema`: validated scan/upload payloads with bounded uploads,
+- `ingestionJobSchema`: validated scan, upload, preview and metadata jobs with bounded uploads,
   absolute scan roots, required host `targetDir`, and server-generated staging IDs.
 - `createIngestionQueue`: fail-fast API producer, stable `taskId` job IDs.
 - `createIngestionWorker`: sequential consumer with retry-attempt context and
@@ -20,7 +20,10 @@ Nx-generated backend library shared by API producers and the worker.
 Factories require an error logger and return explicit `ready` / `close` methods.
 API and worker must use the same Redis URL and storage paths.
 Scan jobs carry configured paths; workers validate them against their own allowlist.
-The queue is named `photo-ingestion`, with the fixed prefix `day-r`.
+Scans use `photo-ingestion`, uploads use `photo-uploads`, and preview and
+metadata jobs use `photo-maintenance`, all with the fixed prefix `day-r`.
+The separate workers allow uploads during long scans. Redis Pub/Sub sends
+task invalidations to the API; database snapshots remain authoritative.
 Separate deployments must use separate Redis instances or logical databases.
 If upgrading from a custom prefix, drain that queue before switching both
 API and worker; existing jobs are not migrated automatically.

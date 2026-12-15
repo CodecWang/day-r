@@ -12,6 +12,7 @@ import {
 } from './contracts.js';
 
 const queueName = 'photo-ingestion';
+const lanes = [queueName, 'photo-uploads', 'photo-maintenance'] as const;
 const queuePrefix = 'day-r';
 
 // The database owns progress. Redis only wakes the scanner, never stores face data.
@@ -76,29 +77,35 @@ export function createIngestionQueue(
   onError: (error: Error) => void,
 ): IngestionQueue {
   const redis = connection(config, false, onError);
-  const queue = new Queue<IngestionJob, IngestionResult, IngestionJob['type']>(queueName, {
-    connection: redis.client,
-    prefix: queuePrefix,
-    defaultJobOptions: {
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 1000 },
-      removeOnComplete: { age: 86400, count: 1000 },
-      removeOnFail: { age: 604800, count: 1000 },
-    },
-  });
-  queue.on('error', onError);
+  const queues = lanes.map(
+    (name) =>
+      new Queue<IngestionJob, IngestionResult, IngestionJob['type']>(name, {
+        connection: redis.client,
+        prefix: queuePrefix,
+        defaultJobOptions: {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+          removeOnComplete: { age: 86400, count: 1000 },
+          removeOnFail: { age: 604800, count: 1000 },
+        },
+      }),
+  );
+  for (const queue of queues) queue.on('error', onError);
   return {
     async add(data) {
       const payload = ingestionJobSchema.parse(data);
+      const queue = queues[payload.type === 'scan' ? 0 : payload.type === 'upload' ? 1 : 2];
       await queue.add(payload.type, payload, { jobId: payload.taskId });
       return { jobId: payload.taskId };
     },
     async ready() {
-      await queue.waitUntilReady();
+      await Promise.all(queues.map((queue) => queue.waitUntilReady()));
+      await queues[0].setGlobalConcurrency(1);
+      await queues[2].setGlobalConcurrency(1);
     },
     async close() {
       try {
-        await queue.close();
+        await Promise.all(queues.map((queue) => queue.close()));
       } finally {
         await redis.close();
       }
@@ -112,25 +119,28 @@ export function createIngestionWorker(
   onError: (error: Error) => void,
 ) {
   const redis = connection(config, true, onError);
-  const worker = new Worker<IngestionJob, IngestionResult, IngestionJob['type']>(
-    queueName,
-    (job) =>
-      processor(ingestionJobSchema.parse(job.data), {
-        attempt: job.attemptsMade + 1,
-        maxAttempts: job.opts.attempts ?? 1,
-        progress: (value) => job.updateProgress(value),
-      }),
-    { connection: redis.client, prefix: queuePrefix, concurrency: 1 },
+  const workers = lanes.map(
+    (name) =>
+      new Worker<IngestionJob, IngestionResult, IngestionJob['type']>(
+        name,
+        (job) =>
+          processor(ingestionJobSchema.parse(job.data), {
+            attempt: job.attemptsMade + 1,
+            maxAttempts: job.opts.attempts ?? 1,
+            progress: (value) => job.updateProgress(value),
+          }),
+        { connection: redis.client, prefix: queuePrefix, concurrency: 1 },
+      ),
   );
-  worker.on('error', onError);
+  for (const worker of workers) worker.on('error', onError);
   return {
-    worker,
+    workers,
     async ready() {
-      await worker.waitUntilReady();
+      await Promise.all(workers.map((worker) => worker.waitUntilReady()));
     },
     async close() {
       try {
-        await worker.close();
+        await Promise.all(workers.map((worker) => worker.close()));
       } finally {
         await redis.close();
       }

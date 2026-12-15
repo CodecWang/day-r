@@ -45,7 +45,7 @@ export const faceSettingsSchema = z.strictObject({
 });
 export const faceActionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('enable'), model: faceModelSchema, download: z.boolean() }),
-  z.strictObject({ action: z.enum(['disable', 'clear', 'retry', 'uninstall']) }),
+  z.strictObject({ action: z.enum(['disable', 'clear', 'retry', 'rebuild', 'uninstall']) }),
 ]);
 export const personActionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('rename'), name: z.string().trim().min(1).max(64) }),

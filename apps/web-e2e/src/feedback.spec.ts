@@ -28,7 +28,7 @@ test('task card playground is only available during development', async ({ page 
     return;
   }
   await expect(page.getByRole('heading', { level: 1, name: /扫描卡片预览/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /扫描目录 [A-I] ·/ })).toHaveCount(9);
+  await expect(page.getByRole('button', { name: /索引照片 [A-I] ·/ })).toHaveCount(9);
 });
 
 test('feedback playground is only available during development', async ({ page }) => {

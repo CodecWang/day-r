@@ -161,7 +161,7 @@ export function createPhotoService(database: Database) {
 
     async findByPhotoId(photoId: string): Promise<PhotoDetailDto> {
       const [photo, sources, people] = await Promise.all([
-        database.daos.photo.findByPhotoId(photoId),
+        database.daos.photo.findByPhotoId(photoId, true),
         database.library.sources(),
         database.people.forPhoto(photoId),
       ]);

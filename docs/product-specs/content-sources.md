@@ -4,7 +4,7 @@ Settings → Content sources lists each configured root, its enabled switch,
 last successful scan and actions to add an ignored subdirectory, scan or remove
 the source. Ignored subdirectories appear as removable chips with struck-through
 paths and no separate heading or count. Long paths wrap within the chips and directory picker, keeping actions
-reachable. New roots are enabled but not automatically scanned.
+reachable. New roots are enabled and picked up by the worker unless automatic scanning is disabled.
 Saving any configuration change refreshes affected views without queuing work.
 
 ## Scope
@@ -15,7 +15,7 @@ the root itself, traversal, duplicates and overlapping exclusions. Ignore
 entire subtrees, not string prefixes (`temp` does not match `temp-backup`).
 There are no globs, individual file rules or separate display-only rules.
 
-| Change | Immediately after saving | Next manual scan |
+| Change | Immediately after saving | Next automatic or manual scan |
 | --- | --- | --- |
 | Disable | Hide indexed files; retain settings and index | Skip root |
 | Enable | Restore eligible indexed files | Discover changes |

@@ -1,4 +1,4 @@
-import { ChevronDown, RefreshCw, ScanFace, ScanLine, Upload } from 'lucide-react';
+import { ChevronDown, Images, RefreshCw, ScanFace, ScanLine, Upload } from 'lucide-react';
 import { AnimatePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
@@ -15,6 +15,7 @@ import styles from './task-card.module.css';
 
 const icons = {
   scan: ScanLine,
+  preview: Images,
   upload: Upload,
   'metadata-refresh': RefreshCw,
   'face-recognition': ScanFace,
@@ -62,6 +63,9 @@ export function TaskHistoryPanel({
 
 function TaskCounts({ task }: { task: TaskDto }) {
   const t = useTranslations();
+  if (isTaskActive(task) && task.phase === 'discovering')
+    return `${t('taskDiscovering')} · ${t('taskFilesProcessed', { count: task.processed })}`;
+  if (isTaskActive(task) && task.phase === 'reconciling') return t('taskReconciling');
   if (task.status === 'completed') return t('taskFilesProcessed', { count: task.processed });
   if (task.status === 'partial') {
     if (task.failed === 0) return t('taskCleanupIncomplete', { count: task.processed });

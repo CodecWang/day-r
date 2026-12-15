@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Folder, RefreshCw, ScanLine, Trash2, X } from 'lucide-react';
+import { Folder, ScanLine, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
@@ -87,15 +87,8 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
       return client.invalidateQueries({ queryKey: ['tasks'] });
     },
   });
-  const refresh = useMutation({
-    mutationFn: api.refreshMetadata,
-    onSuccess: () => {
-      notify.info('metadata', t('metadataRefreshSubmitted'));
-      return client.invalidateQueries({ queryKey: ['tasks'] });
-    },
-  });
-  const refreshing = activity.data?.tasks.some((task) => task.type === 'metadata-refresh');
-  const busy = save.isPending || scan.isPending || refresh.isPending;
+  const scanning = activity.data?.tasks.some((task) => task.type === 'scan');
+  const busy = save.isPending || scan.isPending;
 
   return (
     <section
@@ -168,7 +161,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                     <IconButton
                       label={t('scanSourceLabel', { path })}
                       aria-busy={scan.isPending && scan.variables?.[0] === path}
-                      disabled={busy || !enabled}
+                      disabled={busy || scanning || !enabled}
                       onClick={() => scan.mutate([path])}
                     >
                       <ActionIcon
@@ -228,30 +221,13 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
           icon={ScanLine}
           busy={scan.isPending && !scan.variables}
           className="rounded-full"
-          disabled={busy || !hasEnabled}
+          disabled={busy || scanning || !hasEnabled}
           onClick={() => scan.mutate(undefined)}
         >
           {t('scanAllSources')}
         </ActionButton>
       </div>
       <ErrorNotice error={scan.error} />
-      <div className="flex flex-col items-start gap-3">
-        <p id="metadata-refresh-hint" className="text-sm text-muted-foreground">
-          {t('metadataRefreshTaskHint')}
-        </p>
-        <ActionButton
-          variant="outline"
-          icon={RefreshCw}
-          busy={refresh.isPending}
-          className="rounded-full"
-          aria-describedby="metadata-refresh-hint"
-          disabled={busy || refreshing || !hasEnabled}
-          onClick={() => refresh.mutate()}
-        >
-          {t('metadataRefreshAction')}
-        </ActionButton>
-        <ErrorNotice error={refresh.error} />
-      </div>
       {cleanupPending > 0 && (
         <Alert
           variant={cleanupError ? 'error' : 'warning'}

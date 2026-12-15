@@ -59,7 +59,10 @@ pnpm exec nx serve api
   sources. Skip ignored directories before enumeration, managed application data
   and symlinks. Originals are never moved or deleted. Check the storage allowlist
   and source IDs and revisions before processing. Stale jobs stop without retrying.
-  Record each file's source ID and slash-separated relative path.
+  Record each file's source ID, slash-separated relative path, byte size and
+  nanosecond mtime. Skip unchanged originals unless deep verification is
+  requested. See [background work](../../docs/product-specs/background-work.md)
+  and [automation settings](../../docs/storage.md) for scheduling and safeguards.
 - **Upload:** stream files to application-data `uploads/<taskId>/<randomId>` in
   the API, then persist originals as `<content-hash>.<format>` directly in the
   explicitly requested `targetDir`. The worker rechecks that this source path is
@@ -68,11 +71,12 @@ pnpm exec nx serve api
   and never become filesystem paths. Existing destination files are not
   overwritten; retries reuse only a regular file with matching content.
 - **Deduplication:** MD5 matches the existing 32-character database hash column.
-  Duplicate content reuses a photo, records additional file locations, repairs
-  EXIF/thumbnails and keeps the original photo's dates. MD5 is an indexing key,
+  Duplicate content reuses a photo, records additional file locations and
+  keeps the original photo's dates. MD5 is an indexing key,
   not a security integrity guarantee.
-- **Images:** auto-orient using EXIF, generate `sm` (256), `md` (1024) and `lg`
-  (2048) WebP bounding boxes without enlargement, and a 4x3 BlurHash. Decode
+- **Images:** auto-orient using EXIF, generate `sm` (320) and a 4x3 BlurHash.
+  The `preview` job completes AVIF tiers `md` (640), `lg` (1280) and `xl`
+  (2560) without enlargement. Decode
   input is limited to 100 million pixels. Animated images use the first frame.
   HEIC/HEIF support depends on the installed Sharp/libvips decoder.
 - **Metadata:** original byte length and orientation-corrected pixel dimensions
@@ -90,7 +94,7 @@ pnpm exec nx serve api
   are preserved on duplicates and metadata refresh.
 - **Face recognition:** when enabled and not blocked by a model error, completed
   and partially successful scans and uploads schedule a separate `face-recognition`
-  task. The `photo-faces` queue processes outstanding photos locally, resuming
+  task only with outstanding work. The `photo-faces` queue processes photos locally, resuming
   from MySQL after interruptions. Only visible copies are eligible. A run with
   no new work completes with zero items. Visibility changes alone do not start work.
   See [People](../../docs/product-specs/people.md) for model installation.

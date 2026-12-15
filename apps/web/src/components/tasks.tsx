@@ -16,6 +16,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
 import { api } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
+import { watchTasks } from '@/lib/task-events';
 import { isTaskActive, taskPercentage } from '@/lib/task-state';
 import { cn } from '@/lib/utils';
 import type { TaskDto } from '@day-r/dto';
@@ -47,11 +48,23 @@ import {
 import { useNotify } from './ui/sonner';
 
 function useActivityQuery(cursor: { current: string | undefined }) {
+  const client = useQueryClient();
+  const [connected, setConnected] = useState(false);
+  useEffect(
+    () =>
+      watchTasks(setConnected, () => {
+        const queryKey = ['tasks', 'activity'];
+        if (client.isFetching({ queryKey })) return false;
+        void client.invalidateQueries({ queryKey });
+        return true;
+      }),
+    [client],
+  );
   return useQuery({
     queryKey: ['tasks', 'activity'],
     queryFn: ({ signal }) => api.taskActivity(cursor.current, signal),
     refetchInterval: (query) =>
-      query.state.error ? false : query.state.data?.tasks.length ? 1500 : 5000,
+      connected && !query.state.error ? 30000 : query.state.data?.tasks.length ? 1500 : 5000,
     staleTime: 0,
   });
 }
@@ -65,6 +78,8 @@ const TaskActivityContext = createContext<TaskActivity | null>(null);
 export function TaskProvider({ children }: { children: React.ReactNode }) {
   const cursorRef = useRef<string | undefined>(undefined);
   const seenRef = useRef(new Set<string>());
+  const activeRef = useRef(new Set<string>());
+  const lastRefreshRef = useRef(0);
   const query = useActivityQuery(cursorRef);
   const client = useQueryClient();
   const notifications = useAppStore((state) => state.taskNotifications);
@@ -72,7 +87,29 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const acknowledgeTasks = useAppStore((state) => state.acknowledgeTasks);
   useEffect(() => {
     if (!query.data) return;
-    const key = (task: TaskDto) => `${task.taskId}:${task.updatedAt}`;
+    const active = query.data.tasks;
+    for (const task of active) {
+      client.setQueryData(['tasks', 'detail', task.taskId], task);
+      if (!activeRef.current.has(task.taskId)) {
+        void client.invalidateQueries({ queryKey: ['tasks', 'history', task.type] });
+      }
+    }
+    activeRef.current = new Set(active.map((task) => task.taskId));
+    if (
+      active.some(
+        (task) =>
+          ['scan', 'upload', 'preview'].includes(task.type) &&
+          (task.success > 0 || task.updated > 0),
+      ) &&
+      Date.now() - lastRefreshRef.current > 2000
+    ) {
+      lastRefreshRef.current = Date.now();
+      void client.invalidateQueries({ queryKey: ['photos'] }, { cancelRefetch: false });
+      if (active.some((task) => task.type === 'preview')) {
+        void client.invalidateQueries({ queryKey: ['photo'] }, { cancelRefetch: false });
+      }
+    }
+    const key = (task: TaskDto) => `${task.taskId}:${task.updatedAt}:${task.status}`;
     const newResults = query.data.finished.filter((task) => !seenRef.current.has(key(task)));
     if (cursorRef.current !== undefined && newResults.length) {
       notifyTasks(newResults);
@@ -95,7 +132,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       ]);
     }
     cursorRef.current = query.data.completionCursor;
-    for (const task of query.data.finished) seenRef.current.add(key(task));
+    seenRef.current = new Set(query.data.finished.map(key));
   }, [query.data, client, notifyTasks]);
   return (
     <TaskActivityContext value={{ ...query, notifications, acknowledgeTasks }}>
@@ -154,19 +191,29 @@ export function TaskUpdatedAt({ task }: { task: TaskDto }) {
   );
 }
 
-export function TaskProgress({ task }: { task: Pick<TaskDto, 'status' | 'processed' | 'total'> }) {
+export function TaskProgress({
+  task,
+}: {
+  task: Pick<TaskDto, 'status' | 'processed' | 'total'> & { phase?: string | null };
+}) {
   const t = useTranslations();
   const percentage = taskPercentage(task);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
         <span className="font-medium">
-          {percentage === null
-            ? t(isTaskActive(task) ? 'taskPreparing' : 'taskProgressUnavailable')
-            : `${percentage}%`}
+          {task.phase === 'discovering' && isTaskActive(task)
+            ? t('taskDiscovering')
+            : task.phase === 'reconciling' && isTaskActive(task)
+              ? t('taskReconciling')
+              : percentage === null
+                ? t(isTaskActive(task) ? 'taskPreparing' : 'taskProgressUnavailable')
+                : `${percentage}%`}
         </span>
         <span className="text-muted-foreground">
-          {t('taskProgress', { processed: task.processed, total: task.total })}
+          {task.total === 0
+            ? t('taskFilesProcessed', { count: task.processed })
+            : t('taskProgress', { processed: task.processed, total: task.total })}
         </span>
       </div>
       {(percentage !== null || isTaskActive(task)) && (
@@ -201,9 +248,28 @@ export function TaskDetails({ task }: { task: TaskDto }) {
   return (
     <div className="flex flex-col gap-4">
       <dl className="grid grid-cols-2 gap-3 text-xs">
-        {(['success', 'failed', 'skipped'] as const).map((key) => (
+        {(task.type === 'scan'
+          ? ([
+              'success',
+              'unchanged',
+              'duplicates',
+              'updated',
+              'failed',
+              'removed',
+              'skipped',
+            ] as const)
+          : (['success', 'failed', 'skipped'] as const)
+        ).map((key) => (
           <div key={key} className="flex flex-col gap-1">
-            <dt className="text-muted-foreground">{t(key)}</dt>
+            <dt className="text-muted-foreground">
+              {t(
+                task.type === 'scan' && key === 'success'
+                  ? 'taskNew'
+                  : task.type === 'scan' && key === 'skipped'
+                    ? 'taskExisting'
+                    : key,
+              )}
+            </dt>
             <dd>{format.number(task[key])}</dd>
           </div>
         ))}
@@ -218,12 +284,16 @@ export function TaskDetails({ task }: { task: TaskDto }) {
           </div>
         ))}
       </dl>
+      {task.type === 'scan' && (
+        <p className="text-xs text-muted-foreground">{t('scanCountsHint')}</p>
+      )}
       {task.status === 'partial' && task.failed === 0 && (
         <Alert variant="warning">{t('cleanupIncomplete')}</Alert>
       )}
       {(task.status === 'failed' || (task.status === 'partial' && task.failed > 0)) && (
         <Alert variant={task.status === 'partial' ? 'warning' : 'error'}>
-          {t('taskFailureHint')}
+          {task.errorCode ? t(`taskErrors.${task.errorCode}`) : t('taskFailureHint')}
+          {task.errorItem && <p>{t('taskErrorExample', { item: task.errorItem })}</p>}
         </Alert>
       )}
     </div>

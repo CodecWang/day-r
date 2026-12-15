@@ -28,6 +28,7 @@ import {
 } from './image.ts';
 import { createProcessor } from './processor.ts';
 import type { WorkerRepository } from './repository.ts';
+import { fileStamp } from './scan.ts';
 
 describe('image ingestion', () => {
   let directory: string;
@@ -95,10 +96,123 @@ describe('image ingestion', () => {
         .fn<WorkerRepository['saveImage']>()
         .mockResolvedValue({ photoId: 'photo001', created: true, obsoleteThumbnails: [] }),
       filesWithin: vi.fn<WorkerRepository['filesWithin']>().mockResolvedValue([]),
+      lookupFiles: vi.fn<WorkerRepository['lookupFiles']>().mockResolvedValue([]),
+      hasPhoto: vi.fn<WorkerRepository['hasPhoto']>().mockResolvedValue(false),
+      requestedPreviews: vi.fn<WorkerRepository['requestedPreviews']>().mockResolvedValue([]),
+      invalidatePreviews: vi.fn<WorkerRepository['invalidatePreviews']>().mockResolvedValue(),
+      deferMissing: vi.fn<WorkerRepository['deferMissing']>().mockResolvedValue([]),
+      previewCandidates: vi.fn<WorkerRepository['previewCandidates']>().mockResolvedValue([]),
+      savePreviews: vi.fn<WorkerRepository['savePreviews']>().mockResolvedValue(true),
       metadataCandidates: vi.fn<WorkerRepository['metadataCandidates']>().mockResolvedValue([]),
       saveMetadata: vi.fn<WorkerRepository['saveMetadata']>().mockResolvedValue(true),
     };
   }
+
+  it('skips unchanged originals and verifies content without decoding on deep scans', async () => {
+    const file = await image();
+    const hash = await hashFile(file);
+    const media = join(directory, 'media');
+    const prepared = await createImageProcessor(media, logger)(file);
+    const repo = repository();
+    vi.mocked(repo.lookupFiles).mockResolvedValue([
+      {
+        filePath: file,
+        sourceId: root.id,
+        missingSince: null,
+        ...(await fileStamp(file)),
+        Photo: { hash, Thumbnail: prepared.thumbnails },
+      },
+    ]);
+    const run = createProcessor(repo, { appDataRoot: media, storageDirs: [directory] }, logger);
+    const job = {
+      type: 'scan',
+      sourceVersions,
+      taskId: 'task0001',
+      photoDirs: [directory],
+    } as const;
+    const context = { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() };
+    await expect(run({ ...job, photoDirs: [directory] }, context)).resolves.toMatchObject({
+      skipped: 1,
+    });
+    expect(repo.hasPhoto).not.toHaveBeenCalled();
+    expect(repo.saveImage).not.toHaveBeenCalled();
+    expect(repo.invalidatePreviews).not.toHaveBeenCalled();
+    await rm(join(media, 'thumbnails', prepared.thumbnails[0].filePath));
+    vi.mocked(repo.hasPhoto).mockResolvedValue(true);
+    await run({ ...job, photoDirs: [directory], deep: true }, context);
+    expect(repo.hasPhoto).not.toHaveBeenCalled();
+    expect(repo.invalidatePreviews).toHaveBeenCalledWith(hash);
+    expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
+    expect(repo.saveImage).not.toHaveBeenCalled();
+    vi.mocked(repo.lookupFiles).mockResolvedValue([
+      {
+        filePath: file,
+        sourceId: root.id,
+        missingSince: null,
+        ...(await fileStamp(file)),
+        Photo: { hash: '0'.repeat(32), Thumbnail: prepared.thumbnails },
+      },
+    ]);
+    await run({ ...job, photoDirs: [directory], deep: true }, context);
+    expect(repo.hasPhoto).toHaveBeenCalledWith(hash);
+    expect(repo.saveImage).toHaveBeenCalledOnce();
+  });
+
+  it('publishes only the basic tier on import and fills larger previews separately', async () => {
+    const file = join(directory, 'large.png');
+    await sharp({ create: { width: 700, height: 350, channels: 3, background: 'red' } })
+      .png()
+      .toFile(file);
+    const repo = repository();
+    const run = createProcessor(
+      repo,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    );
+    const job = { sourceVersions, taskId: 'task0001', photoDirs: [directory] };
+    const context = { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() };
+    await run({ ...job, type: 'scan' }, context);
+    expect(repo.saveImage).toHaveBeenCalledWith(
+      expect.objectContaining({ thumbnails: [expect.objectContaining({ type: 'sm' })] }),
+      [],
+      expect.anything(),
+    );
+    vi.mocked(repo.previewCandidates).mockResolvedValue([
+      { photoId: 'photo001', hash: await hashFile(file), PhotoFile: [{ filePath: file }] },
+    ]);
+    await run({ ...job, type: 'preview', taskId: 'task0002' }, context);
+    expect(vi.mocked(repo.savePreviews).mock.calls[0][1].thumbnails.map((t) => t.width)).toEqual([
+      320, 640, 700,
+    ]);
+    expect(repo.saveImage).toHaveBeenCalledOnce();
+  });
+
+  it('defers automatic removals and never accepts an empty source automatically', async () => {
+    const file = await image();
+    const repo = repository();
+    const missing = join(directory, 'missing.jpg');
+    vi.mocked(repo.filesWithin).mockResolvedValue([{ filePath: file }, { filePath: missing }]);
+    const run = createProcessor(
+      repo,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    );
+    const job = {
+      type: 'scan' as const,
+      sourceVersions,
+      taskId: 'task0001',
+      photoDirs: [directory],
+      automatic: true,
+      confirmEmpty: true,
+    };
+    const context = { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() };
+    await run(job, context);
+    expect(repo.deferMissing).toHaveBeenCalledWith([missing]);
+    expect(repo.library.reconcile).toHaveBeenCalledWith([directory], [], sourceVersions);
+    await rm(file);
+    await expect(run(job, context)).rejects.toThrow('All indexed files');
+    expect(repo.library.reconcile).toHaveBeenCalledOnce();
+  });
 
   it('keeps the camera clock when inferring instants through a DST gap or overlap', () => {
     expect(captureTime('2026:03:08 02:30:00', undefined, 'America/New_York')).toEqual({
@@ -198,7 +312,11 @@ describe('image ingestion', () => {
     expect(repo.library.reconcile).not.toHaveBeenCalled();
     expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
     expect(await readdir(directory)).toEqual(['image.png']);
-    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', { status: 'partial' });
+    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', {
+      status: 'partial',
+      errorCode: 'metadata',
+      errorItem: 'photo002',
+    });
     expect(logger.error).toHaveBeenCalledWith(
       expect.any(Error),
       'Metadata refresh failed: photo002',
@@ -226,7 +344,11 @@ describe('image ingestion', () => {
     );
     expect(result.failed).toBe(1);
     expect(repo.saveMetadata).not.toHaveBeenCalled();
-    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', { status: 'failed' });
+    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', {
+      status: 'failed',
+      errorCode: 'metadata',
+      errorItem: 'photo001',
+    });
   });
 
   it('completes an empty metadata update without reading or rewriting photos', async () => {
@@ -444,7 +566,10 @@ describe('image ingestion', () => {
       ),
     ).rejects.toMatchObject({ name: 'UnrecoverableError' });
     expect(repo.library.assertSources).toHaveBeenLastCalledWith([directory], sourceVersions);
-    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', { status: 'failed' });
+    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', {
+      status: 'failed',
+      errorCode: 'sourceChanged',
+    });
     expect(repo.library.pending).not.toHaveBeenCalled();
     expect(repo.library.reconcile).not.toHaveBeenCalled();
   });

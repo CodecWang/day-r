@@ -77,6 +77,8 @@ All resource endpoints are under `/api/v1`.
 | DELETE | `/photos`                             | Delete photo database records by `{ photoIds }`           |
 | POST   | `/photos/scan`                        | Scan all sources or an explicit configured subset; returns 202 |
 | POST   | `/photos/metadata-refresh`            | Update outdated capture metadata of indexed photos; returns 202 |
+| POST   | `/photos/preview`                     | Complete outdated photo previews; returns 202 |
+| GET    | `/photos/tasks/events`                | SSE change signals; refresh the activity snapshot |
 | GET    | `/photos/tasks?type=face-recognition` | List recognition runs, including completed and cancelled work |
 | GET    | `/people/settings`                    | Read model state and cumulative coverage |
 | POST   | `/people/settings`                    | Enable or switch a model, retry, disable, clear or uninstall |
@@ -163,6 +165,8 @@ Photo details include the full file path for viewing and copying only when
 the file is under a configured content source. Unmatched paths are null.
 Internal numeric IDs, content hash fields and thumbnail paths are not returned.
 EXIF details include nullable `exposureTime` (seconds) and `fNumber`.
+`POST /photos/preview` and `POST /photos/metadata-refresh` accept `{"force":true}`
+for a full rebuild of that derived data. Without it, only outdated data is processed.
 `POST /photos/metadata-refresh` accepts no body (or `{}`), requires configured
 content sources and queues only a metadata update, not a scan. Track it through
 `GET /photos/tasks/:taskId`, activity, or task lists with `type=metadata-refresh`.
@@ -261,6 +265,7 @@ curl -X POST http://127.0.0.1:1225/api/v1/photos/upload \
 ```
 
 With no request body (or `{}`), scanning includes every enabled source except ignored subtrees.
+Use `{"deep":true}` to verify original hashes even for unchanged file fingerprints.
 To scan a subset, send `{ "photoDirs": ["/absolute/path/to/photos"] }`.
 Each entry must exactly match a configured content source; arbitrary subpaths
 cannot bypass source selection. Empty subsets and unknown fields return 400.

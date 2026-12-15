@@ -69,7 +69,11 @@ export function createPeopleService(db: PrismaClient) {
           where: { type: 'face-recognition', status: { in: ['pending', 'running'] } },
           data: { status: 'cancelled', updatedAt: new Date() },
         });
-        if (action.action === 'enable' || action.action === 'retry') {
+        if (
+          action.action === 'enable' ||
+          action.action === 'retry' ||
+          action.action === 'rebuild'
+        ) {
           await tx.queueTask.create({
             data: { taskId: randomBytes(6).toString('base64url'), type: 'face-recognition' },
           });
@@ -85,10 +89,16 @@ export function createPeopleService(db: PrismaClient) {
               busy: true,
             },
           });
-        } else if (action.action === 'retry') {
+        } else if (action.action === 'retry' || action.action === 'rebuild') {
           if (!state.enabled) throw new BadRequestError('Enable recognition before retrying');
+          if (action.action === 'rebuild' && (state.busy || state.model !== state.active))
+            throw new BadRequestError('Finish model setup before rebuilding recognition');
           await tx.faceScan.deleteMany({
-            where: { model: state.model, failed: true, Photo: await visiblePhotos(tx) },
+            where: {
+              model: state.model,
+              ...(action.action === 'retry' && { failed: true }),
+              Photo: await visiblePhotos(tx),
+            },
           });
           await tx.faceIndex.update({ where: { id: 1 }, data: { error: null, busy: true } });
         } else {

@@ -10,6 +10,7 @@ import {
   resolveWithin,
   type IngestionJob,
   type IngestionQueue,
+  type createTaskSubscriber,
 } from '@day-r/queue';
 
 import type { Database } from '../database.ts';
@@ -18,6 +19,8 @@ import type { StorageService } from './storage.ts';
 
 export interface IngestionOptions {
   queue: IngestionQueue;
+  publish?: () => Promise<void>;
+  listen?: ReturnType<typeof createTaskSubscriber>['listen'];
   daos: Pick<ReturnType<typeof createDaos>, 'queueTask' | 'thumbnail'>;
 }
 
@@ -36,11 +39,18 @@ export function createIngestionService(
       taskId: task.taskId,
       type: task.type,
       status: task.status,
+      ...(task.errorCode && { errorCode: task.errorCode }),
+      ...(task.errorItem && { errorItem: task.errorItem }),
       total: task.total,
       processed: task.processed,
       success: task.success,
       failed: task.failed,
       skipped: task.skipped,
+      phase: task.phase,
+      unchanged: task.unchanged,
+      duplicates: task.duplicates,
+      updated: task.updated,
+      removed: task.removed,
       createdAt: task.createdAt.toISOString(),
       updatedAt: task.updatedAt.toISOString(),
     });
@@ -64,8 +74,10 @@ export function createIngestionService(
       const { jobId } = await options.queue.add(data);
       return { taskId: data.taskId, jobId };
     } catch (error) {
-      await tasks.update(data.taskId, { status: 'failed' });
+      await tasks.update(data.taskId, { status: 'failed', errorCode: 'queue' });
       throw new ServiceUnavailableError('Task could not be queued', { cause: error });
+    } finally {
+      void options.publish?.();
     }
   }
   return {
@@ -80,6 +92,9 @@ export function createIngestionService(
 
     async activity(since?: string) {
       const observedAt = new Date();
+      // QueueTask.updatedAt has second precision; don't skip a first completion
+      // committed later in the same second as an empty baseline.
+      observedAt.setMilliseconds(0);
       const status = { in: ['completed', 'partial', 'failed', 'cancelled'] };
       let boundary = since ? new Date(since) : undefined;
       if (!boundary) {
@@ -106,19 +121,23 @@ export function createIngestionService(
       };
     },
 
-    async refreshMetadata(): Promise<TaskAccepted> {
+    async maintain(type: 'metadata-refresh' | 'preview', force?: boolean): Promise<TaskAccepted> {
       const configured = await scope();
       const taskId = randomBytes(6).toString('base64url');
-      await tasks.create({ taskId, type: 'metadata-refresh' });
-      return enqueue({ type: 'metadata-refresh', taskId, ...configured });
+      await tasks.create({ taskId, type });
+      return enqueue({ type, taskId, ...configured, force });
     },
 
-    async scan(selectedDirs?: string[], confirmEmpty = false): Promise<TaskAccepted> {
+    async scan(
+      selectedDirs?: string[],
+      confirmEmpty = false,
+      deep?: boolean,
+    ): Promise<TaskAccepted> {
       const configured = await scope(selectedDirs);
       await storage.validatePhotoDirs(configured.photoDirs, false);
       const taskId = randomBytes(6).toString('base64url');
       await tasks.create({ taskId, type: 'scan' });
-      return enqueue({ type: 'scan', taskId, ...configured, confirmEmpty });
+      return enqueue({ type: 'scan', taskId, ...configured, confirmEmpty, deep });
     },
 
     async upload(

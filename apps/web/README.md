@@ -98,7 +98,7 @@ container network. Existing MySQL/Redis connection ports are unchanged.
   attach to that album. Each group of three or more albums has one manual
   showcase; use arrows, swipe, or the left/right keys to switch featured
   albums. Every album remains in the chronological grid.
-- Upload submission and scan task polling, progress/counts, partial/failure
+- Upload submission and SSE task updates with fallback polling, progress/counts, partial/failure
   states, and cache invalidation when a task finishes. Task IDs survive reloads;
   failed polling has an explicit retry. Dismiss finished/unavailable tasks.
 - Content-source management with API-backed browsing within deployment storage
@@ -121,8 +121,9 @@ container network. Existing MySQL/Redis connection ports are unchanged.
   updates during dragging and shows one value when the thumbs coincide, without
   redundant fixed endpoint captions.
   Date filtering retains calendar inputs.
-- Settings > Content sources includes Update capture metadata for older indexed
-  photos. Task center has a separate capture-metadata card; progress, failures
+- Settings > Tasks > Advanced maintenance includes capture metadata updates
+  for older indexed photos. Metadata history appears on the left while expanded
+  or during an active update; progress, failures
   and completion use the shared task bar. No previews or originals are rewritten.
 
 ## State and UI

@@ -193,6 +193,18 @@ export default function ExplorePage() {
           retry={() => void settings.refetch()}
         />
       )}
+      {settings.data?.enabled === false && (
+        <EmptyState
+          illustration="cat"
+          heading="h2"
+          title={t('people.disabledTitle')}
+          description={t('people.disabledHint')}
+        >
+          <Button asChild className="rounded-full">
+            <Link href="/settings/people">{t('people.openSettings')}</Link>
+          </Button>
+        </EmptyState>
+      )}
       {settings.data?.enabled && (
         <Suspense fallback={<PeopleSkeleton />}>
           <People settings={settings.data} />

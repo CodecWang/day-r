@@ -17,7 +17,7 @@ vi.mock('./face-engine.ts', () => ({
 
 const url = process.env['WORKER_PEOPLE_TEST_DATABASE_URL'];
 it.skipIf(!url)(
-  'tracks a separate face task per ingestion, not per idle poll or metadata update',
+  'only schedules recognition for visible photos missing a model result',
   async () => {
     if (!url || !new URL(url).pathname.endsWith('/worker_people_test')) {
       throw new Error('Use a disposable worker_people_test database');
@@ -65,10 +65,16 @@ it.skipIf(!url)(
             modifiedTime: new Date(),
             PhotoFile: {
               create: [
-                { sourceId: source.id, filePath: path, relativePath: 'sample.jpg' },
+                {
+                  sourceId: source.id,
+                  filePath: path,
+                  fileName: 'sample.jpg',
+                  relativePath: 'sample.jpg',
+                },
                 {
                   sourceId: source.id,
                   filePath: join(root, 'temp', 'other.jpg'),
+                  fileName: 'other.jpg',
                   relativePath: 'temp/other.jpg',
                 },
               ],
@@ -81,13 +87,13 @@ it.skipIf(!url)(
         });
         await ingest('hidden01', 'scan');
         await scan();
-        expect(await tasks()).toMatchObject([{ status: 'completed', total: 0 }]);
+        expect(await tasks()).toHaveLength(0);
         await db.contentSource.update({
           where: { id: source.id },
           data: { enabled: true, revision: { increment: 1 } },
         });
         await scan();
-        expect(await tasks()).toHaveLength(1);
+        expect(await tasks()).toHaveLength(0);
         expect(await repository.metadataCandidates([source.id])).toMatchObject([
           { PhotoFile: [{ filePath: path }] },
         ]);
@@ -98,9 +104,7 @@ it.skipIf(!url)(
         await scan();
         await scan();
         expect(await tasks()).toMatchObject([
-          { status: 'completed', total: 0, processed: 0 },
           { status: 'completed', total: 1, processed: 1, skipped: 1 },
-          { status: 'completed', total: 0, processed: 0 },
         ]);
         await db.faceScan.deleteMany();
         detect.mockImplementationOnce(async () => {

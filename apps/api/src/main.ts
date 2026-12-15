@@ -5,7 +5,12 @@ import Fastify from 'fastify';
 import { z } from 'zod';
 
 import { createDaos, PrismaClient, utcDatabaseUrl } from '@day-r/db';
-import { createIngestionQueue, storageEnvSchema } from '@day-r/queue';
+import {
+  createIngestionQueue,
+  createTaskPublisher,
+  createTaskSubscriber,
+  storageEnvSchema,
+} from '@day-r/queue';
 
 import { app } from './app/app.ts';
 import { createDatabase } from './app/database.ts';
@@ -28,9 +33,12 @@ async function main() {
   const queue = createIngestionQueue({ redisUrl: config.REDIS_URL }, (error) =>
     server.log.error(error, 'Queue Redis error'),
   );
+  const onEventError = (error: Error) => server.log.warn(error, 'Task notifications unavailable');
+  const publisher = createTaskPublisher(config.REDIS_URL, onEventError);
+  const subscriber = createTaskSubscriber(config.REDIS_URL, onEventError);
   server.addHook('onClose', async () => {
     try {
-      await queue.close();
+      await Promise.all([queue.close(), publisher.close(), subscriber.close()]);
     } finally {
       await prisma.$disconnect();
     }
@@ -47,10 +55,17 @@ async function main() {
 
   try {
     await queue.ready();
+    void publisher.ready().catch(onEventError);
+    void subscriber.ready().catch(onEventError);
     await server.register(app, {
       database: createDatabase(prisma),
       storage: config.storage,
-      ingestion: { queue, daos: createDaos(prisma) },
+      ingestion: {
+        queue,
+        daos: createDaos(prisma),
+        publish: publisher.publish,
+        listen: subscriber.listen,
+      },
     });
     await server.listen({ host: config.HOST, port: config.API_PORT });
     if (process.env.NX_READY_SIGNAL_SOCKET) {

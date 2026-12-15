@@ -2,11 +2,37 @@ import { z } from 'zod';
 
 import { idSchema, paginationDtoSchema, paginationSchema } from './common.js';
 
-export const taskTypeSchema = z.enum(['scan', 'upload', 'metadata-refresh', 'face-recognition']);
+export const taskTypeSchema = z.enum([
+  'scan',
+  'upload',
+  'preview',
+  'face-recognition',
+  'metadata-refresh',
+]);
 
 export const taskParamsSchema = z.strictObject({ taskId: idSchema });
 export const taskAcceptedSchema = z.strictObject({ taskId: idSchema, jobId: idSchema });
+const taskErrorSchema = z.enum([
+  'queue',
+  'sourceChanged',
+  'storage',
+  'permission',
+  'noSpace',
+  'missing',
+  'massRemoval',
+  'image',
+  'metadata',
+  'preview',
+  'faces',
+  'faceEngine',
+  'pathLength',
+  'uploadConflict',
+  'database',
+]);
+export type TaskErrorCode = z.infer<typeof taskErrorSchema>;
 export const taskDtoSchema = z.strictObject({
+  errorCode: taskErrorSchema.optional(),
+  errorItem: z.string().max(255).optional(),
   taskId: idSchema,
   type: taskTypeSchema,
   status: z.enum(['pending', 'running', 'completed', 'partial', 'failed', 'cancelled']),
@@ -15,6 +41,11 @@ export const taskDtoSchema = z.strictObject({
   success: z.number().int().nonnegative(),
   failed: z.number().int().nonnegative(),
   skipped: z.number().int().nonnegative(),
+  phase: z.string().nullable().default(null),
+  unchanged: z.number().int().nonnegative().default(0),
+  duplicates: z.number().int().nonnegative().default(0),
+  updated: z.number().int().nonnegative().default(0),
+  removed: z.number().int().nonnegative().default(0),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -48,8 +79,10 @@ export const scanBodySchema = z
   .strictObject({
     photoDirs: photoDirectoriesSchema.optional(),
     confirmEmpty: z.boolean().optional(),
+    deep: z.boolean().optional(),
   })
   .nullish();
+export const maintenanceBodySchema = z.strictObject({ force: z.boolean().optional() }).nullish();
 
 export type TaskDto = z.infer<typeof taskDtoSchema>;
 export type TaskAccepted = z.infer<typeof taskAcceptedSchema>;

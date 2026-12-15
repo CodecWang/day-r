@@ -6,6 +6,7 @@ import type { SourceRecord } from '@day-r/db';
 import { containsPath, resolveWithin } from '@day-r/queue';
 
 import type { WorkerRepository } from './repository.ts';
+import { TaskFailure } from './task-error.ts';
 
 const imageExtensions = new Set([
   '.jpg',
@@ -28,7 +29,7 @@ export function eligible(source: SourceRecord, path: string) {
   );
 }
 
-export async function collectImages(directories: string[], excludedDirectories: string[] = []) {
+export async function imageRoots(directories: string[]) {
   const canonical = [
     ...new Set(await Promise.all(directories.map((directory) => realpath(directory)))),
   ].sort((a, b) => a.length - b.length);
@@ -38,18 +39,26 @@ export async function collectImages(directories: string[], excludedDirectories: 
         .slice(0, index)
         .some((parent) => directory.startsWith(parent.endsWith(sep) ? parent : parent + sep)),
   );
-  const files: string[] = [];
-  async function visit(directory: string) {
+  return roots;
+}
+
+export async function* discoverImages(roots: string[], excludedDirectories: string[]) {
+  async function* visit(directory: string): AsyncGenerator<string> {
     if (excludedDirectories.some((parent) => containsPath(parent, directory))) return;
     const entries = await opendir(directory);
     for await (const entry of entries) {
       const path = resolveWithin(directory, entry.name);
-      if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile() && imageExtensions.has(extname(entry.name).toLowerCase()))
-        files.push(path);
+      if (entry.isDirectory()) yield* visit(path);
+      else if (entry.isFile() && imageExtensions.has(extname(entry.name).toLowerCase())) yield path;
     }
   }
-  for (const root of roots) await visit(root);
+  for (const root of roots) yield* visit(root);
+}
+
+export async function collectImages(directories: string[], excludedDirectories: string[] = []) {
+  const roots = await imageRoots(directories);
+  const files: string[] = [];
+  for await (const file of discoverImages(roots, excludedDirectories)) files.push(file);
   return { roots, files };
 }
 
@@ -58,6 +67,8 @@ export async function missingFiles(
   repository: WorkerRepository,
   appDataRoot: string,
   confirmEmpty = false,
+  seen?: ReadonlySet<string>,
+  automatic = false,
 ) {
   const missing: string[] = [];
   for (const source of sources) {
@@ -69,6 +80,7 @@ export async function missingFiles(
     const absent: string[] = [];
     const checked = new Set<string>();
     for (const { filePath } of records) {
+      if (seen?.has(filePath)) continue;
       try {
         // Do not follow a formerly indexed directory that became a symlink.
         let path = root;
@@ -91,8 +103,14 @@ export async function missingFiles(
       }
     }
     if (records.length > 0 && absent.length === records.length && !confirmEmpty)
-      throw new Error(
+      throw new TaskFailure(
+        'missing',
         'All indexed files in a source are missing; verify the mount and rescan with confirmEmpty',
+      );
+    if (automatic && absent.length >= 10 && absent.length >= records.length / 4)
+      throw new TaskFailure(
+        'massRemoval',
+        'Large disappearance detected; verify storage and scan manually',
       );
     await access(root, constants.R_OK | constants.X_OK);
     missing.push(...absent);

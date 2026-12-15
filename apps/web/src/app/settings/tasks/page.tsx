@@ -1,20 +1,38 @@
 'use client';
 
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { ChevronRight, History } from 'lucide-react';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  ChevronDown,
+  ChevronRight,
+  History,
+  Images,
+  RefreshCw,
+  ScanFace,
+  ScanLine,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import { ConfirmDialog } from '@/components/album-dialogs';
 import { EmptyState, EmptyText, ErrorNotice } from '@/components/feedback';
 import { InfiniteScroll } from '@/components/infinite-scroll';
-import { SectionSkeleton } from '@/components/loading';
+import { ActionButton, SectionSkeleton } from '@/components/loading';
 import { TaskCard } from '@/components/task-card';
 import { TaskStatus, TaskUpdatedAt, useTaskActivity } from '@/components/tasks';
+import { Button } from '@/components/ui/button';
 import { CardContent } from '@/components/ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { useNotify } from '@/components/ui/sonner';
+import { useFaceAction, useFaceSettings } from '@/hooks/use-people';
 import { api, nextPageOffset } from '@/lib/api';
 import { taskLabels, taskPercentage } from '@/lib/task-state';
-import { taskTypeSchema, type TaskDto } from '@day-r/dto';
+import type { TaskDto } from '@day-r/dto';
+
+const taskColumns = [
+  ['scan', 'upload', 'metadata-refresh'],
+  ['preview', 'face-recognition'],
+] as const;
 
 function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
   const t = useTranslations();
@@ -27,11 +45,12 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
     initialPageParam: 0,
     getNextPageParam: nextPageOffset,
     staleTime: 0,
-    refetchInterval: (query) => (open && active.length && !query.state.error ? 1500 : false),
   });
   const records = [
     ...new Map(
-      history.data?.pages.flatMap((page) => page.tasks).map((task) => [task.taskId, task]),
+      history.data?.pages
+        .flatMap((page) => page.tasks)
+        .map((task) => [task.taskId, active.find((item) => item.taskId === task.taskId) ?? task]),
     ).values(),
   ];
   const latest = active.at(-1) ?? history.data?.pages[0]?.tasks[0];
@@ -106,9 +125,109 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
   );
 }
 
+function RetryFaces() {
+  const t = useTranslations();
+  const settings = useFaceSettings();
+  const retry = useFaceAction();
+  const activity = useTaskActivity();
+  if (settings.isError)
+    return <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />;
+  if (!settings.data?.enabled) return null;
+  const busy =
+    !activity.isSuccess ||
+    activity.data.tasks.some((task) => task.type === 'face-recognition') ||
+    settings.data.busy;
+  return (
+    <>
+      <ActionButton
+        variant="outline"
+        className="rounded-full"
+        icon={ScanFace}
+        busy={retry.isPending}
+        disabled={busy || (!settings.data.error && !settings.data.failed)}
+        onClick={() => retry.mutate({ action: 'retry' })}
+      >
+        {t('retryFaces')}
+      </ActionButton>
+      <ConfirmDialog
+        morphFrom="shell"
+        label={t('rebuildFaces')}
+        description={t('rebuildFacesHint', { count: settings.data.total })}
+        disabled={busy || retry.isPending || settings.data.active !== settings.data.model}
+        action={() => retry.mutateAsync({ action: 'rebuild' })}
+      />
+      <ErrorNotice error={retry.error} />
+    </>
+  );
+}
+
+const actions = {
+  scan: { type: 'scan', label: 'scanAllSources', icon: ScanLine, run: () => api.scan() },
+  deep: { type: 'scan', label: 'deepScan', icon: ScanLine, run: () => api.scan(undefined, true) },
+  preview: {
+    type: 'preview',
+    label: 'rebuildPreviews',
+    icon: Images,
+    run: () => api.maintain('preview', true),
+  },
+  backfill: {
+    type: 'metadata-refresh',
+    label: 'metadataRefreshAction',
+    icon: RefreshCw,
+    run: () => api.maintain('metadata-refresh', false),
+  },
+  reread: {
+    type: 'metadata-refresh',
+    label: 'rereadMetadata',
+    icon: RefreshCw,
+    run: () => api.maintain('metadata-refresh', true),
+  },
+} as const;
+
 export default function TasksPage() {
   const t = useTranslations();
   const activity = useTaskActivity();
+  const client = useQueryClient();
+  const notify = useNotify();
+  const [advanced, setAdvanced] = useState(false);
+  const showMetadata =
+    advanced || activity.data?.tasks.some((task) => task.type === 'metadata-refresh');
+  const submit = useMutation({
+    mutationFn: (name: keyof typeof actions) => actions[name].run(),
+    onSuccess: () => notify.info('maintenance', t('maintenanceSubmitted')),
+    onSettled: () => client.invalidateQueries({ queryKey: ['tasks'] }),
+  });
+  function action(name: keyof typeof actions) {
+    const { type, label, icon } = actions[name];
+    const disabled =
+      submit.isPending ||
+      !activity.isSuccess ||
+      activity.data.tasks.some((task) => task.type === type);
+    if (name === 'preview' || name === 'deep' || name === 'reread')
+      return (
+        <ConfirmDialog
+          key={name}
+          morphFrom="shell"
+          label={t(label)}
+          disabled={disabled}
+          description={t('maintenanceConfirm')}
+          action={() => submit.mutateAsync(name)}
+        />
+      );
+    return (
+      <ActionButton
+        key={name}
+        variant="outline"
+        className="rounded-full"
+        icon={icon}
+        busy={submit.isPending && submit.variables === name}
+        disabled={disabled}
+        onClick={() => submit.mutate(name)}
+      >
+        {t(label)}
+      </ActionButton>
+    );
+  }
   return (
     <section aria-labelledby="tasks-title" className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
@@ -118,11 +237,41 @@ export default function TasksPage() {
         <p className="text-sm text-muted-foreground">{t('taskCenterHint')}</p>
       </header>
       <ErrorNotice error={activity.error} retry={() => void activity.refetch()} />
+      <Collapsible open={advanced} onOpenChange={setAdvanced}>
+        <div className="flex flex-wrap items-center gap-2">
+          {action('scan')}
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" className="rounded-full">
+              {t('advancedMaintenance')}
+              <ChevronDown
+                data-icon="inline-end"
+                className="transition-transform in-aria-expanded:rotate-180 motion-reduce:transition-none"
+              />
+            </Button>
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent>
+          <div className="flex flex-col gap-3 pt-4">
+            <p className="text-sm text-muted-foreground">{t('maintenanceHint')}</p>
+            <div className="flex flex-wrap gap-2">
+              {action('deep')}
+              {action('preview')}
+              <RetryFaces />
+            </div>
+            <p className="text-sm text-muted-foreground">{t('metadataRefreshTaskHint')}</p>
+            <div className="flex flex-wrap gap-2">
+              {action('backfill')}
+              {action('reread')}
+            </div>
+          </div>
+        </CollapsibleContent>
+        <ErrorNotice error={submit.error} />
+      </Collapsible>
       <div className="flex flex-wrap items-start gap-4">
-        {[0, 1].map((column) => (
-          <div key={column} className="flex min-w-0 grow basis-80 flex-col gap-4">
-            {taskTypeSchema.options
-              .filter((_, index) => index % 2 === column)
+        {taskColumns.map((column) => (
+          <div key={column[0]} className="flex min-w-0 grow basis-80 flex-col gap-4">
+            {column
+              .filter((type) => type !== 'metadata-refresh' || showMetadata)
               .map((type) => (
                 <TaskTypeCard key={type} type={type} />
               ))}

@@ -153,10 +153,15 @@ for document scrolling with manually calculated toolbar transforms.
 
 ### Explicit Dialog Origins
 
-- `DialogContent` accepts `morphFrom="toolbar"`, `morphFrom="shell"`, or
-  `morphFrom="tasks"`. Without
-  an explicit origin it remains a normal dialog; there is no implicit Shell
-  fallback when a toolbar anchor is absent.
+- For new top-level dialogs, explicitly select the supported bar containing
+  the trigger: `morphFrom="toolbar"`, `morphFrom="tasks"` or `morphFrom="shell"`.
+  For triggers outside a supported bar, default to `morphFrom="shell"` at the
+  call site. This is a design default, not implicit anchor inheritance.
+- If the intended anchor is unavailable, detached or cannot be measured
+  before opening, use a regular centered dialog without a morph. Do not
+  switch origins just because focus moved into the dialog. Keep keyboard
+  focus inside while open and return it to the trigger or a stable fallback
+  when closing. Nested dialogs retain the explicit exceptions below.
 - Toolbar operations keep their nearest `ActionToolbar` origin and top-right
   placement. Gallery layout/sort panels and viewer add-to-album/delete panels
   align their right edge with the actual toolbar bounds, including when a
@@ -178,7 +183,8 @@ for document scrolling with manually calculated toolbar transforms.
   their toolbar origin and align with its actual bounds when filters shift it.
   Defer album-list refresh until the delete panel has
   morphed closed. Source-directory selection and source removal also use the
-  Shell bar, as do Explore person editors and the confirmation for clearing face data in Settings.
+  Shell bar, as do Explore person editors, task center maintenance confirmations
+  and the confirmation for clearing face data in Settings.
   Person details use the toolbar instead; viewer edits stay within the viewer.
   Refresh Explore after the closing morph so removing a person cannot interrupt it.
   Shell panels expand upward from the actual center of the Shell bar and
@@ -703,9 +709,10 @@ Keep the ungrouped grid free of year controls.
   preferences by default.
 - Material preview cards are left-aligned and capped at 14.5rem each. Keep both
   cards in one row, shrinking them equally to fit narrower content areas.
-- Keep server-backed task history at `/settings/tasks`, with one persistent
-  expandable card per implemented type (scan, upload, capture-metadata update and face recognition). Do not show placeholder
-  categories for future processors. Scanning includes indexing, preview generation,
+- Keep server-backed task history at `/settings/tasks`, with expandable
+  cards for indexing, uploads and capture metadata on the left, and previews
+  and recognition on the right. Show capture metadata only when advanced
+  maintenance is expanded or its task is active. Scanning includes indexing, basic preview generation,
   and missing-file reconciliation, not deletion of originals.
   Cards show the newest active task when present, otherwise the latest historical
   result, including percentage and last update time even while collapsed.
@@ -715,7 +722,7 @@ Keep the ungrouped grid free of year controls.
   totals remain indeterminate; percentages measure processing, not success.
   Never replace partial/failed status with success just because progress is 100%.
   Place `rounded-2xl` cards in two independently expanding columns that share
-  the available width equally. Wrap to one full-width column on narrow screens. All four task
+  the available width equally. Wrap to one full-width column on narrow screens. All task
   cards show a water level only for determinate active tasks. Show
   partial and failed outcomes beside its title, and a single file count on
   success. For partial tasks, distinguish successful, failed and skipped files
@@ -750,11 +757,13 @@ Keep the ungrouped grid free of year controls.
   Successful unread results use a green check, partial failures a warning, and
   failures an error icon; failure indications take priority over concurrent work.
   New results remain on this device across reloads until the user views them.
-  Closing the task dialog acknowledges the results it displayed; viewing a
-  terminal task's detail page acknowledges that task only. The first activity
+  Show newest first within active work and within results. Auto-acknowledge
+  displayed successes and cancellations. Require explicit acknowledgement for
+  partial and failed results in the panel or on their detail page. The first activity
   snapshot establishes a baseline and does not replay historical results.
   Closing never deletes server history or cancels background work.
-- Place `/settings/overview` in the library group. Display total photo and album
+- Order Library links as Content sources, Task center, Face recognition, Tags,
+  Dashboard (`/settings/overview`). Display total photo and album
   counts in text-only shadcn Cards, using `total` from the photo and album
   paginated list responses (`take=1`), not list lengths or a dedicated overview
   endpoint. Keep loading and errors distinct from a genuine zero count.

@@ -4,14 +4,13 @@ import {
   createDaos,
   createLibrary,
   EXIF_METADATA_VERSION,
-  pruneOrphanPhotos,
   visibleFiles,
   Prisma,
   type ExifData,
   type Library,
   type PrismaClient,
 } from '@day-r/db';
-import type { IngestionResult } from '@day-r/queue';
+import type { IngestionResult, TaskErrorCode } from '@day-r/queue';
 
 export interface ImageMetadata {
   fileSize: bigint;
@@ -21,6 +20,7 @@ export interface ImageMetadata {
 }
 
 export interface ImportedImage extends ImageMetadata {
+  fingerprint?: Fingerprint;
   photoId: string;
   hash: string;
   filePath: string;
@@ -38,6 +38,25 @@ export interface ImportedImage extends ImageMetadata {
     format: string;
   }[];
 }
+
+export interface Fingerprint {
+  indexedSize: bigint;
+  indexedMtimeNs: bigint;
+}
+
+type ExistingImage = { hash: string; filePath: string; fingerprint: Fingerprint };
+type MaintenancePhoto = {
+  photoId: string;
+  hash: string;
+  PhotoFile: { filePath: string }[];
+};
+type ScanProgress = {
+  phase: string | null;
+  unchanged: number;
+  updated: number;
+  duplicates: number;
+  removed: number;
+};
 
 export interface TaskRecord extends IngestionResult {
   status: string;
@@ -58,21 +77,43 @@ export interface WorkerRepository {
     | 'rememberThumbnails'
   >;
   findTask(taskId: string): Promise<TaskRecord | null>;
-  updateTask(taskId: string, data: Partial<IngestionResult> & { status?: string }): Promise<void>;
+  updateTask(
+    taskId: string,
+    data: Partial<IngestionResult & ScanProgress> & {
+      status?: string;
+      errorCode?: TaskErrorCode;
+      errorItem?: string;
+    },
+  ): Promise<void>;
+  lookupFiles(paths: string[]): Promise<
+    {
+      filePath: string;
+      indexedSize: bigint | null;
+      indexedMtimeNs: bigint | null;
+      missingSince: Date | null;
+      sourceId: number;
+      Photo: { hash: string; Thumbnail: { filePath: string; size: number }[] };
+    }[]
+  >;
+  hasPhoto(hash: string): Promise<boolean>;
+  requestedPreviews(): Promise<string[]>;
+  invalidatePreviews(hash: string): Promise<void>;
+  deferMissing(paths: string[]): Promise<string[]>;
+  previewCandidates(sourceIds: number[], force: boolean): Promise<MaintenancePhoto[]>;
+  savePreviews(photoId: string, image: ImportedImage): Promise<boolean>;
   saveImage(
-    image: ImportedImage,
+    image: ImportedImage | ExistingImage,
     albumIds: string[],
     location: { sourceId: number; relativePath: string },
   ): Promise<{ photoId: string; created: boolean; obsoleteThumbnails: string[] }>;
   filesWithin(sourceId: number): Promise<{ filePath: string }[]>;
-  metadataCandidates(sourceIds: number[]): Promise<
-    {
-      photoId: string;
-      hash: string;
-      PhotoFile: { filePath: string }[];
-    }[]
-  >;
-  saveMetadata(photoId: string, hash: string, metadata: ImageMetadata): Promise<boolean>;
+  metadataCandidates(sourceIds: number[], force?: boolean): Promise<MaintenancePhoto[]>;
+  saveMetadata(
+    photoId: string,
+    hash: string,
+    metadata: ImageMetadata,
+    force?: boolean,
+  ): Promise<boolean>;
 }
 
 export function createWorkerRepository(client: PrismaClient): WorkerRepository {
@@ -91,22 +132,117 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
         const previous = await tx.queueTask.findUniqueOrThrow({ where: { taskId } });
         await createDaos(tx).queueTask.update(taskId, data);
         // Cleanup can update the same terminal record again.
-        if (previous.status !== 'running' || previous.type === 'metadata-refresh') return;
-        const enabled = await tx.$queryRaw<{ id: number }[]>`
-          SELECT id FROM FaceIndex WHERE id=1 AND enabled=1 AND error IS NULL FOR UPDATE`;
-        if (enabled.length) {
+        if (previous.status !== 'running' || !['scan', 'upload'].includes(previous.type)) return;
+        const [enabled] = await tx.$queryRaw<{ model: string }[]>`
+          SELECT model FROM FaceIndex WHERE id=1 AND enabled=1 AND error IS NULL FOR UPDATE`;
+        if (
+          enabled &&
+          (await tx.photo.findFirst({
+            where: {
+              PhotoFile: { some: await visibleFiles(tx) },
+              FaceScan: { none: { model: enabled.model } },
+            },
+            select: { id: true },
+          })) &&
+          !(await tx.queueTask.count({ where: { type: 'face-recognition', status: 'pending' } }))
+        ) {
           await tx.queueTask.create({
             data: { type: 'face-recognition', taskId: randomBytes(6).toString('base64url') },
           });
         }
       });
     },
-    async metadataCandidates(sourceIds) {
+    lookupFiles(paths) {
+      return client.photoFile.findMany({
+        where: { filePath: { in: paths } },
+        select: {
+          filePath: true,
+          sourceId: true,
+          indexedSize: true,
+          indexedMtimeNs: true,
+          missingSince: true,
+          Photo: { select: { hash: true, Thumbnail: { select: { filePath: true, size: true } } } },
+        },
+      });
+    },
+    async hasPhoto(hash) {
+      return !!(await client.photo.findUnique({ where: { hash }, select: { id: true } }));
+    },
+    async requestedPreviews() {
+      const requested = await client.photo.findMany({
+        where: { previewRequestedAt: { not: null }, previewVersion: { lt: 1 } },
+        orderBy: { previewRequestedAt: 'asc' },
+        select: { photoId: true },
+      });
+      return requested.map((photo) => photo.photoId);
+    },
+    async invalidatePreviews(hash) {
+      await client.photo.updateMany({
+        where: { hash, previewVersion: { gte: 1 } },
+        data: { previewVersion: 0, previewRequestedAt: new Date() },
+      });
+    },
+    async deferMissing(paths) {
+      const confirmed: string[] = [];
+      const cutoff = new Date(Date.now() - 15 * 60_000);
+      for (let i = 0; i < paths.length; i += 200) {
+        const filePath = { in: paths.slice(i, i + 200) };
+        await client.photoFile.updateMany({
+          where: { filePath, missingSince: null },
+          data: { missingSince: new Date() },
+        });
+        const rows = await client.photoFile.findMany({
+          where: { filePath, missingSince: { lte: cutoff } },
+          select: { filePath: true },
+        });
+        confirmed.push(...rows.map((row) => row.filePath));
+      }
+      return confirmed;
+    },
+    async previewCandidates(sourceIds, force) {
+      const files = { AND: [await visibleFiles(client), { sourceId: { in: sourceIds } }] };
+      return client.photo.findMany({
+        where: { PhotoFile: { some: files }, ...(!force && { previewVersion: { lt: 1 } }) },
+        orderBy: { id: 'asc' },
+        select: {
+          photoId: true,
+          hash: true,
+          PhotoFile: { where: files, select: { filePath: true } },
+        },
+      });
+    },
+    async savePreviews(photoId, image) {
+      const obsolete = await client.$transaction(async (tx) => {
+        const old = await tx.photo.findUnique({
+          where: { photoId, hash: image.hash },
+          select: { Thumbnail: { select: { filePath: true } } },
+        });
+        if (!old) return null;
+        await tx.photo.update({
+          where: { photoId },
+          data: {
+            previewVersion: 1,
+            previewRequestedAt: null,
+            blurHash: image.blurHash,
+            Thumbnail: { deleteMany: {}, createMany: { data: image.thumbnails } },
+          },
+        });
+        return old.Thumbnail.filter(
+          (t) => !image.thumbnails.some((n) => n.filePath === t.filePath),
+        ).map((t) => t.filePath);
+      });
+      if (!obsolete) return false;
+      await library.rememberThumbnails(obsolete);
+      return true;
+    },
+    async metadataCandidates(sourceIds, force) {
       const files = { AND: [await visibleFiles(client), { sourceId: { in: sourceIds } }] };
       return client.photo.findMany({
         where: {
           PhotoFile: { some: files },
-          OR: [{ Exif: null }, { Exif: { metadataVersion: { lt: EXIF_METADATA_VERSION } } }],
+          ...(!force && {
+            OR: [{ Exif: null }, { Exif: { metadataVersion: { lt: EXIF_METADATA_VERSION } } }],
+          }),
         },
         orderBy: { id: 'asc' },
         select: {
@@ -116,7 +252,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
         },
       });
     },
-    async saveMetadata(photoId, hash, { exif, ...original }) {
+    async saveMetadata(photoId, hash, { exif, ...original }, force) {
       return client.$transaction(async (tx) => {
         const dao = createDaos(tx);
         await dao.photo.lockByPhotoIds([photoId]);
@@ -127,7 +263,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
         if (
           !photo ||
           photo.hash !== hash ||
-          (photo.Exif?.metadataVersion ?? 0) >= EXIF_METADATA_VERSION
+          (!force && (photo.Exif?.metadataVersion ?? 0) >= EXIF_METADATA_VERSION)
         )
           return false;
         await tx.photo.update({ where: { photoId }, data: original });
@@ -139,37 +275,35 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
       const persist = () =>
         client.$transaction(async (tx) => {
           const dao = createDaos(tx);
-          const existing = await dao.photo.findByHash(image.hash);
-          const { photoId, hash, filePath, exif, thumbnails, ...metadata } = image;
-          // A duplicate must not reinterpret the original shot in a new library zone.
-          const { shotTime: _shot, shotOffsetMinutes: _offset, ...attributes } = exif;
-          const previousFile = await dao.photoFile.findByPath(filePath);
-          const photo = existing
-            ? await dao.photo.update(existing.photoId, {
-                ratio: metadata.ratio,
-                width: metadata.width,
-                height: metadata.height,
-                fileSize: metadata.fileSize,
-                blurHash: metadata.blurHash,
-                Exif: { upsert: { create: attributes, update: attributes } },
-                Thumbnail: { deleteMany: {}, createMany: { data: thumbnails } },
-              })
-            : await dao.photo.create({
-                photoId,
-                hash,
-                ...metadata,
-                Exif: { create: exif },
-                Thumbnail: { createMany: { data: thumbnails } },
-              });
-          await dao.photoFile.upsertByPath(photo.photoId, filePath, location);
-          const obsoleteThumbnails =
-            existing?.Thumbnail.filter(
-              (old) => !thumbnails.some((current) => current.filePath === old.filePath),
-            ).map((old) => old.filePath) ?? [];
-          if (previousFile && previousFile.photoId !== photo.photoId)
-            obsoleteThumbnails.push(
-              ...(await pruneOrphanPhotos(tx, [previousFile.photoId])).thumbnails,
-            );
+          const existing = await tx.photo.findUnique({
+            where: { hash: image.hash },
+            select: { photoId: true },
+          });
+          let photo = existing;
+          if (!photo) {
+            if (!('thumbnails' in image))
+              throw new Error('Photo disappeared before linking; retry required');
+            const {
+              photoId,
+              hash,
+              filePath: _file,
+              fingerprint: _fingerprint,
+              exif,
+              thumbnails,
+              ...metadata
+            } = image;
+            photo = await dao.photo.create({
+              photoId,
+              hash,
+              ...metadata,
+              previewVersion:
+                Math.max(metadata.width, metadata.height) <= 320 || thumbnails.length > 1 ? 1 : 0,
+              Exif: { create: exif },
+              Thumbnail: { createMany: { data: thumbnails } },
+            });
+          }
+          const origin = { ...location, ...image.fingerprint, missingSince: null };
+          await dao.photoFile.upsertByPath(photo.photoId, image.filePath, origin);
           for (const albumId of albumIds) {
             await dao.albumPhoto.addPhotos(albumId, [photo.photoId]);
             await dao.album.setCoverIfEmpty(albumId, photo.photoId);
@@ -177,21 +311,16 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           return {
             photoId: photo.photoId,
             created: existing === null,
-            obsoleteThumbnails,
+            obsoleteThumbnails: [],
           };
         });
-      const save = async () => {
-        const result = await persist();
-        await library.rememberThumbnails(result.obsoleteThumbnails);
-        return result;
-      };
       try {
-        return await save();
+        return await persist();
       } catch (error) {
         if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
           throw error;
         }
-        return save();
+        return persist();
       }
     },
     filesWithin: (sourceId) =>

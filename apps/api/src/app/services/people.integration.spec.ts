@@ -42,17 +42,21 @@ it.skipIf(!url)(
             modifiedTime: new Date(),
           })),
         });
-        await db.photoFile.createMany({
-          data: [
-            { photoId: photos[0], relativePath: 'temp-backup/one.jpg' },
-            { photoId: photos[0], relativePath: 'temp/other.jpg' },
-            { photoId: photos[1], relativePath: 'temp/two.jpg' },
-          ].map((file) => ({
-            ...file,
+        for (const [photoId, relativePath] of [
+          [photos[0], 'temp-backup/one.jpg'],
+          [photos[0], 'temp/other.jpg'],
+          [photos[1], 'temp/two.jpg'],
+        ]) {
+          await dao.photoFile.upsertByPath(photoId, `${path}/${relativePath}`, {
             sourceId: source.id,
-            filePath: `${path}/${file.relativePath}`,
-          })),
-        });
+            relativePath,
+          });
+        }
+        const files = await visibleFiles(db);
+        for (const q of ['one.jpg', 'other.jpg']) {
+          expect(await dao.photo.count(photoFilterWhere({ q }, undefined, files))).toBe(1);
+        }
+        expect(await dao.photo.count(photoFilterWhere({ q: '.jpg' }, undefined, files))).toBe(2);
         const a = 'person01';
         const b = 'person02';
         await db.person.createMany({ data: [{ personId: a }, { personId: b }] });
@@ -114,6 +118,12 @@ it.skipIf(!url)(
         expect((await service.list({ ...page, group: 'main' })).people[0].cover.faceId).not.toBe(
           'face0002',
         );
+        await db.faceIndex.update({ where: { id: 1 }, data: { busy: false, active: 'standard' } });
+        await db.faceScan.create({ data: { photoId: photos[0], model: 'standard' } });
+        await service.configure({ action: 'rebuild' });
+        expect(await db.faceScan.count()).toBe(0);
+        expect(await search([moved.personId])).toBe(1);
+        expect(await search([b, moved.personId])).toBe(2);
         await service.configure({ action: 'disable' });
         expect((await db.queueTask.findUniqueOrThrow({ where: { id: queued.id } })).status).toBe(
           'cancelled',

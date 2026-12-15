@@ -1,0 +1,73 @@
+# Photo ingestion and background work
+
+Decision: make a photo browsable before completing expensive derived work.
+The [task center](task-center.md) describes user-visible history; the
+[benchmark](../architecture/benchmarks/2026-12-15-ingestion.md) separates
+time to browse from time to finish. This spec defines the target, not a
+guarantee that all maintenance actions are available on older deployments.
+
+## 1. Incremental discovery
+
+- Default scans enumerate enabled sources, respecting exclusions and storage
+  boundaries. Match **files**, not photos, by source, relative path, size and
+  high-resolution modification time. An unchanged file needs no content read,
+  hash, decoder, encoder or photo update. Missing fingerprints require one
+  verification. A deep check ignores fingerprints but still reuses matches.
+- Hash new/changed files before decoding. Identical bytes share one photo,
+  dates, ratings, tags, album memberships, people and previews. Establish new
+  links before pruning orphans. Do not infer deletion from an interrupted,
+  unreadable or stale scan. Revalidate source identity and file stability at
+  publication. A change with identical size and timestamp requires deep check.
+- Throttle progress writes; always flush terminal state. Keep expensive work
+  outside library mutation locks, coordinate publication with resource cleanup.
+- Read up to 4,096 paths ahead of indexing. While discovery is incomplete,
+  report processed files without guessing the denominator. Once enumeration
+  finishes, show determinate indexing progress, capped at 99% until the
+  reconciliation stage ends. Never delay a fast scan to show the animation.
+
+## 2. Progressive import
+
+Stream discovery into bounded batches. Save dimensions, orientation-aware
+ratio, capture time (file time fallback), EXIF, BlurHash and a 320px bounding
+preview together. The timeline must not jump when maintenance completes.
+Prefer interactive uploads and requested previews to bulk work. A separate
+resumable preview job fills 640/1280/2560px tiers up to native resolution.
+Use the largest available tier as fallback. Track derived versions independently;
+retrying a failed job must not require reimporting originals.
+In the viewer, show a non-blocking notice when only the basic tier exists
+and the original is larger. Show a spinner only while a preview batch is
+running, otherwise a static pending label. This is batch activity, not a
+per-photo ETA. Hide it for native-size small images and when larger tiers arrive.
+
+## 3. Automation
+
+On source changes and periodically, reconcile eligible files. Watch events
+are hints, not proof of deletion: debounce bursts, avoid unfinished copies,
+coalesce concurrent work and keep periodic checks for lost events and NAS
+mounts. Never automatically confirm an empty mount. Quarantine suspicious
+mass disappearance and require repeated evidence for individual deletions.
+Manual refresh remains available even when watching is off.
+
+## 4. Controls
+
+| Work | Normal action | Advanced action |
+| --- | --- | --- |
+| Scan | Refresh now | Verify every hash |
+| Upload | Submit selected files | Retry from available originals |
+| Preview | Automatically fill outdated tiers | Regenerate previews |
+| Capture information | Backfill missing/outdated extraction versions after upgrades | Reread metadata, not dates |
+| Faces | Opt-in, process outstanding photos per model | Retry failures or rebuild features for the active model without clearing identities |
+
+Keep history even for hidden idle maintenance. Missing optional EXIF fields
+are not an outdated extraction. No global reset. Show discovery without a
+fake percentage, then progress and distinct unchanged, duplicate, updated,
+new, failed and removed counts. Completion of indexing means browsable,
+not that preview generation or recognition finished.
+
+## 5. Notifications
+
+Use one browser SSE connection for invalidations, HTTP for commands and
+authoritative snapshots. Publish after DB changes; resync on connection and
+reconnection. Fall back to polling on transport failure. Preserve history,
+unread completions and explicit error states. Throttle intermediate events
+without dropping terminal state. Redis is not the source of truth.

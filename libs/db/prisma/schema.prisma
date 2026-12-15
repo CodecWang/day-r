@@ -57,29 +57,33 @@ model Exif {
 }
 
 model Photo {
-  id            Int          @id @default(autoincrement())
-  photoId       String       @unique(map: "photoId") @db.Char(8)
-  hash          String       @unique(map: "hash") @db.Char(32)
-  ratio         Float        @db.Float
-  fileSize      BigInt?      @db.UnsignedBigInt
-  width         Int?         @db.UnsignedInt
-  height        Int?         @db.UnsignedInt
-  blurHash      String       @db.VarChar(32)
-  timelineAt    DateTime     @db.DateTime(0)
-  timelineLocal DateTime     @db.DateTime(0)
-  modifiedTime  DateTime     @db.DateTime(0)
-  createdAt     DateTime     @default(now()) @db.DateTime(0)
-  updatedAt     DateTime     @default(now()) @db.DateTime(0)
-  rating        Int?         @db.UnsignedTinyInt
-  PhotoTag      PhotoTag[]
-  Album         Album[]
-  AlbumPhoto    AlbumPhoto[]
-  Exif          Exif?
-  PhotoFile     PhotoFile[]
-  Thumbnail     Thumbnail[]
-  Face          Face[]
-  FaceScan      FaceScan[]
+  previewVersion     Int          @default(0)
+  previewRequestedAt DateTime?
+  id                 Int          @id @default(autoincrement())
+  photoId            String       @unique(map: "photoId") @db.Char(8)
+  hash               String       @unique(map: "hash") @db.Char(32)
+  ratio              Float        @db.Float
+  fileSize           BigInt?      @db.UnsignedBigInt
+  width              Int?         @db.UnsignedInt
+  height             Int?         @db.UnsignedInt
+  blurHash           String       @db.VarChar(32)
+  timelineAt         DateTime     @db.DateTime(0)
+  timelineLocal      DateTime     @db.DateTime(0)
+  modifiedTime       DateTime     @db.DateTime(0)
+  createdAt          DateTime     @default(now()) @db.DateTime(0)
+  updatedAt          DateTime     @default(now()) @db.DateTime(0)
+  rating             Int?         @db.UnsignedTinyInt
+  PhotoTag           PhotoTag[]
+  Album              Album[]
+  AlbumPhoto         AlbumPhoto[]
+  Exif               Exif?
+  PhotoFile          PhotoFile[]
+  Thumbnail          Thumbnail[]
+  Face               Face[]
+  FaceScan           FaceScan[]
 
+  @@index([previewRequestedAt])
+  @@index([previewVersion, id])
   @@index([timelineLocal, photoId])
   @@index([rating, timelineLocal, photoId])
 }
@@ -200,33 +204,43 @@ model ContentSourceExclusion {
 }
 
 model PhotoFile {
-  sourceId     Int
-  relativePath String        @db.VarChar(255)
-  Source       ContentSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
-  id           Int           @id @default(autoincrement())
-  photoId      String        @db.Char(8)
-  filePath     String        @unique(map: "filePath") @db.VarChar(255)
-  fileName     String?       @default(dbgenerated()) @db.VarChar(255)
-  createdAt    DateTime      @default(now()) @db.DateTime(0)
-  updatedAt    DateTime      @default(now()) @db.DateTime(0)
-  Photo        Photo         @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "PhotoFile_ibfk_1")
+  indexedSize    BigInt?       @db.UnsignedBigInt
+  indexedMtimeNs BigInt?
+  missingSince   DateTime?
+  sourceId       Int
+  relativePath   String        @db.VarChar(255)
+  Source         ContentSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  id             Int           @id @default(autoincrement())
+  photoId        String        @db.Char(8)
+  filePath       String        @unique(map: "filePath") @db.VarChar(255)
+  fileName       String        @db.VarChar(255)
+  createdAt      DateTime      @default(now()) @db.DateTime(0)
+  updatedAt      DateTime      @default(now()) @db.DateTime(0)
+  Photo          Photo         @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "PhotoFile_ibfk_1")
 
   @@index([sourceId, relativePath])
   @@index([photoId], map: "photoId")
 }
 
 model QueueTask {
-  id        Int      @id @default(autoincrement())
-  taskId    String   @unique(map: "taskId") @db.Char(8)
-  type      String   @db.Char(32)
-  status    String   @default("pending") @db.Char(12)
-  total     Int      @default(0)
-  processed Int      @default(0)
-  success   Int      @default(0)
-  failed    Int      @default(0)
-  skipped   Int      @default(0)
-  createdAt DateTime @default(now()) @db.DateTime(0)
-  updatedAt DateTime @default(now()) @db.DateTime(0)
+  errorCode  String?  @db.VarChar(32)
+  errorItem  String?  @db.VarChar(255)
+  phase      String?  @db.VarChar(32)
+  unchanged  Int      @default(0)
+  duplicates Int      @default(0)
+  updated    Int      @default(0)
+  removed    Int      @default(0)
+  id         Int      @id @default(autoincrement())
+  taskId     String   @unique(map: "taskId") @db.Char(8)
+  type       String   @db.Char(32)
+  status     String   @default("pending") @db.Char(12)
+  total      Int      @default(0)
+  processed  Int      @default(0)
+  success    Int      @default(0)
+  failed     Int      @default(0)
+  skipped    Int      @default(0)
+  createdAt  DateTime @default(now()) @db.DateTime(0)
+  updatedAt  DateTime @default(now()) @db.DateTime(0)
 }
 
 model Thumbnail {

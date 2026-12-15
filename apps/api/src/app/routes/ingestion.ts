@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
+import type { ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -8,6 +9,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import {
+  maintenanceBodySchema,
   photoParamsSchema,
   scanBodySchema,
   taskAcceptedSchema,
@@ -23,14 +25,42 @@ import {
 import { getAppDataPaths, resolveWithin, type IngestionJob } from '@day-r/queue';
 
 import { BadRequestError, errorResponses } from '../http-errors.ts';
-import type { IngestionService } from '../services/ingestion.ts';
+import type { IngestionOptions, IngestionService } from '../services/ingestion.ts';
 
 export const ingestionRoutes: FastifyPluginAsyncZod<{
   service: IngestionService;
+  listen?: IngestionOptions['listen'];
   mediaRoot: string;
-}> = async (api, { service, mediaRoot }) => {
+}> = async (api, { service, mediaRoot, listen }) => {
   const paths = getAppDataPaths(mediaRoot);
   await mkdir(paths.uploads, { recursive: true });
+  const streams = new Set<ServerResponse>();
+  api.addHook('preClose', async () => {
+    for (const stream of streams) stream.end();
+  });
+  api.get('/tasks/events', async (_, reply) => {
+    if (!listen) return reply.code(503).send();
+    reply.hijack();
+    const stream = reply.raw;
+    stream.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-store, no-transform',
+      'X-Accel-Buffering': 'no',
+    });
+    streams.add(stream);
+    const send = (frame: string) => {
+      if (!stream.write(frame)) stream.end();
+    };
+    const unsubscribe = listen((connected) =>
+      send(`data: ${connected ? 'changed' : 'offline'}\n\n`),
+    );
+    const heartbeat = setInterval(() => send(': heartbeat\n\n'), 15000);
+    stream.once('close', () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+      streams.delete(stream);
+    });
+  });
   api.get(
     '/tasks',
     {
@@ -67,19 +97,30 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
       schema: { body: scanBodySchema, response: { 202: taskAcceptedSchema, ...errorResponses } },
     },
     async (request, reply) =>
-      reply.code(202).send(await service.scan(request.body?.photoDirs, request.body?.confirmEmpty)),
+      reply
+        .code(202)
+        .send(
+          await service.scan(
+            request.body?.photoDirs,
+            request.body?.confirmEmpty,
+            request.body?.deep,
+          ),
+        ),
   );
 
-  api.post(
-    '/metadata-refresh',
-    {
-      schema: {
-        body: z.strictObject({}).nullish(),
-        response: { 202: taskAcceptedSchema, ...errorResponses },
+  for (const type of ['metadata-refresh', 'preview'] as const) {
+    api.post(
+      `/${type}`,
+      {
+        schema: {
+          body: maintenanceBodySchema,
+          response: { 202: taskAcceptedSchema, ...errorResponses },
+        },
       },
-    },
-    async (_request, reply) => reply.code(202).send(await service.refreshMetadata()),
-  );
+      async (request, reply) =>
+        reply.code(202).send(await service.maintain(type, request.body?.force)),
+    );
+  }
 
   for (const type of ['scan', 'upload'] as const) {
     api.get(
