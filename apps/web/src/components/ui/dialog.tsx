@@ -21,6 +21,15 @@ import { PortalContainerContext } from './portal-scope';
 
 const DialogOpenContext = React.createContext(false);
 
+const reducedMotionMedia =
+  typeof window === 'undefined' ? null : window.matchMedia?.('(prefers-reduced-motion: reduce)');
+
+function subscribeToMotionPreference(onChange: () => void) {
+  reducedMotionMedia?.addEventListener('change', onChange);
+  return () => reducedMotionMedia?.removeEventListener('change', onChange);
+}
+const skipSubscription = () => () => {};
+
 function Dialog({
   open: controlledOpen,
   defaultOpen = false,
@@ -126,7 +135,11 @@ function DialogContent({
           : null;
   const bottomOrigin = morphFrom === 'shell' || morphFrom === 'tasks';
   const open = React.useContext(DialogOpenContext);
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = React.useSyncExternalStore(
+    open ? subscribeToMotionPreference : skipSubscription,
+    () => reducedMotionMedia?.matches ?? false,
+    () => true,
+  );
   const anchorPosition = useMotionValue(0);
   const frameMaxWidth = useMotionValue('');
   const [positioned, setPositioned] = React.useState(false);
@@ -300,15 +313,28 @@ function DialogContent({
       </AnimatePresence>
     );
   }
-  return (
-    <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay animated={animated} className={overlayClassName} />
+  const spring = animated && placement === 'center';
+  const cssAnimation = animated && !spring && !reducedMotion;
+  const portal = (
+    <DialogPortal data-slot="dialog-portal" forceMount={spring || undefined}>
+      <DialogOverlay animated={cssAnimation} className={overlayClassName} asChild={spring}>
+        {spring && (
+          <m.div
+            initial={reducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            exit={reducedMotion ? undefined : { opacity: 0, transition: { duration: 0.16 } }}
+          />
+        )}
+      </DialogOverlay>
       <DialogPrimitive.Content
+        asChild={spring}
         data-slot="dialog-content"
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-3xl border p-6 shadow-lg duration-200 outline-none sm:max-w-lg',
+          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-3xl border p-6 shadow-lg outline-none sm:max-w-lg',
+          spring ? 'transition-none' : 'duration-200',
           placement === 'fullscreen' ? 'bg-background' : 'material-surface',
-          animated &&
+          cssAnimation &&
             'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none',
           placement === 'bottom' &&
             'top-auto bottom-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-2rem)] max-w-[min(320px,calc(100%-2rem))] translate-y-0 overflow-y-auto rounded-[2rem] sm:max-w-80',
@@ -321,10 +347,31 @@ function DialogContent({
         {...props}
         onEscapeKeyDown={handleEscapeKeyDown}
       >
-        {content}
+        {spring ? (
+          <m.div
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.965, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ ...morphTransition, opacity: { duration: 0.18, ease: 'easeOut' } }}
+            exit={
+              reducedMotion
+                ? undefined
+                : {
+                    opacity: 0,
+                    scale: 0.985,
+                    y: 5,
+                    transition: { duration: 0.16, ease: 'easeInOut' },
+                  }
+            }
+          >
+            {content}
+          </m.div>
+        ) : (
+          content
+        )}
       </DialogPrimitive.Content>
     </DialogPortal>
   );
+  return spring ? <AnimatePresence>{open && portal}</AnimatePresence> : portal;
 }
 
 function ResizingMorphRoot({ children }: { children: React.ReactNode }) {

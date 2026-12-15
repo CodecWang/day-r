@@ -5,6 +5,7 @@ These documents describe how DayR works today.
 | Specification | User goal |
 | --- | --- |
 | [Gallery and viewer](gallery.md) | Browse by date, inspect a photo and return to the same place. |
+| [Keyboard shortcuts](keyboard-shortcuts.md) | Search, change gallery controls and act on the current photo from the keyboard. |
 | [Dates and times](time.md) | Find photos by local capture date and inspect precise event times. |
 | [Empty states](empty-states.md) | Understand why a view is empty and what to do next. |
 | [Loading and progress](loading-and-progress.md) | See what is pending without losing content or control. |

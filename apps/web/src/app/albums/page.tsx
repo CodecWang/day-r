@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Separator } from '@/components/ui/separator';
 import { useAlbums, useFeaturedAlbums } from '@/hooks/use-library';
+import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { mergeAlbumPages } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -150,6 +151,7 @@ function AlbumGrid({
 }
 
 export default function AlbumsPage() {
+  const createShortcut = useButtonShortcut('page', 'n');
   const t = useTranslations();
   const groupBy = useAppStore((state) => state.albumGroupBy);
   const collapsedYears = useAppStore((state) => state.collapsedAlbumYears);
@@ -164,7 +166,7 @@ export default function AlbumsPage() {
     <div className="empty-page">
       <PageHeader photoScrim title={t('albums')}>
         <ActionToolbar className="gap-1" disabled={query.isPending}>
-          <AlbumTitleDialog />
+          <AlbumTitleDialog triggerProps={createShortcut} />
           <SelectField
             hideLabel
             label={t('groupAlbums')}

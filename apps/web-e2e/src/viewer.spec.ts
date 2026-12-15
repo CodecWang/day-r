@@ -3,6 +3,63 @@ import { expect, test } from '@playwright/test';
 import { touchTest } from './support/fixtures';
 import { date, mockApi, photo } from './support/mock-api';
 
+test.describe('preview zoom', () => {
+  test.use({ deviceScaleFactor: 1, viewport: { width: 320, height: 480 } });
+
+  test('viewer Z pans the largest preview at 1:1 and resets on navigation', async ({ page }) => {
+    await mockApi(page, 3);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const image = page.locator('[data-viewer-image="p0000001"][data-fitted="true"]');
+    await expect(image).toHaveCSS('width', '320px');
+    await expect(image.locator('img').last()).toHaveAttribute('src', /type=md/);
+    await page.keyboard.press('z');
+    await expect(image.locator('img').last()).toHaveAttribute('src', /type=lg/);
+    await expect(image).toHaveCSS('width', '1440px');
+    await expect(image).toHaveCSS('height', '960px');
+    await expect.poll(async () => (await image.boundingBox())?.x).toBe(-560);
+    await page.mouse.move(160, 240);
+    await page.mouse.down();
+    await page.mouse.move(220, 290, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await image.boundingBox())?.x).toBe(-500);
+    await page.keyboard.press('z');
+    await expect(image).toHaveCSS('width', '320px');
+    await page.keyboard.press('z');
+    await page.keyboard.press('ArrowRight');
+    const second = page.locator('[data-viewer-image="p0000002"][data-fitted="true"]');
+    await expect(second).toBeVisible();
+    await expect(second).toHaveCSS('width', '320px');
+  });
+});
+
+test('viewer F toggles native fullscreen including nested panels and releases it on close', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  test.skip(!(await page.evaluate(() => document.fullscreenEnabled)), 'Fullscreen API unavailable');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer).toBeFocused();
+  const fullscreen = () => page.evaluate(() => !!document.fullscreenElement);
+  await page.keyboard.press('f');
+  await expect.poll(fullscreen).toBe(true);
+  await page.keyboard.press('?');
+  const help = page.getByRole('dialog', { name: '键盘快捷键' });
+  await expect(help).toBeVisible();
+  expect(await help.evaluate((el) => document.fullscreenElement?.contains(el))).toBe(true);
+  await help.getByRole('button', { name: '关闭' }).click();
+  await expect(viewer).toBeFocused();
+  await page.keyboard.press('f');
+  await expect.poll(fullscreen).toBe(false);
+  await page.keyboard.press('f');
+  await expect.poll(fullscreen).toBe(true);
+  await page.keyboard.press('b');
+  await expect(viewer).toHaveCount(0);
+  await expect.poll(fullscreen).toBe(false);
+});
+
 test('opens a linkable viewer, navigates with arrows and closes with Escape', async ({ page }) => {
   await mockApi(page);
   await page.goto('/photos');
@@ -207,6 +264,28 @@ test('viewer backdrop covers every frame during rapid viewport resizing', async 
   await expect(viewer).toHaveCount(0);
   await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeFocused();
 });
+
+for (const width of [1280, 390]) {
+  test(`viewer shortcuts open albums and focus tag editing at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mockApi(page);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+    await expect(viewer).toBeFocused();
+    const album = viewer.getByRole('button', { name: '加入相册', exact: true });
+    await expect(album).toBeEnabled();
+    await page.keyboard.press('a');
+    const picker = page.getByRole('dialog', { name: '加入相册', exact: true });
+    await picker.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(album).toBeFocused();
+    await page.keyboard.press('t');
+    const input = page.getByPlaceholder('搜索标签');
+    await expect(input).toBeFocused();
+    await input.pressSequentially('tag');
+    await expect(input).toHaveValue('tag');
+  });
+}
 
 test('viewer action shortcuts reveal the header, toggle details and require delete confirmation', async ({
   page,

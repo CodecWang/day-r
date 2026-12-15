@@ -551,12 +551,14 @@ export function UploadProvider({
 }
 
 export function UploadButton({
+  'aria-keyshortcuts': shortcut,
   compact = false,
   disabled = false,
   variant,
   onBeforeOpenFilePicker,
   onFilePickerReturn,
 }: {
+  'aria-keyshortcuts'?: string;
   compact?: boolean;
   disabled?: boolean;
   variant?: React.ComponentProps<typeof Button>['variant'];
@@ -572,6 +574,7 @@ export function UploadButton({
         <IconButton
           ref={triggerRef}
           label={t('upload')}
+          aria-keyshortcuts={shortcut}
           variant={variant ?? 'ghost'}
           className="sm:w-auto sm:gap-2 sm:px-3"
           disabled={disabled || isPending}

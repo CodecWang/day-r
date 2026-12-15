@@ -9,6 +9,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -18,6 +19,7 @@ import {
   type Ref,
 } from 'react';
 
+import { useShortcut } from '@/hooks/use-shortcut';
 import {
   SEARCH_PATH,
   SearchFilterContext,
@@ -25,19 +27,24 @@ import {
   updateGalleryHistory,
   withSearchQuery,
 } from '@/lib/photo-search';
+import { createShortcuts, SEARCH_SHORTCUT, ShortcutContext } from '@/lib/shortcuts';
+import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { PhotoSearchQuery } from '@day-r/dto';
 
 import { IconButton } from './icon-button';
 import { SIDE_PANEL_WIDTH, useSidePanelDesktop } from './responsive-side-panel';
 import { ShellSearch } from './shell-search';
+import { ShortcutHelp } from './shortcut-help';
 import { TaskBar } from './task-bar';
 import { TaskProvider } from './tasks';
 import { morphTransition, ShellAnchorContext } from './ui/morph-origin';
 
 type SearchMode = 'closed' | 'idle' | 'focused';
+const navigationKeys = { photos: 'p', explore: 'e', settings: ',' };
 
 export function Shell({ children }: { children: React.ReactNode }) {
+  const [shortcuts] = useState(createShortcuts);
   const layoutId = useId();
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
@@ -76,40 +83,42 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <TaskProvider>
-      <ShellAnchorContext value={anchor}>
-        <SearchFilterContext
-          value={{
-            open: filterOpen,
-            fromShell: filter.fromShell && searchMode !== 'closed',
-            shellTriggerRef,
-            markCollectionEntry: (href) => {
-              if (href !== pathname) pendingCollectionRef.current = href;
-            },
-            show: showFilter,
-            close: closeFilter,
-          }}
-        >
-          <main className="shell-main min-h-dvh">{children}</main>
-          <LayoutGroup>
-            <Suspense>
-              <ShellDock
-                navigationRef={navigationRef}
-                pendingCollectionRef={pendingCollectionRef}
-                pendingSearchEntryRef={pendingSearchEntryRef}
-                layoutId={layoutId}
-                expanded={expanded}
-                filterOpen={filterOpen}
-                searchMode={searchMode}
-                setSearchMode={setSearchMode}
-                showFilter={showFilter}
-                closeFilter={closeFilter}
-              />
-            </Suspense>
-          </LayoutGroup>
-        </SearchFilterContext>
-      </ShellAnchorContext>
-    </TaskProvider>
+    <ShortcutContext value={shortcuts}>
+      <TaskProvider>
+        <ShellAnchorContext value={anchor}>
+          <SearchFilterContext
+            value={{
+              open: filterOpen,
+              fromShell: filter.fromShell && searchMode !== 'closed',
+              shellTriggerRef,
+              markCollectionEntry: (href) => {
+                if (href !== pathname) pendingCollectionRef.current = href;
+              },
+              show: showFilter,
+              close: closeFilter,
+            }}
+          >
+            <main className="shell-main min-h-dvh">{children}</main>
+            <LayoutGroup>
+              <Suspense>
+                <ShellDock
+                  navigationRef={navigationRef}
+                  pendingCollectionRef={pendingCollectionRef}
+                  pendingSearchEntryRef={pendingSearchEntryRef}
+                  layoutId={layoutId}
+                  expanded={expanded}
+                  filterOpen={filterOpen}
+                  searchMode={searchMode}
+                  setSearchMode={setSearchMode}
+                  showFilter={showFilter}
+                  closeFilter={closeFilter}
+                />
+              </Suspense>
+            </LayoutGroup>
+          </SearchFilterContext>
+        </ShellAnchorContext>
+      </TaskProvider>
+    </ShortcutContext>
   );
 }
 
@@ -151,38 +160,28 @@ function ShellDock({
   const viewingPhoto = params.has('photo');
   const searching = searchMode !== 'closed' && !expanded && !viewingPhoto;
 
+  const shortcuts = useContext(ShortcutContext);
+  useShortcut('global', Object.values(navigationKeys).join(' '), (key) => {
+    const destination = Object.entries(navigationKeys).find(([, shortcut]) => shortcut === key);
+    if (!destination) return false;
+    setSearchMode('closed');
+    router.push(`/${destination[0]}`);
+    return true;
+  });
+  useShortcut('global', SEARCH_SHORTCUT, () => {
+    if (searching) searchInputRef.current?.focus({ preventScroll: true });
+    else setSearchMode('focused');
+    return true;
+  });
   useEffect(() => {
-    if (expanded || viewingPhoto) return;
+    if (expanded || !shortcuts) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key !== '/' ||
-        event.defaultPrevented ||
-        event.repeat ||
-        event.isComposing ||
-        event.keyCode === 229 ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey
-      )
-        return;
-      const target = event.target;
-      if (
-        navigationRef.current?.closest('[inert], [aria-hidden="true"]') ||
-        (target instanceof HTMLElement &&
-          (target.isContentEditable ||
-            target.closest(
-              'input, textarea, select, [role="textbox"], [role="combobox"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]',
-            )))
-      )
-        return;
-      event.preventDefault();
-      if (searching) searchInputRef.current?.focus({ preventScroll: true });
-      else setSearchMode('focused');
+      if (!viewingPhoto && navigationRef.current?.closest('[inert], [aria-hidden="true"]')) return;
+      shortcuts.dispatch(event, viewingPhoto);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [expanded, viewingPhoto, searching, setSearchMode, navigationRef]);
+  }, [expanded, viewingPhoto, shortcuts, navigationRef]);
 
   useLayoutEffect(() => {
     if (previousPathRef.current !== pathname) {
@@ -257,6 +256,7 @@ function ShellDock({
 
   return (
     <m.div layout layoutRoot layoutScroll className="pointer-events-none fixed inset-0 z-40">
+      <ShortcutHelp />
       <m.div
         ref={dockRef}
         layout
@@ -364,12 +364,14 @@ function ShellNavigation({
   const reducedMotion = useReducedMotion();
   const present = useIsPresent();
   const hidden = expanded || !present;
+  const shortcutsEnabled = useAppStore((state) => state.singleKeyShortcuts);
   const navLink = (key: 'photos' | 'albums' | 'explore' | 'settings') => {
     const active = pathname.startsWith(`/${key}`);
     return (
       <Link
         key={key}
         href={`/${key}`}
+        aria-keyshortcuts={shortcutsEnabled && key !== 'albums' ? navigationKeys[key] : undefined}
         aria-current={active ? 'page' : undefined}
         className={cn(
           'flex h-9 items-center justify-center rounded-full px-2 text-sm transition-colors hover:bg-muted focus-visible:outline-offset-0 sm:px-4',
@@ -404,7 +406,7 @@ function ShellNavigation({
       <IconButton
         ref={searchButtonRef}
         label={t('photoSearch.title')}
-        aria-keyshortcuts="/"
+        aria-keyshortcuts={shortcutsEnabled ? SEARCH_SHORTCUT : undefined}
         aria-expanded={false}
         aria-current={pathname === SEARCH_PATH ? 'page' : undefined}
         variant={pathname === SEARCH_PATH ? 'secondary' : 'ghost'}

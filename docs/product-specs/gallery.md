@@ -4,6 +4,7 @@ Photos, album, tag and person details, and [search results](search.md) share the
 
 - **Timeline:** When the gallery scrolls or has more pages and date anchors are available, use the right-hand timeline to jump to a date. Loading earlier photos preserves the visible position. A group spanning pages has only one heading.
 - **Viewer:** Clicking a photo opens a linkable preview. Left and right arrow keys navigate. Moving the pointer near an edge reveals the corresponding navigation button unless the viewer is at that end. `Esc` closes details before exiting the viewer.
+- **Fullscreen and zoom:** `F` toggles browser fullscreen without changing the fit mode. `Z` displays the largest available preview at one CSS pixel per preview pixel, not the original file. Drag or scroll to pan. Press `Z` again or navigate to another photo to restore fit. See [keyboard shortcuts](keyboard-shortcuts.md).
 - **Details:** Inspect filenames, storage locations, file size, original dimensions, capture metadata and visible [people](people.md). Edit [ratings and tags](ratings-and-tags.md). Each file copy has its own filename and path. Expand the list for more than three copies. Hover to see the full directory; copying includes the filename.
 
 Use [Add to album](album-picker.md#add-to-album) from the gallery or viewer to choose a destination. Inside an [album](albums.md), select one photo to set its cover or use [Add photos](album-picker.md#add-photos) to add and remove members together.

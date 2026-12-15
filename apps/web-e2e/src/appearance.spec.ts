@@ -3,6 +3,44 @@ import { expect, test, type Locator } from '@playwright/test';
 import { loadAllPhotoPages } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
+test('single-character shortcuts can be disabled without disabling Escape', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/settings/appearance');
+  const toggle = page.getByRole('switch', { name: '单字符快捷键' });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await page.reload();
+  await expect(toggle).not.toBeChecked();
+  await page.goto('/photos');
+  const layout = page.getByRole('button', { name: '照片布局', exact: true });
+  await expect(layout).toBeEnabled();
+  await expect(layout).not.toHaveAttribute('aria-keyshortcuts');
+  await layout.hover();
+  await expect(page.getByRole('tooltip', { name: '照片布局', exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="tooltip-content"] kbd')).toHaveCount(0);
+  await page.keyboard.press('l');
+  await page.keyboard.press('Shift+?');
+  await page.keyboard.press('/');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('search')).toHaveCount(0);
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await expect(layout).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(layout).toBeVisible();
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer).toBeFocused();
+  await expect(viewer).not.toHaveAttribute('aria-keyshortcuts');
+  await page.keyboard.press('b');
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await page.goto('/settings/appearance');
+  await toggle.click();
+  await page.keyboard.press('/');
+  await expect(page.getByRole('search').getByRole('textbox')).toBeFocused();
+});
+
 test('caps and shrinks material cards without wrapping in narrow content', async ({ page }) => {
   await mockApi(page);
   await page.goto('/settings/appearance');

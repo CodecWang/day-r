@@ -54,12 +54,14 @@ export function RatingControl({
 
 export function PhotoAttributes({
   photo,
+  tagTriggerProps,
   kind,
   linkSelectedTags = false,
   onPendingChange,
   onSaved,
 }: {
   photo: PhotoAttributesDto;
+  tagTriggerProps?: Pick<React.ComponentProps<'button'>, 'ref' | 'aria-keyshortcuts'>;
   kind?: 'rating' | 'tags';
   linkSelectedTags?: boolean;
   onPendingChange?: (pending: boolean) => void;
@@ -90,6 +92,7 @@ export function PhotoAttributes({
         <Field>
           <FieldLabel>{t('tags')}</FieldLabel>
           <TagPicker
+            triggerProps={tagTriggerProps}
             value={tagIds}
             selectedTags={photo.tags}
             maxSelected={Infinity}

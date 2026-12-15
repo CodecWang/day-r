@@ -5,9 +5,10 @@ export type PreviewBounds = { width: number; height: number; dpr: number };
 export function selectPreview(
   thumbnails: readonly ThumbnailDto[],
   { width, height, dpr }: PreviewBounds,
-  fit: 'cover' | 'contain',
+  fit: 'cover' | 'contain' | 'largest',
 ) {
   const sorted = [...thumbnails].sort((a, b) => a.width * a.height - b.width * b.height);
+  if (fit === 'largest') return sorted.at(-1);
   return (
     sorted.find((thumbnail) => {
       const scale = (fit === 'cover' ? Math.max : Math.min)(

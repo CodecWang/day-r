@@ -18,6 +18,7 @@ import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 
 export function TagPicker({
   value,
+  triggerProps,
   onChange,
   disabled = false,
   allowCreate = false,
@@ -31,6 +32,7 @@ export function TagPicker({
   onSelectionReconciled,
 }: {
   value: string[];
+  triggerProps?: Pick<React.ComponentProps<'button'>, 'ref' | 'aria-keyshortcuts'>;
   onChange: (ids: string[]) => void;
   disabled?: boolean;
   allowCreate?: boolean;
@@ -161,6 +163,7 @@ export function TagPicker({
           ))}
           {collapsible && (
             <IconButton
+              {...triggerProps}
               label={t('addTags')}
               size="icon-sm"
               variant="outline"

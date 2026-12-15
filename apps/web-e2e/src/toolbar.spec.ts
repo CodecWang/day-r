@@ -3,6 +3,235 @@ import { expect, test } from '@playwright/test';
 import { loadAllPhotoPages, sampleSurfaceMorph } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
+test('navigation shortcuts and album creation respect typing and dialogs', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/albums');
+  const create = page.getByRole('button', { name: '新建相册', exact: true });
+  await expect(create).toBeEnabled();
+  await page.keyboard.press('n');
+  const dialog = page.getByRole('dialog', { name: '新建相册' });
+  const title = dialog.getByLabel('相册名称');
+  await title.pressSequentially('npe,');
+  await expect(title).toHaveValue('npe,');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(create).toBeFocused();
+  for (const [key, path] of [
+    ['p', '/photos'],
+    ['e', '/explore'],
+    [',', '/settings'],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(page).toHaveURL(path);
+    await expect(page.locator(`nav a[href="${path}"][aria-current="page"]`).first()).toBeVisible();
+  }
+});
+
+test('selection shortcuts ignore rating keys and require confirmation for delete', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await mockApi(page, 5);
+  const changes: unknown[] = [];
+  page.on('request', (request) => {
+    if (['PATCH', 'DELETE'].includes(request.method())) changes.push(request.postDataJSON());
+  });
+  await page.goto('/albums/album001');
+  const first = page.getByRole('button', { name: '选择 p0000001', exact: true });
+  for (const id of ['p0000001', 'p0000002']) {
+    await page.getByRole('button', { name: `选择 ${id}`, exact: true }).click();
+    for (const key of '12345') await page.keyboard.press(key);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  for (const [key, title, close] of [
+    ['a', '加入相册', '关闭'],
+    ['t', '编辑标签', '取消'],
+    ['d', '删除', '取消'],
+  ]) {
+    await page.keyboard.press(key);
+    const dialog = page.getByRole('dialog', { name: title, exact: true });
+    await dialog.getByRole('button', { name: close, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+  }
+  expect(changes).toEqual([]);
+});
+
+test('shortcut help lists only available gallery, selection and viewer actions', async ({
+  page,
+}) => {
+  await mockApi(page, 5);
+  await page.goto('/photos');
+  const layout = page.getByRole('button', { name: '照片布局', exact: true });
+  await expect(layout).toBeEnabled();
+  const help = page.getByRole('dialog', { name: '键盘快捷键' });
+  const columnCount = () =>
+    help
+      .locator('dt')
+      .evaluateAll(
+        (labels) => new Set(labels.map((label) => label.getBoundingClientRect().left)).size,
+      );
+  await layout.focus();
+  await page.keyboard.press('Shift+?');
+  await expect(help.getByText('切换方形布局')).toBeVisible();
+  await expect.poll(columnCount).toBe(2);
+  await expect(help.getByText('照片大小')).toHaveCount(0);
+  await expect(help.getByText('按日分组')).toBeVisible();
+  await expect(help.getByText('重置全部筛选')).toHaveCount(0);
+  await expect(help.getByText('返回')).toHaveCount(0);
+  await page.keyboard.press('d');
+  await page.keyboard.press('Escape');
+  await expect(layout).toBeFocused();
+  await expect(page.getByRole('button', { name: '全部', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  const select = page.getByRole('button', { name: '选择 p0000001', exact: true });
+  await select.click();
+  await page.keyboard.press('?');
+  await expect(help.getByText('取消选择')).toBeVisible();
+  await expect.poll(columnCount).toBe(1);
+  await expect(help.getByText('设置星级')).toHaveCount(0);
+  await expect(help.getByText('照片布局')).toHaveCount(0);
+  await expect(help.getByText('上传照片')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(help).toHaveCount(0);
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await select.click();
+
+  await page.setViewportSize({ width: 375, height: 600 });
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer).toBeFocused();
+  await expect(viewer.getByRole('button', { name: '删除', exact: true })).toBeEnabled();
+  await page.keyboard.press('Shift+?');
+  await expect(help.getByText('打开删除确认')).toBeVisible();
+  await expect.poll(columnCount).toBe(1);
+  await expect(help.getByText('编辑标签')).toBeVisible();
+  await expect(help.getByText('下一张')).toBeVisible();
+  await expect(help.getByText('上一张')).toHaveCount(0);
+  await expect(help.getByText('按日分组')).toHaveCount(0);
+  await expect(help.getByText('搜索照片')).toHaveCount(0);
+  expect(await help.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(viewer).toBeFocused();
+});
+
+test('gallery shortcuts open toolbar controls and respect modal and viewer scopes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockApi(page, 5);
+  await page.goto('/photos');
+  const photo = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  await expect(photo).toBeVisible();
+  for (const [key, name] of [
+    ['y', '年'],
+    ['m', '月'],
+    ['d', '日'],
+    ['a', '全部'],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  }
+  const filters = page.getByRole('complementary', { name: '筛选照片' });
+  await page.keyboard.press('f');
+  await expect(filters).toBeVisible();
+  await page.keyboard.press('f');
+  await expect(filters).toHaveCount(0);
+  for (const [key, name] of [
+    ['l', '照片布局'],
+    ['s', '排序和分组'],
+  ]) {
+    await page.keyboard.press(key);
+    const dialog = page.getByRole('dialog', { name, exact: true });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('d');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '全部', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  }
+  await photo.click();
+  await expect(page.getByRole('dialog', { name: '照片信息' })).toBeFocused();
+  await page.keyboard.press('d');
+  const confirm = page.getByRole('dialog', { name: '删除', exact: true });
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press('b');
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '删除', exact: true })).toBeFocused();
+  await page.keyboard.press('b');
+  await expect(page).toHaveURL(/\/photos$/);
+  await expect(page.getByRole('button', { name: '全部', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+test('gallery shortcuts leave search text and selection mode alone', async ({ page }) => {
+  await mockApi(page, 5);
+  await page.goto('/albums/album001');
+  const all = page.getByRole('button', { name: '全部', exact: true });
+  await expect(all).toBeVisible();
+  await page.keyboard.press('/');
+  const input = page.getByRole('search').getByRole('textbox');
+  await input.pressSequentially('lfsy mdaurg+-');
+  await expect(input).toHaveValue('lfsy mdaurg+-');
+  await input.press('Escape');
+  await input.press('Escape');
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await expect(all).toHaveCount(0);
+  for (const key of ['l', 'f', 's', 'g']) await page.keyboard.press(key);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: '筛选照片' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(all).toBeVisible();
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('gallery shortcuts toggle square without resizing and preserve search text on reset', async ({
+  page,
+}) => {
+  await mockApi(page, 5);
+  await page.goto('/photos');
+  const layout = page.getByRole('button', { name: '照片布局', exact: true });
+  await expect(layout).toBeEnabled();
+  await layout.hover();
+  await expect(page.getByRole('tooltip', { name: '照片布局', exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="tooltip-content"] > kbd')).toHaveText('L');
+  await layout.click();
+  const panel = page.getByRole('dialog', { name: '照片布局' });
+  const fit = panel.getByRole('button', { name: '适应' });
+  const size = panel.getByRole('slider', { name: '照片大小' });
+  await fit.click();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await page.keyboard.press('g');
+  await page.keyboard.press('Shift++');
+  await page.keyboard.press('l');
+  await expect(panel.getByRole('button', { name: '方形' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(size).toHaveAttribute('aria-valuenow', '220');
+  await page.reload();
+  await expect(layout).toBeEnabled();
+  await page.keyboard.press('g');
+  await page.keyboard.press('-');
+  await page.keyboard.press('l');
+  await expect(fit).toHaveAttribute('aria-pressed', 'true');
+  await expect(size).toHaveAttribute('aria-valuenow', '220');
+  await page.goto('/search?q=img_1&rating=5');
+  await expect(page.getByRole('button', { name: '清除筛选', exact: true })).toBeVisible();
+  await page.keyboard.press('r');
+  await expect(page).toHaveURL(/\/search\?q=img_1$/);
+});
+
 test('sorts from the independent toolbar dialog and selects an entire timeline group', async ({
   page,
 }) => {

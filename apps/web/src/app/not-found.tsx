@@ -6,9 +6,11 @@ import Link from 'next/link';
 
 import { EmptyState } from '@/components/feedback';
 import { Button } from '@/components/ui/button';
+import { useButtonShortcut } from '@/hooks/use-shortcut';
 
 export default function NotFound() {
   const t = useTranslations('errors');
+  const back = useButtonShortcut<HTMLAnchorElement>('page', 'b');
   return (
     <div className="empty-page">
       <EmptyState
@@ -18,7 +20,7 @@ export default function NotFound() {
         description={t('pageMissingHint')}
       >
         <Button asChild className="rounded-full">
-          <Link href="/photos" replace>
+          <Link href="/photos" replace {...back}>
             <ArrowLeft data-icon="inline-start" />
             {t('backToLibrary')}
           </Link>

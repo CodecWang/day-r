@@ -13,10 +13,12 @@ import { SectionSkeleton } from '@/components/loading';
 import { TaskDetails, TaskProgress, TaskStatus, useTaskActivity } from '@/components/tasks';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { api } from '@/lib/api';
 import { isTaskActive, needsAcknowledgement, taskHints, taskLabels } from '@/lib/task-state';
 
 export default function TaskDetailPage() {
+  const back = useButtonShortcut<HTMLAnchorElement>('page', 'b');
   const { taskId } = useParams<{ taskId: string }>();
   const t = useTranslations();
   const { acknowledgeTasks, notifications } = useTaskActivity();
@@ -34,7 +36,7 @@ export default function TaskDetailPage() {
       <header className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <IconButton asChild label={t('backToTasks')} className="hidden sm:inline-flex">
-            <Link href="/settings/tasks">
+            <Link href="/settings/tasks" {...back}>
               <ArrowLeft />
             </Link>
           </IconButton>

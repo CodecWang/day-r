@@ -31,6 +31,7 @@ import {
 import { useLibraryMutation, usePhotoTimeline, useSelectedTags } from '@/hooks/use-library';
 import { usePhotoFilters, type FilterDraft } from '@/hooks/use-photo-filters';
 import { usePhotoNavigation } from '@/hooks/use-photo-navigation';
+import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { api, mergePhotoPages } from '@/lib/api';
 import {
   SearchFilterContext,
@@ -161,7 +162,7 @@ function PhotoGalleryContent({
   };
   const filterDesktop = useSidePanelDesktop();
   const filterId = useId();
-  const filterTriggerRef = useRef<HTMLButtonElement>(null);
+  const { ref: filterTriggerRef, ...filterShortcut } = useButtonShortcut('gallery', 'f');
   const conditions = { ...collection, ...filter.filters, ...search?.query };
   const backHref = albumId
     ? '/albums'
@@ -292,9 +293,54 @@ function PhotoGalleryContent({
       scope,
     );
   const selecting = selected.length > 0;
+  const clearShortcut = useButtonShortcut('selection', 'Escape');
+  const albumShortcut = useButtonShortcut('selection', 'a');
+  const canEditSelection = () =>
+    selecting && selected.length <= 1000 && !query.isPending && !selectionDialog;
+  const tagsShortcut = useShortcut(
+    'selection',
+    't',
+    () => {
+      setSelectionDialog('tags');
+      return true;
+    },
+    canEditSelection,
+  );
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+  const deleteShortcut = useShortcut(
+    'selection',
+    'd',
+    () => {
+      const trigger = deleteTriggerRef.current;
+      if (trigger?.getClientRects().length) trigger.click();
+      else if (albumId) setSelectionDialog('delete');
+      else return false;
+      return true;
+    },
+    canEditSelection,
+  );
+  const uploadShortcut = useShortcut(
+    'gallery',
+    'u',
+    () => {
+      upload.openFilePicker(gallery.current);
+      return true;
+    },
+    () => !selecting && !search && !collection && !query.isPending && !upload.isPending,
+  );
+  const resetShortcut = useShortcut(
+    'gallery',
+    'r',
+    () => {
+      filter.reset();
+      return true;
+    },
+    () => !selecting && filter.count > 0,
+  );
   const filterButton = (
     <IconButton
       ref={filterTriggerRef}
+      {...filterShortcut}
       label={filter.count ? t('photoFilters.active', { count: filter.count }) : t('filter')}
       variant={filterOpen ? 'secondary' : 'ghost'}
       className={cn(filter.count > 0 && 'w-auto gap-2 px-3')}
@@ -347,7 +393,7 @@ function PhotoGalleryContent({
                 >
                   <SquareDashedMousePointer />
                 </IconButton>
-                <IconButton label={t('clear')} onClick={clear}>
+                <IconButton label={t('clear')} onClick={clear} {...clearShortcut}>
                   <SquareDashedXCorner />
                 </IconButton>
                 <span className="px-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:px-2 sm:text-sm">
@@ -359,7 +405,13 @@ function PhotoGalleryContent({
                 />
                 {selected.length > 0 && (
                   <>
-                    <AddToAlbumDialog photoIds={selected} onDone={clear} iconOnly alignToolbar />
+                    <AddToAlbumDialog
+                      triggerProps={albumShortcut}
+                      photoIds={selected}
+                      onDone={clear}
+                      iconOnly
+                      alignToolbar
+                    />
                     <div className={albumId ? 'hidden items-center gap-1 sm:flex' : 'contents'}>
                       {albumId && selected.length === 1 && (
                         <IconButton
@@ -384,6 +436,7 @@ function PhotoGalleryContent({
                         />
                       )}
                       <ConfirmDialog
+                        triggerProps={{ ref: deleteTriggerRef, ...deleteShortcut }}
                         label={t('delete')}
                         alignToolbar
                         description={t('deletePhotosHint')}
@@ -417,6 +470,7 @@ function PhotoGalleryContent({
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               disabled={selected.length > 1000}
+                              {...tagsShortcut}
                               onSelect={() => setSelectionDialog('tags')}
                             >
                               <Tags />
@@ -450,6 +504,7 @@ function PhotoGalleryContent({
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 variant="destructive"
+                                {...deleteShortcut}
                                 disabled={selected.length > 1000}
                                 onSelect={() => setSelectionDialog('delete')}
                               >
@@ -502,7 +557,7 @@ function PhotoGalleryContent({
                 {search || collection ? null : albumId ? (
                   <AddPhotosDialog albumId={albumId} albumTitle={title ?? t('albums')} compact />
                 ) : (
-                  <UploadButton compact />
+                  <UploadButton compact {...uploadShortcut} />
                 )}
                 <PhotoLayoutDialog disabled={!photos.length} />
                 <PhotoSortDialog disabled={!photos.length} />
@@ -595,7 +650,12 @@ function PhotoGalleryContent({
                   }
                 >
                   {filter.count > 0 ? (
-                    <Button variant="ghost" className="rounded-full" onClick={filter.reset}>
+                    <Button
+                      variant="ghost"
+                      className="rounded-full"
+                      onClick={filter.reset}
+                      {...resetShortcut}
+                    >
                       <RotateCcw data-icon="inline-start" />
                       {t(search?.query.q ? 'photoSearch.resetFilters' : 'photoFilters.resetAll')}
                     </Button>

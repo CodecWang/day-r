@@ -4,7 +4,7 @@ import { useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { DecodedPhoto } from '@/hooks/use-viewer-image';
 
@@ -74,11 +74,13 @@ function imagePose(bounds: ImageBounds, ratio: number, fit: 'cover' | 'contain',
 export function PhotoViewerImage({
   frame,
   bounds,
+  zoomed,
   closingOrigin,
   onExitComplete,
 }: {
   frame: ViewerFrame;
   bounds: ImageBounds;
+  zoomed: boolean;
   closingOrigin: ImageOrigin | null | undefined;
   onExitComplete: () => void;
 }) {
@@ -98,9 +100,34 @@ export function PhotoViewerImage({
     : full;
   const closing = closingOrigin !== undefined;
   if (closing && fitted) setFitted(false);
+  const panRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ x: number; y: number } | null>(null);
+  const actualSize = zoomed && fitted && !closing;
+  useLayoutEffect(() => {
+    const pan = panRef.current;
+    if (!pan || !actualSize) return;
+    pan.scrollLeft = (pan.scrollWidth - pan.clientWidth) / 2;
+    pan.scrollTop = (pan.scrollHeight - pan.clientHeight) / 2;
+  }, [actualSize, image.width, image.height]);
   return (
     <m.div
-      className="pointer-events-none absolute inset-0"
+      ref={panRef}
+      className={`absolute inset-0 ${actualSize ? styles.pan : 'pointer-events-none'}`}
+      onPointerDown={(event) => {
+        if (!actualSize || event.button !== 0 || event.pointerType === 'touch') return;
+        const pan = event.currentTarget;
+        pan.setPointerCapture(event.pointerId);
+        dragRef.current = { x: pan.scrollLeft + event.clientX, y: pan.scrollTop + event.clientY };
+      }}
+      onPointerMove={(event) => {
+        const drag = dragRef.current;
+        if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        event.currentTarget.scrollLeft = drag.x - event.clientX;
+        event.currentTarget.scrollTop = drag.y - event.clientY;
+      }}
+      onLostPointerCapture={() => {
+        dragRef.current = null;
+      }}
       initial={{
         x: reduced || frame.origin ? 0 : frame.direction * 48,
         opacity: frame.origin ? 1 : 0,
@@ -121,10 +148,14 @@ export function PhotoViewerImage({
         data-resolution={
           frame.large && (frame.large.src === frame.base.src || largeReady) ? 'lg' : 'md'
         }
-        className={`absolute overflow-hidden ${styles.image}`}
+        className={`${actualSize ? 'relative' : 'absolute'} overflow-hidden ${styles.image}`}
         data-fitted={fitted}
         style={{
-          width: fitted ? `min(100cqw, ${ratio * 100}cqh)` : ratio * 1000,
+          width: actualSize
+            ? image.width
+            : fitted
+              ? `min(100cqw, ${ratio * 100}cqh)`
+              : ratio * 1000,
           height: fitted ? 'auto' : 1000,
           aspectRatio: ratio,
           transformOrigin: '0 0',

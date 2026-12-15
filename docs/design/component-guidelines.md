@@ -62,11 +62,22 @@ without stealing focus or opening suggestions; explicit Shell search activation
 focuses the field. Users can still collapse it manually.
 Press `/` to open or refocus Shell search without changing the draft. Leave
 typing, IME composition, modified shortcuts, dialogs and the viewer alone.
+`B` activates the visible back control, including Exit search, rather than
+stepping through browser history. Use the shared [keyboard shortcut bindings](../product-specs/keyboard-shortcuts.md)
+for page, gallery and viewer controls. The viewer's `B` only closes the preview.
+Shared icon button tooltips append the enabled shortcut from `aria-keyshortcuts`
+without changing the accessible button name or repeating the key to screen readers.
+Shortcut help has no spatial trigger. Use the default centered dialog rather
+than morphing it from the Shell. For more than eight actions at `md` and
+above, balance the list across two columns. Keep each label and its keys
+together, with the heading and close control outside the scrollable list.
 Keep "Exit search" in the result header rather than duplicating it in the empty
 state. The empty-state "Clear filters" action clears filters, not the query.
 Both search and the result toolbar use the same filter panel.
-Tag, person and album suggestions open their detail pages without changing
-the committed search. Only the search results page syncs filters to the URL.
+Selecting a tag, person or album suggestion saves the selected collection
+by type and ID, not the typed prefix. Show its name and type in recent searches.
+Selecting it again opens its detail page without changing the committed search.
+Only the search results page syncs filters to the URL.
 Outside search results, a pointer action outside the search surface cancels
 the temporary search mode and discards its unsubmitted draft. On search
 results it only hides suggestions, keeping the input and draft available.
@@ -122,6 +133,11 @@ inside the animated element so it can shrink to zero.
   clearing selection, or confirming discarded edits; retain those distinct actions.
 
 ### Accepted Motion Exceptions
+
+Centered dialogs without a morph anchor use a small upward spring and fade
+on entry, then fade and settle downward on exit. `DialogContent` handles
+reduced motion centrally. Set `animated={false}` when the caller owns the
+animation, as in the fullscreen photo viewer.
 
 Numeric radii on the existing animated surfaces are accepted exceptions:
 
@@ -268,6 +284,9 @@ for document scrolling with manually calculated toolbar transforms.
   to become the displayed photo. Nested dialogs retain their own keyboard scope.
   Handle viewer Escape once: dismiss details first, then leave the preview on
   the next press. Holding Escape must not dismiss both layers.
+- Keep fullscreen and zoom independent. Fullscreen includes the viewer's
+  nested dialogs. At 1:1, center the largest decoded preview, allow panning
+  without scrolling the gallery, and restore fit on photo navigation.
 - Place the current/total photo count at the bottom center of the preview,
   following the header's exact visibility, focus/hover exceptions, and fades.
   Keep it inside the resized preview and above the bottom safe area.

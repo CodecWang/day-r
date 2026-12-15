@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useLayoutEffect, useRef } from 'react';
 
+import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { cn } from '@/lib/utils';
 
 import { IconButton } from './icon-button';
@@ -35,6 +36,7 @@ export function PageHeader({
   children?: React.ReactNode;
 }) {
   const t = useTranslations();
+  const back = useButtonShortcut<HTMLAnchorElement>('page', 'b');
   const headerRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const header = headerRef.current;
@@ -75,7 +77,7 @@ export function PageHeader({
         {backButton}
         {backHref && (
           <IconButton label={t('back')} asChild>
-            <Link href={backHref} onNavigate={onBackNavigate}>
+            <Link href={backHref} onNavigate={onBackNavigate} {...back}>
               <ArrowLeft />
             </Link>
           </IconButton>
