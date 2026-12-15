@@ -1,0 +1,602 @@
+import { expect, test } from '@playwright/test';
+
+import { date, mockApi } from './support/mock-api';
+
+for (const appearance of [
+  {
+    theme: 'light',
+    material: 'glass',
+    width: 1280,
+    reducedMotion: 'no-preference',
+    language: 'zh',
+  },
+  { theme: 'dark', material: 'solid', width: 1280, reducedMotion: 'no-preference', language: 'zh' },
+  { theme: 'dark', material: 'glass', width: 360, reducedMotion: 'no-preference', language: 'zh' },
+  { theme: 'light', material: 'solid', width: 320, reducedMotion: 'reduce', language: 'en' },
+] as const) {
+  test(`task bar morph preserves navigation and completion: ${JSON.stringify(appearance)}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: appearance.width, height: 720 });
+    await page.emulateMedia({ reducedMotion: appearance.reducedMotion });
+    await page.addInitScript((settings) => {
+      localStorage.setItem('theme', settings.theme);
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({
+          state: { material: settings.material, language: settings.language },
+          version: 0,
+        }),
+      );
+    }, appearance);
+    await mockApi(page);
+    let completed = false;
+    const active = [
+      {
+        taskId: 'scan0001',
+        type: 'scan',
+        status: 'running',
+        total: 10,
+        processed: 4,
+        success: 4,
+        failed: 0,
+        skipped: 0,
+        createdAt: date,
+        updatedAt: date,
+      },
+      {
+        taskId: 'load0001',
+        type: 'upload',
+        status: 'pending',
+        total: 2,
+        processed: 0,
+        success: 0,
+        failed: 0,
+        skipped: 0,
+        createdAt: date,
+        updatedAt: date,
+      },
+    ];
+    await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+      route.fulfill({
+        json: {
+          tasks: completed ? [] : active,
+          finished: completed
+            ? active.map((task) => ({
+                ...task,
+                status: 'completed',
+                processed: task.total,
+                success: task.total,
+              }))
+            : [],
+          completionCursor: date,
+        },
+      }),
+    );
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto('/photos');
+    const bar = page.locator('[data-slot="task-bar"]');
+    const shell = page.locator('[data-slot="shell-bar"]');
+    const trigger = bar.getByRole('button');
+    await expect(trigger).toBeVisible();
+    const bounds = await bar.boundingBox();
+    const navBounds = await shell.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(navBounds!.x + navBounds!.width);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(appearance.width);
+    await trigger.focus();
+    await trigger.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAttribute('data-morph-origin', 'tasks');
+    await expect(shell).toHaveAttribute('data-expanded', 'false');
+    await expect(bar).toHaveAttribute('data-expanded', 'true');
+    await expect(dialog.getByText(/scan0001/)).toBeVisible();
+    await expect(dialog.getByRole('link', { name: /0001/ })).toHaveText([/load0001/, /scan0001/]);
+    await expect(dialog.getByText(/load0001/)).toBeVisible();
+    await expect(dialog.getByRole('link', { name: /scan0001/ })).toHaveAttribute(
+      'href',
+      '/settings/tasks/scan0001',
+    );
+    await expect(dialog.getByRole('progressbar').first()).not.toHaveAttribute('value');
+    await expect(dialog.getByRole('progressbar').last()).toHaveAttribute('value', '40');
+    await expect(dialog.locator('details')).toHaveCount(0);
+    await expect(dialog.locator('[data-task-panel]')).toHaveCSS('transform', 'none');
+    const panelBounds = await dialog.locator('[data-task-panel]').boundingBox();
+    expect(panelBounds!.x).toBeGreaterThanOrEqual(0);
+    expect(panelBounds!.x + panelBounds!.width).toBeLessThanOrEqual(appearance.width);
+    expect(panelBounds!.y).toBeGreaterThanOrEqual(0);
+    expect(panelBounds!.y + panelBounds!.height).toBeLessThanOrEqual(720);
+    await page.screenshot({ path: testInfo.outputPath('task-dialog.png'), animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    completed = true;
+    await expect(
+      dialog.getByRole('heading', {
+        name: appearance.language === 'en' ? 'New results' : '新的执行结果',
+      }),
+    ).toBeVisible();
+    await expect(dialog.getByText('100%', { exact: true })).toHaveCount(2);
+    await expect(bar).toBeAttached();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(bar).toHaveCount(0);
+    await expect(shell).toBeFocused();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('preview rebuild requires confirmation and does not rescan sources', async ({ page }) => {
+  await mockApi(page);
+  const submitted: unknown[] = [];
+  await page.route('**/api/v1/photos/preview', async (route) => {
+    submitted.push(route.request().postDataJSON());
+    await route.fulfill({ status: 202, json: { taskId: 'task0001', jobId: 'job00001' } });
+  });
+  await page.route('**/api/v1/photos/scan', async (route) => {
+    submitted.push('scan');
+    await route.fallback();
+  });
+  await page.goto('/settings/tasks');
+  await page.getByRole('button', { name: '高级维护' }).click();
+  const rebuild = page.getByRole('button', { name: '重建预览图', exact: true });
+  await rebuild.click();
+  const dialog = page.getByRole('dialog', { name: '重建预览图' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-shell-panel]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(submitted).toEqual([]);
+  await rebuild.click();
+  await dialog.getByRole('button', { name: '重建预览图' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(submitted).toEqual([{ force: true }]);
+});
+
+for (const width of [390, 1280]) {
+  test(`metadata refresh submits independently and appears in task center on ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({
+      reducedMotion: 'reduce',
+      colorScheme: width === 390 ? 'dark' : 'light',
+    });
+    await mockApi(page);
+    let attempts = 0;
+    await page.route('**/api/v1/photos/metadata-refresh', async (route) => {
+      attempts++;
+      if (attempts === 1) {
+        await route.fulfill({
+          status: 503,
+          json: { error: { code: 'QUEUE_UNAVAILABLE', message: 'Metadata queue unavailable' } },
+        });
+      } else await route.fallback();
+    });
+    const scans: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/photos/scan')) scans.push(request.url());
+    });
+    await page.goto('/settings/tasks');
+    await page.getByRole('button', { name: '高级维护' }).click();
+    const refresh = page.getByRole('button', { name: '补齐照片拍摄信息', exact: true });
+    await refresh.click();
+    await expect(page.getByRole('alert').filter({ hasText: '任务未能提交' })).toBeVisible();
+    await refresh.click();
+    await expect(page.getByText('任务已提交，可在任务中心或任务栏查看进度。')).toBeVisible();
+    expect(scans).toEqual([]);
+    const card = page.locator('[data-task-type="metadata-refresh"]');
+    await expect(card.getByRole('button', { name: '拍摄信息更新', exact: true })).toBeVisible();
+    await card.getByRole('button', { name: '拍摄信息更新', exact: true }).click();
+    await card.getByRole('link', { name: /拍摄信息更新 · task0001/ }).click();
+    await expect(page).toHaveURL(/\/settings\/tasks\/task0001$/);
+    await expect(page.getByText('拍摄信息更新', { exact: true })).toBeVisible();
+    await expect(page.getByText('已完成', { exact: true }).first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });
+}
+
+test('task center discovers server history, expands details and recovers pagination errors', async ({
+  page,
+}, testInfo) => {
+  await mockApi(page);
+  let failNextPage = true;
+  const records = Array.from({ length: 23 }, (_, index) => ({
+    taskId: `scan${String(index).padStart(4, '0')}`,
+    type: 'scan',
+    status: index === 0 ? 'partial' : 'completed',
+    total: 10,
+    processed: 10,
+    success: 10,
+    failed: 0,
+    skipped: 0,
+    createdAt: date,
+    updatedAt: date,
+  }));
+  await page.route('**/api/v1/photos/tasks/scan0000', (route) =>
+    route.fulfill({ json: records[0] }),
+  );
+  await page.route('**/api/v1/photos/tasks?**', (route) => {
+    const url = new URL(route.request().url());
+    const skip = Number(url.searchParams.get('skip'));
+    if (skip > 0 && failNextPage)
+      return route.fulfill({
+        status: 400,
+        json: { error: { code: 'UNAVAILABLE', message: 'History unavailable' } },
+      });
+    const tasks = url.searchParams.get('type') === 'scan' ? records : [];
+    return route.fulfill({
+      json: { total: tasks.length, skip, take: 20, tasks: tasks.slice(skip, skip + 20) },
+    });
+  });
+  await page.goto('/settings/tasks');
+  const cards = page.locator('[data-task-type]');
+  const maintenance = page.getByRole('button', { name: '高级维护' });
+  await expect(cards).toHaveCount(4);
+  await maintenance.click();
+  await expect(cards).toHaveCount(5);
+  expect(
+    await cards.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-task-type'))),
+  ).toEqual(['scan', 'upload', 'metadata-refresh', 'preview', 'face-recognition']);
+  await maintenance.click();
+  await expect(page.locator('[data-task-type="metadata-refresh"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="task-bar"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-task-type="scan"]').getByText('100%', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-task-type="scan"] [data-slot="card-header"] time'),
+  ).toHaveAttribute('datetime', date);
+  await page.screenshot({ path: testInfo.outputPath('task-center.png'), animations: 'disabled' });
+  const scan = page.getByRole('button', { name: '索引照片', exact: true });
+  await expect(page.locator('[data-task-type="scan"] h3')).toContainText('部分失败');
+  await expect(page.locator('[data-task-type="scan"]')).toContainText('资源清理未完成');
+  await expect(scan).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-task-type] button[aria-expanded="true"]')).toHaveCount(1);
+  await scan.focus();
+  await scan.press('Enter');
+  await expect(scan).toHaveAttribute('aria-expanded', 'false');
+  await scan.press('Enter');
+  await expect(scan).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('link', { name: /索引照片 · scan0000/ })).not.toContainText('100%');
+  await expect(page.getByRole('link', { name: /索引照片 · scan0001/ })).not.toContainText('100%');
+  await page.getByRole('link', { name: /索引照片 · scan0000 · 部分失败/ }).click();
+  await expect(page).toHaveURL(/\/settings\/tasks\/scan0000$/);
+  await expect(page.getByRole('link', { name: '任务中心', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(page.getByRole('alert').filter({ hasText: '部分资源未能回收' })).toBeVisible();
+  await expect(page.getByText('创建时间', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '任务详情' })).toBeVisible();
+  await page.getByRole('link', { name: '返回任务中心', exact: true }).click();
+  await expect(scan).toHaveAttribute('aria-expanded', 'true');
+  const historyViewport = page.locator('[data-task-type="scan"] ul').locator('..');
+  await expect(historyViewport.getByRole('link')).toHaveCount(20);
+  const visibleRows = await historyViewport.evaluate(
+    (viewport) =>
+      viewport.clientHeight / viewport.querySelector('li')!.getBoundingClientRect().height,
+  );
+  expect(visibleRows).toBeGreaterThanOrEqual(3);
+  expect(visibleRows).toBeLessThanOrEqual(5);
+  await expect
+    .poll(() =>
+      page.getByRole('main').evaluate((main) => {
+        if (!(main instanceof HTMLElement)) throw new Error('Expected HTML task center');
+        return document.documentElement.scrollHeight - main.offsetHeight;
+      }),
+    )
+    .toBeLessThanOrEqual(1);
+  await historyViewport.evaluate((viewport) => {
+    viewport.scrollTop = viewport.scrollHeight;
+  });
+  const paginationError = page.getByRole('alert').filter({ hasText: '服务暂时不可用' });
+  await expect(paginationError).toBeVisible();
+  await expect(page.getByRole('link', { name: /索引照片 · scan0000/ })).toHaveCount(1);
+  failNextPage = false;
+  await paginationError.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(page.getByRole('link', { name: /索引照片 · scan0022/ })).toBeVisible();
+  await scan.click();
+  await page.getByRole('button', { name: '上传照片', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '暂无任务记录', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(scan).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('link', { name: /索引照片 · scan0000/ })).toBeVisible();
+});
+
+test('task activity failure stays discoverable and retries without reporting idle', async ({
+  page,
+}) => {
+  await mockApi(page);
+  let failed = true;
+  await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+    route.fulfill(
+      failed
+        ? {
+            status: 400,
+            json: { error: { code: 'UNAVAILABLE', message: 'Activity unavailable' } },
+          }
+        : { json: { tasks: [], finished: [], completionCursor: date } },
+    ),
+  );
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '任务状态暂不可用', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('alert')).toContainText('服务暂时不可用');
+  await expect(dialog.getByRole('heading', { name: '暂无运行中的任务' })).toHaveCount(0);
+  failed = false;
+  await dialog.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: '暂无运行中的任务' })).toBeVisible();
+  await dialog.getByRole('link', { name: '查看任务中心', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/tasks$/);
+  await expect(page.locator('[data-slot="task-bar"]')).toHaveCount(0);
+});
+
+test('face recognition appears in the task bar and retains its task center history', async ({
+  page,
+}) => {
+  await mockApi(page);
+  const task = {
+    taskId: 'face0001',
+    type: 'face-recognition',
+    status: 'running',
+    total: 5,
+    processed: 2,
+    success: 1,
+    failed: 0,
+    skipped: 1,
+    createdAt: date,
+    updatedAt: date,
+  };
+  const done = { ...task, status: 'completed', processed: 5, success: 4 };
+  let running = true;
+  await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+    route.fulfill({
+      json: {
+        tasks: running ? [task] : [],
+        finished: running ? [] : [done],
+        completionCursor: date,
+      },
+    }),
+  );
+  await page.route('**/api/v1/photos/tasks?**', (route) => {
+    const tasks =
+      new URL(route.request().url()).searchParams.get('type') === task.type
+        ? [running ? task : done]
+        : [];
+    return route.fulfill({ json: { tasks, total: tasks.length, skip: 0, take: 20 } });
+  });
+  await page.goto('/settings/tasks');
+  const card = page.locator('[data-task-type="face-recognition"]');
+  await expect(card.getByText('40%')).toBeVisible();
+  await page.locator('[data-slot="task-bar"] button').first().click();
+  await expect(page.getByText('人物识别 · face0001')).toBeVisible();
+  running = false;
+  await expect(page.locator('[data-slot="task-bar"]')).toHaveAttribute(
+    'data-task-status',
+    'completed',
+  );
+  await page.keyboard.press('Escape');
+  await card.getByRole('button', { name: '人物识别', exact: true }).click();
+  await expect(card.getByRole('link', { name: /人物识别 · face0001 · 已完成/ })).toBeVisible();
+});
+
+test('scan results distinguish file outcomes from processing progress', async ({ page }) => {
+  await mockApi(page);
+  const scan = page.locator('[data-task-type="scan"]');
+  for (const [status, success, failed, skipped, summary] of [
+    ['partial', 1, 1, 0, '1 个成功 · 1 个失败'],
+    ['partial', 0, 1, 1, '1 个失败 · 1 个跳过'],
+    ['failed', 0, 2, 0, '2 个文件处理失败'],
+    ['failed', 1, 0, 0, '已处理 1 / 2'],
+  ] as const) {
+    const processed = success + failed + skipped;
+    const record = {
+      taskId: 'scan0001',
+      type: 'scan',
+      status,
+      success,
+      failed,
+      skipped,
+      processed,
+      total: 2,
+      createdAt: date,
+      updatedAt: date,
+    };
+    await page.route('**/api/v1/photos/tasks?**', (route) => {
+      const tasks =
+        new URL(route.request().url()).searchParams.get('type') === 'scan' ? [record] : [];
+      return route.fulfill({ json: { tasks, total: tasks.length, skip: 0, take: 20 } });
+    });
+    await page.goto('/settings/tasks');
+    await expect(scan.getByText(summary, { exact: true })).toBeVisible();
+    await expect(scan.getByRole('progressbar')).toHaveAttribute(
+      'value',
+      processed === 2 ? '100' : '50',
+    );
+    await expect(scan.getByRole('button', { name: '索引照片', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    const row = scan.getByRole('link', { name: /scan0001/ });
+    await expect(row).toBeVisible();
+    if (processed === 2) await expect(row).not.toContainText('100%');
+    else await expect(row).toContainText('50%');
+    await page.unroute('**/api/v1/photos/tasks?**');
+  }
+});
+
+test('task summaries prefer active work and retain the latest completed result when idle', async ({
+  page,
+}) => {
+  await mockApi(page);
+  const active = {
+    taskId: 'scan0001',
+    type: 'scan',
+    status: 'running',
+    total: 10,
+    processed: 4,
+    success: 4,
+    failed: 0,
+    skipped: 0,
+    createdAt: date,
+    updatedAt: date,
+  };
+  const latest = {
+    ...active,
+    taskId: 'scan0002',
+    status: 'completed',
+    total: 0,
+    processed: 0,
+    success: 0,
+    updatedAt: '2026-01-02T03:05:05.000Z',
+  };
+  let running = true;
+  await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+    route.fulfill({
+      json: {
+        tasks: running ? [active] : [],
+        finished: running ? [] : [{ ...active, status: 'completed', processed: 10 }],
+        completionCursor: date,
+      },
+    }),
+  );
+  await page.route('**/api/v1/photos/tasks?**', (route) => {
+    const url = new URL(route.request().url());
+    const tasks = url.searchParams.get('type') === 'scan' ? [latest] : [];
+    return route.fulfill({ json: { tasks, total: tasks.length, skip: 0, take: 20 } });
+  });
+  await page.goto('/settings/tasks');
+  const card = page.locator('[data-task-type="scan"]');
+  await expect(card.getByText('40%', { exact: true })).toBeVisible();
+  await expect(card.getByRole('progressbar')).toHaveAttribute('value', '40');
+  await expect(card.getByText('已处理 4 / 10')).toBeVisible();
+  await expect(card.getByRole('button', { name: '索引照片', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  running = false;
+  await expect(card.getByText('100%', { exact: true })).toBeVisible();
+  await expect(card.getByText('已处理 0 个文件')).toBeVisible();
+  await expect(card.locator('time')).toHaveAttribute('datetime', latest.updatedAt);
+  await page.reload();
+  await expect(card.getByText('100%', { exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: '索引照片', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+});
+
+test('task results retain simultaneous failures and fast completions until viewed, without replaying history', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await mockApi(page);
+  const old = {
+    taskId: 'past0001',
+    type: 'scan',
+    status: 'completed',
+    total: 0,
+    processed: 0,
+    success: 0,
+    failed: 0,
+    skipped: 0,
+    createdAt: date,
+    updatedAt: date,
+  };
+  const results = [
+    { ...old, taskId: 'fast0001' },
+    {
+      ...old,
+      taskId: 'fail0001',
+      status: 'failed',
+      total: 10,
+      processed: 3,
+      failed: 1,
+      errorCode: 'image',
+      errorItem: 'broken.jpg',
+    },
+    { ...old, taskId: 'part0001', status: 'partial', total: 10, processed: 10, failed: 1 },
+  ];
+  let completed = false;
+  await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+    route.fulfill({
+      json: {
+        tasks: [],
+        finished: completed ? [old, ...results] : [old],
+        completionCursor: date,
+      },
+    }),
+  );
+  await page.route('**/api/v1/photos/tasks/fail0001', (route) =>
+    route.fulfill({ json: results[1] }),
+  );
+  await page.route('**/api/v1/photos/tasks/lost0001', (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: 'NOT_FOUND', message: 'Task not found' } },
+    }),
+  );
+  const baseline = page.waitForResponse((response) =>
+    response.url().includes('/photos/tasks/activity'),
+  );
+  await page.goto('/settings/tasks');
+  await baseline;
+  await expect(page.getByRole('heading', { name: '任务中心', exact: true })).toBeVisible();
+  const bar = page.locator('[data-slot="task-bar"]');
+  await expect(bar).toHaveCount(0);
+  completed = true;
+  await expect(bar).toHaveAttribute('data-task-status', 'failed', { timeout: 10000 });
+  await page.reload();
+  await expect(bar).toHaveAttribute('data-task-status', 'failed');
+  await bar.getByRole('button').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('link', { name: /past0001/ })).toHaveCount(0);
+  await expect(dialog.getByRole('link', { name: /0001/ })).toHaveCount(3);
+  await expect(dialog.getByRole('link', { name: /0001/ })).toHaveText([
+    /part0001/,
+    /fail0001/,
+    /fast0001/,
+  ]);
+  await expect(dialog.getByText('100%', { exact: true })).toHaveCount(2);
+  await expect(dialog.getByText('30%', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('部分失败', { exact: true })).toBeVisible();
+  await expect(dialog.locator('[data-task-panel]')).toHaveCSS('transform', 'none');
+  await page.screenshot({
+    path: testInfo.outputPath('task-results-mobile.png'),
+    animations: 'disabled',
+  });
+  await dialog.getByRole('link', { name: /fail0001/ }).click();
+  await expect(page).toHaveURL(/\/settings\/tasks\/fail0001$/);
+  await expect(page.getByRole('heading', { name: '任务详情' })).toBeVisible();
+  await expect(page.getByText('30%', { exact: true })).toBeVisible();
+  await expect(page.getByText(/无法读取或解码图片/)).toBeVisible();
+  await expect(page.getByText('首个失败项：broken.jpg')).toBeVisible();
+  await expect(bar).toHaveAttribute('data-task-status', 'failed');
+  await page.getByRole('button', { name: '标记为已读', exact: true }).click();
+  await expect(bar).toHaveAttribute('data-task-status', 'partial');
+  await page.reload();
+  await bar.getByRole('button').click();
+  await expect(dialog.getByRole('link', { name: /0001/ })).toHaveCount(1);
+  await dialog.getByRole('button', { name: '将 1 条异常标为已读' }).click();
+  await expect(bar).toHaveCount(0);
+  await page.getByRole('link', { name: '返回', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/tasks$/);
+  const repeatedPoll = page.waitForResponse((response) =>
+    response.url().includes('/photos/tasks/activity'),
+  );
+  await repeatedPoll;
+  await expect(bar).toHaveCount(0);
+  await page.reload();
+  await expect(bar).toHaveCount(0);
+  await page.goto('/settings/tasks/lost0001');
+  await expect(page.getByRole('alert').filter({ hasText: '此内容不存在或已被移除' })).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+});

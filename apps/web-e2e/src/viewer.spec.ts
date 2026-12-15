@@ -1,0 +1,424 @@
+import { expect, test } from '@playwright/test';
+
+import { touchTest } from './support/fixtures';
+import { date, mockApi, photo } from './support/mock-api';
+
+test('opens a linkable viewer, navigates with arrows and closes with Escape', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await expect(page).toHaveURL(/photo=p0000001/);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveCSS('width', `${page.viewportSize()?.width}px`);
+  await dialog.getByRole('button', { name: '照片信息', exact: true }).click();
+  await expect(dialog.getByText('Test Camera', { exact: true })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/photo=p0000002/);
+  await page.reload();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await dialog.getByRole('button', { name: '加入相册', exact: true }).click();
+  const albumPicker = page.getByRole('dialog', { name: '加入相册', exact: true });
+  await expect(albumPicker.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/photo=p0000001/);
+  await page.keyboard.press('Escape');
+  await expect(albumPicker).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '加入相册', exact: true })).toBeFocused();
+  await dialog.getByRole('button', { name: '照片信息', exact: true }).focus();
+  await expect(page.getByRole('tooltip', { name: '照片信息', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+for (const [theme, material] of [
+  ['light', 'glass'],
+  ['dark', 'solid'],
+] as const) {
+  test(`viewer controls reveal at edges and idle after three seconds (${theme}, ${material})`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(
+      ({ theme, material }) => {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem(
+          'day-r-preferences',
+          JSON.stringify({ state: { material }, version: 0 }),
+        );
+      },
+      { theme, material },
+    );
+    await mockApi(page, 3);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+    const header = page.locator('[data-slot="viewer-header"]');
+    const counter = viewer.locator('[data-slot="viewer-counter"]');
+    await expect(counter).toHaveText('1 / 3');
+    const counterBounds = await counter.boundingBox();
+    expect(counterBounds!.x + counterBounds!.width / 2).toBeCloseTo(640, 0);
+    expect(counterBounds!.y).toBeGreaterThan(730);
+    await expect(header.getByText('1 / 3', { exact: true })).toHaveCount(0);
+    const previous = viewer.getByRole('button', { name: '上一张', exact: true });
+    const next = viewer.getByRole('button', { name: '下一张', exact: true });
+    await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute(
+      'data-resolution',
+      'lg',
+    );
+    await page.mouse.move(640, 400);
+    await expect(previous).toHaveCount(0);
+    await expect(next).toHaveCSS('opacity', '0');
+    await page.mouse.move(1151, 400);
+    await expect(next).toHaveCSS('opacity', '0');
+    await page.mouse.move(1153, 400);
+    await expect(next).toHaveCSS('opacity', '1');
+    await next.click();
+    await expect(page).toHaveURL(/photo=p0000002/);
+    await page.mouse.move(640, 400);
+    await expect(next).toHaveCSS('opacity', '0');
+    await expect(previous).toHaveCSS('opacity', '0');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page).toHaveURL(/photo=p0000001/);
+    await expect(next).toHaveCSS('opacity', '0');
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(/photo=p0000002/);
+    await expect(next).toHaveCSS('opacity', '0');
+    await expect(previous).toHaveCSS('opacity', '0');
+    await page.mouse.move(127, 400);
+    await expect(previous).toHaveCSS('opacity', '1');
+    await expect(next).toHaveCSS('opacity', '0');
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(/photo=p0000003/);
+    await expect(next).toHaveCount(0);
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(/photo=p0000003/);
+    await expect(viewer.locator('[data-viewer-image="p0000003"]')).toHaveAttribute(
+      'data-resolution',
+      'lg',
+    );
+    await expect(viewer.locator('[data-viewer-image]')).toHaveCount(1);
+
+    await viewer.focus();
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await page.mouse.move(640, 400);
+    await page.clock.runFor(1500);
+    await page.keyboard.press('a');
+    await page.clock.runFor(1499);
+    await expect(header).toHaveAttribute('data-idle', 'false');
+    await page.clock.runFor(1);
+    await expect(header).toHaveAttribute('data-idle', 'true');
+    await expect(header).toHaveCSS('transition-duration', '0.35s');
+    await expect(header).toHaveCSS('opacity', '0');
+    await expect(counter).toHaveText('3 / 3');
+    await expect(counter).toHaveCSS('opacity', '0');
+    await expect(header).toHaveCSS('pointer-events', 'none');
+    for (const [key, photoId] of [
+      ['ArrowLeft', 'p0000002'],
+      ['a', 'p0000002'],
+      ['ArrowRight', 'p0000003'],
+    ]) {
+      await page.keyboard.press(key);
+      await expect(page).toHaveURL(new RegExp(`photo=${photoId}`));
+      await expect(header).toHaveAttribute('data-idle', 'true');
+      await expect(header).toHaveCSS('opacity', '0');
+    }
+    await page.mouse.move(641, 400);
+    await expect(header).toHaveCSS('transition-duration', '0.12s');
+    await expect(header).toHaveCSS('opacity', '1');
+    await expect(counter).toHaveCSS('opacity', '1');
+    await page.mouse.move(640, 30);
+    await page.clock.runFor(3000);
+    await expect(header).toHaveCSS('opacity', '1');
+    await expect(counter).toHaveCSS('opacity', '1');
+    await page.mouse.move(640, 400);
+    await page.clock.runFor(3000);
+    await expect(header).toHaveCSS('opacity', '0');
+    await previous.focus();
+    await expect(header).toHaveCSS('opacity', '0');
+    const info = viewer.getByRole('button', { name: '照片信息', exact: true });
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(16);
+        return info.isEnabled();
+      })
+      .toBe(true);
+    await info.focus();
+    await page.keyboard.press('Tab');
+    await expect(viewer.getByRole('button', { name: '返回', exact: true })).toBeFocused();
+    await page.clock.runFor(3000);
+    await expect(header).toHaveCSS('opacity', '1');
+    await previous.focus();
+    await page.clock.runFor(3000);
+    await expect(previous).toHaveCSS('opacity', '0');
+    await page.mouse.move(127, 400);
+    await expect(previous).toHaveCSS('opacity', '1');
+    await page.mouse.move(640, 400);
+    await expect(previous).toHaveCSS('opacity', '0');
+  });
+}
+
+test('viewer backdrop covers every frame during rapid viewport resizing', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer.locator('[data-viewer-backdrop]')).toHaveCSS('opacity', '1');
+  const samples = viewer.locator('[data-viewer-backdrop]').evaluate(async (backdrop) => {
+    const frames: { width: number; gap: number; opacity: string }[] = [];
+    const start = performance.now();
+    while (performance.now() - start < 1200) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const rect = backdrop.getBoundingClientRect();
+      frames.push({
+        width: window.innerWidth,
+        gap: Math.max(
+          rect.left,
+          rect.top,
+          window.innerWidth - rect.right,
+          window.innerHeight - rect.bottom,
+        ),
+        opacity: getComputedStyle(backdrop).opacity,
+      });
+    }
+    return frames;
+  });
+  for (const [width, height] of [
+    [1280, 800],
+    [900, 620],
+    [1440, 920],
+    [720, 520],
+    [1280, 800],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+  }
+  const frames = await samples;
+  expect(new Set(frames.map((frame) => frame.width)).size).toBeGreaterThan(2);
+  expect(frames.filter((frame) => frame.gap > 0.5 || frame.opacity !== '1')).toEqual([]);
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeFocused();
+});
+
+test('viewer action shortcuts reveal the header, toggle details and require delete confirmation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  const deletions: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'DELETE' && request.url().endsWith('/photos'))
+      deletions.push(request.postDataJSON());
+  });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const header = page.locator('[data-slot="viewer-header"]');
+  const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
+  await page.mouse.move(640, 400);
+  await expect(header).toHaveCSS('opacity', '0');
+  await page.keyboard.down('i');
+  await expect(details).toBeVisible();
+  await expect(header).toHaveCSS('opacity', '1');
+  await page.keyboard.down('i');
+  await expect(details).toBeVisible();
+  await page.keyboard.up('i');
+  await expect(viewer.locator('[data-slot="viewer-stage"]')).toHaveCSS('width', '960px');
+  const next = viewer.getByRole('button', { name: '下一张', exact: true });
+  await page.mouse.move(831, 400);
+  await expect(next).toHaveCSS('opacity', '0');
+  await page.mouse.move(833, 400);
+  await expect(next).toHaveCSS('opacity', '1');
+  await page.keyboard.press('i');
+  await expect(details).toHaveCount(0);
+  await page.mouse.move(640, 400);
+  await expect(header).toHaveCSS('opacity', '0');
+  await page.keyboard.press('d');
+  const confirmation = page.getByRole('dialog', { name: '删除', exact: true });
+  await expect(confirmation).toBeVisible();
+  await expect(header).toHaveCSS('opacity', '1');
+  expect(deletions).toEqual([]);
+  await page.keyboard.press('i');
+  await page.keyboard.press('d');
+  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(1);
+  expect(deletions).toEqual([]);
+  await confirmation.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(viewer.getByRole('button', { name: '删除', exact: true })).toBeFocused();
+  await page.keyboard.press('d');
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(viewer).toHaveCount(0);
+  expect(deletions).toEqual([{ photoIds: ['p0000001'] }]);
+});
+
+test('viewer action shortcuts ignore modified keys, composition and text editing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const header = viewer.locator('header');
+  await page.mouse.move(640, 400);
+  await expect(header).toHaveCSS('opacity', '0');
+  for (const key of ['i', 'd']) {
+    for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'repeat']) {
+      await viewer.dispatchEvent('keydown', { key, [modifier]: true });
+      await expect(header).toHaveAttribute('data-idle', 'true');
+    }
+  }
+  await expect(viewer.getByRole('complementary')).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(0);
+  await page.keyboard.press('i');
+  const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
+  await details.getByRole('button', { name: '添加标签', exact: true }).click();
+  const input = details.getByPlaceholder('搜索标签');
+  await input.pressSequentially('id');
+  await expect(input).toHaveValue('id');
+  await expect(details).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(0);
+});
+
+test('viewer controls stay visible for toolbar dialogs and return to the photo', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000003', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const header = page.locator('[data-slot="viewer-header"]');
+  await viewer.getByRole('button', { name: '加入相册', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '加入相册', exact: true });
+  await expect(picker).toBeVisible();
+  await page.mouse.move(640, 400);
+  await expect(header).toHaveAttribute('data-idle', 'true');
+  await expect(header).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await viewer.getByRole('button', { name: '返回', exact: true }).click();
+  await expect(viewer).toHaveCount(0);
+  await expect(page).not.toHaveURL(/photo=/);
+  await expect(page.getByRole('button', { name: '照片 p0000003', exact: true })).toBeFocused();
+});
+
+touchTest('viewer controls remain visible on touch with reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).tap();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const header = viewer.locator('header');
+  await expect(header).toHaveAttribute('data-idle', 'true');
+  await expect(header).toHaveCSS('opacity', '1');
+  await expect(header).toHaveCSS('transition-property', 'none');
+  const counter = viewer.locator('[data-slot="viewer-counter"]');
+  await expect(counter).toHaveCSS('opacity', '1');
+  await expect(counter).toHaveCSS('transition-property', 'none');
+  const counterBounds = await counter.boundingBox();
+  expect(counterBounds!.x + counterBounds!.width / 2).toBeCloseTo(195, 0);
+  expect(counterBounds!.y).toBeGreaterThan(780);
+  const next = viewer.getByRole('button', { name: '下一张', exact: true });
+  await expect(next).toHaveCSS('opacity', '1');
+  await next.tap();
+  await expect(page).toHaveURL(/photo=p0000002/);
+  await expect(next).toHaveCount(0);
+  await expect(viewer.getByRole('button', { name: '上一张', exact: true })).toHaveCSS(
+    'opacity',
+    '1',
+  );
+  await viewer.getByRole('button', { name: '返回', exact: true }).tap();
+  await expect(viewer).toHaveCount(0);
+});
+
+test('viewer omits both navigation controls for a single photo', async ({ page }) => {
+  await mockApi(page, 1);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer.locator('[data-slot="viewer-navigation"]')).toHaveCount(0);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/photo=p0000001/);
+});
+
+for (const running of [false, true]) {
+  test(`viewer distinguishes a pending high-resolution preview from a small original (running: ${running})`, async ({
+    page,
+  }) => {
+    await mockApi(page);
+    if (running)
+      await page.route('**/api/v1/photos/tasks/activity*', (route) =>
+        route.fulfill({
+          json: {
+            tasks: [
+              {
+                taskId: 'task0001',
+                type: 'preview',
+                status: 'running',
+                total: 5,
+                processed: 0,
+                success: 0,
+                failed: 0,
+                skipped: 0,
+                createdAt: date,
+                updatedAt: date,
+              },
+            ],
+            finished: [],
+            completionCursor: date,
+          },
+        }),
+      );
+    const items = [1, 2].map((index) => ({
+      ...photo(index),
+      thumbnails: [{ ...photo(index).thumbnails[0], type: 'sm', width: 320, height: 213 }],
+    }));
+    await page.route('**/api/v1/photos?**', (route) =>
+      route.fulfill({
+        json: {
+          groups: [{ title: '', photos: items }],
+          total: 2,
+          skip: 0,
+          take: 10,
+        },
+      }),
+    );
+    for (const [index, item] of items.entries()) {
+      await page.route(`**/api/v1/photos/${item.photoId}`, (route) =>
+        route.fulfill({
+          json: {
+            ...item,
+            files: [],
+            fileSize: null,
+            width: index ? 320 : 3000,
+            height: index ? 213 : 2000,
+            rating: null,
+            tags: [],
+            modifiedTime: date,
+            timelineLocal: '2026-01-02T12:04:05',
+            exif: null,
+          },
+        }),
+      );
+    }
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const hint = page.getByText(running ? '正在生成高清预览' : '高清预览待生成');
+    await expect(hint).toBeVisible();
+    await expect(hint.locator('[data-slot="spinner"]')).toHaveCount(running ? 1 : 0);
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-viewer-image="p0000002"]')).toBeVisible();
+    await expect(hint).toHaveCount(0);
+  });
+}

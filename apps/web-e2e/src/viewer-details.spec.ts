@@ -1,0 +1,418 @@
+import { expect, test } from '@playwright/test';
+
+import { date, mockApi, photo } from './support/mock-api';
+
+for (const focus of ['viewer', 'info-button', 'details'] as const) {
+  test(`viewer Escape dismisses details before the preview with focus on ${focus}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mockApi(page);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+    await expect(viewer.locator('[data-viewer-image="p0000001"]')).toHaveAttribute(
+      'data-resolution',
+      'lg',
+    );
+    await viewer.focus();
+    await page.keyboard.press('i');
+    const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
+    await expect(details).toBeVisible();
+    if (focus === 'viewer') await viewer.focus();
+    if (focus === 'info-button') await viewer.locator('button[aria-controls]').focus();
+    if (focus === 'details') await details.focus();
+    await page.keyboard.down('Escape');
+    await expect(details).toHaveCount(0);
+    await expect(viewer).toBeVisible();
+    await expect(page).toHaveURL(/photo=p0000001/);
+    await page.keyboard.down('Escape');
+    await expect(viewer).toBeVisible();
+    await expect(page).toHaveURL(/photo=p0000001/);
+    await expect(viewer.getByRole('button', { name: '下一张', exact: true })).toBeEnabled();
+    await page.keyboard.up('Escape');
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+  });
+}
+
+test('keeps the photo fitted to the preview throughout the details sidebar transition', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page, 2, [2]);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const stage = viewer.locator('[data-slot="viewer-stage"]');
+  const image = viewer.locator('[data-viewer-image="p0000001"]');
+  await expect(image).toHaveAttribute('data-resolution', 'lg');
+  await expect.poll(async () => (await image.boundingBox())?.width).toBe(1280);
+  for (const [from, to] of [
+    [1280, 960],
+    [960, 1280],
+  ]) {
+    const samples = stage.evaluate(
+      (element, from) =>
+        new Promise<number[]>((resolve) => {
+          const start = performance.now();
+          const errors: number[] = [];
+          const sample = () => {
+            const bounds = element.getBoundingClientRect();
+            const photo = element.querySelector('[data-viewer-image]')!.getBoundingClientRect();
+            if (Math.abs(bounds.width - from) > 1) {
+              errors.push(
+                Math.max(Math.abs(photo.left - bounds.left), Math.abs(photo.right - bounds.right)),
+              );
+            }
+            if (performance.now() - start > 1000) resolve(errors);
+            else requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+          element.setAttribute('data-sampling', String(from));
+        }),
+      from,
+    );
+    await expect(stage).toHaveAttribute('data-sampling', String(from));
+    await viewer.focus();
+    await page.keyboard.press('i');
+    await expect(stage).toHaveCSS('width', `${to}px`);
+    const errors = await samples;
+    expect(errors.length).toBeGreaterThan(5);
+    expect(Math.max(...errors)).toBeLessThan(1);
+  }
+});
+
+test('viewer sidebar motion leaves no thumbnail bleed or photo trails in the gutters', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page, 1, [0.74]);
+  await page.route('**/thumbnails?*', (route) => {
+    const large = new URL(route.request().url()).searchParams.get('type') === 'lg';
+    return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${large ? 712 : 178}" height="${large ? 960 : 240}"><rect width="100%" height="100%" fill="${large ? '#00ff00' : '#ff0000'}"/></svg>`,
+    });
+  });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const image = viewer.locator('[data-viewer-image]');
+  await expect(image).toHaveAttribute('data-fitted', 'true');
+  await expect(image.locator('img[src*="type=lg"]').locator('..')).toHaveCSS('opacity', '1');
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+
+  for (const width of [960, 1280]) {
+    await viewer.focus();
+    await page.keyboard.press('i');
+    for (const elapsed of [64, 128, 800]) {
+      await page.clock.runFor(elapsed);
+      const screenshot = await page.screenshot();
+      const artifacts = await image.evaluate(async (element, png) => {
+        const screenshot = new Image();
+        screenshot.src = `data:image/png;base64,${png}`;
+        await screenshot.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = screenshot.width;
+        canvas.height = screenshot.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(screenshot, 0, 0);
+        const scale = screenshot.width / window.innerWidth;
+        const stage = element.closest('[data-slot="viewer-stage"]')!;
+        const bounds = stage.getBoundingClientRect();
+        const photo = element.getBoundingClientRect();
+        const row = context.getImageData(
+          0,
+          Math.floor((bounds.height / 2) * scale),
+          Math.floor(bounds.width * scale),
+          1,
+        ).data;
+        let redPixels = 0;
+        let trailingPixels = 0;
+        for (let offset = 0; offset < row.length; offset += 4) {
+          if (row[offset] > 20) redPixels++;
+          const x = (offset / 4 + 0.5) / scale;
+          if ((x < photo.left - 1 || x > photo.right + 1) && row[offset + 1] > 20) {
+            trailingPixels++;
+          }
+        }
+        return { redPixels, trailingPixels };
+      }, screenshot.toString('base64'));
+      expect(artifacts).toEqual({ redPixels: 0, trailingPixels: 0 });
+    }
+    await expect(viewer.locator('[data-slot="viewer-stage"]')).toHaveCSS('width', `${width}px`);
+  }
+  await expect(image.locator('img')).toHaveCount(1);
+  await expect(image.getByRole('img', { name: '照片 p0000001', exact: true })).toBeVisible();
+});
+
+test('resizes the viewer with its details sidebar and dismisses only the active layer', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: '筛选照片', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const stage = viewer.locator('[data-slot="viewer-stage"]');
+  const toolbar = viewer.locator('[data-slot="action-toolbar"]');
+  const trigger = viewer.locator('button[aria-pressed][aria-expanded]');
+  const originalRight = await toolbar.evaluate((element) => element.getBoundingClientRect().right);
+  const samples = stage.evaluate(async (element) => {
+    const widths: number[] = [];
+    for (let frame = 0; frame < 60; frame++) {
+      await new Promise(requestAnimationFrame);
+      widths.push(element.getBoundingClientRect().width);
+    }
+    return widths;
+  });
+  await trigger.click();
+  const panel = viewer.getByRole('complementary', { name: '照片信息', exact: true });
+  await expect(panel).toHaveCSS('width', '320px');
+  await expect(stage).toHaveCSS('width', '960px');
+  expect((await samples).some((width) => width > 961 && width < 1279)).toBe(true);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(trigger).toHaveAttribute('aria-pressed', 'true');
+  expect(await toolbar.evaluate((element) => element.getBoundingClientRect().right)).toBeCloseTo(
+    originalRight - 320,
+    0,
+  );
+  await expect
+    .poll(() =>
+      viewer.locator('header').evaluate((element) => element.getBoundingClientRect().right),
+    )
+    .toBeCloseTo(960, 0);
+  const image = viewer.locator('[data-viewer-image="p0000001"]');
+  await expect
+    .poll(() =>
+      image.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return Math.abs(bounds.x + bounds.width / 2 - 480);
+      }),
+    )
+    .toBeLessThan(1);
+  const imageBounds = await image.boundingBox();
+  const ratio = await image
+    .locator('img')
+    .first()
+    .evaluate((element: HTMLImageElement) => element.naturalWidth / element.naturalHeight);
+  expect(imageBounds!.width / imageBounds!.height).toBeCloseTo(ratio, 2);
+  expect(imageBounds!.width).toBeLessThanOrEqual(961);
+  expect(imageBounds!.height).toBeLessThanOrEqual(801);
+  await trigger.click();
+  await expect(panel).toHaveCount(0);
+  await trigger.click();
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: '关闭', exact: true }).focus();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/photo=p0000002/);
+  await expect(viewer.locator('[data-viewer-image="p0000002"]')).toBeVisible();
+  await expect(panel.getByText('Test Camera', { exact: true })).toBeVisible();
+  await expect(panel.getByText('存储位置', { exact: true })).toBeVisible();
+  await expect(panel.getByText('IMG_p0000002.jpg', { exact: true })).toBeVisible();
+  await expect(panel.getByText('IMG_p0000001.jpg', { exact: true })).toHaveCount(0);
+  await expect(panel.getByText('/旅行', { exact: true })).toBeVisible();
+  await expect(panel.getByText('1/125 s', { exact: true })).toBeAttached();
+  await expect(panel.getByText(/^2026-01-02 12:04:05/)).toBeAttached();
+  await expect(panel.getByText('f/2.8', { exact: true })).toBeAttached();
+  await viewer.getByRole('button', { name: '加入相册', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '加入相册', exact: true });
+  await expect(picker.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+  await expect
+    .poll(() => picker.evaluate((element) => element.contains(document.activeElement)))
+    .toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(stage).toHaveCSS('width', '1280px');
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: '筛选照片', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '照片 p0000002', exact: true })).toBeFocused();
+});
+
+test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally dark', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 360 });
+  await mockApi(page);
+  await page.route('**/api/v1/photos/p0000001', (route) =>
+    route.fulfill({
+      json: {
+        ...photo(1),
+        rating: null,
+        tags: [],
+        files: [
+          {
+            name: 'IMG_1001.jpg',
+            directory: '/旅行/东京',
+            sourceNumber: 1,
+            fullPath: '/photos/旅行/东京/IMG_1001.jpg',
+          },
+          {
+            name: 'IMG_1001.jpg',
+            directory: '/备份',
+            sourceNumber: 2,
+            fullPath: '/archive/备份/IMG_1001.jpg',
+          },
+          {
+            name: 'Vacation.jpg',
+            directory: '/精选',
+            sourceNumber: 1,
+            fullPath: '/photos/精选/Vacation.jpg',
+          },
+          { name: 'Copy.jpg', directory: '/', sourceNumber: 2, fullPath: '/archive/Copy.jpg' },
+        ],
+        fileSize: 4250000,
+        width: 6000,
+        height: 4000,
+        modifiedTime: date,
+        timelineLocal: date.slice(0, 19),
+        exif: {
+          shotTime: null,
+          shotOffsetMinutes: null,
+          cameraMake: 'Test',
+          cameraModel: 'Camera',
+          fNumber: 1.7799999713880652,
+          exposureTime: 1 / 50,
+          iso: 160,
+          gpsLatitude: 0,
+          gpsLongitude: 0,
+        },
+      },
+    }),
+  );
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page
+    .locator('[role="dialog"]')
+    .filter({ has: page.locator('[data-viewer-backdrop]') });
+  const trigger = viewer.locator('button[aria-pressed][aria-expanded]');
+  const material = await viewer.locator('[data-slot="toolbar-surface"]').evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor, backdrop: style.backdropFilter };
+  });
+  await trigger.click();
+  const sheet = page.locator('[data-slot="sheet-content"]');
+  for (const width of [320, 390, 800, 1280, 390]) {
+    await page.setViewportSize({ width, height: 360 });
+    const panel = width >= 1024 ? page.locator('[data-slot="photo-details-panel"]') : sheet;
+    const expectedWidth = width >= 1024 ? 320 : width >= 640 ? 384 : width;
+    await expect(panel).toHaveCSS('width', `${expectedWidth}px`);
+    await expect(panel).toHaveCSS('height', '360px');
+    await expect(panel).toHaveCSS('background-color', material.background);
+    await expect(panel).toHaveCSS('backdrop-filter', material.backdrop);
+    await expect
+      .poll(() => panel.evaluate((element) => element.getBoundingClientRect().x))
+      .toBeCloseTo(width - expectedWidth, 0);
+    await expect(panel.getByRole('heading', { name: '照片信息', exact: true })).toBeVisible();
+    await expect(panel.getByText('Test Camera', { exact: true })).toBeVisible();
+    await expect(panel.getByText('未知，时间轴使用文件修改时间', { exact: true })).toBeVisible();
+    for (const value of ['文件 (4)', 'Vacation.jpg', '4.25 MB', '6000 × 4000']) {
+      await expect(panel.getByText(value, { exact: true })).toBeVisible();
+    }
+    const copies = panel.getByRole('listitem').filter({ hasText: 'IMG_1001.jpg' });
+    await expect(copies).toHaveCount(2);
+    await expect(copies.first()).toContainText('内容源 1 · /旅行/东京');
+    await expect(copies.last()).toContainText('内容源 2 · /备份');
+    if (width === 1280) {
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: async (text: string) => sessionStorage.setItem('copied', text) },
+        });
+      });
+      const row = copies.last();
+      await page.mouse.move(0, 0);
+      await row
+        .getByText('内容源 2 · /备份', { exact: true })
+        .locator('..')
+        .hover({ timeout: 4000 });
+      await expect(row.getByText('/archive/备份', { exact: true })).toBeVisible();
+      const copy = row.getByRole('button', { name: '复制文件路径', exact: true });
+      await expect(copy).toHaveCSS('opacity', '1');
+      await copy.click({ timeout: 4000 });
+      await expect(row.getByRole('button', { name: '已复制文件路径' })).toBeVisible();
+      expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toBe(
+        '/archive/备份/IMG_1001.jpg',
+      );
+      await page.mouse.move(0, 0);
+      await expect(row.getByText('内容源 2 · /备份', { exact: true })).toBeVisible();
+    }
+    await expect(panel.getByText('Copy.jpg')).toHaveCount(0);
+    await panel.getByRole('button', { name: '显示全部', exact: true }).click();
+    await expect(panel.getByText('Copy.jpg')).toBeVisible();
+    await panel.getByRole('button', { name: '收起', exact: true }).click();
+    await expect(panel.getByText('Copy.jpg')).toHaveCount(0);
+    const exposure = panel.locator('[data-slot="photo-exposure"]');
+    await expect(exposure.locator('dt')).toHaveText(['光圈', '快门', 'ISO']);
+    await expect(exposure.locator('dd')).toHaveText(['f/1.78', '1/50 s', '160']);
+    await expect(exposure.locator('svg.lucide-sun')).toHaveCount(1);
+    await expect(exposure.locator('svg[aria-hidden="true"]')).toHaveCount(3);
+    await expect(exposure.locator('[data-orientation="vertical"]')).toHaveCount(2);
+    const metrics = await exposure.evaluate((row) => ({
+      width: row.clientWidth,
+      contentWidth: row.scrollWidth,
+      available: row.parentElement!.clientWidth,
+      valueHeights: Array.from(row.querySelectorAll('dl dd')).map((value) => ({
+        height: value.getBoundingClientRect().height,
+        lineHeight: Number.parseFloat(getComputedStyle(value).lineHeight),
+      })),
+      values: Array.from(row.querySelectorAll('dl')).map((item) => {
+        const rect = item.getBoundingClientRect();
+        return { x: rect.x, y: rect.y };
+      }),
+    }));
+    expect(metrics.contentWidth).toBeLessThanOrEqual(metrics.width);
+    expect(metrics.width).toBeLessThan(metrics.available - 16);
+    for (const value of metrics.valueHeights) expect(value.height).toBeCloseTo(value.lineHeight, 0);
+    expect(
+      Math.max(...metrics.values.map(({ y }) => y)) - Math.min(...metrics.values.map(({ y }) => y)),
+    ).toBeLessThan(1);
+    expect(metrics.values[0].x).toBeLessThan(metrics.values[1].x);
+    expect(metrics.values[1].x).toBeLessThan(metrics.values[2].x);
+    if (width === 320 || width === 1280) {
+      await exposure.scrollIntoViewIfNeeded();
+      await panel.screenshot({ path: testInfo.outputPath(`exposure-row-${width}.png`) });
+    }
+    expect(await panel.evaluate((element) => !!element.closest('.dark'))).toBe(true);
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+    const close = panel.getByRole('button', { name: '关闭', exact: true });
+    const before = await close.boundingBox();
+    await panel.locator('.overflow-y-auto').evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    expect(
+      await panel.locator('.overflow-y-auto').evaluate((element) => element.scrollTop),
+    ).toBeGreaterThan(0);
+    await expect(close).toBeInViewport();
+    expect((await close.boundingBox())!.y).toBeCloseTo(before!.y, 0);
+  }
+  await sheet.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(viewer).toBeVisible();
+  await trigger.click();
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+});

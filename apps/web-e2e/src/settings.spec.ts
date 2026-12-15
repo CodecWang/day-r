@@ -1,0 +1,228 @@
+import { expect, test } from '@playwright/test';
+
+import { albumDefaults, date, mockApi, photo } from './support/mock-api';
+
+test('settings sidebar collapses to accessible icons and stays collapsed across categories', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  await page.goto('/settings');
+  const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
+  const preferences = navigation.getByRole('link', { name: '界面与偏好', exact: true });
+  const sources = navigation.getByRole('link', { name: '内容源', exact: true });
+  const content = page.getByRole('region', { name: '界面与偏好', exact: true });
+  await expect(preferences).toHaveAttribute('aria-current', 'page');
+  const expandedBounds = await content.boundingBox();
+  const collapse = page.getByRole('button', { name: '收起设置侧栏', exact: true });
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+  await collapse.click();
+  const expand = page.getByRole('button', { name: '展开设置侧栏', exact: true });
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  expect((await content.boundingBox())!.x).toBeLessThan(expandedBounds!.x);
+  await expect(navigation.getByRole('link')).toHaveCount(6);
+  await expect(sources).toHaveAccessibleName('内容源');
+  await sources.focus();
+  await expect(page.getByRole('tooltip', { name: '内容源', exact: true })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/settings\/sources$/);
+  await expect(sources).toHaveAttribute('aria-current', 'page');
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(
+    page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('settings-collapsed.png'),
+    animations: 'disabled',
+  });
+  await navigation.getByRole('link', { name: '任务中心', exact: true }).click();
+  await expect(page.locator('[data-task-type]')).toHaveCount(4);
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await preferences.click();
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
+  await expand.click();
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+  await expect(preferences).toContainText('界面与偏好');
+  await expect(page.getByRole('link', { name: '返回', exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+  await page.setViewportSize({ width: 639, height: 800 });
+  await expect(navigation).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '返回', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 640, height: 800 });
+  await expect(navigation).toBeVisible();
+  await expect(collapse).toBeVisible();
+  await expect(page.getByRole('link', { name: '返回', exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
+});
+
+for (const width of [375, 320]) {
+  test(`settings use category and detail pages on ${width}px mobile screens`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 812 });
+    await mockApi(page);
+    await page.goto('/settings');
+    const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
+    await expect(navigation.getByRole('link')).toHaveCount(6);
+    await expect(page.getByRole('combobox')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '收起设置侧栏', exact: true })).toHaveCount(0);
+    await expect(navigation.locator('[aria-current]')).toHaveCount(0);
+    await page.screenshot({
+      path: testInfo.outputPath('settings-index.png'),
+      animations: 'disabled',
+    });
+    await navigation.getByRole('link', { name: '内容源', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/sources$/);
+    await expect(navigation).toHaveCount(0);
+    await expect(
+      page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true }),
+    ).toBeVisible();
+    await expect(navigation).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.screenshot({
+      path: testInfo.outputPath('settings-sources.png'),
+      animations: 'disabled',
+    });
+    await page.getByRole('link', { name: '返回', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await navigation.getByRole('link', { name: '任务中心', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/tasks$/);
+    await expect(navigation).toHaveCount(0);
+    await page.getByRole('button', { name: '索引照片', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '暂无任务记录', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.getByRole('link', { name: '返回', exact: true }).click();
+    await navigation.getByRole('link', { name: '界面与偏好', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
+    await expect(navigation).toHaveCount(0);
+    await page.getByRole('combobox', { name: '主题', exact: true }).click();
+    await page.getByRole('option', { name: '深色', exact: true }).click();
+    await page.getByRole('radio', { name: '纯色', exact: true }).check();
+    await page.screenshot({
+      path: testInfo.outputPath('settings-preferences.png'),
+      animations: 'disabled',
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.goBack();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(navigation).toBeVisible();
+    await page.goForward();
+    await expect(page.getByRole('radio', { name: '纯色', exact: true })).toBeChecked();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(navigation).toBeVisible();
+    await expect(navigation.getByRole('link', { name: '界面与偏好', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+}
+
+for (const width of [1280, 375]) {
+  test(`settings overview shows totals, zero counts, and recoverable errors at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 812 });
+    await mockApi(page);
+    let totals = { photos: 1234, albums: 125 };
+    let failed = false;
+    const listQueries: URL[] = [];
+    for (const resource of ['photos', 'albums'] as const) {
+      await page.route(`**/api/v1/${resource}?**`, (route) => {
+        const url = new URL(route.request().url());
+        listQueries.push(url);
+        if (failed && resource === 'photos') {
+          return route.fulfill({
+            status: 400,
+            json: { error: { code: 'UNAVAILABLE', message: 'Counts unavailable' } },
+          });
+        }
+        return route.fulfill({
+          json: {
+            total: totals[resource],
+            skip: Number(url.searchParams.get('skip')),
+            take: Number(url.searchParams.get('take')),
+            groups:
+              totals[resource] === 0
+                ? []
+                : resource === 'photos'
+                  ? [{ title: '', photos: [photo(1)] }]
+                  : [
+                      {
+                        title: '',
+                        albums: [
+                          {
+                            albumId: 'album001',
+                            ...albumDefaults,
+                            title: 'Weekend',
+                            coverId: null,
+                            pinned: false,
+                            createdAt: date,
+                            photosCount: 1,
+                            cover: null,
+                          },
+                        ],
+                      },
+                    ],
+          },
+        });
+      });
+    }
+    await page.goto('/settings');
+    const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
+    await expect(navigation.getByRole('region', { name: '资料库' }).getByRole('link')).toHaveText([
+      '内容源',
+      '任务中心',
+      '人物识别',
+      '标签管理',
+      '仪表板',
+    ]);
+    await navigation.getByRole('link', { name: '仪表板', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/overview$/);
+    const photos = page.locator('[data-slot="card"]').filter({
+      has: page.getByRole('heading', { name: '照片', exact: true }),
+    });
+    const albums = page.locator('[data-slot="card"]').filter({
+      has: page.getByRole('heading', { name: '相册', exact: true }),
+    });
+    await expect(photos.getByText('1,234', { exact: true })).toBeVisible();
+    await expect(albums.getByText('125', { exact: true })).toBeVisible();
+    expect(new Set(listQueries.map((url) => url.pathname))).toEqual(
+      new Set(['/api/v1/photos', '/api/v1/albums']),
+    );
+    for (const url of listQueries) {
+      expect(url.searchParams.get('take')).toBe('1');
+      expect(url.searchParams.get('skip')).toBe('0');
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.screenshot({
+      path: testInfo.outputPath('settings-overview.png'),
+      animations: 'disabled',
+    });
+
+    totals = { photos: 0, albums: 0 };
+    await page.reload();
+    await expect(photos.getByText('0', { exact: true })).toBeVisible();
+    await expect(albums.getByText('0', { exact: true })).toBeVisible();
+    failed = true;
+    await page.reload();
+    await expect(photos.getByRole('alert')).toContainText('服务暂时不可用');
+    await expect(photos.getByText('0', { exact: true })).toHaveCount(0);
+    await expect(albums.getByText('0', { exact: true })).toBeVisible();
+    failed = false;
+    await page.getByRole('button', { name: '重试', exact: true }).click();
+    await expect(photos.getByText('0', { exact: true })).toBeVisible();
+    await expect(photos.getByRole('alert')).toHaveCount(0);
+  });
+}

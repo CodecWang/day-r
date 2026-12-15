@@ -260,3 +260,10 @@ pnpm exec nx e2e web-e2e -- --project=chromium
 Browser tests intercept the API with deterministic fixtures (no database or
 Redis needed); they validate the frontend contract and workflows, not the live
 backend. E2E uses port 3100 by default; override with `WEB_E2E_PORT`.
+
+Browser specs are grouped by feature in [web-e2e/src](../web-e2e/src).
+To run just the search scenarios, use
+`pnpm exec nx e2e web-e2e -- --project=chromium search.spec.ts`.
+Keep feature-specific helpers with their specs and shared fixtures, API mocks
+and UI helpers in [support](../web-e2e/src/support). Call `mockApi(page)` per
+test so each scenario starts with fresh data.
