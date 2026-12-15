@@ -116,32 +116,37 @@ You can use `npx nx list` to get a list of installed plugins. Then, run `npx nx 
 
 [Learn more about Nx plugins &raquo;](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) | [Browse the plugin registry &raquo;](https://nx.dev/plugin-registry?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
 
-## Set up CI!
+## Continuous integration
 
-### Step 1
+[Daily CI](.github/workflows/ci.yml) runs on pull requests, pushes to `main`
+and manual dispatch. New runs supersede older runs on the same ref. It uses
+the PR base or last successful `main` push so a failed or cancelled run
+does not lose coverage. Documentation-only changes skip dependency installation
+and tests. No successful baseline or changes to workspace-wide files (including
+the lockfile and CI) select all projects.
 
-To connect to Nx Cloud, run the following command:
+For changes in `apps/` or `libs/`, `pnpm nx show projects --affected` selects
+projects and their dependents. Only changes affecting `api-e2e` start MySQL
+and Redis; only changes affecting `web-e2e` start Chromium. Shared DTO
+changes normally trigger both. The checks job summarizes the selected projects.
 
-```sh
-npx nx connect
-```
+[Full regression](.github/workflows/regression.yml) reuses these jobs without
+change filtering, including Chromium, Firefox and WebKit. It runs on `v*`
+tags, Sundays at 03:00 Asia/Shanghai (Saturday 19:00 UTC), or via **Actions →
+Full regression → Run workflow**. Neither workflow deploys or needs Nx Cloud.
 
-Connecting to Nx Cloud ensures a [fast and scalable CI](https://nx.dev/ci/intro/why-nx-cloud?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) pipeline. It includes features such as:
-
-- [Remote caching](https://nx.dev/ci/features/remote-cache?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task distribution across multiple machines](https://nx.dev/ci/features/distribute-task-execution?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Automated e2e test splitting](https://nx.dev/ci/features/split-e2e-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task flakiness detection and rerunning](https://nx.dev/ci/features/flaky-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-### Step 2
-
-Use the following command to configure a CI workflow for your workspace:
-
-```sh
-npx nx g ci-workflow
-```
-
-[Learn more about Nx on CI](https://nx.dev/ci/intro/ci-with-nx#ready-get-started-with-your-provider?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+- Node 26 supplies native Temporal. The worker uses the CPU bindings bundled
+  with ONNX Runtime, not the optional GPU installer. CI checks both at startup.
+- Install with `pnpm install --frozen-lockfile`, then validate and generate
+  Prisma Client before running `pnpm nx run-many -t lint typecheck` and
+  `pnpm nx run-many -t build`.
+- A separate job runs [MySQL integration tests](libs/db/README.md).
+  Four isolated databases and a Redis service cover photo attributes, API and
+  worker recognition state, and [ingestion E2E](apps/api-e2e/README.md#ingestion-e2e).
+  The latter starts its own API and worker and checks HTTP health. No local
+  photo library, external model weights or production credentials are needed.
+- Separate Chromium, Firefox and WebKit jobs exercise the production web app.
+  Failed browser jobs retain Playwright diagnostics for seven days.
 
 ## Install Nx Console
 

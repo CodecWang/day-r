@@ -62,6 +62,13 @@ run from the workspace root:
 pnpm --filter @day-r/db exec prisma db push --schema prisma/schema.prisma
 ```
 
+On a fresh MySQL 8.4 database, apply
+[fresh-schema-constraints.sql](prisma/changes/fresh-schema-constraints.sql)
+once after `db push` for rating and album date checks and binary comparisons
+of normalized tags and source paths. Prisma does not express these in its
+schema. CI exercises this same initialization on disposable databases. This
+is not an upgrade script for existing installations.
+
 Generate the Prisma client before building (no database connection required):
 
 ```sh

@@ -1,0 +1,20 @@
+name: Full regression
+
+on:
+  schedule:
+    # Sunday 03:00 in Asia/Shanghai.
+    - cron: '0 19 * * 6'
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  regression:
+    uses: ./.github/workflows/ci.yml
+    with:
+      regression: true

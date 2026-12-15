@@ -130,6 +130,12 @@ beforeAll(async () => {
   }, 'API and worker startup');
 });
 
+it('returns a healthy status from the running API', async () => {
+  const response = await fetch(`${baseUrl}/health`, { signal: AbortSignal.timeout(5000) });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ status: 'ok' });
+});
+
 async function replaceSources(inputs: { path: string; enabled: boolean; exclusions: string[] }[]) {
   const { sources: current } = contentSourcesSchema.parse(
     await (await request('/content-sources')).json(),

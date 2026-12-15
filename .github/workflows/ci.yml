@@ -2,45 +2,163 @@ name: CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      regression:
+        type: boolean
+        required: true
 
 permissions:
   actions: read
   contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.regression }}
+
+env:
+  NX_DAEMON: 'false'
+  NEXT_TELEMETRY_DISABLED: '1'
 
 jobs:
-  main:
-    runs-on: ubuntu-latest
+  checks:
+    name: Quality, build and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      backend: ${{ steps.targets.outputs.backend }}
+      web: ${{ steps.targets.outputs.web }}
     steps:
       - uses: actions/checkout@v7
         with:
-          filter: tree:0
           fetch-depth: 0
-
-      - uses: pnpm/action-setup@v6
-        name: Install pnpm
+      - uses: nrwl/nx-set-shas@v5
+        id: shas
+        if: ${{ !inputs.regression }}
         with:
-          run_install: false
+          workflow-id: ci.yml
+      - name: Select change scope
+        id: scope
+        env:
+          FULL: ${{ inputs.regression || steps.shas.outputs.noPreviousBuild == 'true' }}
+        run: |
+          if [[ "$FULL" == true || -z "$NX_BASE" || -z "$NX_HEAD" ]]; then
+            mode=all
+          elif git diff --quiet "$NX_BASE" "$NX_HEAD" -- . ':(exclude)docs/**' ':(glob,exclude)**/*.md'; then
+            mode=docs
+          elif git diff --quiet "$NX_BASE" "$NX_HEAD" -- . ':(exclude)apps/**' ':(exclude)libs/**' ':(exclude)docs/**' ':(glob,exclude)**/*.md'; then
+            mode=affected
+          else
+            mode=all
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Check scope: $mode" >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/setup
+        if: steps.scope.outputs.mode != 'docs'
+      - name: Select Nx projects and E2E suites
+        id: targets
+        if: steps.scope.outputs.mode != 'docs'
+        env:
+          MODE: ${{ steps.scope.outputs.mode }}
+        run: |
+          if [[ "$MODE" == affected ]]; then
+            projects=$(pnpm nx show projects --affected --base="$NX_BASE" --head="$NX_HEAD" --json)
+          else
+            projects=$(pnpm nx show projects --json)
+          fi
+          jq -r '
+            "projects=\(join(","))",
+            "backend=\(index("api-e2e") != null)",
+            "web=\(index("web-e2e") != null)"
+          ' <<< "$projects" >> "$GITHUB_OUTPUT"
+          echo "Nx projects: $projects" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify Temporal and ONNX CPU runtime
+        if: steps.targets.outputs.backend == 'true'
+        working-directory: apps/worker
+        run: |
+          node -e "Temporal.Now.instant(); require('node:assert/strict')(require('onnxruntime-node').listSupportedBackends().some(b => b.name === 'cpu'))"
+      - name: Validate schema and generate Prisma Client
+        if: steps.targets.outputs.backend == 'true'
+        run: |
+          pnpm --filter @day-r/db exec prisma validate
+          pnpm --filter @day-r/db exec prisma generate
+      - name: Lint, type-check, build and unit test
+        if: steps.targets.outputs.projects != ''
+        env:
+          PROJECTS: ${{ steps.targets.outputs.projects }}
+        run: |
+          pnpm nx run-many -p "$PROJECTS" -t lint typecheck
+          pnpm nx run-many -p "$PROJECTS" -t build
+          pnpm nx run-many -p "$PROJECTS" -t test
 
-      # This enables task distribution via Nx Cloud
-      # Run this command as early as possible, before dependencies are installed
-      # Configure workers and task distribution in .nx/pipelines/ci.yaml
-      # Learn more at https://nx.dev/docs/reference/nx-cloud-cli#nx-cloud-start-workers
-      # Connect your workspace by running "nx connect" and uncomment this line to enable task distribution
-      # - run: pnpm dlx nx-cloud start-workers
+  integration:
+    name: MySQL, Redis and ingestion
+    needs: checks
+    if: needs.checks.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 127.0.0.1:3307:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 127.0.0.1:6380:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=3s --health-retries=10
+    env:
+      TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/day_r_test_ingestion
+      PEOPLE_TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/api_people_test
+      WORKER_PEOPLE_TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/worker_people_test
+      PHOTO_ATTRIBUTES_TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/photo_attributes_test
+      TEST_REDIS_URL: redis://127.0.0.1:6380
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @day-r/db exec prisma generate
+      - name: Initialize disposable test databases
+        run: |
+          for url in "$TEST_DATABASE_URL" "$PEOPLE_TEST_DATABASE_URL" "$WORKER_PEOPLE_TEST_DATABASE_URL" "$PHOTO_ATTRIBUTES_TEST_DATABASE_URL"; do
+            docker exec "${{ job.services.mysql.id }}" mysql -uroot -e "CREATE DATABASE ${url##*/}"
+            DATABASE_URL="$url" pnpm --filter @day-r/db exec prisma db push
+            docker exec -i "${{ job.services.mysql.id }}" mysql -uroot "${url##*/}" < libs/db/prisma/changes/fresh-schema-constraints.sql
+          done
+      - name: MySQL integration tests
+        run: pnpm nx run-many -p db api worker -t test -- integration.spec.ts
+      - name: HTTP, Redis and worker end-to-end tests
+        run: pnpm nx run api-e2e:ingestion-e2e
 
-      # Cache node_modules
-      - uses: actions/setup-node@v6
+  browsers:
+    name: Web (${{ matrix.browser }})
+    needs: checks
+    if: needs.checks.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ fromJSON(inputs.regression && '["chromium","firefox","webkit"]' || '["chromium"]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm nx run web-e2e:e2e -- --project=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
         with:
-          node-version: 26
-          cache: 'pnpm'
-
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps
-
-      # Prepend any command with "nx record --" to record its logs to Nx Cloud
-      # - run: pnpm exec nx record -- echo Hello World
-      # When you enable task distribution, run the e2e-ci task instead of e2e
-      - run: pnpm exec nx run-many -t lint test build typecheck e2e
+          name: playwright-${{ matrix.browser }}
+          path: apps/web-e2e/test-output/playwright/
+          retention-days: 7

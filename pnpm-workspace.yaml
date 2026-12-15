@@ -4,6 +4,8 @@ packages:
 autoInstallPeers: true
 allowBuilds:
   nx: true
+  # CPU bindings are bundled; skip the optional GPU binary downloader.
+  onnxruntime-node: false
   sharp: false
   '@swc/core': false
   '@prisma/engines': true

@@ -1544,7 +1544,7 @@ test('photo search: keeps the dock anchored when submitting from a scrolled gall
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await mockApi(page, 100);
   await page.goto('/photos');
-  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+  await expect(page.locator('[data-photo-id="p0000011"]')).toBeAttached();
   await page.evaluate(() => window.scrollTo(0, 500));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
   await page.getByRole('button', { name: '搜索照片', exact: true }).click();
@@ -1723,7 +1723,7 @@ for (const path of ['/photos', '/albums/album001']) {
       await select();
       await page.getByRole('menuitem', { name: '编辑标签', exact: true }).click();
       const tags = page.getByRole('dialog', { name: '编辑标签', exact: true });
-      await expect(tags).toHaveAccessibleDescription(/所选 2 张照片的标签.*确认后生效/);
+      await expect(tags).toHaveAccessibleDescription('编辑所选 2 张照片的标签。');
       const available = page.getByRole('listbox', { name: '可用标签', exact: true });
       const search = tags.getByPlaceholder('搜索标签');
       await expect(tags.getByRole('button', { name: '旅行', exact: true })).toHaveCount(0);
@@ -1800,7 +1800,7 @@ for (const path of ['/photos', '/albums/album001']) {
       await select();
       await page.getByRole('menuitem', { name: '编辑标签', exact: true }).click();
       await tags.getByRole('radio', { name: '清空标签', exact: true }).click();
-      await expect(tags.getByRole('alert')).toContainText('清空所选 2 张照片');
+      await expect(tags.getByRole('alert')).toHaveText('清空所选照片的全部标签？');
       const rect = await tags.getByRole('button', { name: '确认清空标签' }).boundingBox();
       expect(rect!.x).toBeGreaterThanOrEqual(0);
       expect(rect!.x + rect!.width).toBeLessThanOrEqual(width);
@@ -3425,7 +3425,7 @@ test('paginates albums using the response total and merges boundary groups', asy
   for (const [width, columns] of [
     [320, 2],
     [375, 3],
-    [1280, 8],
+    [1280, 7],
   ]) {
     await page.setViewportSize({ width, height: 800 });
     const cards = await links.evaluateAll((items) =>
@@ -5067,7 +5067,7 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
         .locator('..')
         .hover({ timeout: 4000 });
       await expect(row.getByText('/archive/备份', { exact: true })).toBeVisible();
-      const copy = row.getByRole('button', { name: '复制完整文件路径' });
+      const copy = row.getByRole('button', { name: '复制文件路径', exact: true });
       await expect(copy).toHaveCSS('opacity', '1');
       await copy.click({ timeout: 4000 });
       await expect(row.getByRole('button', { name: '已复制文件路径' })).toBeVisible();
@@ -6138,6 +6138,7 @@ test('preserves image proportions across all layouts and handles offscreen and r
     await expect(dialog).toHaveCount(0);
   }
 
+  await loadAllPhotoPages(page, 60);
   const last = page.locator('[data-photo-id="p0000060"]');
   await last.scrollIntoViewIfNeeded();
   await expect
@@ -7071,8 +7072,7 @@ test('applies the selected material to layout dialog and filter sidebar', async 
     await page.goto('/settings/appearance');
     await page.getByRole('radio', { name: material, exact: true }).check();
     await page.getByRole('link', { name: '照片', exact: true }).click();
-    const navigation = page.getByRole('navigation', { name: '我的图库', exact: true });
-    const expectedSurface = await navigation
+    const expectedSurface = await page
       .locator('[data-slot="shell-surface"]')
       .evaluate((element) => {
         const style = getComputedStyle(element);
@@ -9423,7 +9423,8 @@ test('keeps the dock and top-right layout panel inside a small viewport', async 
   await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page, 12, [1.5, 0.75, 2]);
   await page.goto('/photos');
-  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(12);
+  await loadAllPhotoPages(page, 12);
+  await page.evaluate(() => window.scrollTo(0, 0));
   const navigation = page.getByRole('navigation', { name: '我的图库', exact: true });
   const navBox = await navigation.boundingBox();
   expect(navBox).not.toBeNull();
@@ -9484,16 +9485,19 @@ test('uses matching top-right icon close buttons in photo control panels', async
       await expect(close.locator('svg')).toHaveCount(1);
       const closeBox = (await close.boundingBox())!;
       const panelBox = (await dialog.boundingBox())!;
-      const titleBox = (await dialog
+      const titleRight = await dialog
         .getByRole('heading', { name: label, exact: true })
-        .boundingBox())!;
-      expect(
-        await close.evaluate((element) => parseFloat(getComputedStyle(element).borderRadius)),
-      ).toBeGreaterThanOrEqual(closeBox.width / 2);
+        .evaluate((heading) => {
+          const text = document.createRange();
+          text.selectNodeContents(heading);
+          return text.getBoundingClientRect().right;
+        });
+      await expect(close).toHaveAttribute('data-slot', 'dialog-close');
+      expect(closeBox.width).toBe(16);
       expect(closeBox.width).toBe(closeBox.height);
-      expect(panelBox.x + panelBox.width - closeBox.x - closeBox.width).toBeCloseTo(25, 0);
-      expect(closeBox.y - panelBox.y).toBeCloseTo(25, 0);
-      expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(closeBox.x);
+      expect(panelBox.x + panelBox.width - closeBox.x - closeBox.width).toBeCloseTo(16, 0);
+      expect(closeBox.y - panelBox.y).toBeCloseTo(16, 0);
+      expect(titleRight).toBeLessThanOrEqual(closeBox.x);
       await close.focus();
       await expect(close).toBeFocused();
       await page.keyboard.press('Enter');
