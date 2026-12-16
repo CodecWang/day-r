@@ -138,6 +138,13 @@ export async function mockApi(
     const path = url.pathname.replace('/api/v1', '');
     const method = request.method();
     const respond = (body: unknown, status = 200) => route.fulfill({ json: body, status });
+    if (path === '/auth/session') {
+      return respond({
+        setupRequired: false,
+        user: { username: 'owner', role: 'OWNER', systemAdmin: true },
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      });
+    }
     if (path === '/people/settings') {
       if (method === 'POST') {
         const body = request.postDataJSON();
