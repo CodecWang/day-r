@@ -437,11 +437,11 @@ test('batch deletion sends selected IDs and refreshes the library', async ({ pag
   await mockApi(page);
   await page.goto('/photos');
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
-  await page.getByRole('button', { name: '删除', exact: true }).click();
+  await page.getByRole('button', { name: '移入回收站', exact: true }).click();
   const deleted = page.waitForRequest(
     (request) => request.method() === 'DELETE' && request.url().endsWith('/photos'),
   );
-  await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '移入回收站', exact: true }).click();
   expect((await deleted).postDataJSON()).toEqual({ photoIds: ['p0000001'] });
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
 });

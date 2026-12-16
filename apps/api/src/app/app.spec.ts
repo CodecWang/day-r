@@ -109,6 +109,8 @@ function createTestDatabase() {
       findByHash: vi.fn<ApiDaos['photo']['findByHash']>(),
       findByPhotoId: vi.fn<ApiDaos['photo']['findByPhotoId']>().mockResolvedValue({
         ...photo,
+        trashedAt: null,
+        trashedById: null,
         libraryId: 1,
         previewVersion: 0,
         previewRequestedAt: null,
@@ -182,6 +184,15 @@ function createTestDatabase() {
   };
   const database: Database = {
     membership: async () => ({ userId: 1, libraryId: 1, role: 'OWNER', systemAdmin: true }),
+    deletion: {
+      trash: vi.fn<Database['deletion']['trash']>().mockResolvedValue({ count: 1 }),
+      list: vi.fn<Database['deletion']['list']>().mockResolvedValue({ items: [] }),
+      preview: vi.fn<Database['deletion']['preview']>(),
+      submit: vi.fn<Database['deletion']['submit']>().mockResolvedValue({ count: 1, taskId: null }),
+      history: vi.fn<Database['deletion']['history']>(),
+      restore: vi.fn<Database['deletion']['restore']>(),
+      retry: vi.fn<Database['deletion']['retry']>(),
+    },
     people: {
       settings: vi.fn<Database['people']['settings']>(),
       configure: vi.fn<Database['people']['configure']>(),
@@ -2074,8 +2085,7 @@ describe('API', () => {
     expect(database.daos.album.setCover).toHaveBeenCalledExactlyOnceWith('album001', null);
   });
 
-  it('clears album cover references before deleting photos in the same transaction', async () => {
-    const transaction = vi.spyOn(database, 'transaction');
+  it('moves photos to trash without destroying album cover choices or photo data', async () => {
     const response = await server.inject({
       method: 'DELETE',
       url: '/api/v1/photos',
@@ -2083,12 +2093,28 @@ describe('API', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(transaction).toHaveBeenCalledOnce();
-    expect(database.daos.album.clearCoversByPhotoIds).toHaveBeenCalledExactlyOnceWith(['photo001']);
-    expect(database.daos.photo.deleteByPhotoIds).toHaveBeenCalledExactlyOnceWith(['photo001']);
-    expect(
-      vi.mocked(database.daos.album.clearCoversByPhotoIds).mock.invocationCallOrder[0],
-    ).toBeLessThan(vi.mocked(database.daos.photo.deleteByPhotoIds).mock.invocationCallOrder[0]);
+    expect(database.deletion.trash).toHaveBeenCalledExactlyOnceWith(['photo001']);
+    expect(database.daos.album.clearCoversByPhotoIds).not.toHaveBeenCalled();
+    expect(database.daos.photo.deleteByPhotoIds).not.toHaveBeenCalled();
+  });
+
+  it('rejects client paths and reserves disk deletion for administrator owners', async () => {
+    database.membership = async () => ({
+      userId: 1,
+      libraryId: 1,
+      role: 'OWNER',
+      systemAdmin: false,
+    });
+    const purge = (extra: object) =>
+      server.inject({
+        method: 'POST',
+        url: '/api/v1/trash/photos/purge',
+        payload: { photoIds: ['photo001'], sourceVersions: [], deleteFileIds: [], ...extra },
+      });
+    expect((await purge({ path: '/photos/a.jpg' })).statusCode).toBe(400);
+    expect((await purge({ deleteFileIds: [1] })).statusCode).toBe(403);
+    expect((await purge({})).statusCode).toBe(200);
+    expect(database.deletion.submit).toHaveBeenCalledOnce();
   });
 
   it.each([

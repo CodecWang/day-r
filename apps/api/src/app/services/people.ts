@@ -138,7 +138,7 @@ export function createPeopleService(db: PrismaClient) {
     const indexId = libraryId();
     const filter = Prisma.sql`
       FROM Person p JOIN FaceIndex i ON p.indexId=i.id JOIN Face f ON f.personId=p.personId
-      JOIN Photo ph ON ph.photoId=f.photoId AND ph.libraryId=i.id
+      JOIN Photo ph ON ph.photoId=f.photoId AND ph.libraryId=i.id AND ph.trashedAt IS NULL
       WHERE i.id=${indexId} AND i.enabled=1 AND p.hidden=${group === 'hidden'}
       AND EXISTS (
         SELECT 1 FROM PhotoFile pf JOIN ContentSource s ON s.id=pf.sourceId

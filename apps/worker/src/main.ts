@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { z } from 'zod';
 
-import { PrismaClient, utcDatabaseUrl, withLibrary } from '@day-r/db';
+import { createLibrary, PrismaClient, utcDatabaseUrl, withLibrary } from '@day-r/db';
 import {
   createFaceWorker,
   createIngestionQueue,
@@ -17,6 +17,7 @@ import {
 } from '@day-r/queue';
 
 import { startAutomation } from './automation.ts';
+import { startDeletions } from './deletion.ts';
 import { createFaceScanner } from './face-scanner.ts';
 import { createProcessor } from './processor.ts';
 import { createWorkerRepository } from './repository.ts';
@@ -47,6 +48,7 @@ async function main() {
   const events = createTaskPublisher(config.REDIS_URL, redisError);
   const queue = createIngestionQueue({ redisUrl: config.REDIS_URL }, redisError);
   let automation: ReturnType<typeof startAutomation> | undefined;
+  let deletions: ReturnType<typeof startDeletions> | undefined;
   const updateTask = repository.updateTask;
   repository.updateTask = async (id, update) => {
     await updateTask(id, update);
@@ -101,7 +103,7 @@ async function main() {
   async function close() {
     stopping = true;
     try {
-      await automation?.close();
+      await Promise.all([automation?.close(), deletions?.close()]);
       await Promise.all([runner.close(), faces.close(), queue.close()]);
       await Promise.all(pending);
     } finally {
@@ -120,9 +122,14 @@ async function main() {
 
   try {
     await prisma.$connect();
+    if (stopping) return;
+    deletions = startDeletions(prisma, createLibrary(prisma), config.storage, (error) =>
+      logger.error(error, 'File deletion worker failed'),
+    );
     await Promise.all([events.ready(), queue.ready()]);
     await runner.ready();
     await faces.ready();
+    if (stopping) return;
     automation = startAutomation(prisma, config.storage, queue, (error) =>
       logger.error(error, 'Background scheduler failed'),
     );

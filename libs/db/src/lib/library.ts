@@ -14,7 +14,8 @@ import {
   type SourceVersion,
 } from './visibility.js';
 
-type SourceInput = Pick<SourceRecord, 'path' | 'enabled' | 'exclusions'> & Partial<SourceVersion>;
+type SourceInput = Pick<SourceRecord, 'path' | 'enabled' | 'exclusions' | 'allowFileDeletion'> &
+  Partial<SourceVersion>;
 export class SourceChangedError extends Error {}
 
 function childPrefix(parent: string, path: string) {
@@ -33,24 +34,33 @@ async function replaceSources(tx: Prisma.TransactionClient, inputs: SourceInput[
       throw new SourceChangedError('Directory overlaps an existing content source');
   }
   const previous = await readSources(tx);
-  for (const { path, enabled, exclusions, id, revision } of inputs) {
+  for (const { path, enabled, exclusions, id, revision, allowFileDeletion } of inputs) {
     const current = previous.find((source) => source.path === path);
     if (current?.id !== id || current?.revision !== revision)
       throw new SourceChangedError('Content source changed; reload settings');
     const create = exclusions.map((relativePath) => ({ relativePath }));
     if (!current) {
       await tx.contentSource.create({
-        data: { libraryId: libraryId(), path, enabled, Exclusions: { create } },
+        data: {
+          libraryId: libraryId(),
+          path,
+          enabled,
+          allowFileDeletion: allowFileDeletion ?? false,
+          Exclusions: { create },
+        },
       });
     } else {
       const changed =
         exclusions.length !== current.exclusions.length ||
         exclusions.some((path, index) => current.exclusions[index] !== path);
-      if (!changed && enabled === current.enabled) continue;
+      const deletion = allowFileDeletion ?? current.allowFileDeletion ?? false;
+      if (!changed && enabled === current.enabled && deletion === current.allowFileDeletion)
+        continue;
       await tx.contentSource.update({
         where: { id: current.id },
         data: {
           enabled,
+          allowFileDeletion: deletion,
           revision: { increment: 1 },
           ...(changed && { Exclusions: { deleteMany: {}, create } }),
         },
@@ -87,6 +97,7 @@ export async function pruneOrphanPhotos(tx: Prisma.TransactionClient, photoIds?:
     const photos = await tx.photo.findMany({
       where: {
         libraryId: libraryId(),
+        trashedAt: null,
         PhotoFile: { none: {} },
         ...(photoIds ? { photoId: { in: photoIds } } : {}),
       },
@@ -101,7 +112,12 @@ export async function pruneOrphanPhotos(tx: Prisma.TransactionClient, photoIds?:
       data: { coverId: null },
     });
     const deleted = await tx.photo.deleteMany({
-      where: { libraryId: libraryId(), photoId: { in: ids }, PhotoFile: { none: {} } },
+      where: {
+        libraryId: libraryId(),
+        trashedAt: null,
+        photoId: { in: ids },
+        PhotoFile: { none: {} },
+      },
     });
     if (!deleted.count) throw new Error('Orphan photo cleanup made no progress');
     removed += deleted.count;

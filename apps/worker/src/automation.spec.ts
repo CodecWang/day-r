@@ -233,6 +233,7 @@ describe('worker automation', () => {
     expect(add).not.toHaveBeenCalled();
     const visible = {
       libraryId: 1,
+      trashedAt: null,
       PhotoFile: {
         some: {
           OR: [

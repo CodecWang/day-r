@@ -611,7 +611,7 @@ test('keeps album selection actions reachable at 320px and disables cover while 
   expect(
     (await page.getByRole('link', { name: '返回', exact: true }).boundingBox())!.x,
   ).toBeGreaterThanOrEqual(0);
-  for (const label of ['移出相册', '删除']) {
+  for (const label of ['移出相册', '移入回收站']) {
     await more.focus();
     await page.keyboard.press('Enter');
     await page.getByRole('menuitem', { name: label, exact: true }).click();

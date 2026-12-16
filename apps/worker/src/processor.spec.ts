@@ -68,6 +68,13 @@ describe('image ingestion', () => {
     return file;
   }
 
+  function databaseRepository(tx: object) {
+    return createWorkerRepository({
+      ...tx,
+      $transaction: async (work: (client: object) => Promise<unknown>) => work(tx),
+    } as unknown as PrismaClient);
+  }
+
   function repository(): WorkerRepository {
     const pending: { id: number; kind: string; filePath: string; createdAt: Date }[] = [];
     return {
@@ -106,7 +113,7 @@ describe('image ingestion', () => {
         .mockResolvedValue({ photoId: 'photo001', created: true, obsoleteThumbnails: [] }),
       filesWithin: vi.fn<WorkerRepository['filesWithin']>().mockResolvedValue([]),
       lookupFiles: vi.fn<WorkerRepository['lookupFiles']>().mockResolvedValue([]),
-      hasPhoto: vi.fn<WorkerRepository['hasPhoto']>().mockResolvedValue(false),
+      photoState: vi.fn<WorkerRepository['photoState']>().mockResolvedValue('new'),
       requestedPreviews: vi.fn<WorkerRepository['requestedPreviews']>().mockResolvedValue([]),
       invalidatePreviews: vi.fn<WorkerRepository['invalidatePreviews']>().mockResolvedValue(),
       deferMissing: vi.fn<WorkerRepository['deferMissing']>().mockResolvedValue([]),
@@ -167,7 +174,7 @@ describe('image ingestion', () => {
         sourceId: root.id,
         missingSince: null,
         ...(await fileStamp(file)),
-        Photo: { hash, Thumbnail: prepared.thumbnails },
+        Photo: { hash, trashedAt: null, Thumbnail: prepared.thumbnails },
       },
     ]);
     const run = createProcessor(repo, { appDataRoot: media, storageDirs: [directory] }, logger);
@@ -181,13 +188,13 @@ describe('image ingestion', () => {
     await expect(run({ ...job, photoDirs: [directory] }, context)).resolves.toMatchObject({
       skipped: 1,
     });
-    expect(repo.hasPhoto).not.toHaveBeenCalled();
+    expect(repo.photoState).not.toHaveBeenCalled();
     expect(repo.saveImage).not.toHaveBeenCalled();
     expect(repo.invalidatePreviews).not.toHaveBeenCalled();
     await rm(join(media, 'thumbnails', prepared.thumbnails[0].filePath));
-    vi.mocked(repo.hasPhoto).mockResolvedValue(true);
+    vi.mocked(repo.photoState).mockResolvedValue('active');
     await run({ ...job, photoDirs: [directory], deep: true }, context);
-    expect(repo.hasPhoto).not.toHaveBeenCalled();
+    expect(repo.photoState).not.toHaveBeenCalled();
     expect(repo.invalidatePreviews).toHaveBeenCalledWith(hash);
     expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
     expect(repo.saveImage).not.toHaveBeenCalled();
@@ -197,12 +204,90 @@ describe('image ingestion', () => {
         sourceId: root.id,
         missingSince: null,
         ...(await fileStamp(file)),
-        Photo: { hash: '0'.repeat(32), Thumbnail: prepared.thumbnails },
+        Photo: { hash: '0'.repeat(32), trashedAt: null, Thumbnail: prepared.thumbnails },
       },
     ]);
     await run({ ...job, photoDirs: [directory], deep: true }, context);
-    expect(repo.hasPhoto).toHaveBeenCalledWith(hash);
+    expect(repo.photoState).toHaveBeenCalledWith(hash);
     expect(repo.saveImage).toHaveBeenCalledOnce();
+  });
+
+  it('relinks renamed trash by hash and skips excluded files without preparing new previews', async () => {
+    const filePath = await image('renamed.png');
+    const hash = await hashFile(filePath);
+    await writeFile(join(directory, 'excluded.png'), 'excluded bytes');
+    const upsert = vi.fn<PrismaClient['photoFile']['upsert']>();
+    const tx = {
+      photoExclusion: {
+        findUnique: async ({ where }: { where: { libraryId_hash: { hash: string } } }) =>
+          where.libraryId_hash.hash === hash ? null : { hash: where.libraryId_hash.hash },
+      },
+      photo: { findUnique: async () => ({ photoId: 'photo001', trashedAt: new Date() }) },
+      photoFile: { upsert },
+    };
+    const db = databaseRepository(tx);
+    const repo = { ...repository(), saveImage: db.saveImage, photoState: db.photoState };
+    const run = createProcessor(
+      repo,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    );
+    await expect(
+      run(
+        { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
+        { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
+      ),
+    ).resolves.toMatchObject({ skipped: 2, success: 0, failed: 0 });
+    expect(upsert).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          filePath,
+          relativePath: 'renamed.png',
+          Photo: { connect: { libraryId: 1, photoId: 'photo001' } },
+        }),
+      }),
+    );
+    expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
+  });
+
+  it('rechecks exclusion at scan commit and detaches the replaced path without recreating the photo', async () => {
+    const filePath = await image();
+    const hash = await hashFile(filePath);
+    const deleteMany = vi.fn<PrismaClient['photoFile']['deleteMany']>();
+    const tx = {
+      photoExclusion: { findUnique: async () => ({ hash }) },
+      photoFile: { deleteMany },
+    };
+    const repo = repository();
+    repo.saveImage = databaseRepository(tx).saveImage;
+    vi.mocked(repo.photoState).mockResolvedValue('trashed');
+    vi.mocked(repo.lookupFiles).mockResolvedValue([
+      {
+        filePath,
+        sourceId: root.id,
+        indexedSize: null,
+        indexedMtimeNs: null,
+        missingSince: null,
+        Photo: { hash: '0'.repeat(32), trashedAt: new Date(), Thumbnail: [] },
+      },
+    ]);
+    const run = createProcessor(
+      repo,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    );
+    await expect(
+      run(
+        { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
+        { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
+      ),
+    ).resolves.toMatchObject({ skipped: 1, success: 0, failed: 0 });
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: { Photo: { libraryId: 1 }, Source: { libraryId: 1 }, sourceId: root.id, filePath },
+    });
+    expect(repo.invalidatePreviews).not.toHaveBeenCalled();
+    expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
+    expect(await hashFile(filePath)).toBe(hash);
   });
 
   it('publishes only the basic tier on import and fills larger previews separately', async () => {
@@ -582,7 +667,7 @@ describe('image ingestion', () => {
     expect(repo.saveImage).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ filePath: kept }),
       [],
-      { sourceId: root.id, relativePath: 'temp-backup/kept.png' },
+      expect.objectContaining({ sourceId: root.id, relativePath: 'temp-backup/kept.png' }),
     );
     expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith(
       [directory],
@@ -645,10 +730,14 @@ describe('image ingestion', () => {
     );
     expect(result.success).toBe(1);
     expect(result.total).toBe(1);
-    expect(repo.saveImage).toHaveBeenCalledWith(expect.objectContaining({ filePath: source }), [], {
-      sourceId: root.id,
-      relativePath: 'image.png',
-    });
+    expect(repo.saveImage).toHaveBeenCalledWith(
+      expect.objectContaining({ filePath: source }),
+      [],
+      expect.objectContaining({
+        sourceId: root.id,
+        relativePath: 'image.png',
+      }),
+    );
     vi.mocked(repo.saveImage).mockClear();
     root.path = `${directory}-outside`;
     await expect(
@@ -919,6 +1008,51 @@ describe('image ingestion', () => {
     expect(await readdir(directory)).toEqual([]);
   });
 
+  it.each(['trashed', 'excluded'] as const)(
+    'rejects an upload that became %s before copying',
+    async (state) => {
+      const media = join(directory, 'media');
+      const targetDir = join(directory, 'photos');
+      await mkdir(join(media, 'uploads', 'task0001'), { recursive: true });
+      await mkdir(targetDir);
+      await image('media/uploads/task0001/file0001');
+      const repo = repository();
+      root.path = targetDir;
+      vi.mocked(repo.photoState).mockResolvedValue('active');
+      const tx = {
+        $queryRaw: async () => [],
+        photoExclusion: {
+          findUnique: async () => (state === 'excluded' ? { hash: 'excluded' } : null),
+        },
+        photo: { findUnique: async () => ({ photoId: 'photo001', trashedAt: new Date() }) },
+      };
+      repo.saveImage = databaseRepository(tx).saveImage;
+      const run = createProcessor(repo, { appDataRoot: media, storageDirs: [targetDir] }, logger);
+      await expect(
+        run(
+          {
+            type: 'upload',
+            ...jobScope,
+            taskId: 'task0001',
+            targetDir,
+            files: [{ name: 'blocked.png', path: 'file0001' }],
+            albumIds: [],
+          },
+          { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
+        ),
+      ).resolves.toMatchObject({ failed: 1, success: 0 });
+      expect(repo.updateTask).toHaveBeenCalledWith(
+        'task0001',
+        expect.objectContaining({
+          status: 'failed',
+          errorCode: 'uploadConflict',
+          errorItem: 'blocked.png',
+        }),
+      );
+      expect(await readdir(targetDir)).toEqual([]);
+    },
+  );
+
   it('persists uploaded originals in the selected mapped directory and only cleans staging', async () => {
     const media = join(directory, 'media');
     const target = join(directory, 'photos', 'school');
@@ -928,6 +1062,12 @@ describe('image ingestion', () => {
     const source = await image('media/uploads/task0001/file0001');
     const bytes = await readFile(source);
     const repo = repository();
+    const saved = vi.fn<(target: object) => void>();
+    vi.mocked(repo.saveImage).mockImplementation(async (_image, _albums, target) => {
+      if (typeof target !== 'function') throw new Error('Expected a deferred upload');
+      saved(await target());
+      return { photoId: 'photo001', created: true, obsoleteThumbnails: [] };
+    });
     root.path = join(directory, 'photos');
     const process = createProcessor(
       repo,
@@ -953,11 +1093,16 @@ describe('image ingestion', () => {
     expect(persisted).toMatch(/^[a-f0-9]{32}\.png$/);
     expect(await readFile(join(target, persisted))).toEqual(bytes);
     expect(repo.saveImage).toHaveBeenCalledWith(
+      expect.anything(),
+      ['album001'],
+      expect.any(Function),
+    );
+    expect(saved).toHaveBeenCalledWith(
       expect.objectContaining({
         filePath: join(target, persisted),
+        sourceId: root.id,
+        relativePath: `school/${persisted}`,
       }),
-      ['album001'],
-      { sourceId: root.id, relativePath: `school/${persisted}` },
     );
     expect(await readdir(join(media, 'uploads'))).toEqual([]);
     expect((await readdir(media)).sort()).toEqual(['thumbnails', 'uploads']);

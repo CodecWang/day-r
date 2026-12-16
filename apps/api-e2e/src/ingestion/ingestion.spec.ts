@@ -17,6 +17,10 @@ import { PrismaClient } from '@day-r/db';
 import {
   albumDtoSchema,
   contentSourcesSchema,
+  deletionHistorySchema,
+  deletionPreviewSchema,
+  deletionResultSchema,
+  trashListSchema,
   photoDetailDtoSchema,
   photoListDtoSchema,
   contentSourcesSaveResultSchema,
@@ -302,7 +306,9 @@ it('returns a healthy status from the running API', async () => {
   expect(await response.json()).toEqual({ status: 'ok' });
 });
 
-async function replaceSources(inputs: { path: string; enabled: boolean; exclusions: string[] }[]) {
+async function replaceSources(
+  inputs: { path: string; enabled: boolean; exclusions: string[]; allowFileDeletion?: boolean }[],
+) {
   const { sources: current } = contentSourcesSchema.parse(
     await (await request('/content-sources')).json(),
   );
@@ -767,4 +773,114 @@ it('restores duplicate photos from independent sources and retains files when re
   await replaceSources([second]);
   expect(await files()).toMatchObject([{ fullPath: join(second.path, 'copy.png') }]);
   await replaceSources([]);
+});
+
+it('keeps trash across source changes and purges only the selected writable copy', async () => {
+  const first = {
+    path: join(scanRoot, 'first', 'trash'),
+    enabled: true,
+    exclusions: [],
+    allowFileDeletion: true,
+  };
+  const second = { path: join(scanRoot, 'second', 'trash'), enabled: true, exclusions: [] };
+  const bytes = await sharp({ create: { width: 57, height: 39, channels: 3, background: '#5dc' } })
+    .png()
+    .toBuffer();
+  const hash = createHash('md5').update(bytes).digest('hex');
+  const original = join(first.path, 'copy.png');
+  const backup = join(second.path, 'copy.png');
+  const scan = async () => {
+    const task = await finish('scan', await request('/photos/scan', { method: 'POST' }));
+    expect(task.status).toBe('completed');
+  };
+  const mutate = (path: string, body: object, method = 'POST') =>
+    request(path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const waitDeleted = async (response: Response) => {
+    expect(response.status).toBe(200);
+    const { taskId } = deletionResultSchema.parse(await response.json());
+    const files = await waitFor(async () => {
+      const { items } = deletionHistorySchema.parse(await (await request('/deletions')).json());
+      const item = items.find((row) => row.taskId === taskId);
+      return item?.files.some((file) => file.status === 'pending') ? undefined : item?.files;
+    }, 'deletion worker');
+    expect(files).toMatchObject([{ status: 'deleted', error: null }]);
+  };
+  try {
+    for (const source of [first, second]) {
+      await mkdir(source.path, { recursive: true });
+      await writeFile(join(source.path, 'copy.png'), bytes);
+    }
+    await replaceSources([first, second]);
+    await scan();
+    const { photoId } = await prisma.photoFile.findUniqueOrThrow({ where: { filePath: original } });
+    const selection = { photoIds: [photoId] };
+    const preview = async () => {
+      const { files } = deletionPreviewSchema.parse(
+        await (await mutate('/trash/photos/deletion-preview', selection)).json(),
+      );
+      const copy = files.find((file) => file.path === original);
+      if (!copy) throw new Error('Missing indexed copy');
+      expect(copy.reason).toBeNull();
+      expect(files.find((file) => file.path === backup)?.reason).toEqual(expect.any(String));
+      return {
+        ...selection,
+        deleteFileIds: [copy.id],
+        sourceVersions: [{ id: copy.sourceId, revision: copy.revision }],
+      };
+    };
+    await waitDeleted(await mutate('/photos/delete-copies', await preview()));
+    await expect(readFile(original)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await request(`/photos/${photoId}`)).status).toBe(200);
+    await writeFile(original, bytes);
+    await prisma.photoRating.create({ data: { photoId, userId: 1, rating: 5 } });
+    const album = albumDtoSchema.parse(
+      await (await mutate('/albums', { title: 'Trash E2E' })).json(),
+    );
+    albumIds.push(album.albumId);
+    const albumPath = `/albums/${album.albumId}`;
+    await mutate(`${albumPath}/photos`, selection);
+    expect(await (await request(albumPath)).json()).toMatchObject({ coverId: photoId });
+    expect((await mutate('/photos', selection, 'DELETE')).status).toBe(200);
+    expect(await (await request(albumPath)).json()).toMatchObject({ coverId: null });
+    await replaceSources([]);
+    expect((await mutate('/trash/photos/restore', selection)).status).toBe(409);
+    await replaceSources([first, second]);
+    await scan();
+    expect((await request(`/photos/${photoId}`)).status).toBe(404);
+    expect((await request(`/photos/${photoId}/thumbnails?type=sm`)).status).toBe(404);
+    expect(
+      trashListSchema.parse(await (await request('/trash/photos')).json()).items,
+    ).toMatchObject([{ photoId, available: true }]);
+    expect((await mutate('/trash/photos/restore', selection)).status).toBe(200);
+    expect(await (await request(`/photos/${photoId}`)).json()).toMatchObject({ rating: 5 });
+    expect(await (await request(albumPath)).json()).toMatchObject({ coverId: photoId });
+    expect((await mutate('/albums', { albumIds: [album.albumId] }, 'DELETE')).status).toBe(200);
+    expect((await request(`/photos/${photoId}`)).status).toBe(200);
+    await mutate('/photos', selection, 'DELETE');
+    const stale = await preview();
+    await replaceSources([{ ...first, allowFileDeletion: false }, second]);
+    expect((await mutate('/trash/photos/purge', stale)).status).toBe(409);
+    await replaceSources([first, second]);
+    await waitDeleted(await mutate('/trash/photos/purge', await preview()));
+    await expect(readFile(original)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(backup)).toEqual(bytes);
+    await writeFile(join(first.path, 'renamed.png'), bytes);
+    await scan();
+    expect(await prisma.photo.count({ where: { libraryId: 1, hash } })).toBe(0);
+    const body = new FormData();
+    body.append('files', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'copy.png');
+    body.append('targetDir', first.path);
+    expect(
+      await finish('upload', await request('/photos/upload', { method: 'POST', body })),
+    ).toMatchObject({ status: 'failed', failed: 1, errorCode: 'uploadConflict' });
+    expect(await readdir(first.path)).toEqual(['renamed.png']);
+  } finally {
+    await replaceSources([]);
+    await prisma.fileDeletion.deleteMany({ where: { libraryId: 1, hash, filePath: original } });
+    await prisma.photoExclusion.deleteMany({ where: { libraryId: 1, hash } });
+  }
 });

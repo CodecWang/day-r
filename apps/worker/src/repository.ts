@@ -45,7 +45,13 @@ export interface Fingerprint {
   indexedMtimeNs: bigint;
 }
 
-type ExistingImage = { hash: string; filePath: string; fingerprint: Fingerprint };
+type ImageLocation = {
+  sourceId: number;
+  relativePath: string;
+  filePath: string;
+  fingerprint: Fingerprint;
+};
+type PhotoState = 'new' | 'active' | 'trashed' | 'excluded';
 type MaintenancePhoto = {
   photoId: string;
   hash: string;
@@ -93,20 +99,24 @@ export interface WorkerRepository {
       indexedMtimeNs: bigint | null;
       missingSince: Date | null;
       sourceId: number;
-      Photo: { hash: string; Thumbnail: { filePath: string; size: number }[] };
+      Photo: {
+        hash: string;
+        trashedAt: Date | null;
+        Thumbnail: { filePath: string; size: number }[];
+      };
     }[]
   >;
-  hasPhoto(hash: string): Promise<boolean>;
+  photoState(hash: string): Promise<PhotoState>;
   requestedPreviews(): Promise<string[]>;
   invalidatePreviews(hash: string): Promise<void>;
   deferMissing(paths: string[]): Promise<string[]>;
   previewCandidates(sourceIds: number[], force: boolean): Promise<MaintenancePhoto[]>;
   savePreviews(photoId: string, image: ImportedImage): Promise<boolean>;
   saveImage(
-    image: ImportedImage | ExistingImage,
+    image: ImportedImage | { hash: string },
     albumIds: string[],
-    location: { sourceId: number; relativePath: string },
-  ): Promise<{ photoId: string; created: boolean; obsoleteThumbnails: string[] }>;
+    target: ImageLocation | (() => Promise<ImageLocation>),
+  ): Promise<{ photoId: string; created: boolean; obsoleteThumbnails: string[] } | null>;
   filesWithin(sourceId: number): Promise<{ filePath: string }[]>;
   metadataCandidates(sourceIds: number[], force?: boolean): Promise<MaintenancePhoto[]>;
   saveMetadata(
@@ -115,6 +125,13 @@ export interface WorkerRepository {
     metadata: ImageMetadata,
     force?: boolean,
   ): Promise<boolean>;
+}
+
+async function lookupHash(client: Prisma.TransactionClient, hash: string) {
+  const where = { libraryId_hash: { libraryId: libraryId(), hash } };
+  const excluded = await client.photoExclusion.findUnique({ where, select: { hash: true } });
+  if (excluded) return 'excluded';
+  return client.photo.findUnique({ where, select: { photoId: true, trashedAt: true } });
 }
 
 export function createWorkerRepository(client: PrismaClient): WorkerRepository {
@@ -160,6 +177,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           (await tx.photo.findFirst({
             where: {
               libraryId: libraryId(),
+              trashedAt: null,
               PhotoFile: { some: await visibleFiles(tx) },
               FaceScan: { none: { model: enabled.model } },
             },
@@ -188,20 +206,26 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           indexedSize: true,
           indexedMtimeNs: true,
           missingSince: true,
-          Photo: { select: { hash: true, Thumbnail: { select: { filePath: true, size: true } } } },
+          Photo: {
+            select: {
+              hash: true,
+              trashedAt: true,
+              Thumbnail: { select: { filePath: true, size: true } },
+            },
+          },
         },
       });
     },
-    async hasPhoto(hash) {
-      return !!(await client.photo.findUnique({
-        where: { libraryId_hash: { libraryId: libraryId(), hash } },
-        select: { id: true },
-      }));
+    async photoState(hash) {
+      const photo = await lookupHash(client, hash);
+      if (photo === 'excluded') return photo;
+      return !photo ? 'new' : photo.trashedAt ? 'trashed' : 'active';
     },
     async requestedPreviews() {
       const requested = await client.photo.findMany({
         where: {
           libraryId: libraryId(),
+          trashedAt: null,
           previewRequestedAt: { not: null },
           previewVersion: { lt: 1 },
         },
@@ -212,7 +236,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
     },
     async invalidatePreviews(hash) {
       await client.photo.updateMany({
-        where: { libraryId: libraryId(), hash, previewVersion: { gte: 1 } },
+        where: { libraryId: libraryId(), trashedAt: null, hash, previewVersion: { gte: 1 } },
         data: { previewVersion: 0, previewRequestedAt: new Date() },
       });
     },
@@ -238,6 +262,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
       return client.photo.findMany({
         where: {
           libraryId: libraryId(),
+          trashedAt: null,
           PhotoFile: { some: files },
           ...(!force && { previewVersion: { lt: 1 } }),
         },
@@ -252,12 +277,12 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
     async savePreviews(photoId, image) {
       const obsolete = await client.$transaction(async (tx) => {
         const old = await tx.photo.findUnique({
-          where: { libraryId: libraryId(), photoId, hash: image.hash },
+          where: { libraryId: libraryId(), trashedAt: null, photoId, hash: image.hash },
           select: { Thumbnail: { select: { filePath: true } } },
         });
         if (!old) return null;
         await tx.photo.update({
-          where: { libraryId: libraryId(), photoId },
+          where: { libraryId: libraryId(), trashedAt: null, photoId },
           data: {
             previewVersion: 1,
             previewRequestedAt: null,
@@ -278,6 +303,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
       return client.photo.findMany({
         where: {
           libraryId: libraryId(),
+          trashedAt: null,
           PhotoFile: { some: files },
           ...(!force && {
             OR: [{ Exif: null }, { Exif: { metadataVersion: { lt: EXIF_METADATA_VERSION } } }],
@@ -296,7 +322,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
         const dao = createDaos(tx);
         await dao.photo.lockByPhotoIds([photoId]);
         const photo = await tx.photo.findUnique({
-          where: { libraryId: libraryId(), photoId },
+          where: { libraryId: libraryId(), trashedAt: null, photoId },
           select: { hash: true, Exif: { select: { metadataVersion: true } } },
         });
         if (
@@ -305,54 +331,75 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           (!force && (photo.Exif?.metadataVersion ?? 0) >= EXIF_METADATA_VERSION)
         )
           return false;
-        await tx.photo.update({ where: { libraryId: libraryId(), photoId }, data: original });
+        await tx.photo.update({
+          where: { libraryId: libraryId(), trashedAt: null, photoId },
+          data: original,
+        });
         await dao.exif.upsertByPhotoId(photoId, exif);
         return true;
       });
     },
-    async saveImage(image, albumIds, location) {
+    async saveImage(image, albumIds, target) {
+      const upload = typeof target === 'function';
       const persist = () =>
-        client.$transaction(async (tx) => {
-          const dao = createDaos(tx);
-          const existing = await tx.photo.findUnique({
-            where: { libraryId_hash: { libraryId: libraryId(), hash: image.hash } },
-            select: { photoId: true },
-          });
-          let photo = existing;
-          if (!photo) {
-            if (!('thumbnails' in image))
-              throw new Error('Photo disappeared before linking; retry required');
-            const {
-              photoId,
-              hash,
-              filePath: _file,
-              fingerprint: _fingerprint,
-              exif,
-              thumbnails,
-              ...metadata
-            } = image;
-            photo = await dao.photo.create({
-              photoId,
-              hash,
-              ...metadata,
-              previewVersion:
-                Math.max(metadata.width, metadata.height) <= 320 || thumbnails.length > 1 ? 1 : 0,
-              Exif: { create: exif },
-              Thumbnail: { createMany: { data: thumbnails } },
-            });
-          }
-          const origin = { ...location, ...image.fingerprint, missingSince: null };
-          await dao.photoFile.upsertByPath(photo.photoId, image.filePath, origin);
-          for (const albumId of albumIds) {
-            await dao.albumPhoto.addPhotos(albumId, [photo.photoId]);
-            await dao.album.setCoverIfEmpty(albumId, photo.photoId);
-          }
-          return {
-            photoId: photo.photoId,
-            created: existing === null,
-            obsoleteThumbnails: [],
-          };
-        });
+        client.$transaction(
+          async (tx) => {
+            const dao = createDaos(tx);
+            // Trash can update the photo without taking the library lock. Serialize that
+            // update with the upload copy so rejection never leaves a new original.
+            if (upload) {
+              await tx.$queryRaw`SELECT photoId FROM Photo
+              WHERE libraryId=${libraryId()} AND hash=${image.hash} FOR UPDATE`;
+            }
+            // Preparation runs outside the library lock. A purge may have committed since then.
+            const existing = await lookupHash(tx, image.hash);
+            if (existing === 'excluded') {
+              if (!upload) {
+                await tx.photoFile.deleteMany({
+                  where: { ...ownedFile(), filePath: target.filePath, sourceId: target.sourceId },
+                });
+              }
+              return null;
+            }
+            if (upload && existing?.trashedAt) return null;
+            let photo = existing;
+            if (!photo) {
+              if (!('thumbnails' in image))
+                throw new Error('Photo disappeared before linking; retry required');
+              const {
+                photoId,
+                hash,
+                filePath: _file,
+                fingerprint: _fingerprint,
+                exif,
+                thumbnails,
+                ...metadata
+              } = image;
+              photo = await dao.photo.create({
+                photoId,
+                hash,
+                ...metadata,
+                previewVersion:
+                  Math.max(metadata.width, metadata.height) <= 320 || thumbnails.length > 1 ? 1 : 0,
+                Exif: { create: exif },
+                Thumbnail: { createMany: { data: thumbnails } },
+              });
+            }
+            const { filePath, fingerprint, ...location } = upload ? await target() : target;
+            const origin = { ...location, ...fingerprint, missingSince: null };
+            await dao.photoFile.upsertByPath(photo.photoId, filePath, origin);
+            for (const albumId of albumIds) {
+              await dao.albumPhoto.addPhotos(albumId, [photo.photoId]);
+              await dao.album.setCoverIfEmpty(albumId, photo.photoId);
+            }
+            return {
+              photoId: photo.photoId,
+              created: existing === null,
+              obsoleteThumbnails: [],
+            };
+          },
+          { timeout: 60_000 },
+        );
       try {
         return await persist();
       } catch (error) {

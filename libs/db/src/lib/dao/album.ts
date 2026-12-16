@@ -4,7 +4,7 @@ import { libraryId, userId } from '../scope.js';
 import { visiblePhotos } from '../visibility.js';
 import { createAlbumPhotoDao } from './album-photo.js';
 import type { DaoClient } from './client.js';
-import { albumListSelect, albumSelect } from './select-fields.js';
+import { albumListSelect, albumSelect, photoSelect } from './select-fields.js';
 
 type AlbumWhere = Omit<Prisma.AlbumWhereInput, 'Pins'> & { pinned?: boolean };
 type AlbumOrder = Prisma.AlbumOrderByWithRelationInput;
@@ -40,7 +40,8 @@ export function createAlbumDao(
   }
 
   async function list({ where, orderBy, skip = 0, take }: AlbumListOptions = {}) {
-    const select = albumListSelect(await visiblePhotos(client));
+    const visible = await visiblePhotos(client);
+    const select = albumListSelect(visible);
     const orders: (AlbumOrder | { pinned: Prisma.SortOrder })[] = Array.isArray(orderBy)
       ? orderBy
       : orderBy
@@ -75,6 +76,28 @@ export function createAlbumDao(
           )),
         );
       }
+    }
+    // Do not change the stored cover: restoring the photo should restore the original choice.
+    const hidden = albums.filter(
+      (album) => album.coverId && !album.Photo && album._count.AlbumPhoto,
+    );
+    if (hidden.length) {
+      const alternatives = await client.album.findMany({
+        where: scope({ albumId: { in: hidden.map(({ albumId }) => albumId) } }),
+        select: {
+          albumId: true,
+          AlbumPhoto: {
+            where: { Photo: visible },
+            orderBy: [{ createdAt: 'desc' }, { photoId: 'asc' }],
+            take: 1,
+            select: { Photo: { select: photoSelect } },
+          },
+        },
+      });
+      const covers = new Map(
+        alternatives.map(({ albumId, AlbumPhoto }) => [albumId, AlbumPhoto[0]?.Photo]),
+      );
+      for (const album of hidden) album.Photo = covers.get(album.albumId) ?? null;
     }
     return albums.map((album) => ({ ...withPin(album), coverId: album.Photo?.photoId ?? null }));
   }

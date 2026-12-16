@@ -30,6 +30,7 @@ import { useAppStore } from '@/lib/store';
 import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
 
 import { AddToAlbumDialog, ConfirmDialog } from '../album-dialogs';
+import { DeletionDialog } from '../deletion-dialog';
 import { ErrorNotice, MediaError } from '../feedback';
 import { IconButton } from '../icon-button';
 import { SectionSkeleton } from '../loading';
@@ -199,7 +200,8 @@ export function PhotoViewer({
     }
     return `${format.number(bytes, { maximumFractionDigits: 2 })} ${units[index]}`;
   };
-  const canEdit = useSession().user.role !== 'VIEWER';
+  const { user } = useSession();
+  const canEdit = user.role !== 'VIEWER';
   const material = useAppStore((state) => state.material);
   const setViewerActive = useAppStore((state) => state.setViewerActive);
   useLayoutEffect(() => {
@@ -670,7 +672,7 @@ export function PhotoViewer({
                         />
                         <ConfirmDialog
                           triggerProps={deleteShortcut}
-                          label={t('delete')}
+                          label={t('trash.move')}
                           description={t('deletePhotosHint')}
                           action={() => api.deletePhotos([displayedId])}
                           onDone={close}
@@ -848,6 +850,14 @@ export function PhotoViewer({
               {photo && (
                 <div className="flex flex-col gap-6">
                   <PhotoFiles key={`files-${photo.photoId}`} files={photo.files} />
+                  {user.role === 'OWNER' && user.systemAdmin && photo.files.length > 1 && (
+                    <DeletionDialog
+                      key={`copies-${photo.photoId}`}
+                      photoId={photo.photoId}
+                      disabled={actionsDisabled}
+                      copies
+                    />
+                  )}
                   <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                     <div>
                       <dt className="mb-1 text-xs text-muted-foreground">{t('fileSize')}</dt>

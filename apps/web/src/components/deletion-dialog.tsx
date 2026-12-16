@@ -1,0 +1,280 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { Checkbox } from 'radix-ui';
+import { useRef, useState } from 'react';
+
+import { invalidateLibraryQueries } from '@/hooks/use-library';
+import { api, ApiError } from '@/lib/api';
+
+import { ConfirmDialog } from './album-dialogs';
+import { EmptyText, ErrorNotice } from './feedback';
+import { ActionButton, InlineLoading } from './loading';
+import { useSession } from './session';
+import { Button } from './ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from './ui/dialog';
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from './ui/field';
+
+export function DeletionResults({ taskId }: { taskId?: string }) {
+  const t = useTranslations();
+  const client = useQueryClient();
+  const [showHistory, setShowHistory] = useState(!taskId);
+  const query = useQuery({
+    queryKey: ['deletions'],
+    staleTime: 0,
+    queryFn: ({ signal }) => api.deletions(signal),
+    refetchInterval: ({ state }) =>
+      state.data?.items.some((task) => task.files.some((file) => file.status === 'pending'))
+        ? 2000
+        : false,
+  });
+  const tasks = query.data?.items.filter((task) => showHistory || task.taskId === taskId);
+  return (
+    <section className="flex min-w-0 flex-col gap-3">
+      <h3 className="font-medium">{t('trash.results')}</h3>
+      <p className="text-sm text-muted-foreground">{t('trash.resultsHint')}</p>
+      {query.isPending && <InlineLoading />}
+      <ErrorNotice error={query.error} retry={query.refetch} busy={query.isFetching} />
+      {tasks?.length === 0 && <EmptyText>{t('trash.noResults')}</EmptyText>}
+      {tasks?.map((task) => (
+        <ul key={task.taskId} className="flex flex-col divide-y rounded-2xl border px-4">
+          {task.files.map((file) => (
+            <li key={file.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1 text-sm wrap-anywhere">
+                <span className="font-mono">{file.path}</span>
+                <output>{t(`trash.${file.status}`)}</output>
+                {file.error && <p className="text-destructive">{file.error}</p>}
+              </div>
+              {file.status === 'failed' && (
+                <ConfirmDialog
+                  morphFrom="shell"
+                  label={t('trash.retry')}
+                  description={
+                    <span className="wrap-anywhere">
+                      {t('trash.retryHint', { path: file.path })}
+                    </span>
+                  }
+                  action={async () => {
+                    await api.retryDeletion(task.taskId, file.id);
+                    await client.invalidateQueries({ queryKey: ['deletions'] });
+                  }}
+                  onDone={() => setShowHistory(true)}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      ))}
+    </section>
+  );
+}
+
+export function DeletionDialog({
+  photoId,
+  fileName,
+  copies = false,
+  disabled = false,
+}: {
+  photoId: string;
+  fileName?: string;
+  copies?: boolean;
+  disabled?: boolean;
+}) {
+  const t = useTranslations();
+  const { user } = useSession();
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const completedRef = useRef(false);
+  const [selected, setSelected] = useState<number[]>([]);
+  const preview = useQuery({
+    queryKey: ['deletion-preview', photoId],
+    queryFn: ({ signal }) => api.deletionPreview(photoId, signal),
+    enabled: open && user.systemAdmin,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  const files = preview.data?.files ?? [];
+  const single = files.length === 1 ? files[0] : undefined;
+  const singleTarget = !copies && single?.reason === null ? single : undefined;
+  const chosen =
+    files.length > 1
+      ? files.filter((file) => selected.includes(file.id) && file.reason === null)
+      : [];
+  const mutation = useMutation({
+    mutationFn: (targets: typeof files) => api.deletePermanently(photoId, copies, targets),
+    onSuccess: ({ taskId }) => {
+      completedRef.current = true;
+      if (taskId) void client.invalidateQueries({ queryKey: ['deletions'] });
+      if (!copies || !taskId) setOpen(false);
+    },
+  });
+  const title = t(copies ? 'trash.copies' : 'trash.purge');
+  const result = copies && mutation.data?.taskId;
+  const stale = mutation.error instanceof ApiError && mutation.error.status === 409;
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        if (mutation.isPending) return;
+        if (value) {
+          setSelected([]);
+          mutation.reset();
+          void client.resetQueries({ queryKey: ['deletion-preview', photoId] });
+        }
+        setOpen(value);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="rounded-full" disabled={disabled}>
+          {title}
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        morphFrom={copies ? undefined : 'shell'}
+        showCloseButton={false}
+        onCloseAutoFocus={() => {
+          if (completedRef.current) {
+            completedRef.current = false;
+            void invalidateLibraryQueries(client);
+          }
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription className="wrap-anywhere">
+            {copies ? t('trash.copiesHint') : t('trash.purgeHint', { name: fileName ?? photoId })}
+          </DialogDescription>
+        </DialogHeader>
+        {result ? (
+          <DeletionResults taskId={result} />
+        ) : (
+          <>
+            {user.systemAdmin && (
+              <>
+                {preview.isPending && <InlineLoading />}
+                <ErrorNotice
+                  error={preview.error}
+                  retry={preview.refetch}
+                  busy={preview.isFetching}
+                />
+                {single && (
+                  <div className="flex flex-col gap-2 text-sm wrap-anywhere">
+                    <span className="font-mono">{single.path}</span>
+                    {single.reason !== null ? (
+                      <span>{t('trash.blocked', { reason: single.reason })}</span>
+                    ) : (
+                      !copies && <span>{t('trash.singleWarning')}</span>
+                    )}
+                  </div>
+                )}
+                {files.length > 1 && (
+                  <FieldSet className="min-w-0">
+                    <FieldLegend variant="label">{t('trash.disk')}</FieldLegend>
+                    <FieldGroup className="max-h-[35dvh] gap-4 overflow-y-auto p-1">
+                      {files.map((file) => (
+                        <Field
+                          key={file.id}
+                          orientation="horizontal"
+                          data-disabled={file.reason !== null}
+                        >
+                          <Checkbox.Root
+                            className="size-4 shrink-0 rounded border border-input focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+                            id={`file-${file.id}`}
+                            checked={selected.includes(file.id)}
+                            disabled={
+                              mutation.isPending ||
+                              file.reason !== null ||
+                              (selected.length >= 1000 && !selected.includes(file.id))
+                            }
+                            onCheckedChange={(checked) =>
+                              setSelected((ids) =>
+                                checked === true
+                                  ? [...ids, file.id]
+                                  : ids.filter((id) => id !== file.id),
+                              )
+                            }
+                          >
+                            <Checkbox.Indicator>
+                              <Check className="size-3.5" />
+                            </Checkbox.Indicator>
+                          </Checkbox.Root>
+                          <FieldLabel
+                            className="min-w-0 flex-col items-start wrap-anywhere"
+                            htmlFor={`file-${file.id}`}
+                          >
+                            <span className="font-mono">{file.path}</span>
+                            {file.reason !== null && (
+                              <span>{t('trash.blocked', { reason: file.reason })}</span>
+                            )}
+                          </FieldLabel>
+                        </Field>
+                      ))}
+                    </FieldGroup>
+                  </FieldSet>
+                )}
+              </>
+            )}
+            {chosen.length > 0 && (
+              <output className="text-sm text-destructive">
+                {t('trash.warning', { count: chosen.length })}
+              </output>
+            )}
+            <ErrorNotice error={mutation.error} message={stale ? t('trash.changed') : undefined} />
+          </>
+        )}
+        <DialogFooter className="sm:flex-wrap">
+          <Button
+            variant="outline"
+            className="rounded-full"
+            disabled={mutation.isPending}
+            onClick={() => setOpen(false)}
+          >
+            {t(result ? 'close' : 'cancel')}
+          </Button>
+          {!result && singleTarget && (
+            <ActionButton
+              variant="outline"
+              className="rounded-full"
+              busy={mutation.isPending && mutation.variables.length === 0}
+              disabled={stale || mutation.isPending}
+              onClick={() => mutation.mutate([])}
+            >
+              {t('trash.libraryOnly')}
+            </ActionButton>
+          )}
+          {!result && (
+            <ActionButton
+              variant="destructive"
+              className="rounded-full"
+              busy={mutation.isPending && (!singleTarget || mutation.variables.length > 0)}
+              disabled={
+                stale ||
+                mutation.isPending ||
+                (copies && (!chosen.length || chosen.length >= files.length)) ||
+                (!copies && user.systemAdmin && preview.isPending)
+              }
+              onClick={() => mutation.mutate(singleTarget ? [singleTarget] : chosen)}
+            >
+              {singleTarget
+                ? t('trash.purgeSingle')
+                : chosen.length
+                  ? t(copies ? 'trash.deleteFiles' : 'trash.purgeFiles')
+                  : title}
+            </ActionButton>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

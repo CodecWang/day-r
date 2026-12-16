@@ -20,12 +20,32 @@ export function permitted(
   const path = route.replace(/\/$/, '');
 
   if (method === 'GET' || method === 'HEAD') {
+    if (path === '/api/v1/trash/photos') return editor;
+    if (path === '/api/v1/deletions') return owner && member.systemAdmin;
     if (path.startsWith('/api/v1/storage/')) return member.systemAdmin;
     if (path === '/api/v1/content-sources') return editor || member.systemAdmin;
     return true;
   }
 
   switch (`${method} ${path}`) {
+    case 'POST /api/v1/trash/photos/restore':
+      return editor;
+    case 'POST /api/v1/trash/photos/purge':
+      return (
+        owner &&
+        (member.systemAdmin ||
+          !!(
+            body &&
+            typeof body === 'object' &&
+            'deleteFileIds' in body &&
+            Array.isArray(body.deleteFileIds) &&
+            body.deleteFileIds.length === 0
+          ))
+      );
+    case 'POST /api/v1/trash/photos/deletion-preview':
+    case 'POST /api/v1/photos/delete-copies':
+    case 'POST /api/v1/deletions/retry':
+      return owner && member.systemAdmin;
     case 'PUT /api/v1/content-sources':
       return member.systemAdmin;
     case 'POST /api/v1/photos/scan':

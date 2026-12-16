@@ -26,14 +26,14 @@ removed from tooltips and accessibility hints. Escape and arrows still work.
 | Selection | `Esc` | Exit multi-select without changing any photos. |
 | Selection | `A` | Add the selection to an album. |
 | Selection | `T` | Open the existing tag editor for the selected photos. |
-| Selection | `D` | Open delete confirmation. Never delete directly. |
+| Selection | `D` | Confirm moving selected photos to shared trash. Never delete directly. |
 | Viewer | `B` | Close the preview without leaving its gallery. |
 | Viewer | `F` | Toggle native browser fullscreen where supported. Closing the viewer releases fullscreen it opened. |
 | Viewer | `Z` | Toggle between fitting the window and the largest available preview at 1:1. Drag or scroll to pan. |
 | Viewer | `A` | Open Add to album for the displayed photo. |
 | Viewer | `T` | Open details if needed and focus tag search. |
 | Viewer | `I` | Toggle photo details. |
-| Viewer | `D` | Open delete confirmation. Never delete directly. |
+| Viewer | `D` | Confirm moving the current photo to shared trash. Never delete directly. |
 | Viewer | `1`–`5` | Set the displayed photo's rating. Press its current rating to clear it. |
 
 ## Availability

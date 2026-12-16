@@ -190,7 +190,11 @@ export function startAutomation(
       return;
     if (scanActive || submittedScan || active.some(({ type }) => type === 'upload')) return;
     maintenanceAt.set(libraryId(), now + 60_000);
-    const visible = { libraryId: libraryId(), PhotoFile: { some: fileScope(sources) } };
+    const visible = {
+      libraryId: libraryId(),
+      trashedAt: null,
+      PhotoFile: { some: fileScope(sources) },
+    };
     for (const type of ['preview', 'metadata-refresh'] as const) {
       if (closed || active.some((task) => task.type === type)) continue;
       const version = type === 'preview' ? 1 : EXIF_METADATA_VERSION;

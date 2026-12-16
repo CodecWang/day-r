@@ -43,6 +43,16 @@ the content source. Thumbnails can be regenerated. Back up the content sources;
 MySQL and Redis persistence remain separate deployment concerns.
 Scanning never writes into or deletes source photos.
 
+Moving a photo to trash also leaves originals alone. For optional
+[disk deletion](product-specs/deletion.md), mount **only** intended
+directories read-write on the worker and enable `allowFileDeletion` per
+content source (off by default). Keep archive and backup mounts read-only.
+Use identical absolute paths on API and worker. The API checks parent
+directory access for the preview; the worker's permissions at execution
+are decisive. Do not opt in shared aliases, overlapping bind mounts or
+directories subject to concurrent untrusted changes. Purging without
+selecting any files works with read-only sources.
+
 ## Manual deployment
 
 Set the following for **both API and worker**:
@@ -214,7 +224,9 @@ Automatic scans require two observations at least 15 minutes apart before
 detaching missing paths. A loss of at least ten paths representing at least
 25% of a source stops automatic reconciliation for manual review.
 
-A photo is removed only when it has no `PhotoFile` references left. The
+Reconciliation removes a non-trashed photo only when it has no `PhotoFile`
+references left. Trashed photos and permanent exclusions survive even
+complete source removal. For ordinary orphan photos the
 transaction clears album covers pointing at the removed photo and deletes the
 photo; database cascades remove EXIF, thumbnail metadata, and album membership.
 Albums themselves remain. A duplicate with another indexed file/source remains

@@ -3,13 +3,14 @@ import type { FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 
 import { currentMember, withMember } from '@day-r/db';
-import { getAppDataPaths, type StorageConfig } from '@day-r/queue';
+import { cleanupResources, getAppDataPaths, type StorageConfig } from '@day-r/queue';
 
 import type { Database } from './database.ts';
 import { installErrorHandler } from './http-errors.ts';
 import { permitted } from './permissions.ts';
 import { albumRoutes } from './routes/album.ts';
 import { contentSourceRoutes } from './routes/content-sources.ts';
+import { deletionRoutes } from './routes/deletion.ts';
 import { ingestionRoutes } from './routes/ingestion.ts';
 import { peopleRoutes } from './routes/people.ts';
 import { photoRoutes } from './routes/photo.ts';
@@ -56,6 +57,14 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
     if (!route || route === '/health') return;
     if (!permitted(currentMember(), request.method, route, request.body))
       return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Permission denied' } });
+  });
+  await fastify.register(deletionRoutes, {
+    prefix: '/api/v1',
+    service: options.database.deletion,
+    cleanup: () =>
+      cleanupResources(options.database.library, paths.root, (error, message) =>
+        fastify.log.warn({ err: error }, message),
+      ),
   });
   await fastify.register(peopleRoutes, {
     prefix: '/api/v1/people',

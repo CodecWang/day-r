@@ -45,7 +45,7 @@ test('selection shortcuts ignore rating keys and require confirmation for delete
   for (const [key, title, close] of [
     ['a', '加入相册', '关闭'],
     ['t', '编辑标签', '取消'],
-    ['d', '删除', '取消'],
+    ['d', '移入回收站', '取消'],
   ]) {
     await page.keyboard.press(key);
     const dialog = page.getByRole('dialog', { name: title, exact: true });
@@ -103,9 +103,9 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer).toBeFocused();
-  await expect(viewer.getByRole('button', { name: '删除', exact: true })).toBeEnabled();
+  await expect(viewer.getByRole('button', { name: '移入回收站', exact: true })).toBeEnabled();
   await page.keyboard.press('Shift+?');
-  await expect(help.getByText('打开删除确认')).toBeVisible();
+  await expect(help.getByText('打开移入回收站确认')).toBeVisible();
   await expect.poll(columnCount).toBe(1);
   await expect(help.getByText('编辑标签')).toBeVisible();
   await expect(help.getByText('下一张')).toBeVisible();
@@ -161,13 +161,13 @@ test('gallery shortcuts open toolbar controls and respect modal and viewer scope
   await photo.click();
   await expect(page.getByRole('dialog', { name: '照片信息' })).toBeFocused();
   await page.keyboard.press('d');
-  const confirm = page.getByRole('dialog', { name: '删除', exact: true });
+  const confirm = page.getByRole('dialog', { name: '移入回收站', exact: true });
   await expect(confirm).toBeVisible();
   await page.keyboard.press('b');
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: '取消', exact: true }).click();
   await expect(confirm).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '删除', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: '移入回收站', exact: true })).toBeFocused();
   await page.keyboard.press('b');
   await expect(page).toHaveURL(/\/photos$/);
   await expect(page.getByRole('button', { name: '全部', exact: true })).toHaveAttribute(
@@ -313,7 +313,8 @@ for (const path of ['/photos', '/albums/album001']) {
       await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
       await expect(toolbar.locator('[data-slot="toolbar-surface"]')).toHaveCSS('transform', 'none');
       const bounds = (await toolbar.boundingBox())!;
-      const labels = path === '/photos' ? ['加入相册', '删除'] : ['加入相册', '删除', '移出相册'];
+      const labels =
+        path === '/photos' ? ['加入相册', '移入回收站'] : ['加入相册', '移入回收站', '移出相册'];
       for (const label of labels) {
         const trigger = toolbar.getByRole('button', { name: label, exact: true });
         await trigger.click();
@@ -841,7 +842,7 @@ test('morphs viewer album and delete dialogs from its own action toolbar', async
       );
     }
     const source = (await toolbar.boundingBox())!;
-    for (const label of ['加入相册', '删除']) {
+    for (const label of ['加入相册', '移入回收站']) {
       const trigger = viewer.getByRole('button', { name: label, exact: true });
       const opening = await sampleSurfaceMorph(page, () => trigger.click(), {
         surfaceSelector: sourceSelector,

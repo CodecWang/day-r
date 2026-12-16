@@ -33,7 +33,7 @@ export function createPhotoDao(
     async lockByPhotoIds(photoIds: string[]) {
       if (!photoIds.length) return [];
       const rows = await client.$queryRaw<{ photoId: string }[]>(Prisma.sql`
-        SELECT photoId FROM Photo WHERE libraryId = ${libraryId()} AND photoId IN (${Prisma.join(photoIds)})
+        SELECT photoId FROM Photo WHERE libraryId = ${libraryId()} AND trashedAt IS NULL AND photoId IN (${Prisma.join(photoIds)})
         ORDER BY photoId FOR UPDATE
       `);
       return client.photo.findMany({
@@ -46,14 +46,18 @@ export function createPhotoDao(
       if (rating === undefined || !photoIds.length) return;
       if (rating === null) {
         await client.photoRating.deleteMany({
-          where: { userId: userId(), photoId: { in: photoIds }, Photo: { libraryId: libraryId() } },
+          where: {
+            userId: userId(),
+            photoId: { in: photoIds },
+            Photo: { libraryId: libraryId(), trashedAt: null },
+          },
         });
         return;
       }
       await client.$executeRaw`
         INSERT INTO PhotoRating (userId, photoId, rating)
         SELECT ${userId()}, photoId, ${rating} FROM Photo
-        WHERE libraryId = ${libraryId()} AND photoId IN (${Prisma.join(photoIds)})
+        WHERE libraryId = ${libraryId()} AND trashedAt IS NULL AND photoId IN (${Prisma.join(photoIds)})
         ON DUPLICATE KEY UPDATE rating = ${rating}`;
     },
 
@@ -135,7 +139,7 @@ export function createPhotoDao(
 
     findByHash(hash: string) {
       return client.photo.findUnique({
-        where: { libraryId_hash: { libraryId: libraryId(), hash } },
+        where: { libraryId_hash: { libraryId: libraryId(), hash }, trashedAt: null },
         include: photoDetailsInclude(),
       });
     },
@@ -143,7 +147,7 @@ export function createPhotoDao(
     async findByPhotoId(photoId: string, prioritizePreview = false) {
       const files = await visibleFiles(client);
       const photo = await client.photo.findUnique({
-        where: { libraryId: libraryId(), photoId, PhotoFile: { some: files } },
+        where: { libraryId: libraryId(), photoId, trashedAt: null, PhotoFile: { some: files } },
         include: {
           ...photoDetailsInclude(),
           PhotoFile: { where: files },
@@ -154,6 +158,7 @@ export function createPhotoDao(
         await client.photo.updateMany({
           where: {
             libraryId: libraryId(),
+            trashedAt: null,
             photoId,
             previewVersion: { lt: 1 },
             previewRequestedAt: null,
@@ -198,12 +203,15 @@ export function createPhotoDao(
       photoId: string,
       data: Omit<Prisma.PhotoUncheckedUpdateManyInput, 'libraryId' | 'photoId'>,
     ) {
-      return client.photo.update({ where: { photoId, libraryId: libraryId() }, data });
+      return client.photo.update({
+        where: { photoId, libraryId: libraryId(), trashedAt: null },
+        data,
+      });
     },
 
     deleteByPhotoIds(photoIds: string[]) {
       return client.photo.deleteMany({
-        where: { libraryId: libraryId(), photoId: { in: photoIds } },
+        where: { libraryId: libraryId(), trashedAt: null, photoId: { in: photoIds } },
       });
     },
   };

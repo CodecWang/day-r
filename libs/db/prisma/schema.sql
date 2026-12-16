@@ -26,6 +26,9 @@ INSERT INTO `Library` (`id`,`name`) VALUES (1,'Default');
 INSERT INTO `LibraryMember` (`userId`,`libraryId`,`role`) VALUES (1,1,'OWNER');
 
 CREATE TABLE `Photo` (
+  `trashedAt` datetime(3),
+  `trashedById` int,
+  KEY `Photo_libraryId_trashedAt_idx` (`libraryId`, `trashedAt`),
   `libraryId` int NOT NULL DEFAULT 1,
   `id` int NOT NULL AUTO_INCREMENT,
   `photoId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -99,6 +102,7 @@ CREATE TABLE `Exif` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `ContentSource` (
+  `allowFileDeletion` boolean NOT NULL DEFAULT false,
   `libraryId` int NOT NULL DEFAULT 1,
   CONSTRAINT `ContentSource_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   `id` int NOT NULL AUTO_INCREMENT,
@@ -110,6 +114,38 @@ CREATE TABLE `ContentSource` (
   `updatedAt` datetime(3) NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `ContentSource_path_key` (`path`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `PhotoExclusion` (
+  `libraryId` int NOT NULL,
+  `hash` char(32) NOT NULL,
+  `createdById` int NOT NULL,
+  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`libraryId`, `hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `FileDeletion` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `taskId` char(36) NOT NULL,
+  `libraryId` int NOT NULL,
+  `userId` int NOT NULL,
+  `photoId` char(8) NOT NULL,
+  `hash` char(32) NOT NULL,
+  `sourceId` int NOT NULL,
+  `revision` int NOT NULL,
+  `fileId` int NOT NULL,
+  `filePath` varchar(255) COLLATE utf8mb4_bin NOT NULL,
+  `relativePath` varchar(255) COLLATE utf8mb4_bin NOT NULL,
+  `indexedSize` bigint NOT NULL,
+  `indexedMtimeNs` bigint NOT NULL,
+  `purge` boolean NOT NULL,
+  `status` varchar(12) NOT NULL DEFAULT 'pending',
+  `error` text,
+  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` datetime(3) NOT NULL,
+  PRIMARY KEY (`id`),
+  INDEX `FileDeletion_status_id_idx` (`status`, `id`),
+  INDEX `FileDeletion_libraryId_taskId_idx` (`libraryId`, `taskId`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `ContentSourceExclusion` (

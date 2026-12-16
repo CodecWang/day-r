@@ -6,8 +6,11 @@ import type { DaoClient } from './client.js';
 type FileOrigin = { sourceId: number; relativePath: string };
 
 export function createPhotoFileDao(client: Pick<DaoClient, 'photoFile'>) {
-  function scope() {
-    return { Photo: { libraryId: libraryId() }, Source: { libraryId: libraryId() } };
+  function scope(includeTrashed = false) {
+    return {
+      Photo: { libraryId: libraryId(), ...(!includeTrashed && { trashedAt: null }) },
+      Source: { libraryId: libraryId() },
+    };
   }
 
   function fileData(photoId: string, filePath: string, { sourceId, ...origin }: FileOrigin) {
@@ -38,7 +41,7 @@ export function createPhotoFileDao(client: Pick<DaoClient, 'photoFile'>) {
     upsertByPath(photoId: string, filePath: string, origin: FileOrigin) {
       const data = fileData(photoId, filePath, origin);
       return client.photoFile.upsert({
-        where: { filePath, ...scope() },
+        where: { filePath, ...scope(true) },
         create: data,
         update: { ...data, updatedAt: new Date() },
       });

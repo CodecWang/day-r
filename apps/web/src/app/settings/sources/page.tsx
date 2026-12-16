@@ -22,6 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Field, FieldLabel } from '@/components/ui/field';
 import { useNotify } from '@/components/ui/sonner';
 import { Switch } from '@/components/ui/switch';
 import { api, ApiError } from '@/lib/api';
@@ -154,7 +155,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
   });
   function update(
     source: ContentSourceDto,
-    changes: Partial<Pick<ContentSourceDto, 'enabled' | 'exclusions'>>,
+    changes: Partial<Pick<ContentSourceDto, 'enabled' | 'exclusions' | 'allowFileDeletion'>>,
   ) {
     return save.mutateAsync(
       sourceUpdate(
@@ -259,6 +260,18 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                     />
                   </div>
                 </div>
+                <Field orientation="horizontal">
+                  <Switch
+                    id={`delete-source-${source.id}`}
+                    checked={source.allowFileDeletion ?? false}
+                    disabled={busy}
+                    aria-label={t('trash.allowPath', { path })}
+                    onCheckedChange={(allowFileDeletion) =>
+                      void update(source, { allowFileDeletion }).catch(setEditError)
+                    }
+                  />
+                  <FieldLabel htmlFor={`delete-source-${source.id}`}>{t('trash.allow')}</FieldLabel>
+                </Field>
                 {exclusions.length > 0 && (
                   <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-8">
                     {exclusions.map((directory) => (

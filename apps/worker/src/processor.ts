@@ -27,7 +27,12 @@ import {
 } from './image.ts';
 import type { WorkerRepository } from './repository.ts';
 import { fileStamp, scanFiles, verifyStamp } from './scan.ts';
-import { taskErrorCode, taskIssue } from './task-error.ts';
+import { TaskFailure, taskErrorCode, taskIssue } from './task-error.ts';
+
+function blockedUpload() {
+  const message = 'Upload matches a trashed or excluded photo';
+  return new ImageInputError(message, { cause: new TaskFailure('uploadConflict', message) });
+}
 
 export function createProcessor(
   repository: WorkerRepository,
@@ -234,13 +239,16 @@ export function createProcessor(
             const stamp = await fileStamp(file);
             const hash = await hashOriginal(file);
             const publish: Array<() => Promise<void>> = [];
-            const prepared = (await repository.hasPhoto(hash))
-              ? { hash }
-              : await prepareImage(file, undefined, {
-                  hash,
-                  basic: true,
-                  defer: (fn) => publish.push(fn),
-                });
+            const state = await repository.photoState(hash);
+            if (state === 'excluded' || state === 'trashed') throw blockedUpload();
+            const prepared =
+              state === 'active'
+                ? { hash }
+                : await prepareImage(file, undefined, {
+                    hash,
+                    basic: true,
+                    defer: (fn) => publish.push(fn),
+                  });
             const result = await repository.library.exclusive(async () => {
               await assertSources();
               const source = sources.find((source) => eligible(source, targetDirectory));
@@ -248,17 +256,21 @@ export function createProcessor(
               await source.checkIdentity();
               await resolveStorageDirectory(storageConfig, targetDirectory, true);
               await verifyStamp(file, stamp);
-              const filePath = await storeUpload(file, targetDirectory, hash);
-              await verifyStamp(file, stamp);
-              await assertSources();
-              await source.checkIdentity();
-              for (const write of publish) await write();
-              const image = { ...prepared, filePath, fingerprint: await fileStamp(filePath) };
-              return repository.saveImage(image, data.albumIds, {
-                sourceId: source.id,
-                relativePath: relative(source.path, image.filePath).split(sep).join('/'),
+              return repository.saveImage(prepared, data.albumIds, async () => {
+                const filePath = await storeUpload(file, targetDirectory, hash);
+                await verifyStamp(file, stamp);
+                await assertSources();
+                await source.checkIdentity();
+                for (const write of publish) await write();
+                return {
+                  filePath,
+                  fingerprint: await fileStamp(filePath),
+                  sourceId: source.id,
+                  relativePath: relative(source.path, filePath).split(sep).join('/'),
+                };
               });
             });
+            if (!result) throw blockedUpload();
             if (result.created) counts.success++;
             else counts.skipped++;
           } catch (error) {
