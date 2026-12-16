@@ -322,17 +322,17 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await page.mouse.move(640, 400);
   await expect(header).toHaveCSS('opacity', '0');
   await page.keyboard.press('d');
-  const confirmation = page.getByRole('dialog', { name: '移入回收站', exact: true });
+  const confirmation = page.getByRole('dialog', { name: '删除', exact: true });
   await expect(confirmation).toBeVisible();
   await expect(header).toHaveCSS('opacity', '1');
   expect(deletions).toEqual([]);
   await page.keyboard.press('i');
   await page.keyboard.press('d');
-  await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(1);
   expect(deletions).toEqual([]);
   await confirmation.getByRole('button', { name: '取消', exact: true }).click();
   await expect(confirmation).toHaveCount(0);
-  await expect(viewer.getByRole('button', { name: '移入回收站', exact: true })).toBeFocused();
+  await expect(viewer.getByRole('button', { name: '删除', exact: true })).toBeFocused();
   await page.keyboard.press('d');
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button', { name: '移入回收站', exact: true }).click();
@@ -358,7 +358,7 @@ test('viewer action shortcuts ignore modified keys, composition and text editing
     }
   }
   await expect(viewer.getByRole('complementary')).toHaveCount(0);
-  await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(0);
   await page.keyboard.press('i');
   const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
   await details.getByRole('button', { name: '添加标签', exact: true }).click();
@@ -366,7 +366,7 @@ test('viewer action shortcuts ignore modified keys, composition and text editing
   await input.pressSequentially('id');
   await expect(input).toHaveValue('id');
   await expect(details).toBeVisible();
-  await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(0);
 });
 
 test('viewer controls stay visible for toolbar dialogs and return to the photo', async ({

@@ -672,7 +672,8 @@ export function PhotoViewer({
                         />
                         <ConfirmDialog
                           triggerProps={deleteShortcut}
-                          label={t('trash.move')}
+                          label={t('delete')}
+                          confirmLabel={t('trash.move')}
                           description={t('deletePhotosHint')}
                           action={() => api.deletePhotos([displayedId])}
                           onDone={close}
