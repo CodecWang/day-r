@@ -29,6 +29,7 @@ const signedOut: Session = { setupRequired: false, user: null, expiresAt: null }
 const SessionContext = createContext<{
   user: SessionUser;
   logout: () => Promise<void>;
+  changeUsername: (currentPassword: string, newUsername: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 } | null>(null);
 
@@ -141,6 +142,20 @@ function SessionBoundary({ children }: { children: ReactNode }) {
     changed(signedOut);
   }
 
+  async function changeUsername(currentPassword: string, newUsername: string) {
+    try {
+      const next = await api.changeUsername({ currentPassword, newUsername });
+      if (next.user && useAppStore.getState().sessionOwner === session?.user?.username) {
+        useAppStore.setState({ sessionOwner: next.user.username });
+      }
+      changed(next);
+      if (next.user) toast.success(t('usernameChanged'));
+    } catch (reason) {
+      if (!(reason instanceof ApiError && reason.status === 401)) throw reason;
+      leave();
+    }
+  }
+
   async function changePassword(currentPassword: string, newPassword: string) {
     try {
       await api.changePassword({ currentPassword, newPassword });
@@ -155,7 +170,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
 
   if (session?.user) {
     return (
-      <SessionContext value={{ user: session.user, logout, changePassword }}>
+      <SessionContext value={{ user: session.user, logout, changeUsername, changePassword }}>
         {children}
       </SessionContext>
     );

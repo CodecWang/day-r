@@ -6,48 +6,80 @@ import { useState } from 'react';
 import { ErrorNotice } from '@/components/feedback';
 import { ActionButton } from '@/components/loading';
 import { useSession } from '@/components/session';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 import { ApiError } from '@/lib/api';
 
 import { SignOutButton } from '../sign-out-button';
 
-const fields = ['currentPassword', 'newPassword', 'confirmPassword'] as const;
-type PasswordField = (typeof fields)[number];
+const fields = {
+  username: ['newUsername', 'currentPassword'],
+  password: ['currentPassword', 'newPassword', 'confirmPassword'],
+} as const;
+type AccountField = (typeof fields)[keyof typeof fields][number];
 
-function ChangePasswordForm() {
+function AccountDialog({ kind }: { kind: keyof typeof fields }) {
   const t = useTranslations('auth');
-  const { user, changePassword } = useSession();
+  const common = useTranslations();
+  const { user, changePassword, changeUsername } = useSession();
+  const rename = kind === 'username';
+  const title = t(rename ? 'changeUsername' : 'changePassword');
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const [invalid, setInvalid] = useState<{ field: PasswordField; message: string } | null>(null);
+  const [invalid, setInvalid] = useState<{ field: AccountField; message: string } | null>(null);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
     const currentPassword = String(data.get('currentPassword'));
+    const newUsername = String(data.get('newUsername'));
     const newPassword = String(data.get('newPassword'));
 
-    function reject(field: PasswordField, message: string) {
+    function reject(field: AccountField, message: string) {
       setInvalid({ field, message });
       form.querySelector<HTMLInputElement>(`#${field}`)?.focus();
     }
 
     setError(null);
     setInvalid(null);
-    if (newPassword.length < 12 || newPassword.length > 128)
-      return reject('newPassword', t('passwordHint'));
-    if (currentPassword === newPassword) return reject('newPassword', t('differentPassword'));
-    if (data.get('confirmPassword') !== newPassword)
-      return reject('confirmPassword', t('passwordMismatch'));
+    if (rename) {
+      if (!/^[A-Za-z0-9_.]{3,32}$/.test(newUsername))
+        return reject('newUsername', t('usernameHint'));
+      if (newUsername === user.username) return reject('newUsername', t('differentUsername'));
+    } else {
+      if (newPassword.length < 12 || newPassword.length > 128)
+        return reject('newPassword', t('passwordHint'));
+      if (currentPassword === newPassword) return reject('newPassword', t('differentPassword'));
+      if (data.get('confirmPassword') !== newPassword)
+        return reject('confirmPassword', t('passwordMismatch'));
+    }
+    if (currentPassword.length < 12 || currentPassword.length > 128)
+      return reject('currentPassword', t('invalidCurrentPassword'));
 
     setBusy(true);
     try {
-      await changePassword(currentPassword, newPassword);
+      if (rename) await changeUsername(currentPassword, newUsername);
+      else await changePassword(currentPassword, newPassword);
+      setOpen(false);
     } catch (reason) {
       if (reason instanceof ApiError && reason.code === 'INVALID_CURRENT_PASSWORD') {
         reject('currentPassword', t('invalidCurrentPassword'));
+      } else if (rename && reason instanceof ApiError && reason.status === 409) {
+        reject('newUsername', t('usernameTaken'));
       } else {
         setError(reason as Error);
       }
@@ -57,52 +89,93 @@ function ChangePasswordForm() {
   }
 
   return (
-    <form
-      method="post"
-      onSubmit={submit}
-      onChange={() => setInvalid(null)}
-      aria-labelledby="password-title"
-      className="flex flex-col gap-5"
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (busy) return;
+        setInvalid(null);
+        setError(null);
+        setOpen(next);
+      }}
     >
-      <header className="flex flex-col gap-2">
-        <h3 id="password-title" className="font-medium">
-          {t('changePassword')}
-        </h3>
-        <p className="text-sm text-muted-foreground">{t('changeHint')}</p>
-      </header>
-      <input hidden readOnly name="username" autoComplete="username" value={user.username} />
-      <FieldGroup>
-        {fields.map((field) => {
-          const isInvalid = invalid?.field === field;
-          const isNew = field === 'newPassword';
-          return (
-            <Field key={field} data-invalid={isInvalid}>
-              <FieldLabel htmlFor={field}>{t(field)}</FieldLabel>
-              <Input
-                id={field}
-                name={field}
-                required
-                readOnly={busy}
-                type="password"
-                autoComplete={field === 'currentPassword' ? 'current-password' : 'new-password'}
-                aria-invalid={isInvalid}
-                aria-describedby={
-                  isInvalid ? 'password-error' : isNew ? 'password-hint' : undefined
-                }
-              />
-              {isNew && !isInvalid && (
-                <FieldDescription id="password-hint">{t('passwordHint')}</FieldDescription>
-              )}
-              {isInvalid && <FieldError id="password-error">{invalid.message}</FieldError>}
-            </Field>
-          );
-        })}
-      </FieldGroup>
-      <ErrorNotice error={error} />
-      <ActionButton type="submit" busy={busy} className="self-start rounded-full">
-        {t('changePassword')}
-      </ActionButton>
-    </form>
+      <DialogTrigger asChild>
+        <Button variant="outline" className="rounded-full">
+          {title}
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        morphFrom="shell"
+        showCloseButton={!busy}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{t(rename ? 'usernameChangeHint' : 'changeHint')}</DialogDescription>
+        </DialogHeader>
+        <form
+          method="post"
+          onSubmit={submit}
+          onChange={() => setInvalid(null)}
+          className="flex flex-col gap-5"
+        >
+          {!rename && (
+            <input hidden readOnly name="username" autoComplete="username" value={user.username} />
+          )}
+          <FieldGroup>
+            {fields[kind].map((field) => {
+              const isInvalid = invalid?.field === field;
+              const username = field === 'newUsername';
+              const hint = username
+                ? t('usernameHint')
+                : field === 'newPassword'
+                  ? t('passwordHint')
+                  : null;
+              return (
+                <Field key={field} data-invalid={isInvalid}>
+                  <FieldLabel htmlFor={field}>{t(field)}</FieldLabel>
+                  <Input
+                    id={field}
+                    name={field}
+                    required
+                    readOnly={busy}
+                    type={username ? 'text' : 'password'}
+                    defaultValue={username ? user.username : undefined}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    autoComplete={
+                      username
+                        ? 'username'
+                        : field === 'currentPassword'
+                          ? 'current-password'
+                          : 'new-password'
+                    }
+                    aria-invalid={isInvalid}
+                    aria-describedby={
+                      isInvalid ? 'account-error' : hint ? 'account-hint' : undefined
+                    }
+                  />
+                  {hint && !isInvalid && (
+                    <FieldDescription id="account-hint">{hint}</FieldDescription>
+                  )}
+                  {isInvalid && <FieldError id="account-error">{invalid.message}</FieldError>}
+                </Field>
+              );
+            })}
+          </FieldGroup>
+          <ErrorNotice error={error} />
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="ghost" disabled={busy} className="rounded-full">
+                {common('cancel')}
+              </Button>
+            </DialogClose>
+            <ActionButton type="submit" busy={busy} className="rounded-full">
+              {common('save')}
+            </ActionButton>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -111,13 +184,29 @@ export default function AccountPage() {
   const { user } = useSession();
 
   return (
-    <section aria-labelledby="account-title" className="flex max-w-md flex-col gap-6">
+    <section aria-labelledby="account-title" className="flex max-w-xl flex-col gap-6">
       <h2 id="account-title" className="text-xl font-medium">
         {t('account')}
       </h2>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-muted-foreground">{t('username')}</dt>
-        <dd className="wrap-anywhere">{user.username}</dd>
+      <div className="flex items-center justify-between gap-4">
+        <dl className="flex min-w-0 flex-col gap-1 text-sm">
+          <dt className="font-medium">{t('username')}</dt>
+          <dd className="wrap-anywhere text-muted-foreground">{user.username}</dd>
+        </dl>
+        <AccountDialog kind="username" />
+      </div>
+      <Separator />
+      <div className="flex items-center justify-between gap-4 text-sm">
+        <div className="flex flex-col gap-1">
+          <span className="font-medium">{t('password')}</span>
+          <span aria-hidden className="tracking-wider text-muted-foreground">
+            ••••••••
+          </span>
+        </div>
+        <AccountDialog kind="password" />
+      </div>
+      <Separator />
+      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-sm">
         <dt className="text-muted-foreground">{t('role')}</dt>
         <dd>{t(`roles.${user.role}`)}</dd>
         <dt className="text-muted-foreground">{t('systemAdmin')}</dt>
@@ -126,7 +215,6 @@ export default function AccountPage() {
       <div>
         <SignOutButton />
       </div>
-      <ChangePasswordForm />
     </section>
   );
 }

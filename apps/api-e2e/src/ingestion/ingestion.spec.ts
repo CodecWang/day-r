@@ -225,6 +225,26 @@ it('requires an active membership and session, rejects cross-origin writes and i
   acceptCookie(await postAuth('login', credentials));
 });
 
+it('renames the current account without revoking its session', async () => {
+  const change = (newUsername: string, currentPassword = credentials.password) =>
+    postAuth('change-username', { currentPassword, newUsername });
+  expect((await change('bad name')).status).toBe(400);
+  expect((await change(credentials.username)).status).toBe(400);
+  const wrong = await change('Renamed', randomUUID());
+  expect(await wrong.json()).toMatchObject({ error: { code: 'INVALID_CURRENT_PASSWORD' } });
+  const renamed = await change('Renamed');
+  expect(renamed.status).toBe(200);
+  try {
+    expect(await (await request('/auth/session')).json()).toMatchObject({
+      user: { username: 'Renamed' },
+    });
+    expect((await postAuth('login', credentials)).status).toBe(401);
+    expect((await postAuth('login', { ...credentials, username: 'renamed' })).status).toBe(200);
+  } finally {
+    expect((await change(credentials.username)).status).toBe(200);
+  }
+});
+
 it('verifies the current password and revokes every session on password change', async () => {
   const newPassword = randomUUID();
   const change = (currentPassword: string, next = newPassword) =>

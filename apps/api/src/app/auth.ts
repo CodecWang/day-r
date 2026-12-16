@@ -20,6 +20,10 @@ const credentials = z.strictObject({
   password: z.string().min(12).max(128),
 });
 const claim = credentials.extend({ code: z.string().regex(/^[a-f0-9]{32}$/) });
+const usernameChange = z.strictObject({
+  currentPassword: credentials.shape.password,
+  newUsername: credentials.shape.username,
+});
 const passwordChange = z
   .strictObject({
     currentPassword: credentials.shape.password,
@@ -212,6 +216,43 @@ export async function installAuth(
     return reply.header('set-cookie', headers.getSetCookie()).code(204).send();
   }
 
+  function changeError(reply: FastifyReply, error: unknown) {
+    if (error instanceof APIError && error.body?.code === 'INVALID_PASSWORD')
+      return reject(reply, 400, 'INVALID_CURRENT_PASSWORD', 'Incorrect current password');
+    if (error instanceof APIError && error.status === 'UNAUTHORIZED')
+      return reject(reply, 401, 'UNAUTHORIZED', 'Sign in required');
+    throw error;
+  }
+
+  server.post('/api/v1/auth/change-username', limits, async (request, reply) => {
+    const current = await session(request);
+    if (!current) return reject(reply, 401, 'UNAUTHORIZED', 'Sign in required');
+    if (!(await membership(current.user.id)))
+      return reject(reply, 403, 'FORBIDDEN', 'Library membership required');
+    const result = usernameChange.safeParse(request.body);
+    if (!result.success || result.data.newUsername === current.user.displayUsername)
+      return reject(reply, 400, 'VALIDATION_ERROR', 'Invalid username change');
+    const { currentPassword, newUsername } = result.data;
+    try {
+      await auth.api.verifyPassword({
+        headers: cookies(request),
+        body: { password: currentPassword },
+      });
+    } catch (error) {
+      return changeError(reply, error);
+    }
+    await db.authUser.update({
+      where: { id: current.user.id },
+      data: {
+        username: newUsername.toLowerCase(),
+        displayUsername: newUsername,
+        name: newUsername,
+        appUser: { update: { name: newUsername } },
+      },
+    });
+    return sendSession(reply, current.user.id, newUsername, current.session.expiresAt);
+  });
+
   server.post('/api/v1/auth/change-password', limits, async (request, reply) => {
     const current = await session(request);
     if (!current) return reject(reply, 401, 'UNAUTHORIZED', 'Sign in required');
@@ -225,11 +266,7 @@ export async function installAuth(
         body: { ...result.data, revokeOtherSessions: true },
       });
     } catch (error) {
-      if (error instanceof APIError && error.body?.code === 'INVALID_PASSWORD')
-        return reject(reply, 400, 'INVALID_CURRENT_PASSWORD', 'Incorrect current password');
-      if (error instanceof APIError && error.status === 'UNAUTHORIZED')
-        return reject(reply, 401, 'UNAUTHORIZED', 'Sign in required');
-      throw error;
+      return changeError(reply, error);
     }
     // Better Auth issues a replacement session; DayR requires a fresh sign-in instead.
     await db.session.deleteMany({ where: { userId: current.user.id } });

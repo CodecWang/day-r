@@ -70,6 +70,12 @@ accepts `{username, password}`. Both set an HTTP-only cookie and return
 the session view, never a bearer token. `POST /api/v1/auth/logout` revokes
 the session and clears the cookie. No generic Better Auth handler is exposed.
 
+`POST /api/v1/auth/change-username` requires an authenticated member and
+`{currentPassword, newUsername}`. The new username follows setup rules and
+must differ from the current spelling. A wrong password returns 400
+(`INVALID_CURRENT_PASSWORD`), and a name taken ignoring case returns 409.
+Success returns the updated session without revoking existing sessions.
+
 `POST /api/v1/auth/change-password` requires an authenticated member and
 `{currentPassword, newPassword}`. A wrong current password returns 400
 (`INVALID_CURRENT_PASSWORD`); the new password must be different and
