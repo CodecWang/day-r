@@ -1,0 +1,94 @@
+name: Quality gate comment
+
+on:
+  workflow_call:
+    inputs:
+      level:
+        required: true
+        type: string
+      report_url:
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  publish:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    continue-on-error: true
+    steps:
+      # No checkout, dependency install or PR code execution in the comment writer.
+      - uses: actions/download-artifact@v8
+        if: inputs.report_url != ''
+        with:
+          name: quality-report
+          path: ${{ runner.temp }}/report
+      - name: Update the bot's report for the current PR head
+        uses: actions/github-script@v9
+        env:
+          LEVEL: ${{ inputs.level }}
+          REPORT_URL: ${{ inputs.report_url }}
+        with:
+          script: |
+            const { readFileSync } = require('node:fs');
+            const { LEVEL, REPORT_URL, RUNNER_TEMP, GITHUB_SERVER_URL, GITHUB_REPOSITORY } = process.env;
+            const pr = context.payload.pull_request;
+            const issue = { ...context.repo, issue_number: pr.number };
+            const run = `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${context.runId}`;
+            const marker = '<!-- dayr:quality-gate -->';
+            const titles = {
+              PASS: '🟢 Passed',
+              WARN: '🟡 Passed with warnings',
+              REVIEW: '🟠 Approval required',
+              APPROVED: '🟢 Performance review approved',
+              NOT_APPROVED: '🔴 Approval rejected or not verified',
+              FAIL: '🔴 Checks failed',
+              DOCS: 'Documentation only — measurements skipped',
+            };
+            if (!Object.hasOwn(titles, LEVEL)) throw new Error('Unknown quality gate status');
+            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
+            const previous = comments.find(c =>
+              c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker)
+            );
+            if (!previous && LEVEL === 'DOCS') return;
+            const lastRun = previous?.body.match(/<!-- run:(\d+) -->/);
+            if (lastRun && Number(lastRun[1]) > context.runId) {
+              core.info('A newer workflow already posted a report.');
+              return;
+            }
+            const head = pr.head.sha;
+            const { data: current } = await github.rest.pulls.get({ ...context.repo, pull_number: pr.number });
+            if (current.head.sha !== head || current.state !== 'open') {
+              core.info('PR head changed or PR closed; not publishing an obsolete report.');
+              return;
+            }
+            const lines = [
+              marker,
+              `<!-- run:${context.runId} -->`,
+              `## Quality Gate — ${titles[LEVEL]}`,
+              `Commit \`${head.slice(0, 7)}\` · [Actions summary](${run})`,
+              '',
+            ];
+            if (LEVEL === 'REVIEW') {
+              lines.push(`**[Review deployments](${run})** → select \`performance-approval\` → approve or reject. This does not deploy the app.`, '');
+            }
+            if (REPORT_URL) {
+              const markdown = readFileSync(`${RUNNER_TEMP}/report/report.md`, 'utf8')
+                .replace(/^## Quality gate: /, '### Measurement: ');
+              lines.push(`[Download report (JSON + Markdown)](${REPORT_URL})`, '');
+              lines.push(markdown.length > 55000 ? `${markdown.slice(0, 55000)}\n\n… Full report in Actions.` : markdown);
+            } else if (LEVEL !== 'DOCS') {
+              lines.push('No complete report was published. Open the Actions summary for the failed step.');
+            }
+            const body = lines.join('\n');
+            if (previous) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...issue, body });
+            }
+      - if: failure()
+        run: echo "::warning::Could not publish the PR comment. See the Quality Gate Actions summary."

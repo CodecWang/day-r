@@ -43,12 +43,19 @@ export function compare(base, merge, baseSha, mergeSha, changes) {
   function metric(name, before, after, kind, limit) {
     const delta = (after - before) / kib;
     const percent = before ? ((after - before) * 100) / before : null;
-    let level = kind ? budgets.growthKiB[kind].filter((threshold) => delta >= threshold).length : 0;
-    if (kind === 'page' && delta >= budgets.percentFloorKiB) {
-      level = Math.max(
-        level,
-        budgets.pageGrowthPercent.filter((threshold) => percent >= threshold).length,
-      );
+    const thresholds = kind ? budgets.growthKiB[kind] : [];
+    const sizeLevel = thresholds.filter((threshold) => delta >= threshold).length;
+    const percentLevel =
+      kind === 'page' && delta >= budgets.percentFloorKiB
+        ? budgets.pageGrowthPercent.filter((threshold) => percent >= threshold).length
+        : 0;
+    let level = Math.max(sizeLevel, percentLevel);
+    if (level > 0) {
+      const reason =
+        percentLevel > sizeLevel
+          ? `+${percent.toFixed(2)}% (threshold ${budgets.pageGrowthPercent[level - 1]}%)`
+          : `+${delta.toFixed(2)} KiB (threshold ${thresholds[level - 1]} KiB)`;
+      note(level, `${name}: ${reason}`);
     }
     if (limit && after >= limit * kib) {
       level = Math.max(2, level);
@@ -149,12 +156,20 @@ export function inspectChanges(base, merge) {
   };
 }
 
-function summary(report) {
+export function summary(report) {
   const size = (bytes) => (bytes / kib).toFixed(2);
   const escape = (value) => value.replace(/[\r\n`<>]/g, ' ');
+  const notes = (level) =>
+    report.reasons
+      .filter((reason) => reason.level === level)
+      .map(({ message }) => `- **${level}** \`${escape(message)}\``);
   return [
     `## Quality gate: ${report.level}`,
     `Base \`${report.baseSha}\` → merge \`${report.mergeSha}\``,
+    '',
+    ...notes('FAIL'),
+    ...notes('REVIEW'),
+    ...notes('WARN'),
     '',
     '| Gzip KiB | Base | Merge | Delta | Change | Result |',
     '|---|---:|---:|---:|---:|---|',
@@ -163,7 +178,7 @@ function summary(report) {
         `| ${name} | ${size(before)} | ${size(after)} | ${size(after - before)} | ${percent === null ? 'new' : `${percent.toFixed(2)}%`} | ${level} |`,
     ),
     '',
-    ...report.reasons.map(({ level, message }) => `- **${level}** \`${escape(message)}\``),
+    ...notes('PASS'),
     '',
     'No changes to direct dependencies unless listed above. See docs/architecture/quality-gate.md for budgets and approval rules.',
     '',

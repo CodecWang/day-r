@@ -90,6 +90,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       level: ${{ steps.compare.outputs.level }}
+      report_url: ${{ steps.report.outputs.artifact-url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -110,20 +111,41 @@ jobs:
           policy="$RUNNER_TEMP/base/tools/quality-gate"
           git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
           if [[ ! -d "$policy" ]]; then policy="$GITHUB_WORKSPACE/tools/quality-gate"; fi
-          node "$policy/compare.mjs" "$BASE_SHA" "$RUNNER_TEMP/metrics"
+          # Preserve the exact base-policy summary for PRs, including hard failures.
+          metrics="$RUNNER_TEMP/metrics"
+          status=0
+          GITHUB_STEP_SUMMARY="$metrics/report.md" node "$policy/compare.mjs" "$BASE_SHA" "$metrics" || status=$?
+          cat "$metrics/report.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
       - uses: actions/upload-artifact@v7
+        id: report
         if: always()
         with:
           name: quality-report
-          path: ${{ runner.temp }}/metrics/report.json
+          path: |
+            ${{ runner.temp }}/metrics/report.json
+            ${{ runner.temp }}/metrics/report.md
           if-no-files-found: error
           retention-days: 30
 
+  comment:
+    needs: [measure, compare]
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+    permissions:
+      actions: read
+      pull-requests: write
+    uses: ./.github/workflows/quality-comment.yml
+    with:
+      level: ${{ needs.measure.result == 'success' && needs.measure.outputs.scope == 'docs' && 'DOCS' || needs.compare.result == 'success' && needs.compare.outputs.level || 'FAIL' }}
+      report_url: ${{ needs.compare.outputs.report_url }}
+
   approval:
-    needs: compare
-    if: needs.compare.outputs.level == 'REVIEW'
+    needs: [compare, comment]
+    if: ${{ !cancelled() && needs.compare.result == 'success' && needs.compare.outputs.level == 'REVIEW' }}
     runs-on: ubuntu-24.04
-    environment: performance-approval
+    environment:
+      name: performance-approval
+      url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     permissions:
       actions: read
     steps:
@@ -136,6 +158,17 @@ jobs:
             jq -e 'any(.[]; .state == "approved" and .user.login == "CodecWang" and
               any(.environments[]; .name == "performance-approval"))' ||
             { echo '::error::No owner approval found. Check performance-approval environment settings.'; exit 1; }
+
+  review-comment:
+    needs: [compare, approval]
+    if: ${{ !cancelled() && needs.compare.outputs.level == 'REVIEW' && github.event.pull_request.head.repo.full_name == github.repository }}
+    permissions:
+      actions: read
+      pull-requests: write
+    uses: ./.github/workflows/quality-comment.yml
+    with:
+      level: ${{ needs.approval.result == 'success' && 'APPROVED' || 'NOT_APPROVED' }}
+      report_url: ${{ needs.compare.outputs.report_url }}
 
   required:
     name: Quality Gate / Required
