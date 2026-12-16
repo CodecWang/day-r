@@ -8,12 +8,71 @@ datasource db {
   provider = "mysql"
 }
 
+enum LibraryRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+model User {
+  id          Int             @id @default(autoincrement())
+  name        String          @db.VarChar(64)
+  systemAdmin Boolean         @default(false)
+  Memberships LibraryMember[]
+  Ratings     PhotoRating[]
+  Pins        AlbumPin[]
+}
+
+model Library {
+  id      Int             @id @default(autoincrement())
+  name    String          @db.VarChar(64)
+  Members LibraryMember[]
+  Albums  Album[]
+  Photos  Photo[]
+  Tags    Tag[]
+  Sources ContentSource[]
+  Tasks   QueueTask[]
+  Index   FaceIndex?
+}
+
+model LibraryMember {
+  userId    Int
+  libraryId Int
+  role      LibraryRole
+  User      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Library   Library     @relation(fields: [libraryId], references: [id], onDelete: Cascade)
+
+  @@id([userId, libraryId])
+}
+
+model PhotoRating {
+  userId  Int
+  photoId String @db.Char(8)
+  rating  Int    @db.UnsignedTinyInt
+  User    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Photo   Photo  @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
+
+  @@id([userId, photoId])
+  @@index([userId, rating])
+}
+
+model AlbumPin {
+  userId  Int
+  albumId String @db.Char(8)
+  User    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Album   Album  @relation(fields: [albumId], references: [albumId], onDelete: Cascade)
+
+  @@id([userId, albumId])
+}
+
 model Album {
+  libraryId  Int          @default(1)
+  Library    Library      @relation(fields: [libraryId], references: [id])
   id         Int          @id @default(autoincrement())
   albumId    String       @unique(map: "albumId") @db.Char(8)
-  title      String       @unique(map: "Album_title_key") @db.Char(64)
+  title      String       @db.Char(64)
   coverId    String?      @db.Char(8)
-  pinned     Boolean      @default(false)
+  Pins       AlbumPin[]
   featured   Boolean      @default(false)
   startDate  DateTime?    @db.Date
   endDate    DateTime?    @db.Date
@@ -23,6 +82,7 @@ model Album {
   Photo      Photo?       @relation(fields: [coverId], references: [photoId], map: "Album_ibfk_1")
   AlbumPhoto AlbumPhoto[]
 
+  @@unique([libraryId, title])
   @@index([coverId], map: "coverId")
 }
 
@@ -57,22 +117,24 @@ model Exif {
 }
 
 model Photo {
-  previewVersion     Int          @default(0)
+  libraryId          Int           @default(1)
+  Library            Library       @relation(fields: [libraryId], references: [id])
+  previewVersion     Int           @default(0)
   previewRequestedAt DateTime?
-  id                 Int          @id @default(autoincrement())
-  photoId            String       @unique(map: "photoId") @db.Char(8)
-  hash               String       @unique(map: "hash") @db.Char(32)
-  ratio              Float        @db.Float
-  fileSize           BigInt?      @db.UnsignedBigInt
-  width              Int?         @db.UnsignedInt
-  height             Int?         @db.UnsignedInt
-  blurHash           String       @db.VarChar(32)
-  timelineAt         DateTime     @db.DateTime(0)
-  timelineLocal      DateTime     @db.DateTime(0)
-  modifiedTime       DateTime     @db.DateTime(0)
-  createdAt          DateTime     @default(now()) @db.DateTime(0)
-  updatedAt          DateTime     @default(now()) @db.DateTime(0)
-  rating             Int?         @db.UnsignedTinyInt
+  id                 Int           @id @default(autoincrement())
+  photoId            String        @unique(map: "photoId") @db.Char(8)
+  hash               String        @db.Char(32)
+  ratio              Float         @db.Float
+  fileSize           BigInt?       @db.UnsignedBigInt
+  width              Int?          @db.UnsignedInt
+  height             Int?          @db.UnsignedInt
+  blurHash           String        @db.VarChar(32)
+  timelineAt         DateTime      @db.DateTime(0)
+  timelineLocal      DateTime      @db.DateTime(0)
+  modifiedTime       DateTime      @db.DateTime(0)
+  createdAt          DateTime      @default(now()) @db.DateTime(0)
+  updatedAt          DateTime      @default(now()) @db.DateTime(0)
+  Ratings            PhotoRating[]
   PhotoTag           PhotoTag[]
   Album              Album[]
   AlbumPhoto         AlbumPhoto[]
@@ -82,13 +144,14 @@ model Photo {
   Face               Face[]
   FaceScan           FaceScan[]
 
+  @@unique([libraryId, hash])
   @@index([previewRequestedAt])
   @@index([previewVersion, id])
   @@index([timelineLocal, photoId])
-  @@index([rating, timelineLocal, photoId])
 }
 
 model FaceIndex {
+  Library   Library  @relation(fields: [id], references: [id])
   id        Int      @id
   enabled   Boolean  @default(false)
   model     String   @default("standard") @db.VarChar(16)
@@ -161,13 +224,17 @@ model FaceScan {
 }
 
 model Tag {
+  libraryId      Int        @default(1)
+  Library        Library    @relation(fields: [libraryId], references: [id])
   id             Int        @id @default(autoincrement())
   tagId          String     @unique(map: "tagId") @db.Char(8)
   name           String     @db.VarChar(64)
-  normalizedName String     @unique(map: "normalizedName") @db.VarChar(128)
+  normalizedName String     @db.VarChar(128)
   createdAt      DateTime   @default(now()) @db.DateTime(0)
   updatedAt      DateTime   @default(now()) @db.DateTime(0)
   PhotoTag       PhotoTag[]
+
+  @@unique([libraryId, normalizedName])
 }
 
 model PhotoTag {
@@ -182,6 +249,8 @@ model PhotoTag {
 }
 
 model ContentSource {
+  libraryId     Int                      @default(1)
+  Library       Library                  @relation(fields: [libraryId], references: [id])
   id            Int                      @id @default(autoincrement())
   path          String                   @unique @db.VarChar(255)
   enabled       Boolean                  @default(true)
@@ -223,6 +292,8 @@ model PhotoFile {
 }
 
 model QueueTask {
+  libraryId  Int      @default(1)
+  Library    Library  @relation(fields: [libraryId], references: [id])
   errorCode  String?  @db.VarChar(32)
   errorItem  String?  @db.VarChar(255)
   phase      String?  @db.VarChar(32)

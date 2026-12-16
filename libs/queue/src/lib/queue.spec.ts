@@ -15,10 +15,24 @@ import {
 } from '../index.js';
 
 describe('job and storage contracts', () => {
+  it('requires an explicit positive database library ID', () => {
+    const scan = {
+      type: 'scan',
+      sourceVersions: [{ id: 1, revision: 1 }],
+      taskId: 'task0001',
+      photoDirs: ['/photos'],
+    };
+    expect(ingestionJobSchema.safeParse(scan).success).toBe(false);
+    for (const libraryId of [0, -1, 1.5, '2', 2 ** 31])
+      expect(ingestionJobSchema.safeParse({ ...scan, libraryId }).success).toBe(false);
+    expect(ingestionJobSchema.parse({ ...scan, libraryId: 2 }).libraryId).toBe(2);
+  });
+
   it('rejects upload path traversal and relative scan roots', () => {
     expect(
       ingestionJobSchema.safeParse({
         type: 'upload',
+        libraryId: 1,
         sourceVersions: [{ id: 1, revision: 1 }],
         taskId: 'task0001',
         targetDir: '/photos',
@@ -29,6 +43,7 @@ describe('job and storage contracts', () => {
     expect(
       ingestionJobSchema.safeParse({
         type: 'scan',
+        libraryId: 1,
         sourceVersions: [{ id: 1, revision: 1 }],
         taskId: 'task0001',
         photoDirs: ['./photos'],
@@ -39,6 +54,7 @@ describe('job and storage contracts', () => {
   it('requires an absolute explicit upload target in queued jobs', () => {
     const upload = {
       type: 'upload',
+      libraryId: 1,
       sourceVersions: [{ id: 1, revision: 1 }],
       taskId: 'task0001',
       files: [{ name: 'image.png', path: 'file0001' }],

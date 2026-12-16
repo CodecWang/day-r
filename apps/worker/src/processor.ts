@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
 
-import { SourceChangedError } from '@day-r/db';
+import { SourceChangedError, withLibrary } from '@day-r/db';
 import {
   getAppDataPaths,
   resolveDataDirectory,
@@ -35,19 +35,20 @@ export function createProcessor(
   logger: WorkerLogger,
 ) {
   const paths = getAppDataPaths(storageConfig.appDataRoot);
-  const prepareImage = createImageProcessor(
-    paths.root,
-    logger,
-    repository.library.rememberPreviews,
+  const prepareImage = createImageProcessor(paths.root, logger, (thumbnail, temporary) =>
+    repository.library.rememberPreviews(thumbnail, temporary),
   );
 
-  return async (data: IngestionJob, context: JobContext): Promise<IngestionResult> => {
+  return (data: IngestionJob, context: JobContext) =>
+    withLibrary(data.libraryId, () => processJob(data, context));
+
+  async function processJob(data: IngestionJob, context: JobContext): Promise<IngestionResult> {
     const cleanupFailures = new Set<number>();
     const cleanup = () =>
       data.type === 'metadata-refresh'
         ? Promise.resolve(0)
         : cleanupResources(repository.library, paths.root, logger.warn, cleanupFailures);
-    const task = await repository.findTask(data.taskId);
+    const task = await repository.findTask(data.taskId, data.type);
     if (!task) throw new Error(`Queue task ${data.taskId} does not exist`);
 
     if (
@@ -311,5 +312,5 @@ export function createProcessor(
       if (stale) error.name = 'UnrecoverableError';
       throw error;
     }
-  };
+  }
 }

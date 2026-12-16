@@ -131,6 +131,10 @@ Photo queries support:
 Album queries support `groupBy=none|year` (default `none`), `skip`, and `take`.
 `scope=featured` restricts both results and total to featured albums before
 pagination, independently of pinning.
+The server resolves the [default membership](../../docs/product-specs/libraries.md)
+on each application request. Ratings and pins belong to that user; the client
+cannot choose a user or library. This is not authentication.
+
 The album picker uses `sort=pinned` to put pinned albums first before pagination,
 newest created first within each section. Otherwise albums sort descending by
 start date, falling back to creation time, before pagination. Year grouping

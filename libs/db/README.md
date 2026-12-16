@@ -2,10 +2,10 @@
 
 ## Initializing a new database
 
-[schema.sql](prisma/schema.sql) is the complete, structure-only snapshot for
+[schema.sql](prisma/schema.sql) is the complete initialization snapshot for
 an **empty MySQL 8.4 database**. It creates the tables in dependency order
-with foreign keys enabled. It contains no data, database selection, accounts,
-or current auto-increment counters. From the workspace root, substitute your
+with foreign keys enabled. It seeds only the default administrator, library
+and OWNER membership, with no login credentials or media. From the workspace root, substitute your
 host, port, user and empty database name:
 
 ```sh
@@ -21,7 +21,10 @@ Client generation does not connect to MySQL or create tables.
 
 Do not run `prisma db push` or replay [incremental changes](prisma/changes)
 on top of this snapshot. Do not import it into existing databases. Back up
-existing installations and apply only the reviewed changes for their version.
+existing installations. The changes below for older installations predate
+[library isolation](../../docs/product-specs/libraries.md); they cannot
+upgrade a single-user database to this schema. Use a new database and
+reselect sources to rescan originals. This does not recover old metadata.
 
 ### Keeping the two schemas aligned
 
@@ -127,16 +130,19 @@ Database errors, including writes targeting missing records, propagate to the
 caller unchanged.
 
 Album and photo list methods use fixed projections and accept `where`, `orderBy`,
-`cursor`, `skip`, and `take`, not arbitrary `select` or `include`. Album lists
+`skip`, and `take`, not arbitrary `select` or `include`. Album lists
 include photo counts; photo lists return summary fields. Photo lookups include
 EXIF, thumbnails, file records, and tags. `listByAlbumId` combines extra filters with
 the album restriction rather than allowing them to override it.
 
-Create and manage the Prisma client in the application, then inject it:
+Create and manage the Prisma client in the application, then inject it.
+The API runs requests in `withMember` after resolving membership. Workers
+use `withLibrary` with the job's library ID and cannot read personal state.
+Scoped queries fail outside these contexts; transactions inherit the scope.
 
 ```ts
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
-import { createDaos, PrismaClient } from '@day-r/db';
+import { createDaos, PrismaClient, resolveMembership, withMember } from '@day-r/db';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -147,18 +153,18 @@ const prisma = new PrismaClient({
 });
 const dao = createDaos(prisma);
 
-const albums = await dao.album.list({
-  where: { pinned: true },
-  orderBy: { createdAt: 'desc' },
-  take: 20,
-});
+await withMember(await resolveMembership(prisma), async () => {
+  const albums = await dao.album.list({
+    where: { pinned: true },
+    orderBy: { createdAt: 'desc' },
+    take: 20,
+  });
 
-const photo = await dao.photo.findByHash('0123456789abcdef0123456789abcdef');
-
-await prisma.$transaction(async (tx) => {
-  const transactionDao = createDaos(tx);
-  await transactionDao.album.addPhotos('album001', ['photo001']);
-  await transactionDao.album.setCover('album001', 'photo001');
+  await prisma.$transaction(async (tx) => {
+    const transactionDao = createDaos(tx);
+    await transactionDao.album.addPhotos('album001', ['photo001']);
+    await transactionDao.album.setCover('album001', 'photo001');
+  });
 });
 
 // Disconnect when the application shuts down, not after each request.
@@ -226,7 +232,8 @@ names. Album titles are searched separately for suggestions.
 
 ## Photo ratings and tags
 
-`Photo.rating` is nullable (unrated) or an integer from 1 to 5. `Tag` stores
+`PhotoRating` holds an integer from 1 to 5 per user/photo; no row means
+unrated. `AlbumPin` similarly records a personal pin by user/album. `Tag` stores
 library-wide names and stable 8-character IDs; `PhotoTag` is a many-to-many
 relation with a composite primary key. Deleting either endpoint cascades only
 the associations. Tags are not settings or EXIF. Rescans must leave these fields
@@ -240,33 +247,7 @@ not the original file's `modifiedTime`. A tag rename changes the shared name,
 not each photo's timestamp. Tag deletion cascades memberships without rewriting
 photo timestamps.
 
-### Applying the database change
-
-The repository has an introspected schema and no established Prisma migration
-baseline. For a legacy database without ratings and tags, prepare an additive
-migration against a backup using [schema.sql](prisma/schema.sql) as a
-reference, not as an upgrade script.
-
-1. Back up the database and rehearse on a copy. Confirm MySQL 8.0.16+ or MariaDB
-   10.2.1+ so the rating CHECK constraint is enforced.
-2. Run `SHOW FULL COLUMNS FROM Photo` and verify the `photoId` character set and
-   collation. The snapshot uses `utf8mb4_unicode_ci`; if yours differs, match
-   **only `PhotoTag.photoId`** to the existing column before executing it.
-   Keep `Tag.normalizedName` explicitly `utf8mb4_bin` so Unicode-normalized,
-   lowercase names use the same uniqueness semantics as the application.
-3. Apply the reviewed SQL once with your normal database administration tool.
-   It adds `Photo.rating`, its range constraint and compound index, plus `Tag`
-   and `PhotoTag`. Existing photos remain unrated and untagged; no backfill or
-   original-file changes are needed.
-4. Generate the Prisma client with the command above and deploy API and web.
-   Schema generation or `db push` alone does not install the CHECK constraint
-   or preserve the explicit normalized-name collation.
-
-MySQL DDL is not an all-or-nothing transaction. If execution fails, inspect
-which statements completed before continuing; do not blindly rerun the script.
-Rolling back application code should retain the added columns/tables and user
-data. If adopting Prisma Migrate later, baseline the existing database first,
-including these custom constraints and collations.
+### Integration verification
 
 The opt-in integration test exercises real constraints, idempotent changes,
 rollback and cascades. Point it only at a **disposable migrated database**:

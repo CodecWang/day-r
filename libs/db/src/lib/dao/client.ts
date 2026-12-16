@@ -7,10 +7,12 @@ export type DaoClient = Pick<
   | 'contentSource'
   | 'exif'
   | 'photo'
+  | 'photoRating'
   | 'photoFile'
   | 'queueTask'
   | 'thumbnail'
   | 'tag'
   | 'photoTag'
   | '$queryRaw'
+  | '$executeRaw'
 >;

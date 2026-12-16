@@ -1,4 +1,5 @@
 import type { Prisma } from '../../../generated/prisma/client.js';
+import { libraryId } from '../scope.js';
 import { visiblePhotos } from '../visibility.js';
 import type { DaoClient } from './client.js';
 
@@ -26,8 +27,8 @@ export function createExifDao(client: Pick<DaoClient, 'exif' | 'contentSource'>)
 
     upsertByPhotoId(photoId: string, data: ExifData) {
       return client.exif.upsert({
-        where: { photoId },
-        create: { ...data, photoId },
+        where: { photoId, Photo: { libraryId: libraryId() } },
+        create: { ...data, Photo: { connect: { photoId, libraryId: libraryId() } } },
         update: { ...data, updatedAt: new Date() },
       });
     },

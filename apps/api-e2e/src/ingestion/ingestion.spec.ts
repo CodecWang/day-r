@@ -162,6 +162,60 @@ function configure(enabled: boolean, exclusions: string[] = []) {
   return replaceSources([{ path: scanRoot, enabled, exclusions }]);
 }
 
+it('does not expose another library through IDs, media URLs or client-supplied headers', async () => {
+  const { id: libraryId } = await prisma.library.create({ data: { name: 'Private' } });
+  const photoId = 'private1';
+  const now = new Date();
+  const fileName = 'private.jpg';
+  const path = join(scanRoot, 'private');
+  const preview = join(mediaRoot, 'thumbnails', 'private.avif');
+  try {
+    await mkdir(dirname(preview), { recursive: true });
+    await writeFile(preview, 'private');
+    const source = await prisma.contentSource.create({ data: { path, libraryId } });
+    await prisma.photo.create({
+      data: {
+        libraryId,
+        photoId,
+        hash: 'a'.repeat(32),
+        ratio: 1,
+        blurHash: '',
+        timelineAt: now,
+        timelineLocal: now,
+        modifiedTime: now,
+        PhotoFile: {
+          create: {
+            sourceId: source.id,
+            fileName,
+            relativePath: fileName,
+            filePath: join(path, fileName),
+          },
+        },
+        Thumbnail: {
+          create: {
+            filePath: 'private.avif',
+            type: 'sm',
+            format: 'avif',
+            width: 1,
+            height: 1,
+            size: 7,
+          },
+        },
+      },
+    });
+    const headers = { 'x-library-id': String(libraryId) };
+    expect((await request(`/photos/${photoId}`, { headers })).status).toBe(404);
+    expect((await request(`/photos/${photoId}/thumbnails?type=sm`, { headers })).status).toBe(404);
+    expect(await (await request('/photos', { headers })).json()).toMatchObject({ total: 0 });
+    expect(await (await request('/content-sources', { headers })).json()).toEqual({ sources: [] });
+  } finally {
+    await prisma.photo.deleteMany({ where: { libraryId } });
+    await prisma.contentSource.deleteMany({ where: { libraryId } });
+    await prisma.library.delete({ where: { id: libraryId } });
+    await rm(preview, { force: true });
+  }
+});
+
 it('refreshes exposure metadata without regenerating previews and preserves failures for retry', async () => {
   await configure(true);
   const bytes = await sharp({
@@ -186,7 +240,7 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
     await finish('upload', await request('/photos/upload', { method: 'POST', body })),
   ).toMatchObject({ status: 'completed', success: 1 });
   const imported = await prisma.photo.findUniqueOrThrow({
-    where: { hash },
+    where: { libraryId_hash: { libraryId: 1, hash } },
     include: { Exif: true, Thumbnail: true, PhotoFile: true },
   });
   expect(imported.Exif).toMatchObject({ exposureTime: 0.008, fNumber: 2.8, metadataVersion: 2 });
@@ -197,7 +251,12 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
   const photoId = imported.photoId;
   await prisma.photo.update({
     where: { photoId },
-    data: { rating: 4, fileSize: null, width: null, height: null },
+    data: {
+      Ratings: { create: { userId: 1, rating: 4 } },
+      fileSize: null,
+      width: null,
+      height: null,
+    },
   });
   await prisma.exif.update({
     where: { photoId },
@@ -326,7 +385,7 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
     skipped: 0,
   });
   const initial = await prisma.photo.findUniqueOrThrow({
-    where: { hash },
+    where: { libraryId_hash: { libraryId: 1, hash } },
     include: { Thumbnail: true },
   });
   expect(initial.Thumbnail.map((t) => t.type)).toEqual(['sm']);
@@ -334,7 +393,7 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
     await finish('preview', await request('/photos/preview', { method: 'POST' })),
   ).toMatchObject({ status: 'completed', success: 1 });
   const first = await prisma.photo.findUniqueOrThrow({
-    where: { hash },
+    where: { libraryId_hash: { libraryId: 1, hash } },
     include: { Thumbnail: true },
   });
   expect(first.photoId).toBe(initial.photoId);
@@ -383,7 +442,7 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
     skipped: 1,
   });
   const saved = await prisma.photo.findUniqueOrThrow({
-    where: { hash },
+    where: { libraryId_hash: { libraryId: 1, hash } },
     include: { PhotoFile: true },
   });
   expect(saved.photoId).toBe(first.photoId);

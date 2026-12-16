@@ -22,7 +22,7 @@ const hour = 3_600_000;
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const workers: ReturnType<typeof startAutomation>[] = [];
 
-function setup() {
+function setup(libraries = [1]) {
   const source = {
     id: 7,
     path: '/photos',
@@ -33,19 +33,26 @@ function setup() {
   };
   const tasks = new Map<
     string,
-    { taskId: string; status: string; type: string; updatedAt: Date }
+    { libraryId: number; taskId: string; status: string; type: string; updatedAt: Date }
   >();
   const db = {
+    library: { findMany: async () => libraries.map((id) => ({ id })) },
     contentSource: {
-      findMany: async () => (source.enabled ? [source] : []),
+      findMany: async ({ where }: { where: { libraryId: number } }) =>
+        source.enabled
+          ? [where.libraryId === 1 ? source : { ...source, id: 8, path: '/more' }]
+          : [],
     },
     queueTask: {
-      findMany: async ({ where }: { where: { updatedAt: { gt: Date } } }) =>
+      findMany: async ({ where }: { where: { libraryId: number; updatedAt: { gt: Date } } }) =>
         [...tasks.values()].filter(
-          (task) => task.status === 'pending' && task.updatedAt > where.updatedAt.gt,
+          (task) =>
+            task.libraryId === where.libraryId &&
+            task.status === 'pending' &&
+            task.updatedAt > where.updatedAt.gt,
         ),
       findUnique: async ({ where }: { where: { taskId: string } }) => tasks.get(where.taskId),
-      create: async ({ data }: { data: { type: string; taskId: string } }) => {
+      create: async ({ data }: { data: { libraryId: number; type: string; taskId: string } }) => {
         if (tasks.has(data.taskId))
           throw Object.assign(new Error('Already claimed'), { code: 'P2002' });
         tasks.set(data.taskId, { ...data, status: 'pending', updatedAt: new Date() });
@@ -99,6 +106,16 @@ describe('worker automation', () => {
     vi.clearAllMocks();
   });
 
+  it('discovers and schedules each library independently even with pending work', async () => {
+    const { start, add } = setup([1, 2]);
+    start();
+    await tick(1000);
+    expect(add.mock.calls.map(([job]) => job)).toMatchObject([
+      { libraryId: 1, photoDirs: ['/photos'], sourceVersions: [{ id: 7 }] },
+      { libraryId: 2, photoDirs: ['/more'], sourceVersions: [{ id: 8 }] },
+    ]);
+  });
+
   it('claims a startup catch-up once across workers and follows enabled revisions', async () => {
     const { source, add, start, finish, onError } = setup();
     source.lastScannedAt = new Date(Date.now() - 30_000);
@@ -107,6 +124,7 @@ describe('worker automation', () => {
     await tick();
     expect(add).toHaveBeenCalledTimes(1);
     expect(add.mock.calls[0][0]).toEqual({
+      libraryId: 1,
       type: 'scan',
       taskId: expect.stringMatching(/^[\w-]{8}$/),
       sourceVersions: [{ id: 7, revision: 1 }],
@@ -196,8 +214,12 @@ describe('worker automation', () => {
     start();
     await tick();
     expect(db.queueTask.update).toHaveBeenCalledWith({
-      where: { taskId: add.mock.calls[0][0].taskId },
-      data: { status: 'failed', errorCode: 'queue', updatedAt: expect.any(Date) },
+      where: { libraryId: 1, taskId: add.mock.calls[0][0].taskId },
+      data: expect.objectContaining({
+        status: 'failed',
+        errorCode: 'queue',
+        updatedAt: expect.any(Date),
+      }),
     });
     expect(onError).toHaveBeenCalledWith(error);
   });
@@ -210,9 +232,15 @@ describe('worker automation', () => {
     await tick();
     expect(add).not.toHaveBeenCalled();
     const visible = {
+      libraryId: 1,
       PhotoFile: {
         some: {
-          OR: [expect.objectContaining({ sourceId: 7, Source: { enabled: true, revision: 1 } })],
+          OR: [
+            expect.objectContaining({
+              sourceId: 7,
+              Source: { libraryId: 1, enabled: true, revision: 1 },
+            }),
+          ],
         },
       },
     };

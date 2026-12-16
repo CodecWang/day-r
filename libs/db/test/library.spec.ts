@@ -1,7 +1,13 @@
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, aroundEach, describe, expect, it, vi } from 'vitest';
 
-import { createLibrary, pruneOrphanPhotos, PrismaClient, type Prisma } from '../src/index.js';
+import {
+  createLibrary,
+  pruneOrphanPhotos,
+  PrismaClient,
+  withLibrary,
+  type Prisma,
+} from '../src/index.js';
 
 const client = new PrismaClient({
   adapter: new PrismaMariaDb({ host: 'localhost', user: 'unused', database: 'unused' }),
@@ -13,7 +19,7 @@ const photo = {
   hash: '0'.repeat(32),
   ratio: 1,
   blurHash: '',
-  rating: null,
+  libraryId: 1,
   width: null,
   height: null,
   fileSize: null,
@@ -37,6 +43,7 @@ function transaction() {
 function stored(path: string, id = 1) {
   return {
     id,
+    libraryId: 1,
     path,
     enabled: true,
     revision: 1,
@@ -48,6 +55,7 @@ function stored(path: string, id = 1) {
 }
 
 describe('library index cleanup', () => {
+  aroundEach((run) => withLibrary(1, run));
   it('queues preview paths, clears covers and removes only photos with no file references', async () => {
     vi.spyOn(client.photo, 'findMany').mockResolvedValueOnce([photo]).mockResolvedValue([]);
     const clear = vi.spyOn(client.album, 'updateMany').mockResolvedValue({ count: 1 });
@@ -55,11 +63,11 @@ describe('library index cleanup', () => {
     const result = await pruneOrphanPhotos(client, ['photo001']);
     expect(result).toEqual({ removed: 1, thumbnails: ['hash/sm.avif'] });
     expect(clear).toHaveBeenCalledWith({
-      where: { coverId: { in: ['photo001'] } },
+      where: { libraryId: 1, coverId: { in: ['photo001'] } },
       data: { coverId: null },
     });
     expect(remove).toHaveBeenCalledWith({
-      where: { photoId: { in: ['photo001'] }, PhotoFile: { none: {} } },
+      where: { libraryId: 1, photoId: { in: ['photo001'] }, PhotoFile: { none: {} } },
     });
     expect(clear.mock.invocationCallOrder[0]).toBeLessThan(remove.mock.invocationCallOrder[0]);
   });
@@ -69,6 +77,7 @@ describe('library index cleanup', () => {
     const child = stored('/photos/child');
     const parent = stored('/photos', 2);
     vi.spyOn(client.contentSource, 'findMany')
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([child])
       .mockResolvedValue([child, parent]);
     vi.spyOn(client.contentSource, 'create').mockResolvedValue(parent);
@@ -85,7 +94,9 @@ describe('library index cleanup', () => {
   it('detaches removed-source paths but does not erase references in another source', async () => {
     transaction();
     const kept = stored('/b', 2);
-    vi.spyOn(client.contentSource, 'findMany').mockResolvedValue([stored('/a'), kept]);
+    vi.spyOn(client.contentSource, 'findMany')
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([stored('/a'), kept]);
     const remove = vi.spyOn(client.contentSource, 'deleteMany').mockResolvedValue({ count: 1 });
     vi.spyOn(client.photo, 'findMany').mockResolvedValue([]);
     const library = createLibrary(client);
@@ -117,7 +128,7 @@ describe('library index cleanup', () => {
   it('does not prune files or photos when disabling or excluding directories', async () => {
     transaction();
     const row = stored('/a');
-    vi.spyOn(client.contentSource, 'findMany').mockResolvedValue([row]);
+    vi.spyOn(client.contentSource, 'findMany').mockResolvedValueOnce([]).mockResolvedValue([row]);
     const change = vi.spyOn(client.contentSource, 'update').mockResolvedValue(row);
     const remove = vi.spyOn(client.contentSource, 'deleteMany');
     const prune = vi.spyOn(client.photo, 'findMany');

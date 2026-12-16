@@ -1,12 +1,13 @@
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
-import { expect, it } from 'vitest';
+import { aroundEach, expect, it } from 'vitest';
 
-import { createDaos, PrismaClient, visibleFiles } from '@day-r/db';
+import { createDaos, PrismaClient, visibleFiles, withLibrary, withMember } from '@day-r/db';
 
 import { createPeopleService } from './people.ts';
 import { photoFilterWhere } from './photo-filters.ts';
 
 const url = process.env['PEOPLE_TEST_DATABASE_URL'];
+aroundEach((run) => withMember({ userId: 1, libraryId: 1, role: 'OWNER', systemAdmin: true }, run));
 
 it.skipIf(!url)(
   'keeps people, cover choices, merged links and photo filters consistent on MySQL',
@@ -24,24 +25,30 @@ it.skipIf(!url)(
       expect(await db.photo.count()).toBe(0);
       expect(await db.faceIndex.count()).toBe(0);
       expect(await db.queueTask.count({ where: { type: 'face-recognition' } })).toBe(0);
+      await db.library.upsert({
+        where: { id: 1 },
+        create: { id: 1, name: 'Default' },
+        update: {},
+      });
       await service.configure({ action: 'enable', model: 'standard', download: false });
       const path = '/people-test';
       const source = await db.contentSource.create({ data: { path } });
+      const other = await db.library.create({ data: { name: 'Other' } });
+      const libraries = { in: [1, other.id] };
       try {
         const queued = await db.queueTask.findFirstOrThrow({
-          where: { type: 'face-recognition', status: 'pending' },
+          where: { libraryId: 1, type: 'face-recognition', status: 'pending' },
         });
-        await db.photo.createMany({
-          data: photos.map((photoId) => ({
-            photoId,
-            hash: photoId.padEnd(32, '0'),
-            ratio: 1,
-            blurHash: '',
-            timelineAt: new Date(),
-            timelineLocal: new Date(),
-            modifiedTime: new Date(),
-          })),
+        const photo = (photoId: string) => ({
+          photoId,
+          hash: photoId.padEnd(32, '0'),
+          ratio: 1,
+          blurHash: '',
+          timelineAt: new Date(),
+          timelineLocal: new Date(),
+          modifiedTime: new Date(),
         });
+        await db.photo.createMany({ data: photos.map(photo) });
         for (const [photoId, relativePath] of [
           [photos[0], 'temp-backup/one.jpg'],
           [photos[0], 'temp/other.jpg'],
@@ -71,7 +78,47 @@ it.skipIf(!url)(
         expect((await service.list({ ...page, group: 'single' })).people[0].personId).toBe(b);
         await service.change(a, { action: 'rename', name: '林_100%' });
         await service.change(a, { action: 'cover', faceId: 'face0002' });
+        const foreign = 'person00';
+        const photoId = 'photo003';
+        const faceId = 'face0004';
+        await withLibrary(other.id, async () => {
+          await service.configure({ action: 'enable', model: 'standard', download: false });
+          const otherSource = await db.contentSource.create({
+            data: { libraryId: other.id, path: '/other-people-test' },
+          });
+          await db.photo.create({
+            data: { ...photo(photos[0]), photoId, libraryId: other.id },
+          });
+          await dao.photoFile.upsertByPath(photoId, `${otherSource.path}/one.jpg`, {
+            sourceId: otherSource.id,
+            relativePath: 'one.jpg',
+          });
+          await db.faceScan.create({ data: { photoId, model: 'standard' } });
+          await db.person.create({ data: { personId: foreign, indexId: other.id } });
+          await db.face.create({ data: { ...box, faceId, personId: foreign, photoId } });
+          await service.change(foreign, { action: 'rename', name: '林_100%' });
+          expect(await service.settings()).toMatchObject({ total: 1, processed: 1 });
+          expect(await service.forPhoto(photos[0])).toEqual([]);
+          expect((await service.faces(a, page)).total).toBe(0);
+          expect((await service.list({ ...page, group: 'all', personId: a })).total).toBe(0);
+        });
+        expect(await db.queueTask.findUniqueOrThrow({ where: { id: queued.id } })).toMatchObject({
+          status: 'pending',
+        });
+        await expect(service.change(foreign, { action: 'hide', hidden: true })).rejects.toThrow(
+          'Person not found',
+        );
+        await expect(service.change(a, { action: 'merge', targetId: foreign })).rejects.toThrow(
+          'Person not found',
+        );
+        await expect(service.change(a, { action: 'cover', faceId })).rejects.toThrow(
+          'Face not found',
+        );
+        await expect(
+          service.change(a, { action: 'move', faceIds: ['face0002', faceId] }),
+        ).rejects.toThrow('Face not found');
         const main = await service.list({ ...page, group: 'main', q: '林_100%' });
+        expect(main.total).toBe(1);
         expect(main.people[0]).toMatchObject({ count: 2, cover: { faceId: 'face0002' } });
         const exclusion = await db.contentSourceExclusion.create({
           data: { sourceId: source.id, relativePath: 'temp' },
@@ -98,10 +145,10 @@ it.skipIf(!url)(
           'face0002',
         );
         expect(await search([a, b])).toBe(2);
-        expect(
-          await db.photo.count({ where: photoFilterWhere({ scopePersonId: a, personIds: [b] }) }),
-        ).toBe(1);
-        expect(await db.photo.count({ where: photoFilterWhere({ q: '林_100%' }) })).toBe(2);
+        expect(await dao.photo.count(photoFilterWhere({ scopePersonId: a, personIds: [b] }))).toBe(
+          1,
+        );
+        expect(await dao.photo.count(photoFilterWhere({ q: '林_100%' }))).toBe(2);
         await service.change(b, { action: 'hide', hidden: true });
         expect(await search([b])).toBe(0);
         expect(await search([a, b])).toBe(2);
@@ -121,7 +168,7 @@ it.skipIf(!url)(
         await db.faceIndex.update({ where: { id: 1 }, data: { busy: false, active: 'standard' } });
         await db.faceScan.create({ data: { photoId: photos[0], model: 'standard' } });
         await service.configure({ action: 'rebuild' });
-        expect(await db.faceScan.count()).toBe(0);
+        expect(await db.faceScan.count({ where: { Photo: { libraryId: 1 } } })).toBe(0);
         expect(await search([moved.personId])).toBe(1);
         expect(await search([b, moved.personId])).toBe(2);
         await service.configure({ action: 'disable' });
@@ -131,14 +178,30 @@ it.skipIf(!url)(
         expect(await search([a])).toBe(0);
         expect(await service.forPhoto(photos[0])).toEqual([]);
         await service.configure({ action: 'clear' });
-        expect(await db.face.count()).toBe(0);
-        expect(await db.photo.count()).toBe(2);
+        expect(await db.face.count({ where: { Photo: { libraryId: 1 } } })).toBe(0);
+        expect(await db.photo.count({ where: { libraryId: 1 } })).toBe(2);
+        await withLibrary(other.id, async () => {
+          expect(await service.settings()).toMatchObject({ enabled: true, processed: 1 });
+          expect(await service.forPhoto(photoId)).toMatchObject([{ faceId, personId: foreign }]);
+          const split = await service.change(foreign, { action: 'move', faceIds: [faceId] });
+          expect((await service.faces(split.personId, page)).total).toBe(1);
+          expect(
+            await db.queueTask.count({
+              where: { libraryId: other.id, type: 'face-recognition', status: 'pending' },
+            }),
+          ).toBe(1);
+        });
       } finally {
-        await db.photo.deleteMany({ where: { photoId: { in: photos } } });
-        await db.contentSource.delete({ where: { id: source.id } });
-        await db.person.deleteMany();
-        await db.faceIndex.deleteMany();
-        await db.queueTask.deleteMany({ where: { type: 'face-recognition' } });
+        await db.photo.deleteMany({ where: { libraryId: libraries } });
+        await db.contentSource.deleteMany({
+          where: { OR: [{ id: source.id }, { libraryId: other.id }] },
+        });
+        await db.person.deleteMany({ where: { indexId: libraries } });
+        await db.faceIndex.deleteMany({ where: { id: libraries } });
+        await db.queueTask.deleteMany({
+          where: { libraryId: libraries, type: 'face-recognition' },
+        });
+        await db.library.delete({ where: { id: other.id } });
       }
     } finally {
       await db.$disconnect();

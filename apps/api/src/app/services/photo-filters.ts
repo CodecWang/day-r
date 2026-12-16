@@ -1,4 +1,4 @@
-import type { Prisma } from '@day-r/db';
+import { userId, type Prisma } from '@day-r/db';
 import type { PhotoConditions } from '@day-r/dto';
 
 import { literalLike, normalizeTagName } from './search-text.ts';
@@ -63,7 +63,10 @@ export function photoFilterWhere(
   if (filters.rating?.length) {
     and.push({
       OR: filters.rating.map((rating) => ({
-        rating: rating === 'unrated' ? null : Number(rating),
+        Ratings:
+          rating === 'unrated'
+            ? { none: { userId: userId() } }
+            : { some: { userId: userId(), rating: Number(rating) } },
       })),
     });
   }

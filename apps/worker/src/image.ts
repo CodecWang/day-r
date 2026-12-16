@@ -8,7 +8,7 @@ import exifr from 'exifr';
 import sharp, { type Metadata, type Sharp } from 'sharp';
 import { z } from 'zod';
 
-import { EXIF_METADATA_VERSION, libraryTimeZone } from '@day-r/db';
+import { EXIF_METADATA_VERSION, libraryId, libraryTimeZone } from '@day-r/db';
 import { getAppDataPaths } from '@day-r/queue';
 
 import type { ImportedImage } from './repository.ts';
@@ -215,7 +215,10 @@ export function createImageProcessor(
       }
     }
 
-    const thumbnailDir = join(paths.thumbnails, hash);
+    // Keep immutable preview URLs compatible while isolating equal originals on disk.
+    const directory =
+      libraryId() === 1 ? hash : createHash('md5').update(`${libraryId()}:${hash}`).digest('hex');
+    const thumbnailDir = join(paths.thumbnails, directory);
     await mkdir(thumbnailDir, { recursive: true });
     const thumbnails: ImportedImage['thumbnails'] = [];
     const sourceSize = Math.max(metadata.width, metadata.height);
@@ -254,7 +257,7 @@ export function createImageProcessor(
       const target = join(thumbnailDir, filename);
       const temporary = `${target}.${photoId}.tmp`;
       async function publish() {
-        await remember?.(`${hash}/${filename}`, `${hash}/${filename}.${photoId}.tmp`);
+        await remember?.(`${directory}/${filename}`, `${directory}/${filename}.${photoId}.tmp`);
         try {
           await writeFile(temporary, data, { flag: 'wx' });
           await rename(temporary, target);
@@ -266,7 +269,7 @@ export function createImageProcessor(
       else await publish();
       thumbnails.push({
         type,
-        filePath: `${hash}/${filename}`,
+        filePath: `${directory}/${filename}`,
         size: info.size,
         width: info.width,
         height: info.height,

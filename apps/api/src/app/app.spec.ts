@@ -92,9 +92,7 @@ function createTestDatabase() {
       lockByPhotoIds: vi
         .fn<ApiDaos['photo']['lockByPhotoIds']>()
         .mockImplementation(async (ids) => ids.map((photoId) => ({ photoId }))),
-      updateAttributes: vi
-        .fn<ApiDaos['photo']['updateAttributes']>()
-        .mockResolvedValue({ count: 1 }),
+      updateAttributes: vi.fn<ApiDaos['photo']['updateAttributes']>().mockResolvedValue(),
       addTags: vi.fn<ApiDaos['photo']['addTags']>().mockResolvedValue(),
       removeTags: vi.fn<ApiDaos['photo']['removeTags']>().mockResolvedValue({ count: 1 }),
       listCameraOptions: vi.fn<ApiDaos['photo']['listCameraOptions']>().mockResolvedValue({
@@ -111,6 +109,7 @@ function createTestDatabase() {
       findByHash: vi.fn<ApiDaos['photo']['findByHash']>(),
       findByPhotoId: vi.fn<ApiDaos['photo']['findByPhotoId']>().mockResolvedValue({
         ...photo,
+        libraryId: 1,
         previewVersion: 0,
         previewRequestedAt: null,
         rating: null,
@@ -182,6 +181,7 @@ function createTestDatabase() {
     },
   };
   const database: Database = {
+    membership: async () => ({ userId: 1, libraryId: 1, role: 'OWNER', systemAdmin: true }),
     people: {
       settings: vi.fn<Database['people']['settings']>(),
       configure: vi.fn<Database['people']['configure']>(),
@@ -355,13 +355,21 @@ describe('API', () => {
   );
 
   it('shares rating and all-tag filters between list, count and timeline in an album', async () => {
+    vi.spyOn(database, 'membership').mockResolvedValue({
+      userId: 7,
+      libraryId: 3,
+      role: 'VIEWER',
+      systemAdmin: false,
+    });
     const query = 'rating=unrated&rating=5&tagIds=tag00001&tagIds=tag00002&tagMatch=all';
     expect((await server.inject(`/api/v1/albums/album001/photos?${query}`)).statusCode).toBe(200);
     expect(
       (await server.inject(`/api/v1/albums/album001/photos/timeline?${query}`)).statusCode,
     ).toBe(200);
     const filters = [
-      { OR: [{ rating: 5 }, { rating: null }] },
+      {
+        OR: [{ Ratings: { some: { userId: 7, rating: 5 } } }, { Ratings: { none: { userId: 7 } } }],
+      },
       { PhotoTag: { some: { tagId: 'tag00001' } } },
       { PhotoTag: { some: { tagId: 'tag00002' } } },
     ];
@@ -491,6 +499,7 @@ describe('API', () => {
     let options: IngestionOptions;
     const listeners = new Set<(connected: boolean) => void>();
     const task = {
+      libraryId: 1,
       id: 1,
       taskId: 'task0001',
       type: 'scan',
@@ -707,6 +716,7 @@ describe('API', () => {
         const response = await server.inject({ method: 'POST', url, payload: { force: true } });
         expect(response.statusCode).toBe(202);
         expect(options.queue.add).toHaveBeenCalledExactlyOnceWith({
+          libraryId: 1,
           type,
           force: true,
           taskId: response.json().taskId,
@@ -742,6 +752,7 @@ describe('API', () => {
       });
       expect(response.statusCode).toBe(202);
       expect(options.queue.add).toHaveBeenCalledWith({
+        libraryId: 1,
         type: 'metadata-refresh',
         taskId: response.json().taskId,
         photoDirs: [photoPath()],
@@ -1329,7 +1340,7 @@ describe('API', () => {
             { PhotoTag: { some: { Tag: { normalizedName: { contains: 'img\\_100\\%' } } } } },
           ],
         },
-        { OR: [{ rating: 5 }] },
+        { OR: [{ Ratings: { some: { userId: 1, rating: 5 } } }] },
         { PhotoTag: { some: { tagId: { in: ['tag00001'] } } } },
       ],
     };

@@ -4,6 +4,7 @@ import {
   createDaos,
   createLibrary,
   EXIF_METADATA_VERSION,
+  libraryId,
   visibleFiles,
   Prisma,
   type ExifData,
@@ -76,7 +77,7 @@ export interface WorkerRepository {
     | 'rememberPreviews'
     | 'rememberThumbnails'
   >;
-  findTask(taskId: string): Promise<TaskRecord | null>;
+  findTask(taskId: string, type: string): Promise<TaskRecord | null>;
   updateTask(
     taskId: string,
     data: Partial<IngestionResult & ScanProgress> & {
@@ -118,43 +119,69 @@ export interface WorkerRepository {
 
 export function createWorkerRepository(client: PrismaClient): WorkerRepository {
   const dao = createDaos(client);
-  const library = createLibrary(client);
+  // Each library owns its in-memory deletion retries across concurrent queue lanes.
+  const libraries = new Map<number, Library>();
+  function currentLibrary() {
+    const id = libraryId();
+    let library = libraries.get(id);
+    if (!library) {
+      library = createLibrary(client);
+      libraries.set(id, library);
+    }
+    return library;
+  }
+  const ownedFile = () => ({
+    Photo: { libraryId: libraryId() },
+    Source: { libraryId: libraryId() },
+  });
 
   return {
-    library,
-    findTask: (taskId) => dao.queueTask.findByTaskId(taskId),
+    get library() {
+      return currentLibrary();
+    },
+    findTask: (taskId, type) =>
+      client.queueTask.findUnique({ where: { taskId, type, libraryId: libraryId() } }),
     async updateTask(taskId, data) {
       if (data.status !== 'completed' && data.status !== 'partial') {
         await dao.queueTask.update(taskId, data);
         return;
       }
       await client.$transaction(async (tx) => {
-        const previous = await tx.queueTask.findUniqueOrThrow({ where: { taskId } });
+        const previous = await tx.queueTask.findUniqueOrThrow({
+          where: { taskId, libraryId: libraryId() },
+        });
         await createDaos(tx).queueTask.update(taskId, data);
         // Cleanup can update the same terminal record again.
         if (previous.status !== 'running' || !['scan', 'upload'].includes(previous.type)) return;
         const [enabled] = await tx.$queryRaw<{ model: string }[]>`
-          SELECT model FROM FaceIndex WHERE id=1 AND enabled=1 AND error IS NULL FOR UPDATE`;
+          SELECT model FROM FaceIndex WHERE id=${libraryId()} AND enabled=1 AND error IS NULL FOR UPDATE`;
         if (
           enabled &&
           (await tx.photo.findFirst({
             where: {
+              libraryId: libraryId(),
               PhotoFile: { some: await visibleFiles(tx) },
               FaceScan: { none: { model: enabled.model } },
             },
             select: { id: true },
           })) &&
-          !(await tx.queueTask.count({ where: { type: 'face-recognition', status: 'pending' } }))
+          !(await tx.queueTask.count({
+            where: { libraryId: libraryId(), type: 'face-recognition', status: 'pending' },
+          }))
         ) {
           await tx.queueTask.create({
-            data: { type: 'face-recognition', taskId: randomBytes(6).toString('base64url') },
+            data: {
+              libraryId: libraryId(),
+              type: 'face-recognition',
+              taskId: randomBytes(6).toString('base64url'),
+            },
           });
         }
       });
     },
     lookupFiles(paths) {
       return client.photoFile.findMany({
-        where: { filePath: { in: paths } },
+        where: { ...ownedFile(), filePath: { in: paths } },
         select: {
           filePath: true,
           sourceId: true,
@@ -166,11 +193,18 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
       });
     },
     async hasPhoto(hash) {
-      return !!(await client.photo.findUnique({ where: { hash }, select: { id: true } }));
+      return !!(await client.photo.findUnique({
+        where: { libraryId_hash: { libraryId: libraryId(), hash } },
+        select: { id: true },
+      }));
     },
     async requestedPreviews() {
       const requested = await client.photo.findMany({
-        where: { previewRequestedAt: { not: null }, previewVersion: { lt: 1 } },
+        where: {
+          libraryId: libraryId(),
+          previewRequestedAt: { not: null },
+          previewVersion: { lt: 1 },
+        },
         orderBy: { previewRequestedAt: 'asc' },
         select: { photoId: true },
       });
@@ -178,7 +212,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
     },
     async invalidatePreviews(hash) {
       await client.photo.updateMany({
-        where: { hash, previewVersion: { gte: 1 } },
+        where: { libraryId: libraryId(), hash, previewVersion: { gte: 1 } },
         data: { previewVersion: 0, previewRequestedAt: new Date() },
       });
     },
@@ -188,11 +222,11 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
       for (let i = 0; i < paths.length; i += 200) {
         const filePath = { in: paths.slice(i, i + 200) };
         await client.photoFile.updateMany({
-          where: { filePath, missingSince: null },
+          where: { ...ownedFile(), filePath, missingSince: null },
           data: { missingSince: new Date() },
         });
         const rows = await client.photoFile.findMany({
-          where: { filePath, missingSince: { lte: cutoff } },
+          where: { ...ownedFile(), filePath, missingSince: { lte: cutoff } },
           select: { filePath: true },
         });
         confirmed.push(...rows.map((row) => row.filePath));
@@ -202,7 +236,11 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
     async previewCandidates(sourceIds, force) {
       const files = { AND: [await visibleFiles(client), { sourceId: { in: sourceIds } }] };
       return client.photo.findMany({
-        where: { PhotoFile: { some: files }, ...(!force && { previewVersion: { lt: 1 } }) },
+        where: {
+          libraryId: libraryId(),
+          PhotoFile: { some: files },
+          ...(!force && { previewVersion: { lt: 1 } }),
+        },
         orderBy: { id: 'asc' },
         select: {
           photoId: true,
@@ -214,12 +252,12 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
     async savePreviews(photoId, image) {
       const obsolete = await client.$transaction(async (tx) => {
         const old = await tx.photo.findUnique({
-          where: { photoId, hash: image.hash },
+          where: { libraryId: libraryId(), photoId, hash: image.hash },
           select: { Thumbnail: { select: { filePath: true } } },
         });
         if (!old) return null;
         await tx.photo.update({
-          where: { photoId },
+          where: { libraryId: libraryId(), photoId },
           data: {
             previewVersion: 1,
             previewRequestedAt: null,
@@ -232,13 +270,14 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
         ).map((t) => t.filePath);
       });
       if (!obsolete) return false;
-      await library.rememberThumbnails(obsolete);
+      await currentLibrary().rememberThumbnails(obsolete);
       return true;
     },
     async metadataCandidates(sourceIds, force) {
       const files = { AND: [await visibleFiles(client), { sourceId: { in: sourceIds } }] };
       return client.photo.findMany({
         where: {
+          libraryId: libraryId(),
           PhotoFile: { some: files },
           ...(!force && {
             OR: [{ Exif: null }, { Exif: { metadataVersion: { lt: EXIF_METADATA_VERSION } } }],
@@ -257,7 +296,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
         const dao = createDaos(tx);
         await dao.photo.lockByPhotoIds([photoId]);
         const photo = await tx.photo.findUnique({
-          where: { photoId },
+          where: { libraryId: libraryId(), photoId },
           select: { hash: true, Exif: { select: { metadataVersion: true } } },
         });
         if (
@@ -266,7 +305,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           (!force && (photo.Exif?.metadataVersion ?? 0) >= EXIF_METADATA_VERSION)
         )
           return false;
-        await tx.photo.update({ where: { photoId }, data: original });
+        await tx.photo.update({ where: { libraryId: libraryId(), photoId }, data: original });
         await dao.exif.upsertByPhotoId(photoId, exif);
         return true;
       });
@@ -276,7 +315,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
         client.$transaction(async (tx) => {
           const dao = createDaos(tx);
           const existing = await tx.photo.findUnique({
-            where: { hash: image.hash },
+            where: { libraryId_hash: { libraryId: libraryId(), hash: image.hash } },
             select: { photoId: true },
           });
           let photo = existing;
@@ -324,6 +363,9 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
       }
     },
     filesWithin: (sourceId) =>
-      client.photoFile.findMany({ where: { sourceId }, select: { filePath: true } }),
+      client.photoFile.findMany({
+        where: { ...ownedFile(), sourceId },
+        select: { filePath: true },
+      }),
   };
 }

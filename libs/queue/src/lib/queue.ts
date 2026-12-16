@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import {
   ingestionJobSchema,
+  libraryIdSchema,
   type IngestionJob,
   type IngestionQueue,
   type IngestionResult,
@@ -18,28 +19,63 @@ const queuePrefix = 'day-r';
 // The database owns progress. Redis only wakes the scanner, never stores face data.
 export function createFaceWorker(
   config: QueueConfig,
-  scan: () => Promise<void>,
+  scan: (libraryId: number) => Promise<void>,
+  discover: () => Promise<{ id: number }[]>,
   onError: (error: Error) => void,
 ) {
   const redis = connection(config, true, onError);
   const options = { connection: redis.client, prefix: queuePrefix };
   const queue = new Queue('photo-faces', options);
-  const worker = new Worker('photo-faces', scan, { ...options, concurrency: 1 });
+  const worker = new Worker<{ libraryId: number }>(
+    'photo-faces',
+    (job) => scan(libraryIdSchema.parse(job.data.libraryId)),
+    { ...options, concurrency: 1 },
+  );
   queue.on('error', onError);
   worker.on('error', onError);
   worker.on('failed', (_, error) => onError(error));
   const cleanup = { removeOnComplete: true, removeOnFail: 10 };
+  async function wake(libraryId: number) {
+    await queue.add(
+      'scan',
+      { libraryId: libraryIdSchema.parse(libraryId) },
+      {
+        ...cleanup,
+        deduplication: { id: `ingested-${libraryId}` },
+      },
+    );
+  }
+  let closed = false;
+  let timer: NodeJS.Timeout | undefined;
+  let pending: Promise<void> | undefined;
+  async function reconcile() {
+    try {
+      for (const { id } of await discover()) {
+        if (closed) return;
+        await wake(id);
+      }
+    } catch (error) {
+      onError(error instanceof Error ? error : new Error(String(error)));
+    }
+    if (!closed)
+      timer = setTimeout(() => {
+        pending = reconcile();
+      }, 5000);
+  }
   return {
     async ready() {
       await queue.setGlobalConcurrency(1);
-      await queue.upsertJobScheduler('reconcile', { every: 5000 }, { opts: cleanup });
+      // Stop the old installation-wide scheduler; only scoped jobs enter Redis.
+      await queue.removeJobScheduler('reconcile');
       await worker.waitUntilReady();
+      pending = reconcile();
     },
-    async wake() {
-      await queue.add('scan', {}, { ...cleanup, jobId: 'ingested' });
-    },
+    wake,
     async close() {
+      closed = true;
+      clearTimeout(timer);
       try {
+        await pending;
         await worker.close();
         await queue.close();
       } finally {

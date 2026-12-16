@@ -7,8 +7,10 @@ Use Node.js 26 or newer. The photo worker uses the native Temporal API.
 
 For a new installation, [initialize an empty MySQL 8.4 database](libs/db/README.md#initializing-a-new-database)
 with [schema.sql](libs/db/prisma/schema.sql), then generate Prisma Client.
-Do not import the snapshot into an existing library. See the
-[database upgrade notes](libs/db/README.md#content-sources) instead.
+The [library foundation](docs/product-specs/libraries.md) requires a fresh
+database. Do not import the snapshot over an existing installation. No
+in-place upgrade from the single-user schema is included. Authentication
+is planned, not active: keep Web and API on trusted local interfaces.
 
 ## API and shared DTOs
 

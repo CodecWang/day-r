@@ -1,4 +1,5 @@
 import { Prisma } from '../../../generated/prisma/client.js';
+import { libraryId } from '../scope.js';
 import { visiblePhotos } from '../visibility.js';
 import type { DaoClient } from './client.js';
 
@@ -6,9 +7,10 @@ export const tagSelect = { tagId: true, name: true } as const;
 
 function scope(where: Prisma.TagWhereInput, visible: Prisma.PhotoWhereInput) {
   const some = where.PhotoTag?.some;
-  if (!some) return where;
+  if (!some) return { ...where, libraryId: libraryId() };
   return {
     ...where,
+    libraryId: libraryId(),
     PhotoTag: { ...where.PhotoTag, some: { AND: [some, { Photo: visible }] } },
   };
 }
@@ -16,8 +18,9 @@ function scope(where: Prisma.TagWhereInput, visible: Prisma.PhotoWhereInput) {
 export function createTagDao(client: Pick<DaoClient, 'tag' | 'contentSource' | '$queryRaw'>) {
   return {
     async lockByTagIds(tagIds: string[]) {
+      if (!tagIds.length) return [];
       return client.$queryRaw<{ tagId: string }[]>(Prisma.sql`
-        SELECT tagId FROM Tag WHERE tagId IN (${Prisma.join(tagIds)})
+        SELECT tagId FROM Tag WHERE libraryId = ${libraryId()} AND tagId IN (${Prisma.join(tagIds)})
         ORDER BY tagId LOCK IN SHARE MODE
       `);
     },
@@ -40,14 +43,17 @@ export function createTagDao(client: Pick<DaoClient, 'tag' | 'contentSource' | '
         .slice(skip, skip + take);
       if (!albumId || !page.length) return page;
       const counts = await client.tag.findMany({
-        where: { tagId: { in: page.map(({ tagId }) => tagId) } },
+        where: { libraryId: libraryId(), tagId: { in: page.map(({ tagId }) => tagId) } },
         select: {
           tagId: true,
           _count: {
             select: {
               PhotoTag: {
                 where: {
-                  Photo: { AND: visible, AlbumPhoto: { some: { albumId } } },
+                  Photo: {
+                    AND: visible,
+                    AlbumPhoto: { some: { albumId, Album: { libraryId: libraryId() } } },
+                  },
                 },
               },
             },
@@ -58,17 +64,20 @@ export function createTagDao(client: Pick<DaoClient, 'tag' | 'contentSource' | '
       return page.map((tag) => ({ ...tag, _count: byId.get(tag.tagId) ?? { PhotoTag: 0 } }));
     },
     create(tagId: string, name: string, normalizedName: string) {
-      return client.tag.create({ data: { tagId, name, normalizedName }, select: tagSelect });
+      return client.tag.create({
+        data: { libraryId: libraryId(), tagId, name, normalizedName },
+        select: tagSelect,
+      });
     },
     update(tagId: string, name: string, normalizedName: string) {
       return client.tag.update({
-        where: { tagId },
+        where: { tagId, libraryId: libraryId() },
         data: { name, normalizedName, updatedAt: new Date() },
         select: tagSelect,
       });
     },
     delete(tagId: string) {
-      return client.tag.delete({ where: { tagId }, select: tagSelect });
+      return client.tag.delete({ where: { tagId, libraryId: libraryId() }, select: tagSelect });
     },
   };
 }
