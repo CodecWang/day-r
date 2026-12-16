@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import budgets from './budgets.json' with { type: 'json' };
-import { compare } from './compare.mjs';
+import { compare, summary } from './compare.mjs';
 import { contracts } from './contracts.mjs';
 
 const baseSha = 'a'.repeat(40);
@@ -47,6 +47,15 @@ test('absolute ceilings catch gradual growth and cannot downgrade a failure', ()
   assert.equal(run({ pages }, { policy: true }).level, 'FAIL');
 });
 
+test('the report explains approval before listing warnings, metrics and passed contracts', () => {
+  const report = run({ js: [base.js[0] + 25 * 1024, base.js[1]], css: [23 * 1024] });
+  const markdown = summary(report);
+  assert.match(markdown, /REVIEW.*JS: \+25\.00 KiB \(threshold 20 KiB\)/);
+  assert.match(markdown, /WARN.*CSS: \+3\.00 KiB \(threshold 2 KiB\)/);
+  assert(markdown.indexOf('JS: +25') < markdown.indexOf('| Gzip KiB'));
+  assert(markdown.includes(Object.keys(passed)[0]));
+});
+
 test('small routes use a noise floor before relative regression checks', () => {
   const small = { ...base, pages: { ...base.pages, '/photos': 40 * 1024 } };
   for (const [delta, level] of [
@@ -60,10 +69,9 @@ test('small routes use a noise floor before relative regression checks', () => {
       contracts: passed,
       pages: { ...small.pages, '/photos': (40 + delta) * 1024 },
     };
-    assert.equal(
-      compare(small, candidate, baseSha, mergeSha, { assets: [], dependencies: [] }).level,
-      level,
-    );
+    const result = compare(small, candidate, baseSha, mergeSha, { assets: [], dependencies: [] });
+    assert.equal(result.level, level);
+    if (delta === 3) assert.match(summary(result), /photos: \+7\.50% \(threshold 5%\)/);
   }
 });
 
