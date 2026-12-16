@@ -2,6 +2,7 @@ import './global.css';
 import { Metadata } from 'next';
 
 import { Providers } from '@/components/providers';
+import { SessionGate } from '@/components/session';
 import { Shell } from '@/components/shell';
 import { defaultLocale } from '@/i18n/config';
 
@@ -15,7 +16,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang={defaultLocale} suppressHydrationWarning>
       <body>
         <Providers>
-          <Shell>{children}</Shell>
+          <SessionGate>
+            <Shell>{children}</Shell>
+          </SessionGate>
         </Providers>
       </body>
     </html>

@@ -202,7 +202,7 @@ export function createIngestionService(
           tag = `"${version}-${info.size}-${info.mtimeNs}-${info.ctimeNs}"`;
         }
         const etag = immutable ? tag : `W/${tag}`;
-        const cache = { etag, immutableVersion: immutable ? version : undefined };
+        const cache = { etag };
         if (
           ifNoneMatch?.trim() === '*' ||
           ifNoneMatch?.split(',').some((candidate) => candidate.trim().replace(/^W\//, '') === tag)

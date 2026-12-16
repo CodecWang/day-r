@@ -278,9 +278,10 @@ root, but remains excluded from browsing and scanning.
 Deployment configuration is not editable through settings; changing mounts or
 roots requires restarting both backend processes.
 
-This application currently has no authentication. These endpoints reveal NAS
-directory names; expose them only to a trusted local network/interface until
-authentication and authorization are added.
+These endpoints reveal NAS directory names and require an authenticated
+system administrator with library membership. Keep the API private. Protect
+`APP_DATA_ROOT/auth.secret` (the default generated cookie signing key) from
+other users and do not expose application data as a content source.
 
 ## Photo previews and rescan rollout
 
@@ -343,15 +344,13 @@ not the legacy-asset compatibility mechanism.
 
 ### Preview HTTP caching
 
-Use the `type` and `version` advertised together by the API. For matching
-content-addressed previews the response is `private, max-age=86400, immutable`.
-Without `v`, with a stale `v`, or without a content-addressed filename, the
-response is `private, no-cache`. Clients can send `If-None-Match` with the
-previous `ETag`; a valid match returns 304 without image bytes. API errors use
-`no-store`. Reverse proxies must preserve these headers and query strings and
-must not enable shared caching. Disabling a source stops new API reads, **not**
-reuse of already fresh private copies for up to 24 hours. See
-[ADR 0004](architecture/decisions/0004-private-preview-cache.md) for the trade-off.
+Use the `type` and `version` advertised together by the API. All previews
+now require session and visibility checks even for matching versions.
+The API sends `private, no-cache` and honors `If-None-Match` with a 304
+after authorization. Errors use `no-store`. The Web proxy uses the stricter
+`private, no-store`. Never enable shared caching. Clear browser data on
+shared devices when upgrading: previously fresh responses from Phase 1
+may still be cached for up to 24 hours.
 
 For rationale and measurements, see
 [ADR 0001](./architecture/decisions/0001-use-avif-for-photo-previews.md),

@@ -24,6 +24,7 @@ import {
 } from '@day-r/dto';
 import { getAppDataPaths, resolveWithin, type IngestionJob } from '@day-r/queue';
 
+import type { Database } from '../database.ts';
 import { BadRequestError, errorResponses } from '../http-errors.ts';
 import type { IngestionOptions, IngestionService } from '../services/ingestion.ts';
 
@@ -31,14 +32,15 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
   service: IngestionService;
   listen?: IngestionOptions['listen'];
   mediaRoot: string;
-}> = async (api, { service, mediaRoot, listen }) => {
+  membership: Database['membership'];
+}> = async (api, { service, mediaRoot, listen, membership }) => {
   const paths = getAppDataPaths(mediaRoot);
   await mkdir(paths.uploads, { recursive: true });
   const streams = new Set<ServerResponse>();
   api.addHook('preClose', async () => {
     for (const stream of streams) stream.end();
   });
-  api.get('/tasks/events', async (_, reply) => {
+  api.get('/tasks/events', async (request, reply) => {
     if (!listen) return reply.code(503).send();
     reply.hijack();
     const stream = reply.raw;
@@ -54,7 +56,18 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
     const unsubscribe = listen((connected) =>
       send(`data: ${connected ? 'changed' : 'offline'}\n\n`),
     );
-    const heartbeat = setInterval(() => send(': heartbeat\n\n'), 15000);
+    const heartbeat = setInterval(() => {
+      void membership(request).then(
+        (member) => {
+          if (!member || member === 'forbidden') stream.end();
+          else if (!stream.writableEnded) send(': heartbeat\n\n');
+        },
+        (error: unknown) => {
+          request.log.error({ err: error }, 'Session check failed');
+          stream.end();
+        },
+      );
+    }, 15000);
     stream.once('close', () => {
       clearInterval(heartbeat);
       unsubscribe();
@@ -216,13 +229,7 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
         request.query.type,
         request.headers['if-none-match'],
       );
-      const immutable = preview.immutableVersion && request.query.v === preview.immutableVersion;
-      reply
-        .header('ETag', preview.etag)
-        .header(
-          'Cache-Control',
-          immutable ? 'private, max-age=86400, immutable' : 'private, no-cache',
-        );
+      reply.header('ETag', preview.etag).header('Cache-Control', 'private, no-cache');
       if (!('stream' in preview)) return reply.code(304).send(undefined);
       return reply.type('image/avif').send(preview.stream);
     },

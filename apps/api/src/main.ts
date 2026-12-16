@@ -13,6 +13,7 @@ import {
 } from '@day-r/queue';
 
 import { app } from './app/app.ts';
+import { installAuth } from './app/auth.ts';
 import { createDatabase } from './app/database.ts';
 
 async function main() {
@@ -57,8 +58,9 @@ async function main() {
     await queue.ready();
     void publisher.ready().catch(onEventError);
     void subscriber.ready().catch(onEventError);
+    const membership = await installAuth(server, prisma, config.storage.appDataRoot);
     await server.register(app, {
-      database: createDatabase(prisma),
+      database: createDatabase(prisma, membership),
       storage: config.storage,
       ingestion: {
         queue,

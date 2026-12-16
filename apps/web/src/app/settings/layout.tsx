@@ -10,6 +10,7 @@ import {
   PanelLeftOpen,
   ListTodo,
   Tags,
+  UserRound,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -18,20 +19,35 @@ import { useState } from 'react';
 
 import { IconButton } from '@/components/icon-button';
 import { PageHeader } from '@/components/page-header';
+import { useSession } from '@/components/session';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+
+import { SignOutButton } from './sign-out-button';
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   const t = useTranslations();
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const { user } = useSession();
+
+  function allowed(path: string) {
+    if (path === '/settings/sources') return user.systemAdmin;
+    if (path === '/settings/people') return user.role === 'OWNER';
+    if (path === '/settings/tags') return user.role !== 'VIEWER';
+    return true;
+  }
 
   const isIndex = pathname === '/settings';
   const isTaskDetail = pathname.startsWith('/settings/tasks/');
   const groups = [
     {
       label: 'settingsPersonal',
-      items: [{ title: 'interfacePreferences', href: '/settings/appearance', icon: Palette }],
+      items: [
+        { title: 'interfacePreferences', href: '/settings/appearance', icon: Palette },
+        { title: 'auth.account', href: '/settings/account', icon: UserRound },
+      ],
     },
     {
       label: 'settingsLibrary',
@@ -62,42 +78,52 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
             >
               {t(label)}
             </h2>
-            {items.map(({ title, href, icon: Icon }) => {
-              const active =
-                pathname === href ||
-                pathname.startsWith(`${href}/`) ||
-                (desktop && isIndex && title === 'interfacePreferences');
-              const link = (
-                <Link href={href} aria-current={active ? 'page' : undefined}>
-                  <Icon data-icon="inline-start" aria-hidden="true" />
-                  {!compact && t(title)}
-                  {!desktop && (
-                    <ChevronRight data-icon="inline-end" aria-hidden="true" className="ml-auto" />
-                  )}
-                </Link>
-              );
-              return compact ? (
-                <IconButton
-                  key={href}
-                  asChild
-                  label={t(title)}
-                  variant={active ? 'secondary' : 'ghost'}
-                >
-                  {link}
-                </IconButton>
-              ) : (
-                <Button
-                  key={href}
-                  asChild
-                  variant={active ? 'secondary' : 'ghost'}
-                  className="h-auto min-h-11 justify-start rounded-full whitespace-normal"
-                >
-                  {link}
-                </Button>
-              );
-            })}
+            {items
+              .filter(({ href }) => allowed(href))
+              .map(({ title, href, icon: Icon }) => {
+                const active =
+                  pathname === href ||
+                  pathname.startsWith(`${href}/`) ||
+                  (desktop && isIndex && title === 'interfacePreferences');
+                const link = (
+                  <Link href={href} aria-current={active ? 'page' : undefined}>
+                    <Icon data-icon="inline-start" aria-hidden="true" />
+                    {!compact && t(title)}
+                    {!desktop && (
+                      <ChevronRight data-icon="inline-end" aria-hidden="true" className="ml-auto" />
+                    )}
+                  </Link>
+                );
+                return compact ? (
+                  <IconButton
+                    key={href}
+                    asChild
+                    label={t(title)}
+                    variant={active ? 'secondary' : 'ghost'}
+                  >
+                    {link}
+                  </IconButton>
+                ) : (
+                  <Button
+                    key={href}
+                    asChild
+                    variant={active ? 'secondary' : 'ghost'}
+                    className="h-auto min-h-11 justify-start rounded-full whitespace-normal"
+                  >
+                    {link}
+                  </Button>
+                );
+              })}
           </section>
         ))}
+        {pathname !== '/settings/account' && (
+          <div className="flex flex-col gap-1">
+            {!compact && (
+              <span className="truncate px-3 text-sm text-muted-foreground">{user.username}</span>
+            )}
+            <SignOutButton compact={compact} />
+          </div>
+        )}
       </nav>
     );
   }
@@ -131,7 +157,9 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
           {navigation(collapsed, true)}
         </aside>
         {isIndex && <div className="min-w-0 flex-1 sm:hidden">{navigation(false, false)}</div>}
-        <div className={cn('min-w-0 flex-1', isIndex && 'hidden sm:block')}>{children}</div>
+        <div className={cn('min-w-0 flex-1', isIndex && 'hidden sm:block')}>
+          {allowed(pathname) ? children : <Alert>{t('errors.denied')}</Alert>}
+        </div>
       </div>
     </>
   );

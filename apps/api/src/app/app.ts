@@ -2,11 +2,12 @@ import multipart from '@fastify/multipart';
 import type { FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 
-import { withMember } from '@day-r/db';
+import { currentMember, withMember } from '@day-r/db';
 import { getAppDataPaths, type StorageConfig } from '@day-r/queue';
 
 import type { Database } from './database.ts';
 import { installErrorHandler } from './http-errors.ts';
+import { permitted } from './permissions.ts';
 import { albumRoutes } from './routes/album.ts';
 import { contentSourceRoutes } from './routes/content-sources.ts';
 import { ingestionRoutes } from './routes/ingestion.ts';
@@ -34,9 +35,27 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
   fastify.setValidatorCompiler(validatorCompiler);
   fastify.setSerializerCompiler(serializerCompiler);
   installErrorHandler(fastify);
-  fastify.addHook('onRequest', (request, _reply, done) => {
+  fastify.addHook('onRequest', (request, reply, done) => {
     if (request.routeOptions.url === '/health') return done();
-    void options.database.membership().then((member) => withMember(member, done), done);
+    void options.database.membership(request).then((member) => {
+      if (!member) {
+        reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: 'Sign in required' } });
+        return;
+      }
+      if (member === 'forbidden') {
+        reply
+          .code(403)
+          .send({ error: { code: 'FORBIDDEN', message: 'Library membership required' } });
+        return;
+      }
+      withMember(member, done);
+    }, done);
+  });
+  fastify.addHook('preHandler', async (request, reply) => {
+    const route = request.routeOptions.url;
+    if (!route || route === '/health') return;
+    if (!permitted(currentMember(), request.method, route, request.body))
+      return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Permission denied' } });
   });
   await fastify.register(peopleRoutes, {
     prefix: '/api/v1/people',
@@ -82,6 +101,7 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
       ),
       mediaRoot: paths.root,
       listen: options.ingestion.listen,
+      membership: options.database.membership,
     });
   }
 }

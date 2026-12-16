@@ -16,6 +16,7 @@ import { SelectField } from '@/components/form-controls';
 import { InfiniteScroll } from '@/components/infinite-scroll';
 import { AlbumGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
+import { useSession } from '@/components/session';
 import { ActionToolbar } from '@/components/ui/action-toolbar';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -152,6 +153,7 @@ function AlbumGrid({
 
 export default function AlbumsPage() {
   const createShortcut = useButtonShortcut('page', 'n');
+  const canEdit = useSession().user.role !== 'VIEWER';
   const t = useTranslations();
   const groupBy = useAppStore((state) => state.albumGroupBy);
   const collapsedYears = useAppStore((state) => state.collapsedAlbumYears);
@@ -166,7 +168,7 @@ export default function AlbumsPage() {
     <div className="empty-page">
       <PageHeader photoScrim title={t('albums')}>
         <ActionToolbar className="gap-1" disabled={query.isPending}>
-          <AlbumTitleDialog triggerProps={createShortcut} />
+          {canEdit && <AlbumTitleDialog triggerProps={createShortcut} />}
           <SelectField
             hideLabel
             label={t('groupAlbums')}
@@ -202,7 +204,7 @@ export default function AlbumsPage() {
             title={t('emptyAlbums')}
             description={t('emptyAlbumsHint')}
           >
-            <AlbumTitleDialog morphFrom="shell" triggerVariant="default" />
+            {canEdit && <AlbumTitleDialog morphFrom="shell" triggerVariant="default" />}
           </EmptyState>
         )}
         {query.data && (

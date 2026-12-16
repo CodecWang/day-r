@@ -58,6 +58,55 @@ export class ApiError extends Error {
 
 export class NetworkError extends Error {}
 
+export const sessionExpiredEvent = 'dayr:session-expired';
+
+export type SessionUser = {
+  username: string;
+  role: 'OWNER' | 'EDITOR' | 'VIEWER';
+  systemAdmin: boolean;
+};
+
+export type Session =
+  | { setupRequired: boolean; user: null; expiresAt: null }
+  | { setupRequired: false; user: SessionUser; expiresAt: string };
+
+const sessionSchema = {
+  parse(value: unknown): Session {
+    const invalid = new Error('Invalid session');
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      !('user' in value) ||
+      !('expiresAt' in value) ||
+      !('setupRequired' in value)
+    )
+      throw invalid;
+    const { user, setupRequired, expiresAt } = value;
+    if (user === null && expiresAt === null && typeof setupRequired === 'boolean') {
+      return { user, setupRequired, expiresAt };
+    }
+    if (
+      setupRequired !== false ||
+      typeof expiresAt !== 'string' ||
+      !Number.isFinite(Date.parse(expiresAt)) ||
+      !user ||
+      typeof user !== 'object' ||
+      !('username' in user) ||
+      typeof user.username !== 'string' ||
+      !('role' in user) ||
+      (user.role !== 'OWNER' && user.role !== 'EDITOR' && user.role !== 'VIEWER') ||
+      !('systemAdmin' in user) ||
+      typeof user.systemAdmin !== 'boolean'
+    )
+      throw invalid;
+    return {
+      setupRequired,
+      expiresAt,
+      user: { username: user.username, role: user.role, systemAdmin: user.systemAdmin },
+    };
+  },
+};
+
 export async function request<T>(
   path: string,
   schema: { parse: (value: unknown) => T },
@@ -70,6 +119,7 @@ export async function request<T>(
         ? { 'Content-Type': 'application/json' }
         : {}),
       ...init?.headers,
+      ...(init?.method && init.method.toUpperCase() !== 'GET' ? { 'X-DayR-Request': '1' } : {}),
     },
   }).catch((error: unknown) => {
     if (error instanceof TypeError && !init?.signal?.aborted) {
@@ -79,6 +129,9 @@ export async function request<T>(
   });
 
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/auth/') && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(sessionExpiredEvent));
+    }
     const body: unknown = await response.json().catch(() => null);
     const details =
       body &&
@@ -97,7 +150,7 @@ export async function request<T>(
     throw new ApiError(response.status, message || `HTTP ${response.status}`, code);
   }
 
-  return schema.parse(await response.json());
+  return schema.parse(response.status === 204 ? undefined : await response.json());
 }
 
 const json = (method: string, body: unknown): RequestInit => ({
@@ -123,6 +176,17 @@ export const thumbnailUrl = (id: string, thumbnail: Pick<ThumbnailDto, 'type' | 
   })}`;
 
 export const api = {
+  session: (signal?: AbortSignal) =>
+    request('/auth/session', sessionSchema, { signal, cache: 'no-store' }),
+  signIn: (credentials: { username: string; password: string; code?: string }) =>
+    request(
+      credentials.code === undefined ? '/auth/login' : '/auth/setup',
+      sessionSchema,
+      json('POST', credentials),
+    ),
+  logout: () => request('/auth/logout', { parse: () => undefined }, { method: 'POST' }),
+  changePassword: (body: { currentPassword: string; newPassword: string }) =>
+    request('/auth/change-password', { parse: () => undefined }, json('POST', body)),
   faceSettings: (signal?: AbortSignal) =>
     request('/people/settings', faceSettingsSchema, { signal }),
   changeFaceSettings: (body: FaceAction) =>

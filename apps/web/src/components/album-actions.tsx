@@ -11,9 +11,11 @@ import type { AlbumDto } from '@day-r/dto';
 import { AlbumTitleDialog, ConfirmDialog } from './album-dialogs';
 import { IconButton } from './icon-button';
 import { ActionIcon } from './loading';
+import { useSession } from './session';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -34,6 +36,7 @@ export function AlbumActions({
 }) {
   const t = useTranslations();
   const notify = useNotify();
+  const canEdit = useSession().user.role !== 'VIEWER';
   const pinId = `pin:${album.albumId}`;
   const featureId = `feature:${album.albumId}`;
   const coverId = `cover:${album.albumId}`;
@@ -65,53 +68,59 @@ export function AlbumActions({
             if (dialog) event.preventDefault();
           }}
         >
-          <DropdownMenuItem
-            disabled={pin.isPending}
-            onSelect={() =>
-              pin.mutate(!album.pinned, {
-                onError: (error) => notify.error(pinId, t('errors.pin'), error),
-                onSuccess: () => notify.dismiss(pinId),
-              })
-            }
-          >
-            {album.pinned ? <PinOff /> : <Pin />}
-            {t(album.pinned ? 'unpin' : 'pin')}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={feature.isPending}
-            onSelect={() =>
-              feature.mutate(!album.featured, {
-                onError: (error) => notify.error(featureId, t('errors.feature'), error),
-                onSuccess: () => notify.dismiss(featureId),
-              })
-            }
-          >
-            {album.featured ? <StarOff /> : <Star />}
-            {t(album.featured ? 'unfeatureAlbum' : 'featureAlbum')}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setDialog('edit')}>
-            <Pencil />
-            {t('editAlbum')}
-          </DropdownMenuItem>
-          {album.coverId && (
+          <DropdownMenuGroup>
             <DropdownMenuItem
-              disabled={cover.isPending}
+              disabled={pin.isPending}
               onSelect={() =>
-                cover.mutate(undefined, {
-                  onError: (error) => notify.error(coverId, t('errors.cover'), error),
-                  onSuccess: () => notify.dismiss(coverId),
+                pin.mutate(!album.pinned, {
+                  onError: (error) => notify.error(pinId, t('errors.pin'), error),
+                  onSuccess: () => notify.dismiss(pinId),
                 })
               }
             >
-              <ImageOff />
-              {t('clearCover')}
+              {album.pinned ? <PinOff /> : <Pin />}
+              {t(album.pinned ? 'unpin' : 'pin')}
             </DropdownMenuItem>
+          </DropdownMenuGroup>
+          {canEdit && (
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                disabled={feature.isPending}
+                onSelect={() =>
+                  feature.mutate(!album.featured, {
+                    onError: (error) => notify.error(featureId, t('errors.feature'), error),
+                    onSuccess: () => notify.dismiss(featureId),
+                  })
+                }
+              >
+                {album.featured ? <StarOff /> : <Star />}
+                {t(album.featured ? 'unfeatureAlbum' : 'featureAlbum')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDialog('edit')}>
+                <Pencil />
+                {t('editAlbum')}
+              </DropdownMenuItem>
+              {album.coverId && (
+                <DropdownMenuItem
+                  disabled={cover.isPending}
+                  onSelect={() =>
+                    cover.mutate(undefined, {
+                      onError: (error) => notify.error(coverId, t('errors.cover'), error),
+                      onSuccess: () => notify.dismiss(coverId),
+                    })
+                  }
+                >
+                  <ImageOff />
+                  {t('clearCover')}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}>
+                <Trash2 />
+                {t('delete')}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}>
-            <Trash2 />
-            {t('delete')}
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {dialog === 'edit' && (

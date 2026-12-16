@@ -27,8 +27,15 @@ streams them to `API_ORIGIN`, or `http://127.0.0.1:${API_PORT}` when it is unset
 into rewrites, so changing deployment ports requires restarting, not rebuilding.
 Requests, multipart uploads and thumbnail responses remain streamed; upstream
 statuses are preserved and connection failures return a logged 502.
-The API has no authentication yet: keep **both** the web
-server and API on a trusted network. Production also needs a running API/worker,
+On first use, run `pnpm auth:setup` on the server, enter the one-time setup
+code and choose administrator credentials. After setup, sign in with a
+username and password. Sign out in Settings or open **Settings → Account** to
+review your role and change your password. Choose a different password of
+12–128 characters. Changing it signs you out on all devices, including this one.
+The browser restores sessions using an HTTP-only cookie, not a token
+stored in JavaScript. Use HTTPS in production. Forward `Origin`, cookies,
+`Set-Cookie` and `X-DayR-Request` through any additional reverse proxy, and
+never cache `/api/v1` responses. Production also needs a running API/worker,
 and reverse-proxy body-size/time limits appropriate for uploads (up to 10 files,
 50 MiB each).
 
@@ -136,7 +143,9 @@ comes into view (with viewport prefetching). Loaded items remain visible if the
 next page fails; automatic loading pauses until the user explicitly retries.
 
 Zustand owns selection (scoped to the current album/library), display preferences,
-language and tracked task IDs. Only preferences/task IDs persist in localStorage.
+language, recent searches and task notifications. Preferences persist in
+localStorage. Signing out or reaching session expiry clears private data,
+including saved searches and task notifications, but retains display settings.
 `next-themes` owns theme persistence/system detection.
 
 The UI follows the reference app's active full-width layout: a compact sticky

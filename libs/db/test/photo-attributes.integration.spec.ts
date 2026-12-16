@@ -43,7 +43,8 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
       })),
     });
   });
-  aroundEach(async (run) => withMember(await resolveMembership(client), run));
+  const owner = { userId: 1, libraryId: 1 };
+  aroundEach(async (run) => withMember(await resolveMembership(client, owner), run));
   beforeEach(async () => {
     await client.photoTag.deleteMany({ where: { photoId: { in: ids } } });
     await client.photoRating.deleteMany({ where: { photoId: { in: ids } } });
@@ -68,14 +69,14 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
   });
 
   it('keeps shared album pins and photo ratings personal across concurrent requests', async () => {
-    const { libraryId } = await resolveMembership(client);
+    const { libraryId } = owner;
     const user = await client.user.create({
       data: { name: 'Second member', Memberships: { create: { libraryId, role: 'EDITOR' } } },
     });
     const albumId = 'attrpin1';
     const dao = createDaos(client);
     try {
-      const first = await resolveMembership(client);
+      const first = await resolveMembership(client, owner);
       const second = await resolveMembership(client, { libraryId, userId: user.id });
       await dao.album.create({ albumId, title: 'Shared' });
       await withMember(first, () => dao.album.update(albumId, { pinned: true }));

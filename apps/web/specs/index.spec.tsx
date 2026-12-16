@@ -18,7 +18,14 @@ import {
   usePhotoFilters,
 } from '../src/hooks/use-photo-filters';
 import { messages } from '../src/i18n/config';
-import { ApiError, api, mergePhotoPages, nextPageOffset, request } from '../src/lib/api';
+import {
+  ApiError,
+  api,
+  mergePhotoPages,
+  nextPageOffset,
+  request,
+  sessionExpiredEvent,
+} from '../src/lib/api';
 import { canIgnoreDirectory, relativeDirectory } from '../src/lib/content-sources';
 import { elapsedTime, timestampFormatter } from '../src/lib/date-time';
 import { formatExposureTime } from '../src/lib/exposure';
@@ -650,6 +657,26 @@ describe('task progress and unread results', () => {
 });
 
 describe('deployment ports and runtime API proxy', () => {
+  it('preserves authentication headers and forbids storing session responses', async () => {
+    vi.stubEnv('API_ORIGIN', 'http://api.internal:8080');
+    const cookie = 'session=example; HttpOnly; Path=/; SameSite=Lax';
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response(null, { status: 204, headers: { 'Set-Cookie': cookie } }));
+    vi.stubGlobal('fetch', fetch);
+    const headers = { Cookie: 'session=old', Origin: 'http://web.local', 'X-DayR-Request': '1' };
+    const response = await proxyPost(
+      new Request('http://web.local/api/v1/auth/logout', {
+        method: 'POST',
+        headers,
+      }),
+    );
+    const forwarded = new Headers(fetch.mock.calls[0][1]?.headers);
+    for (const [name, value] of Object.entries(headers)) expect(forwarded.get(name)).toBe(value);
+    expect(response.headers.get('set-cookie')).toBe(cookie);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
   it('keeps web and API ports independent of the generic PORT variable', () => {
     const env = { WEB_PORT: '22124', API_PORT: '22125', PORT: '9000' };
     expect(getWebPort(env)).toBe(22124);
@@ -743,7 +770,7 @@ describe('deployment ports and runtime API proxy', () => {
     );
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([0, 1, 2, 255]));
     expect(response.headers.get('content-type')).toBe('image/avif');
-    expect(response.headers.get('cache-control')).toBe('public, max-age=60');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.has('content-length')).toBe(false);
     expect(response.headers.has('content-encoding')).toBe(false);
   });
@@ -768,7 +795,7 @@ describe('deployment ports and runtime API proxy', () => {
     expect(response.status).toBe(304);
     expect(response.body).toBeNull();
     expect(response.headers.get('etag')).toBe(etag);
-    expect(response.headers.get('cache-control')).toBe(cache);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
   });
 
   it('reports unreachable API servers explicitly instead of returning success', async () => {
@@ -837,6 +864,30 @@ describe('API contracts', () => {
     },
   );
 
+  it('signals private 401 responses, not rejected credentials or denied actions', async () => {
+    const expired = vi.fn<() => void>();
+    window.addEventListener(sessionExpiredEvent, expired);
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValueOnce(new Response(null, { status: 401 }))
+          .mockResolvedValueOnce(new Response(null, { status: 403 }))
+          .mockResolvedValueOnce(new Response(null, { status: 401 })),
+      );
+      await expect(
+        api.signIn({ username: 'user', password: 'invalid password' }),
+      ).rejects.toBeInstanceOf(ApiError);
+      await expect(api.scan()).rejects.toBeInstanceOf(ApiError);
+      expect(expired).not.toHaveBeenCalled();
+      await expect(api.photo('photo001')).rejects.toBeInstanceOf(ApiError);
+      expect(expired).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener(sessionExpiredEvent, expired);
+    }
+  });
+
   it('keeps multipart boundaries browser-managed and does not retry mutations', async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
@@ -848,7 +899,7 @@ describe('API contracts', () => {
     expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/v1/photos/upload', {
       method: 'POST',
       body: form,
-      headers: {},
+      headers: { 'X-DayR-Request': '1' },
     });
   });
 
@@ -911,7 +962,10 @@ describe('API contracts', () => {
       expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/v1/photos/scan', {
         method: 'POST',
         ...(photoDirs ? { body: JSON.stringify({ photoDirs }) } : {}),
-        headers: photoDirs ? { 'Content-Type': 'application/json' } : {},
+        headers: {
+          'X-DayR-Request': '1',
+          ...(photoDirs && { 'Content-Type': 'application/json' }),
+        },
       });
     },
   );

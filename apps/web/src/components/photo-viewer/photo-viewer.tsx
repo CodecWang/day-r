@@ -36,6 +36,7 @@ import { SectionSkeleton } from '../loading';
 import { PhotoPeople } from '../person-actions';
 import { PhotoAttributes } from '../photo-attributes';
 import { ResponsiveSidePanel, useSidePanelDesktop } from '../responsive-side-panel';
+import { useSession } from '../session';
 import { ShortcutHelp } from '../shortcut-help';
 import { ActionToolbar } from '../ui/action-toolbar';
 import { Alert } from '../ui/alert';
@@ -198,6 +199,7 @@ export function PhotoViewer({
     }
     return `${format.number(bytes, { maximumFractionDigits: 2 })} ${units[index]}`;
   };
+  const canEdit = useSession().user.role !== 'VIEWER';
   const material = useAppStore((state) => state.material);
   const setViewerActive = useAppStore((state) => state.setViewerActive);
   useLayoutEffect(() => {
@@ -490,7 +492,8 @@ export function PhotoViewer({
       }
       return true;
     },
-    () => !actionsDisabled && !query.isError && !attributesPending && !tagTrigger?.disabled,
+    () =>
+      canEdit && !actionsDisabled && !query.isError && !attributesPending && !tagTrigger?.disabled,
   );
   useEffect(() => {
     if (!showDetails || pendingTagsRef.current !== displayedId) pendingTagsRef.current = null;
@@ -656,23 +659,27 @@ export function PhotoViewer({
                     <ArrowLeft />
                   </IconButton>
                   <ActionToolbar disabled={actionsDisabled}>
-                    <AddToAlbumDialog
-                      triggerProps={albumShortcut}
-                      photoIds={[displayedId]}
-                      onDone={() => undefined}
-                      iconOnly
-                      alignToolbar={detailsDesktop}
-                    />
-                    <ConfirmDialog
-                      triggerProps={deleteShortcut}
-                      label={t('delete')}
-                      description={t('deletePhotosHint')}
-                      action={() => api.deletePhotos([displayedId])}
-                      onDone={close}
-                      icon={<Trash2 />}
-                      iconOnly
-                      alignToolbar={detailsDesktop}
-                    />
+                    {canEdit && (
+                      <>
+                        <AddToAlbumDialog
+                          triggerProps={albumShortcut}
+                          photoIds={[displayedId]}
+                          onDone={() => undefined}
+                          iconOnly
+                          alignToolbar={detailsDesktop}
+                        />
+                        <ConfirmDialog
+                          triggerProps={deleteShortcut}
+                          label={t('delete')}
+                          description={t('deletePhotosHint')}
+                          action={() => api.deletePhotos([displayedId])}
+                          onDone={close}
+                          icon={<Trash2 />}
+                          iconOnly
+                          alignToolbar={detailsDesktop}
+                        />
+                      </>
+                    )}
                     <IconButton
                       ref={detailsTriggerRef}
                       {...detailsShortcut}

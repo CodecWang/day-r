@@ -21,6 +21,76 @@ model User {
   Memberships LibraryMember[]
   Ratings     PhotoRating[]
   Pins        AlbumPin[]
+  Identity    AuthUser?
+  Setup       AdminSetup?
+}
+
+model AdminSetup {
+  userId    Int      @id
+  digest    String   @db.Char(64)
+  expiresAt DateTime
+  User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuthUser {
+  id              String    @id
+  appUserId       Int       @unique
+  appUser         User      @relation(fields: [appUserId], references: [id], onDelete: Cascade)
+  username        String    @unique @db.VarChar(32)
+  displayUsername String    @db.VarChar(32)
+  name            String
+  email           String    @unique
+  emailVerified   Boolean   @default(false)
+  image           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  sessions        Session[]
+  accounts        Account[]
+}
+
+model Session {
+  id        String   @id
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?  @db.Text
+  userId    String
+  user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  providerId            String    @db.VarChar(64)
+  accountId             String
+  userId                String
+  user                  AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  password              String?   @db.Text
+  accessToken           String?   @db.Text
+  refreshToken          String?   @db.Text
+  idToken               String?   @db.Text
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String   @db.Text
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
 }
 
 model Library {

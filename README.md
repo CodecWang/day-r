@@ -9,8 +9,8 @@ For a new installation, [initialize an empty MySQL 8.4 database](libs/db/README.
 with [schema.sql](libs/db/prisma/schema.sql), then generate Prisma Client.
 The [library foundation](docs/product-specs/libraries.md) requires a fresh
 database. Do not import the snapshot over an existing installation. No
-in-place upgrade from the single-user schema is included. Authentication
-is planned, not active: keep Web and API on trusted local interfaces.
+in-place upgrade from the single-user schema is included. For a Phase 1
+library, use the [additive authentication upgrade](libs/db/README.md#phase-2-upgrade).
 
 ## API and shared DTOs
 
@@ -47,6 +47,33 @@ The Web API proxy follows `API_PORT` at runtime without rebuilding Web.
 For an API on another host/container, set server-only `API_ORIGIN` explicitly.
 Only Web needs to be exposed to browsers; keep API, MySQL and Redis on a
 trusted/private network.
+
+## First sign-in
+
+Run `pnpm auth:setup` locally from the repository root against the configured
+database. Enter the single-use code in Web within 15 minutes and choose a
+username and password. Running the command again replaces an unused code;
+it cannot reset a claimed account. No email or public registration is needed.
+
+For non-local deployment set `BETTER_AUTH_URL` to the exact public HTTPS
+origin of Web, not the internal API URL. Keep the signing key private and
+persistent; see [authentication settings](apps/api/README.md#authentication).
+
+## Password changes and administrator recovery
+
+If you know the current password, use **Settings → Account** to change it.
+All devices, including the current one, must sign in again.
+
+If locked out, run `pnpm auth:reset` from the server's repository root.
+Check the database and administrator shown before typing `RESET`. This
+revokes the default administrator's logins and prints a new 15-minute
+setup code. Reload Web and claim the account with the new code. If the
+code expires, run `pnpm auth:setup` again. Keep both commands and their
+output private; anyone with the code can claim the administrator.
+
+Recovery preserves the application user, memberships, sources, albums,
+ratings and pins. **Do not clear MySQL to reset a password.** Emptying the
+tables also removes the bootstrap user and library required by setup.
 
 <a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
 

@@ -26,6 +26,24 @@ existing installations. The changes below for older installations predate
 upgrade a single-user database to this schema. Use a new database and
 reselect sources to rescan originals. This does not recover old metadata.
 
+## Phase 2 upgrade
+
+For a Phase 1 database with the default administrator and library, stop
+the API, back up MySQL and apply [add-auth.sql](prisma/changes/add-auth.sql)
+**once**, then regenerate Prisma Client and rebuild as above. It only adds
+tables and foreign keys. Do not apply it after a fresh snapshot import.
+Run `pnpm auth:setup` at the workspace root to claim the existing account.
+The provider ID maps through `AuthUser.appUserId` to the original user;
+memberships, ratings and pins are not copied or reset.
+
+The local setup command reads `DATABASE_URL`, not the API or Redis. It
+generates 16 random bytes, prints them as 32 hex characters and stores
+only the SHA-256 digest and expiry in `AdminSetup`. Web setup consumes the
+matching unexpired row and creates the identity and credential atomically.
+`pnpm auth:reset` replaces the claimed identity only after confirmation.
+`Session` and `Account` cascade from `AuthUser`; the application `User`
+and its library data survive. Do not truncate or reimport the schema.
+
 ### Keeping the two schemas aligned
 
 Update [schema.prisma](prisma/schema.prisma) for Prisma Client and the SQL
@@ -153,7 +171,8 @@ const prisma = new PrismaClient({
 });
 const dao = createDaos(prisma);
 
-await withMember(await resolveMembership(prisma), async () => {
+// userId and libraryId come from trusted server-side identity resolution.
+await withMember(await resolveMembership(prisma, { userId, libraryId }), async () => {
   const albums = await dao.album.list({
     where: { pinned: true },
     orderBy: { createdAt: 'desc' },
