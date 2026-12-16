@@ -62,8 +62,29 @@ changes are flagged separately. Protected policy changes also require REVIEW.
 | REVIEW | Wait for `CodecWang` through `performance-approval`. |
 | FAIL | Fix the change. No approval path. |
 
-Read the Actions job summary for reasons and download the JSON artifacts for
-exact values. A new push supersedes the previous run. Docs-only changes still
+## Finding and approving a report
+
+On same-repository PRs, look for **Quality Gate** in the PR conversation.
+GitHub Actions updates one bot comment with the head commit, decision,
+thresholds crossed, gzip comparison and behavior contracts. The **Actions
+summary** link opens this run. The **Download report** link points to the
+`quality-report` archive (`report.json` and `report.md`, retained for 30 days).
+The separate `gate-snapshots` archive contains the raw inputs for 14 days.
+
+For REVIEW, open **Review deployments** from the comment, inspect the summary,
+then select `performance-approval` in Actions and approve or reject. The link
+opens the run; it never approves automatically. The environment URL also points
+to this run. After verification the comment shows the outcome, while the
+measurement remains REVIEW. A new push requires its own decision.
+
+Only the reusable comment job has PR write permission. It reads the report
+as text, without checking out or executing PR code. It skips obsolete heads,
+updates only its own marked comment and does not create a new one for a
+docs-only PR. Fork PRs use the Actions summary and artifacts instead. If
+comment delivery fails, check the workflow logs; the required check is still
+decided by measurement, comparison and approval, never by comment delivery.
+
+A new push supersedes the previous run. Docs-only changes still
 emit both check names. Missing, failed or canceled prerequisites must never be
 treated as an intentional skip. The workflow does not use `pull_request_target`,
 deployment credentials or real photos. Keep the approval environment secret-free.
