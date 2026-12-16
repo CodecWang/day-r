@@ -133,8 +133,15 @@ it.skipIf(!url)(
           where: { id: source.id },
           data: { enabled: true, revision: { increment: 1 } },
         });
+        const where = { photoId: 'photo001' };
+        await db.photo.update({ where, data: { trashedAt: new Date() } });
+        await ingest('trash001', 'scan');
         await scan();
         expect(await tasks()).toHaveLength(0);
+        expect(await repository.metadataCandidates([source.id])).toEqual([]);
+        expect(await repository.previewCandidates([source.id], true)).toEqual([]);
+        expect(await repository.photoState(await hashFile(path))).toBe('trashed');
+        await db.photo.update({ where, data: { trashedAt: null } });
         expect(await repository.metadataCandidates([source.id])).toMatchObject([
           { PhotoFile: [{ filePath: path }] },
         ]);
@@ -143,7 +150,7 @@ it.skipIf(!url)(
         await db.faceIndex.create({ data: { id: other.id, enabled: true } });
         await withLibrary(other.id, async () => {
           expect(await repository.findTask('scan0002', 'scan')).toBeNull();
-          expect(await repository.hasPhoto(await hashFile(path))).toBe(false);
+          expect(await repository.photoState(await hashFile(path))).toBe('new');
           expect(await repository.filesWithin(source.id)).toEqual([]);
           expect(await repository.metadataCandidates([source.id])).toEqual([]);
         });

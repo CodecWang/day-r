@@ -100,7 +100,7 @@ export function useFeaturedAlbums(groupBy: AlbumListQuery['groupBy'], enabled: b
 
 export function invalidateLibraryQueries(client: QueryClient) {
   return Promise.all(
-    ['photos', 'photo', 'albums', 'album', 'tags', 'people', 'face-settings'].map((key) =>
+    ['photos', 'photo', 'albums', 'album', 'tags', 'people', 'face-settings', 'trash'].map((key) =>
       client.invalidateQueries({ queryKey: [key] }),
     ),
   );

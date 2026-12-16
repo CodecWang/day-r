@@ -335,7 +335,7 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await expect(viewer.getByRole('button', { name: '删除', exact: true })).toBeFocused();
   await page.keyboard.press('d');
   await expect(confirmation).toBeVisible();
-  await confirmation.getByRole('button', { name: '删除', exact: true }).click();
+  await confirmation.getByRole('button', { name: '移入回收站', exact: true }).click();
   await expect(viewer).toHaveCount(0);
   expect(deletions).toEqual([{ photoIds: ['p0000001'] }]);
 });

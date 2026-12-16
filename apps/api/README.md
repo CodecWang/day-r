@@ -96,7 +96,14 @@ All resource endpoints are under `/api/v1`.
 | POST   | `/tags`                               | Create `{ name }`; returns 201                            |
 | PATCH  | `/tags/:tagId`                        | Rename with `{ name }`                                    |
 | DELETE | `/tags/:tagId`                        | Delete the tag and associations, keeping photos           |
-| DELETE | `/photos`                             | Delete photo database records by `{ photoIds }`           |
+| DELETE | `/photos`                             | Move `{ photoIds }` to shared trash, retaining originals |
+| GET    | `/trash/photos`                       | List trashed photos and indexed availability |
+| POST   | `/trash/photos/restore`               | Restore `{ photoIds }` with accessible originals |
+| POST   | `/trash/photos/deletion-preview`      | Inspect eligible and blocked copies for `{ photoIds }` |
+| POST   | `/trash/photos/purge`                 | Permanently exclude trashed photos and optionally queue disk deletion |
+| POST   | `/photos/delete-copies`               | Delete selected redundant copies of active photos |
+| GET    | `/deletions`                          | Read per-copy outcomes grouped by task |
+| POST   | `/deletions/retry`                    | Requeue confirmed failures by `{ taskId, fileIds }` using result row IDs |
 | POST   | `/photos/scan`                        | Scan all sources or an explicit configured subset; returns 202 |
 | POST   | `/photos/metadata-refresh`            | Update outdated capture metadata of indexed photos; returns 202 |
 | POST   | `/photos/preview`                     | Complete outdated photo previews; returns 202 |
@@ -323,8 +330,15 @@ Missing records/files
 return 404. Paths are confined to the thumbnail directory, including real-path
 checks; originals and internal paths are not exposed.
 
-The worker never deletes scanned originals. It reconciles missing file paths
-only, and preserves photo records. See [worker behavior](../worker/README.md).
+Scanning never deletes originals. See [deletion and trash](../../docs/product-specs/deletion.md).
+Editors can trash and restore. Owners purge with
+`{ "photoIds": ["photo001"], "deleteFileIds": [], "sourceVersions": [] }`.
+Only administrator owners can preview disk copies, populate `deleteFileIds`
+with preview IDs and matching `{ id, revision }` source versions, or inspect
+and retry disk work. Copy-only deletion uses the same request and requires
+a nonempty selection. A non-null `taskId` identifies queued work, **not**
+successful file removal. Poll `/deletions` for `pending`, `deleted` or
+`failed`. Retry creates another task retaining the original file snapshot.
 
 ## Validation
 

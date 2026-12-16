@@ -99,7 +99,7 @@ export async function scanFiles(
       await resolveStorageDirectory(config, dirname(file));
       const fingerprint = await fileStamp(file);
       const old = index.get(file);
-      if (old && !(await intact(thumbnails, old.Photo.Thumbnail)))
+      if (old && !old.Photo.trashedAt && !(await intact(thumbnails, old.Photo.Thumbnail)))
         await repo.invalidatePreviews(old.Photo.hash);
       const matches =
         old &&
@@ -125,17 +125,32 @@ export async function scanFiles(
       };
       const commit = async () => {
         const publish: Array<() => Promise<void>> = [];
-        const image = (await repo.hasPhoto(hash))
-          ? { filePath: file, hash }
-          : await prepare(file, undefined, { hash, basic: true, defer: (fn) => publish.push(fn) });
+        const state = await repo.photoState(hash);
+        if (state === 'excluded' && !old) {
+          counts.skipped++;
+          return;
+        }
+        const image =
+          state !== 'new'
+            ? { hash }
+            : await prepare(file, undefined, {
+                hash,
+                basic: true,
+                defer: (fn) => publish.push(fn),
+              });
         const result = await repo.library.exclusive(async () => {
           await check();
           await source.checkIdentity();
           await resolveStorageDirectory(config, dirname(file));
           await verifyStamp(file, fingerprint);
           for (const write of publish) await write();
-          return repo.saveImage({ ...image, fingerprint }, [], location);
+          return repo.saveImage(image, [], { ...location, filePath: file, fingerprint });
         });
+        if (!result) {
+          if (old) stats.removed++;
+          counts.skipped++;
+          return;
+        }
         if (old && old.Photo.hash !== hash) stats.updated++;
         else if (old) stats.unchanged++;
         else if (!result.created) stats.duplicates++;
@@ -188,7 +203,7 @@ export async function scanFiles(
       for (const source of sources) await source.checkIdentity();
       const remove = job.automatic && absent.length ? await repo.deferMissing(absent) : absent;
       await repo.library.reconcile(photoDirs, remove, sourceVersions);
-      stats.removed = remove.length;
+      stats.removed += remove.length;
     });
   } else await check();
   return { ...stats, ...issue };

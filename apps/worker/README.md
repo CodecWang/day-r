@@ -63,7 +63,7 @@ pnpm exec nx serve api
 
 - **Scan:** recursively index supported image extensions under the selected enabled
   sources. Skip ignored directories before enumeration, managed application data
-  and symlinks. Originals are never moved or deleted. Check the storage allowlist
+  and symlinks. Scans never move or delete originals. Check the storage allowlist
   and source IDs and revisions before processing. Stale jobs stop without retrying.
   Record each file's source ID, slash-separated relative path, byte size and
   nanosecond mtime. Skip unchanged originals unless deep verification is
@@ -124,7 +124,13 @@ pnpm exec nx serve api
   recheck source identity and revision, update scan timestamps and remove only
   missing eligible `PhotoFile` records inside scanned roots. Losing every eligible
   indexed copy in a source requires `confirmEmpty`. Permission and unexpected I/O
-  errors are not mistaken for deletions. Orphan photos are pruned, never originals.
+  errors are not mistaken for deletions. Orphan photos outside trash are pruned, never originals.
+  Scans preserve shared trash and skip library-excluded hashes. Explicit
+  uploads of these hashes report a conflict rather than restoring content.
+- The separate [disk deletion](../../docs/product-specs/deletion.md) poller
+  reads pending `FileDeletion` rows, not scan jobs. It serializes with
+  source/index changes and verifies authorization, paths and content again.
+  Failed rows require explicit confirmation before another attempt.
 
 Task counters satisfy `processed = success + failed + skipped`.
 For ingestion, `skipped` means content was already indexed, even if an additional

@@ -3,7 +3,20 @@ import { libraryId } from './scope.js';
 
 type SourceClient = Pick<Prisma.TransactionClient, 'contentSource'>;
 
-export async function readSources(client: SourceClient, where?: Prisma.ContentSourceWhereInput) {
+export interface SourceRecord {
+  id: number;
+  path: string;
+  enabled: boolean;
+  allowFileDeletion?: boolean;
+  revision: number;
+  lastScannedAt: Date | null;
+  exclusions: string[];
+}
+
+export async function readSources(
+  client: SourceClient,
+  where?: Prisma.ContentSourceWhereInput,
+): Promise<SourceRecord[]> {
   const rows = await client.contentSource.findMany({
     where: { ...where, libraryId: libraryId() },
     orderBy: { id: 'asc' },
@@ -11,6 +24,7 @@ export async function readSources(client: SourceClient, where?: Prisma.ContentSo
       id: true,
       path: true,
       enabled: true,
+      allowFileDeletion: true,
       revision: true,
       lastScannedAt: true,
       Exclusions: { orderBy: { id: 'asc' }, select: { relativePath: true } },
@@ -22,7 +36,6 @@ export async function readSources(client: SourceClient, where?: Prisma.ContentSo
   }));
 }
 
-export type SourceRecord = Awaited<ReturnType<typeof readSources>>[number];
 export type SourceVersion = Pick<SourceRecord, 'id' | 'revision'>;
 
 export function sameSourceVersions(sources: SourceVersion[], versions: SourceVersion[]) {
@@ -49,10 +62,15 @@ export function fileScope(sources: SourceRecord[]): Prisma.PhotoFileWhereInput {
   };
 }
 
+// Source eligibility is also used to check whether a trashed photo can be restored.
 export async function visibleFiles(client: SourceClient): Promise<Prisma.PhotoFileWhereInput> {
   return fileScope(await readSources(client, { enabled: true }));
 }
 
 export async function visiblePhotos(client: SourceClient): Promise<Prisma.PhotoWhereInput> {
-  return { libraryId: libraryId(), PhotoFile: { some: await visibleFiles(client) } };
+  return {
+    libraryId: libraryId(),
+    trashedAt: null,
+    PhotoFile: { some: await visibleFiles(client) },
+  };
 }

@@ -7,6 +7,12 @@ import {
   albumPhotosPatchResultSchema,
   type AlbumPhotosPatchBody,
   batchResultSchema,
+  trashListSchema,
+  deletionPreviewSchema,
+  deletionHistorySchema,
+  deletionResultSchema,
+  type DeletionPreview,
+  type DeletionRequest,
   facesPageSchema,
   faceSettingsSchema,
   peoplePageSchema,
@@ -246,6 +252,29 @@ export const api = {
     ),
   deletePhotos: (photoIds: string[]) =>
     request('/photos', batchResultSchema, json('DELETE', { photoIds })),
+  trash: (signal: AbortSignal) => request('/trash/photos', trashListSchema, { signal }),
+  restore: (photoId: string) =>
+    request('/trash/photos/restore', batchResultSchema, json('POST', { photoIds: [photoId] })),
+  deletionPreview: (photoId: string, signal: AbortSignal) =>
+    request('/trash/photos/deletion-preview', deletionPreviewSchema, {
+      ...json('POST', { photoIds: [photoId] }),
+      signal,
+    }),
+  deletePermanently: (photoId: string, copies: boolean, files: DeletionPreview['files']) => {
+    const sources = new Map(files.map((file) => [file.sourceId, file.revision]));
+    return request(
+      copies ? '/photos/delete-copies' : '/trash/photos/purge',
+      deletionResultSchema,
+      json('POST', {
+        photoIds: [photoId],
+        deleteFileIds: files.map((file) => file.id),
+        sourceVersions: Array.from(sources, ([id, revision]) => ({ id, revision })),
+      } satisfies DeletionRequest),
+    );
+  },
+  deletions: (signal: AbortSignal) => request('/deletions', deletionHistorySchema, { signal }),
+  retryDeletion: (taskId: string, fileId: number) =>
+    request('/deletions/retry', batchResultSchema, json('POST', { taskId, fileIds: [fileId] })),
   albums: (query: AlbumListQuery, signal?: AbortSignal) =>
     request(
       `/albums?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`,

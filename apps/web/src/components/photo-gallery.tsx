@@ -444,7 +444,7 @@ function PhotoGalleryContent({
                         )}
                         <ConfirmDialog
                           triggerProps={{ ref: deleteTriggerRef, ...deleteShortcut }}
-                          label={t('delete')}
+                          label={t('trash.move')}
                           alignToolbar
                           description={t('deletePhotosHint')}
                           icon={<Trash2 />}
@@ -519,7 +519,7 @@ function PhotoGalleryContent({
                                 onSelect={() => setSelectionDialog('delete')}
                               >
                                 <Trash2 />
-                                {t('delete')}
+                                {t('trash.move')}
                               </DropdownMenuItem>
                             </DropdownMenuGroup>
                           )}
@@ -539,7 +539,9 @@ function PhotoGalleryContent({
                       {(selectionDialog === 'remove' || selectionDialog === 'delete') &&
                         albumId && (
                           <ConfirmDialog
-                            label={t(selectionDialog === 'remove' ? 'removeFromAlbum' : 'delete')}
+                            label={t(
+                              selectionDialog === 'remove' ? 'removeFromAlbum' : 'trash.move',
+                            )}
                             alignToolbar
                             description={t(
                               selectionDialog === 'remove' ? 'removeHint' : 'deletePhotosHint',

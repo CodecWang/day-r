@@ -108,6 +108,6 @@ export const photoRoutes: FastifyPluginAsyncZod<{ service: PhotoService }> = asy
         response: { 200: batchResultSchema, ...errorResponses },
       },
     },
-    (request) => service.deleteByPhotoIds(request.body.photoIds),
+    (request) => service.trash(request.body.photoIds),
   );
 };

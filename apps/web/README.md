@@ -79,7 +79,15 @@ container network. Existing MySQL/Redis connection ports are unchanged.
 ## Features
 
 - Paginated photo timelines with date grouping, ordering, layout controls, selection,
-  batch deletion, album membership management, and large-thumbnail viewing.
+  batch moves to trash, album membership management, and large-thumbnail viewing.
+- **Settings → Trash** lets editors and owners restore photos.
+  Trash never empties automatically. Only owners can purge photos, permanently
+  removing their metadata and excluding the content from future scans.
+  Removing a photo from an album or deleting an album never trashes photos.
+- Disk deletion is off by default in **Settings → Content sources**. Only
+  enable it on trusted storage. Owners who are also system administrators can
+  select individual files during purge or delete duplicates from photo details
+  while retaining a usable copy. Review results and confirm retries in Trash.
 - Viewer URLs use `?photo=PHOTO_ID`, support reload/direct links, Escape and
   left/right arrows. Navigation covers currently loaded photos. The API exposes
   thumbnails, not original downloads.

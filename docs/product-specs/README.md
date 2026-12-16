@@ -17,6 +17,7 @@ permissions and later work.
 | [Photo filters](filters.md) | Combine filters and understand what clearing them preserves. |
 | [Ratings and tags](ratings-and-tags.md) | Edit attributes on one or many photos without losing existing tags. |
 | [Albums](albums.md) | Organize albums by date, pin shortcuts and browse featured covers. |
+| [Deletion and trash](deletion.md) | Remove photos without reimporting them, restore mistakes and manage disk copies. |
 | [Album picker](album-picker.md) | Choose a destination album, edit membership or upload new photos. |
 | [Task center](task-center.md) | Track background work and review previous runs. |
 | [Background work](background-work.md) | Browse new photos early and keep the library current automatically. |

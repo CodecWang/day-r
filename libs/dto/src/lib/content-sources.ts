@@ -3,6 +3,7 @@ import { z } from 'zod';
 const sourceFields = z.strictObject({
   path: z.string().min(1).max(255),
   enabled: z.boolean(),
+  allowFileDeletion: z.boolean().optional(),
   exclusions: z.array(z.string().min(1).max(255)),
 });
 const version = { id: z.int().positive(), revision: z.int().positive() };

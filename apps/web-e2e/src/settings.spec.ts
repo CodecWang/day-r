@@ -20,7 +20,7 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
   const expand = page.getByRole('button', { name: '展开设置侧栏', exact: true });
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   expect((await content.boundingBox())!.x).toBeLessThan(expandedBounds!.x);
-  await expect(navigation.getByRole('link')).toHaveCount(7);
+  await expect(navigation.getByRole('link')).toHaveCount(8);
   await expect(navigation.getByRole('link', { name: '账户' })).toBeVisible();
   await expect(sources).toHaveAccessibleName('内容源');
   await sources.focus();
@@ -64,7 +64,7 @@ for (const width of [375, 320]) {
     await mockApi(page);
     await page.goto('/settings');
     const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
-    await expect(navigation.getByRole('link')).toHaveCount(7);
+    await expect(navigation.getByRole('link')).toHaveCount(8);
     await expect(page.getByRole('combobox')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '收起设置侧栏', exact: true })).toHaveCount(0);
     await expect(navigation.locator('[aria-current]')).toHaveCount(0);
@@ -185,6 +185,7 @@ for (const width of [1280, 375]) {
       '任务中心',
       'AI模型',
       '标签管理',
+      '回收站',
       '仪表板',
     ]);
     await navigation.getByRole('link', { name: '仪表板', exact: true }).click();

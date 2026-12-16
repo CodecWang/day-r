@@ -213,13 +213,8 @@ export function createPhotoService(database: Database) {
       };
     },
 
-    deleteByPhotoIds(photoIds: string[]): Promise<BatchResult> {
-      return database.transaction(async (dao) => {
-        const rows = await dao.photo.lockByPhotoIds(photoIds);
-        const ids = rows.map(({ photoId }) => photoId);
-        await dao.album.clearCoversByPhotoIds(ids);
-        return dao.photo.deleteByPhotoIds(ids);
-      });
+    trash(photoIds: string[]): Promise<BatchResult> {
+      return database.deletion.trash(photoIds);
     },
   };
 }

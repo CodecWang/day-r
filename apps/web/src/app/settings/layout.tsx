@@ -10,6 +10,7 @@ import {
   PanelLeftOpen,
   ListTodo,
   Tags,
+  Trash2,
   UserRound,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -35,7 +36,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   function allowed(path: string) {
     if (path === '/settings/sources') return user.systemAdmin;
     if (path === '/settings/people') return user.role === 'OWNER';
-    if (path === '/settings/tags') return user.role !== 'VIEWER';
+    if (path === '/settings/tags' || path === '/settings/trash') return user.role !== 'VIEWER';
     return true;
   }
 
@@ -56,6 +57,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
         { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
         { title: 'aiModels', href: '/settings/people', icon: BrainCircuit },
         { title: 'tagManagement', href: '/settings/tags', icon: Tags },
+        { title: 'trash.title', href: '/settings/trash', icon: Trash2 },
         { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
       ],
     },

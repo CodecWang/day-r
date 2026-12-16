@@ -81,7 +81,7 @@ export function createFaceScanner(
     const model = modelName.parse(state.model);
     const sources = (await readSources(db)).filter((source) => source.enabled);
     const files = fileScope(sources);
-    const visible = { ...scope, PhotoFile: { some: files } };
+    const visible = { ...scope, trashedAt: null, PhotoFile: { some: files } };
     const versions = sources.map(({ id, revision }) => ({ id, revision }));
     async function checkSources(client: Prisma.TransactionClient) {
       const count = await client.contentSource.count({

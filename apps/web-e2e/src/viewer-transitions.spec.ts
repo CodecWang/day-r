@@ -230,15 +230,15 @@ test('viewer actions wait for the first frame without blocking back navigation',
     // The intercepted image can block load until the assertions below release it.
     await page.goto('/photos?photo=p0000001', { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('[data-slot="viewer-loading"]')).toBeVisible();
-    await expect(toolbar.getByRole('button', { name: '删除' })).toBeDisabled();
+    await expect(toolbar.getByRole('button', { name: '删除', exact: true })).toBeDisabled();
     await expect(toolbar.locator('button:enabled')).toHaveCount(0);
     await expect(viewer.getByRole('button', { name: '返回' })).toBeEnabled();
     await viewer.press('d');
-    await expect(page.getByRole('dialog', { name: '删除' })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(0);
   } finally {
     release();
   }
-  await expect(toolbar.getByRole('button', { name: '删除' })).toBeEnabled();
+  await expect(toolbar.getByRole('button', { name: '删除', exact: true })).toBeEnabled();
 });
 
 test('handles direct-link decode failures, missing close targets and narrow viewports', async ({
@@ -262,7 +262,7 @@ test('handles direct-link decode failures, missing close targets and narrow view
   await dialog.getByRole('button', { name: '删除', exact: true }).click();
   await page
     .getByRole('dialog', { name: '删除', exact: true })
-    .getByRole('button', { name: '删除', exact: true })
+    .getByRole('button', { name: '移入回收站', exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('[data-photo-id="p0000002"]')).toHaveCount(0);

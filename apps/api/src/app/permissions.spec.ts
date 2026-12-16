@@ -10,6 +10,28 @@ const owner: MemberScope = { ...viewer, role: 'OWNER' };
 const admin = { ...owner, systemAdmin: true };
 
 describe('library permissions', () => {
+  it('separates shared trash access, purge, and physical file permissions', () => {
+    for (const member of [viewer, editor, owner, admin, { ...editor, systemAdmin: true }]) {
+      const edit = member.role !== 'VIEWER';
+      const own = member.role === 'OWNER';
+      const disk = own && member.systemAdmin;
+      expect(permitted(member, 'HEAD', '/api/v1/trash/photos', undefined)).toBe(edit);
+      expect(permitted(member, 'POST', '/api/v1/trash/photos/restore', {})).toBe(edit);
+      expect(permitted(member, 'POST', '/api/v1/trash/photos/purge', { deleteFileIds: [] })).toBe(
+        own,
+      );
+      expect(permitted(member, 'POST', '/api/v1/trash/photos/purge', { deleteFileIds: [1] })).toBe(
+        disk,
+      );
+      expect(permitted(member, 'GET', '/api/v1/deletions', undefined)).toBe(disk);
+      for (const route of [
+        'deletions/retry',
+        'photos/delete-copies',
+        'trash/photos/deletion-preview',
+      ])
+        expect(permitted(member, 'POST', `/api/v1/${route}`, {})).toBe(disk);
+    }
+  });
   it('lets viewers read media and progress and change only personal fields', () => {
     expect(permitted(viewer, 'GET', '/api/v1/photos/:photoId/thumbnails', undefined)).toBe(true);
     expect(permitted(viewer, 'GET', '/api/v1/photos/tasks/events', undefined)).toBe(true);

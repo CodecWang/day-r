@@ -42,7 +42,7 @@ const transactionClient = createClient();
 const files = {
   OR: [{ sourceId: 1, Source: { libraryId: 1, enabled: true, revision: 1 }, NOT: [] }],
 };
-const visible = { libraryId: 1, PhotoFile: { some: files } };
+const visible = { libraryId: 1, trashedAt: null, PhotoFile: { some: files } };
 const Album = { libraryId: 1 };
 const Pins = { where: { userId: 1 }, select: { userId: true } };
 const Ratings = { where: { userId: 1 }, select: { rating: true } };
@@ -55,6 +55,7 @@ beforeEach(() => {
     id: 1,
     path: '/photos',
     enabled: true,
+    allowFileDeletion: false,
     revision: 1,
     lastScannedAt: null,
     createdAt: new Date(),
@@ -132,7 +133,7 @@ describe('DAO', () => {
       'Personal state',
     );
     expect(remove).toHaveBeenCalledExactlyOnceWith({
-      where: { userId: 9, photoId: { in: ['photo001'] }, Photo: { libraryId: 2 } },
+      where: { userId: 9, photoId: { in: ['photo001'] }, Photo: { libraryId: 2, trashedAt: null } },
     });
   });
 
@@ -149,7 +150,7 @@ describe('DAO', () => {
       where: {
         photoId: 'photo001',
         type: 'sm',
-        Photo: { libraryId: 1, PhotoFile: { some: { OR: [] } } },
+        Photo: { libraryId: 1, trashedAt: null, PhotoFile: { some: { OR: [] } } },
       },
     });
   });
@@ -309,6 +310,35 @@ describe('DAO', () => {
     >();
   });
 
+  it('displays a visible alternative without replacing the stored cover when it is trashed', async () => {
+    const albumId = 'album001';
+    const hidden = {
+      albumId,
+      Pins: [],
+      coverId: 'photo001',
+      Photo: null,
+      _count: { AlbumPhoto: 1 },
+    };
+    const fallback = { albumId, AlbumPhoto: [{ Photo: { photoId: 'photo002' } }] };
+    vi.spyOn(client.album, 'findMany');
+    vi.mocked(client.album.findMany, { deep: true, partial: true })
+      .mockResolvedValueOnce([hidden])
+      .mockResolvedValueOnce([fallback]);
+    const update = vi.spyOn(client.album, 'update');
+    await expect(createAlbumDao(client).list()).resolves.toMatchObject([
+      { coverId: 'photo002', Photo: { photoId: 'photo002' } },
+    ]);
+    expect(client.album.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { libraryId: 1, albumId: { in: [albumId] } },
+        select: expect.objectContaining({
+          AlbumPhoto: expect.objectContaining({ where: { Photo: visible }, take: 1 }),
+        }),
+      }),
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('retains the album restriction when additional photo filters are supplied', async () => {
     const findMany = vi.spyOn(client.photo, 'findMany').mockResolvedValue([]);
     const where = {
@@ -396,6 +426,7 @@ describe('DAO', () => {
     expect(transactionClient.photo.findMany).toHaveBeenCalledWith({
       where: {
         libraryId: 1,
+        trashedAt: null,
         PhotoFile: { some: { OR: [] } },
         photoId: { in: ['photo001', 'photo002', 'foreign1'] },
       },
@@ -414,7 +445,10 @@ describe('DAO', () => {
       where: { albumId: 'album001', libraryId: 1 },
       data: {
         Photo: {
-          connect: { photoId: 'photo001', AND: { libraryId: 1, PhotoFile: { some: { OR: [] } } } },
+          connect: {
+            photoId: 'photo001',
+            AND: { libraryId: 1, trashedAt: null, PhotoFile: { some: { OR: [] } } },
+          },
         },
       },
       select: {
@@ -498,7 +532,7 @@ describe('DAO', () => {
     await expect(dao.findByHash('missing')).resolves.toBeNull();
     await expect(dao.findByPhotoId('photo001')).rejects.toBe(error);
     expect(findUnique).toHaveBeenNthCalledWith(1, {
-      where: { libraryId_hash: { libraryId: 1, hash: 'missing' } },
+      where: { libraryId_hash: { libraryId: 1, hash: 'missing' }, trashedAt: null },
       include: photoDetailsInclude(),
     });
     expect(findUnique).toHaveBeenNthCalledWith(2, {

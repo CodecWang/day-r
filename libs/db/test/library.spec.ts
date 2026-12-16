@@ -46,6 +46,7 @@ function stored(path: string, id = 1) {
     libraryId: 1,
     path,
     enabled: true,
+    allowFileDeletion: false,
     revision: 1,
     lastScannedAt: null,
     createdAt: date,
@@ -67,7 +68,12 @@ describe('library index cleanup', () => {
       data: { coverId: null },
     });
     expect(remove).toHaveBeenCalledWith({
-      where: { libraryId: 1, photoId: { in: ['photo001'] }, PhotoFile: { none: {} } },
+      where: {
+        libraryId: 1,
+        trashedAt: null,
+        photoId: { in: ['photo001'] },
+        PhotoFile: { none: {} },
+      },
     });
     expect(clear.mock.invocationCallOrder[0]).toBeLessThan(remove.mock.invocationCallOrder[0]);
   });

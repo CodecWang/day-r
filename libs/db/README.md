@@ -199,9 +199,9 @@ a cover follows the schema's foreign-key constraint and does not itself enforce
 album membership. IDs, timestamps, and database constraints retain their
 schema-defined behavior.
 
-`clearCoversByPhotoIds` clears matching album covers before photo deletion;
-compose it with `photo.deleteByPhotoIds` in a transaction to satisfy the cover
-foreign key.
+`photo.deleteByPhotoIds` is a low-level hard delete, not the user deletion
+workflow. Trash keeps cover references. Purge records exclusions and any
+file jobs, clears matching covers and removes trashed rows atomically.
 
 ## Testing
 

@@ -8,6 +8,25 @@ async function sourceAction(page: Page, path: string, name: string) {
   await page.getByRole('menuitem', { name, exact: true }).click();
 }
 
+test('file deletion starts off and stays opted in across unrelated source edits', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto('/settings/sources');
+  const policy = page.getByRole('switch', { name: '允许删除「/photos」中的磁盘文件' });
+  await expect(policy).not.toBeChecked();
+  await policy.click();
+  await expect(policy).toBeChecked();
+  const request = page.waitForRequest(
+    (request) => request.method() === 'PUT' && request.url().endsWith('/content-sources'),
+  );
+  await page.getByRole('switch', { name: '启用内容源「/photos」' }).click();
+  expect((await request).postDataJSON().sources[0]).toMatchObject({
+    enabled: false,
+    allowFileDeletion: true,
+  });
+});
+
 test('manages content sources with bounded browsing, individual scans and removal to an empty list', async ({
   page,
 }) => {
@@ -255,7 +274,7 @@ test('content source conflict reloads concurrent additions', async ({ page }) =>
     });
   });
   await page.goto('/settings/sources');
-  await page.getByRole('switch').click();
+  await page.getByRole('switch', { name: '启用内容源「/photos」' }).click();
   await expect(page.getByText('/other', { exact: true })).toBeVisible();
   await expect(page.getByText(/上次成功扫描/)).toBeVisible();
   const timestamp = page.locator(`time[datetime="${date}"]`);

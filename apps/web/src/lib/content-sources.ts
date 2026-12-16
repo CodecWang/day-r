@@ -12,6 +12,7 @@ export function sourceUpdate(
       ...('id' in source ? { id: source.id, revision: source.revision } : {}),
       path: source.path,
       enabled: source.enabled,
+      ...('allowFileDeletion' in source ? { allowFileDeletion: source.allowFileDeletion } : {}),
       exclusions: source.exclusions,
     })),
   };
