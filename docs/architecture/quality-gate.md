@@ -1,0 +1,126 @@
+# Pull request quality gate
+
+Changes targeting `main` must pass two independent checks: `CI / Required`
+(the existing Nx suites) and `Quality Gate / Required` (cost and behavior).
+The latter is a **decision**, not just an uploaded report. No approval can
+turn a failed build, contract, invalid measurement or hard budget into a pass.
+
+## Measurement
+
+For each non-documentation PR, compare `pull_request.base.sha` with GitHub's
+test merge commit, not the tip of the contributor branch. Build both trees
+on one Ubuntu runner with Node 26, their own frozen pnpm installs and
+`pnpm nx run web:build --skipNxCache`. Do not share build outputs. Use the
+base revision's browser, mock API, measurement code, contracts and budgets.
+The bootstrap PR introducing the gate has no such base files: use the proposed
+policy once and require explicit approval. A separate job evaluates the
+snapshots without installing or running the PR's application.
+
+- Count all production JS and CSS under Next's static directory, compressing
+  each file separately with gzip level 9. Sizes in budgets are KiB (1024 bytes).
+- Open Photos, search results, albums, Explore and interface preferences in
+  fresh Chromium contexts at 1280 × 800, DPR 1, with 30 fixture photos.
+  Count unique Next JS/CSS resources requested through network idle, including
+  prefetch. Exclude HTML, API payloads, fonts and photos. These are comparable
+  compressed sizes, not timings or measured network transfer bytes.
+- Compare direct workspace dependency declarations, including versions.
+  Surface new production dependencies and changes to sensitive policy files.
+- Run the candidate against the [behavior contracts](../../tools/quality-gate/contracts.mjs):
+  editing must not cause writes on open, a failed refresh and retry must not
+  replay a saved rating, typing must not trigger viewer actions and canceling
+  deletion must not mutate data. This is a bounded set of user journeys, not
+  proof that every possible side effect is covered.
+
+## Decisions
+
+The [budget file](../../tools/quality-gate/budgets.json) is the source of truth.
+Thresholds are inclusive. Compare unrounded bytes; use the highest severity.
+An increase of at least 3 KiB is required for percentage checks. The largest
+increase by JS chunk size rank is a proxy for large new chunks: renaming a
+content-hashed chunk alone should not trigger a review. Absolute budgets
+guard against many small increases and do not move automatically.
+
+| Growth (gzip KiB unless noted) | WARN | REVIEW | FAIL |
+| --- | ---: | ---: | ---: |
+| All JS | 8 | 20 | 50 |
+| All CSS | 2 | 5 | 15 |
+| Any measured page | 5 | 15 | 35 |
+| Page increase (%) | 2 | 5 | 10 |
+| JS chunk by rank | 30 | 60 | 120 |
+
+Review at 680 KiB total, 530 KiB for search, 580 KiB for preferences or
+550 KiB for each other measured page. New runtime dependencies warn.
+New entries on the native package watchlist, changed WASM/ONNX/native
+artifacts and changed files at least 1 MiB require review. This watchlist is
+not automatic detection of every native or transitive package. Lockfile
+changes are flagged separately. Protected policy changes also require REVIEW.
+
+| Result | Merge policy |
+| --- | --- |
+| PASS | No threshold reached. |
+| WARN | Report the change; no approval required. |
+| REVIEW | Wait for `CodecWang` through `performance-approval`. |
+| FAIL | Fix the change. No approval path. |
+
+Read the Actions job summary for reasons and download the JSON artifacts for
+exact values. A new push supersedes the previous run. Docs-only changes still
+emit both check names. Missing, failed or canceled prerequisites must never be
+treated as an intentional skip. The workflow does not use `pull_request_target`,
+deployment credentials or real photos. Keep the approval environment secret-free.
+
+## Reproduce locally
+
+Run `node --test tools/quality-gate/compare.test.mjs` on Node 26 for the
+policy tests. For a complete comparison start in a clean candidate checkout
+with the base commit available, set `BASE_SHA` to its full SHA, and use:
+
+```sh
+(
+set -eu
+work=$(mktemp -d)
+echo "Gate report directory: $work"
+git worktree add --detach "$work/base" "$BASE_SHA"
+trap 'git worktree remove --force "$work/base"' EXIT
+policy="$work/base/tools/quality-gate"
+if [ ! -d "$policy" ]; then
+  mkdir -p "$work/base/tools"
+  cp -R tools/quality-gate "$policy"
+fi
+(cd "$work/base" && pnpm install --frozen-lockfile && pnpm nx run web:build --skipNxCache && pnpm exec playwright install chromium)
+node "$policy/measure.mjs" "$work/base" "$work/base.json" base
+pnpm install --frozen-lockfile
+pnpm nx run web:build --skipNxCache
+node "$policy/measure.mjs" "$PWD" "$work/merge.json" merge
+node "$policy/compare.mjs" "$BASE_SHA" "$work"
+)
+```
+
+Snapshots and the report use the temporary directory. The comparison exits
+nonzero on FAIL and prints REVIEW for cases requiring GitHub approval.
+
+## Activation by a repository administrator
+
+Run these commands from a reviewed checkout with `gh` authenticated as an
+administrator of `CodecWang/day-r`. The scripts do not grant any permissions.
+
+1. **Before opening the bootstrap PR**, run
+   `bash tools/quality-gate/configure.sh environment`. Verify the environment
+   has `CodecWang` as its required reviewer. Self-review of this environment
+   is allowed. An unprotected environment is not approval.
+2. Open the PR against `main`, inspect the summary and approve the bootstrap
+   via **Review deployments**. Both aggregate checks must succeed on the same
+   revision. Merge this reviewed bootstrap before protecting `main`.
+3. Run `bash tools/quality-gate/configure.sh protect <successful-PR-head-SHA>`
+   within seven days. The script verifies check names and GitHub Actions as
+   their source, the installed policy on `main` and the reviewer configuration
+   before creating an active ruleset. Verify it in **Settings → Rules → Rulesets**.
+4. Require up-to-date PRs, both status checks and Code Owner approval on the
+   paths in [CODEOWNERS](../../.github/CODEOWNERS). No forced pushes, deletions
+   or bypass actors. **A PR author cannot approve their own code review.**
+   With a single owner, have a different contributor author policy PRs or
+   designate another qualified owner before enabling this rule. Environment
+   approval is separate and does not count as a code review.
+
+Do not enable a merge queue without first adding `merge_group` support. These
+workflows target ordinary PRs. Calibrate before adding time, heap or frame-rate
+thresholds; these noisier metrics are not part of the first blocking gate.
