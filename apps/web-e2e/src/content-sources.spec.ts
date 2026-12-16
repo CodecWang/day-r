@@ -1,7 +1,12 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { sampleSurfaceMorph } from './support/helpers';
 import { date, mockApi, newSource, photo, savedSource, version } from './support/mock-api';
+
+async function sourceAction(page: Page, path: string, name: string) {
+  await page.getByRole('button', { name: `「${path}」的更多操作`, exact: true }).click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
+}
 
 test('manages content sources with bounded browsing, individual scans and removal to an empty list', async ({
   page,
@@ -43,7 +48,7 @@ test('manages content sources with bounded browsing, individual scans and remova
     (request) => request.method() === 'POST' && request.url().endsWith('/photos/scan'),
   );
   const school = page.getByRole('button', { name: '扫描内容源「/photos/school」', exact: true });
-  const all = page.getByRole('button', { name: '扫描全部内容源', exact: true });
+  const all = page.getByRole('button', { name: '扫描内容源', exact: true });
   let releaseScan!: () => void;
   const gate = new Promise<void>((resolve) => {
     releaseScan = resolve;
@@ -74,9 +79,9 @@ test('manages content sources with bounded browsing, individual scans and remova
   const scanAll = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/photos/scan'),
   );
-  await page.getByRole('button', { name: '扫描全部内容源', exact: true }).click();
+  await page.getByRole('button', { name: '扫描内容源', exact: true }).click();
   expect((await scanAll).postData()).toBeNull();
-  await page.getByRole('button', { name: '移除内容源「/photos/2025」', exact: true }).click();
+  await sourceAction(page, '/photos/2025', '移除内容源');
   const confirm = page.getByRole('dialog', { name: '移除内容源', exact: true });
   await expect(confirm).toContainText('不会删除原始文件');
   await confirm.getByRole('button', { name: '取消', exact: true }).click();
@@ -85,7 +90,7 @@ test('manages content sources with bounded browsing, individual scans and remova
     ['/photos/2025', ['/photos/school']],
     ['/photos/school', []],
   ] as const) {
-    await page.getByRole('button', { name: `移除内容源「${path}」`, exact: true }).click();
+    await sourceAction(page, path, '移除内容源');
     const saved = page.waitForRequest(
       (request) => request.method() === 'PUT' && request.url().endsWith('/content-sources'),
     );
@@ -97,7 +102,7 @@ test('manages content sources with bounded browsing, individual scans and remova
     await expect(confirm).toHaveCount(0);
   }
   await expect(page.getByRole('heading', { name: '暂无内容源', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '扫描全部内容源', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '扫描内容源', exact: true })).toBeDisabled();
   await page.reload();
   await expect(page.getByRole('heading', { name: '暂无内容源', exact: true })).toBeVisible();
   expect(deletions).toEqual([]);
@@ -120,11 +125,10 @@ test('content source edits use canonical revisions, bounded exclusions and manua
   await toggle.click();
   await expect(toggle).not.toBeChecked();
   await expect(page.getByRole('button', { name: '扫描内容源「/photos」' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: '扫描全部内容源' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '扫描内容源', exact: true })).toBeDisabled();
   const ignored = page.getByText('school/trip', { exact: true });
   await expect(ignored).toHaveCount(0);
-  const add = page.getByRole('button', { name: '为「/photos」添加忽略子目录' });
-  await add.click();
+  await sourceAction(page, '/photos', '添加忽略子目录');
   const dialog = page.getByRole('dialog', { name: '添加忽略子目录' });
   const ignore = dialog.getByRole('button', { name: '忽略此目录' });
   await expect(ignore).toBeDisabled();
@@ -138,15 +142,16 @@ test('content source edits use canonical revisions, bounded exclusions and manua
     sourceVersions: [version(1, 2)],
     sources: [{ ...excluded, ...version(1, 2) }],
   });
-  await add.click();
+  await sourceAction(page, '/photos', '添加忽略子目录');
   await dialog.getByRole('button', { name: 'school' }).click();
   await expect(ignore).toBeDisabled();
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByRole('button', { name: '「/photos」的更多操作' })).toBeFocused();
   await expect(ignored).toHaveCSS('text-decoration-line', 'line-through');
   await ignored.hover();
   await page.getByRole('button', { name: '取消忽略「school/trip」' }).click();
   await expect(ignored).toHaveCount(0);
-  await expect(add).toBeVisible();
+  await expect(page.getByRole('button', { name: '「/photos」的更多操作' })).toBeVisible();
   await toggle.click();
   await expect(toggle).toBeChecked();
   expect(writes[3]).toEqual({
@@ -213,9 +218,15 @@ test('content source paths fit the exclusion list and both pickers on narrow scr
   await checkPathInset();
   await fits(dialog);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: `为「${root}」添加忽略子目录` }).click();
+  await sourceAction(page, root, '添加忽略子目录');
   await dialog.getByRole('button', { name, exact: true }).click();
   await expect(dialog.getByText(`${root}/${name}`, { exact: true })).toBeVisible();
+  const empty = dialog.getByText('没有子目录', { exact: true });
+  await expect(empty).toBeVisible();
+  expect((await empty.boundingBox())!.x).toBeCloseTo(
+    (await dialog.getByRole('button', { name: '内容源根目录' }).locator('svg').boundingBox())!.x,
+    0,
+  );
   await checkPathInset();
   await fits(dialog);
   await dialog.getByRole('button', { name: '忽略此目录' }).click();
@@ -282,7 +293,7 @@ test('removing a source invalidates the photo index and exposes retryable cleanu
   await page.goto('/photos');
   await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
   await page.goto('/settings/sources');
-  await page.getByRole('button', { name: '移除内容源「/photos」', exact: true }).click();
+  await sourceAction(page, '/photos', '移除内容源');
   const dialog = page.getByRole('dialog', { name: '移除内容源', exact: true });
   await expect(dialog).toContainText('不会删除原始文件');
   await dialog.getByRole('button', { name: '移除内容源', exact: true }).click();
@@ -509,7 +520,7 @@ test('adds a content source, polls a scan, and persists bilingual theme settings
     sources: [newSource('/photos/school')],
   });
   await expect(picker).toHaveCount(0);
-  await page.getByRole('button', { name: '扫描全部内容源', exact: true }).click();
+  await page.getByRole('button', { name: '扫描内容源', exact: true }).click();
   await page.getByRole('link', { name: '任务中心', exact: true }).click();
   await page.getByRole('button', { name: '索引照片', exact: true }).click();
   await expect(page.getByRole('link', { name: /索引照片 · task0001 · 已完成/ })).toBeVisible();
@@ -591,13 +602,15 @@ for (const [width, theme, material, reducedMotion] of [
     };
     for (const [label, triggerLabel] of [
       ['新增内容源', '新增内容源'],
-      ['移除内容源', '移除内容源「/photos/2025」'],
+      ['移除内容源', '「/photos/2025」的更多操作'],
     ]) {
       const trigger = page.getByRole('button', { name: triggerLabel, exact: true });
       await expect(source).toHaveCSS('transform', 'none');
       const sourceBox = (await source.boundingBox())!;
       const shellBox = await shell.boundingBox();
-      const opening = await sampleSurfaceMorph(page, () => trigger.click(), selectors);
+      if (label === '移除内容源') await trigger.click();
+      const opener = label === '移除内容源' ? page.getByRole('menuitem', { name: label }) : trigger;
+      const opening = await sampleSurfaceMorph(page, () => opener.click(), selectors);
       const dialog = page.getByRole('dialog', { name: label, exact: true });
       const panel = dialog.locator('[data-shell-panel]');
       await expect(dialog).toHaveAttribute('data-morph-origin', 'shell');
@@ -720,17 +733,22 @@ test('anchors source removal to the shell after scrolling and restores the row t
   );
   await page.goto('/settings/sources');
   const trigger = page.getByRole('button', {
-    name: '移除内容源「/photos/source-29」',
+    name: '「/photos/source-29」的更多操作',
     exact: true,
   });
   await trigger.scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
   const dock = (await page.locator('[data-slot="shell-bar"]').boundingBox())!;
-  const frames = await sampleSurfaceMorph(page, () => trigger.click(), {
-    surfaceSelector: '[data-slot="shell-surface"]',
-    panelSelector: '[data-shell-panel]',
-    contentSelector: '[data-slot="shell-content"]',
-  });
+  await trigger.click();
+  const frames = await sampleSurfaceMorph(
+    page,
+    () => page.getByRole('menuitem', { name: '移除内容源' }).click(),
+    {
+      surfaceSelector: '[data-slot="shell-surface"]',
+      panelSelector: '[data-shell-panel]',
+      contentSelector: '[data-slot="shell-content"]',
+    },
+  );
   expect(frames.length).toBeGreaterThan(5);
   expect(frames.filter((frame) => Math.abs(frame.panelBottom - dock.y - dock.height) > 2)).toEqual(
     [],

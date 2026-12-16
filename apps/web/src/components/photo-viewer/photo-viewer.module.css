@@ -29,6 +29,27 @@
     clip-path: none !important;
   }
 
+  .pan {
+    display: flex;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    cursor: grab;
+    user-select: none;
+  }
+
+  .pan:active {
+    cursor: grabbing;
+  }
+
+  .pan .image[data-fitted='true'] {
+    inset: auto;
+    translate: none;
+    flex: none;
+    margin: auto;
+    pointer-events: none;
+  }
+
   @media (hover: hover) and (pointer: fine) {
     .canvas:has(.header[data-idle='true']):not(:has(.header:hover)):not(
         :has(.header :focus-visible)

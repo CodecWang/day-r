@@ -49,7 +49,7 @@ export function usePreviewCandidate(
   id: string,
   thumbnails: readonly ThumbnailDto[],
   bounds: PreviewBounds,
-  fit: 'cover' | 'contain',
+  fit: 'cover' | 'contain' | 'largest',
 ) {
   const desired =
     bounds.width > 0 && bounds.height > 0 ? selectPreview(thumbnails, bounds, fit) : undefined;

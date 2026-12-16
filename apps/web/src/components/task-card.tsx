@@ -110,7 +110,13 @@ export function TaskCard({
   const active = task && isTaskActive(task);
   const Icon = icons[type];
   return (
-    <Card data-task-type={type} className="gap-0 overflow-clip rounded-2xl py-0">
+    <Card
+      data-task-type={type}
+      className={cn(
+        'gap-0 overflow-clip rounded-2xl py-0 motion-safe:transition-shadow',
+        !open && 'shadow-none',
+      )}
+    >
       <CardHeader className="relative isolate overflow-clip p-5" data-done={!active}>
         {percentage !== null && <WaterLevel value={percentage} />}
         <CardTitle>

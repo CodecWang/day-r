@@ -1,7 +1,44 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { expectCenteredIllustration } from './support/helpers';
 import { mockApi } from './support/mock-api';
+
+function scrimOpacity(page: Page) {
+  return page
+    .locator('[data-slot="title-scrim"]')
+    .evaluate((title) => [
+      Number(getComputedStyle(title.closest('header')!, '::before').opacity),
+      Number(getComputedStyle(title).opacity),
+    ]);
+}
+
+test('header and title scrims stay hidden on short galleries', async ({ page }) => {
+  await mockApi(page, 1);
+  await page.goto('/photos');
+  await expect(page.locator('[data-photo-id]')).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(
+    true,
+  );
+  expect(await scrimOpacity(page)).toEqual([0, 0]);
+});
+
+test('both gallery scrims follow scroll distance and reduced motion', async ({ page }) => {
+  await mockApi(page, 80);
+  await page.setViewportSize({ width: 900, height: 480 });
+  await page.goto('/photos');
+  await expect(page.locator('[data-photo-id]').first()).toBeVisible();
+  const opacity = () => scrimOpacity(page);
+  await expect.poll(opacity).toEqual([0, 0]);
+  await page.evaluate(() => window.scrollTo(0, 30));
+  await expect.poll(async () => (await opacity())[0]).toBe(1);
+  const [, title] = await opacity();
+  expect(title).toBeGreaterThan(0);
+  expect(title).toBeLessThan(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(opacity).toEqual([1, 1]);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(opacity).toEqual([0, 0]);
+});
 
 test('refresh and shell navigation skip the startup label and keep thumbnails covered', async ({
   page,
@@ -14,6 +51,7 @@ test('refresh and shell navigation skip the startup label and keep thumbnails co
   expect(await response?.text()).not.toContain('DayR…');
   const tiles = page.locator('[data-photo-id]');
   await expect(tiles).toHaveCount(20);
+  await expect(page.getByRole('main')).toHaveCSS('padding-bottom', '0px');
   await expect(tiles.first().locator('img')).toHaveAttribute('loading', 'eager');
   const shell = await page.locator('[data-slot="shell-bar"]').elementHandle();
   for (const path of ['/settings', '/explore', '/photos', '/albums']) {

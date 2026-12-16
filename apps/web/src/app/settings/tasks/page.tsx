@@ -1,15 +1,7 @@
 'use client';
 
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  ChevronDown,
-  ChevronRight,
-  History,
-  Images,
-  RefreshCw,
-  ScanFace,
-  ScanLine,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight, History, ScanLine, Wrench } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -140,9 +132,8 @@ function RetryFaces() {
   return (
     <>
       <ActionButton
-        variant="outline"
+        variant="ghost"
         className="rounded-full"
-        icon={ScanFace}
         busy={retry.isPending}
         disabled={busy || (!settings.data.error && !settings.data.failed)}
         onClick={() => retry.mutate({ action: 'retry' })}
@@ -162,24 +153,28 @@ function RetryFaces() {
 }
 
 const actions = {
-  scan: { type: 'scan', label: 'scanAllSources', icon: ScanLine, run: () => api.scan() },
-  deep: { type: 'scan', label: 'deepScan', icon: ScanLine, run: () => api.scan(undefined, true) },
+  scan: { type: 'scan', label: 'scanAllSources', run: () => api.scan() },
+  deep: {
+    type: 'scan',
+    label: 'deepScan',
+    description: 'deepScanConfirm',
+    run: () => api.scan(undefined, true),
+  },
   preview: {
     type: 'preview',
     label: 'rebuildPreviews',
-    icon: Images,
+    description: 'rebuildPreviewsConfirm',
     run: () => api.maintain('preview', true),
   },
   backfill: {
     type: 'metadata-refresh',
     label: 'metadataRefreshAction',
-    icon: RefreshCw,
     run: () => api.maintain('metadata-refresh', false),
   },
   reread: {
     type: 'metadata-refresh',
     label: 'rereadMetadata',
-    icon: RefreshCw,
+    description: 'rereadMetadataConfirm',
     run: () => api.maintain('metadata-refresh', true),
   },
 } as const;
@@ -189,37 +184,35 @@ export default function TasksPage() {
   const activity = useTaskActivity();
   const client = useQueryClient();
   const notify = useNotify();
-  const [advanced, setAdvanced] = useState(false);
-  const showMetadata =
-    advanced || activity.data?.tasks.some((task) => task.type === 'metadata-refresh');
   const submit = useMutation({
     mutationFn: (name: keyof typeof actions) => actions[name].run(),
     onSuccess: () => notify.info('maintenance', t('maintenanceSubmitted')),
     onSettled: () => client.invalidateQueries({ queryKey: ['tasks'] }),
   });
   function action(name: keyof typeof actions) {
-    const { type, label, icon } = actions[name];
+    const item = actions[name];
+    const { type, label } = item;
     const disabled =
       submit.isPending ||
       !activity.isSuccess ||
       activity.data.tasks.some((task) => task.type === type);
-    if (name === 'preview' || name === 'deep' || name === 'reread')
+    if ('description' in item)
       return (
         <ConfirmDialog
           key={name}
           morphFrom="shell"
           label={t(label)}
           disabled={disabled}
-          description={t('maintenanceConfirm')}
+          description={t(item.description)}
           action={() => submit.mutateAsync(name)}
         />
       );
     return (
       <ActionButton
         key={name}
-        variant="outline"
+        variant={name === 'scan' ? 'outline' : 'ghost'}
         className="rounded-full"
-        icon={icon}
+        icon={name === 'scan' ? ScanLine : undefined}
         busy={submit.isPending && submit.variables === name}
         disabled={disabled}
         onClick={() => submit.mutate(name)}
@@ -231,53 +224,53 @@ export default function TasksPage() {
   return (
     <section aria-labelledby="tasks-title" className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
-        <h2 id="tasks-title" className="text-xl font-medium">
-          {t('tasks')}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="tasks-title" className="text-xl font-medium">
+            {t('tasks')}
+          </h2>
+          {action('scan')}
+        </div>
         <p className="text-sm text-muted-foreground">{t('taskCenterHint')}</p>
       </header>
       <ErrorNotice error={activity.error} retry={() => void activity.refetch()} />
-      <Collapsible open={advanced} onOpenChange={setAdvanced}>
-        <div className="flex flex-wrap items-center gap-2">
-          {action('scan')}
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" className="rounded-full">
-              {t('advancedMaintenance')}
-              <ChevronDown
-                data-icon="inline-end"
-                className="transition-transform in-aria-expanded:rotate-180 motion-reduce:transition-none"
-              />
-            </Button>
-          </CollapsibleTrigger>
-        </div>
-        <CollapsibleContent>
-          <div className="flex flex-col gap-3 pt-4">
-            <p className="text-sm text-muted-foreground">{t('maintenanceHint')}</p>
-            <div className="flex flex-wrap gap-2">
-              {action('deep')}
-              {action('preview')}
-              <RetryFaces />
-            </div>
-            <p className="text-sm text-muted-foreground">{t('metadataRefreshTaskHint')}</p>
-            <div className="flex flex-wrap gap-2">
-              {action('backfill')}
-              {action('reread')}
-            </div>
-          </div>
-        </CollapsibleContent>
-        <ErrorNotice error={submit.error} />
-      </Collapsible>
+      {submit.variables === 'scan' && <ErrorNotice error={submit.error} />}
       <div className="flex flex-wrap items-start gap-4">
         {taskColumns.map((column) => (
           <div key={column[0]} className="flex min-w-0 grow basis-80 flex-col gap-4">
-            {column
-              .filter((type) => type !== 'metadata-refresh' || showMetadata)
-              .map((type) => (
-                <TaskTypeCard key={type} type={type} />
-              ))}
+            {column.map((type) => (
+              <TaskTypeCard key={type} type={type} />
+            ))}
           </div>
         ))}
       </div>
+      <Collapsible className="rounded-2xl border p-2">
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" className="w-full rounded-full">
+            <Wrench data-icon="inline-start" />
+            {t('maintenanceTools')}
+            <ChevronDown
+              data-icon="inline-end"
+              className="ml-auto transition-transform in-aria-expanded:rotate-180 motion-reduce:transition-none"
+            />
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="mt-2 divide-y border-t">
+            <div className="flex flex-wrap gap-2 py-2">
+              {action('deep')}
+              {action('preview')}
+            </div>
+            <div className="flex flex-wrap gap-2 py-2">
+              {action('backfill')}
+              {action('reread')}
+            </div>
+            <div className="flex flex-wrap gap-2 py-2 empty:hidden">
+              <RetryFaces />
+            </div>
+          </div>
+        </CollapsibleContent>
+        {submit.variables !== 'scan' && <ErrorNotice error={submit.error} />}
+      </Collapsible>
     </section>
   );
 }

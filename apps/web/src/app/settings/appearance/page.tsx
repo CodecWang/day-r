@@ -5,7 +5,16 @@ import { hasLocale, useLocale, useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 
 import { SelectField } from '@/components/form-controls';
-import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field';
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@/components/ui/field';
+import { Switch } from '@/components/ui/switch';
 import { locales, localeNames } from '@/i18n/config';
 import { useAppStore } from '@/lib/store';
 
@@ -59,6 +68,7 @@ export default function AppearancePage() {
   const t = useTranslations();
   const locale = useLocale();
   const { theme, setTheme } = useTheme();
+  const singleKeyShortcuts = useAppStore((state) => state.singleKeyShortcuts);
   const setPreferences = useAppStore((state) => state.setPreferences);
 
   return (
@@ -94,6 +104,28 @@ export default function AppearancePage() {
           options={locales.map((value) => ({ value, label: localeNames[value] }))}
         />
         <MaterialSettings />
+      </section>
+      <section
+        aria-labelledby="keyboard-title"
+        className="flex flex-col gap-5 rounded-2xl border p-4 sm:p-6"
+      >
+        <h3 id="keyboard-title" className="text-lg font-medium">
+          {t('keyboard')}
+        </h3>
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldLabel htmlFor="single-key-shortcuts">{t('singleKeyShortcuts')}</FieldLabel>
+            <FieldDescription id="single-key-shortcuts-hint">
+              {t('singleKeyShortcutsHint')}
+            </FieldDescription>
+          </FieldContent>
+          <Switch
+            id="single-key-shortcuts"
+            aria-describedby="single-key-shortcuts-hint"
+            checked={singleKeyShortcuts}
+            onCheckedChange={(checked) => setPreferences({ singleKeyShortcuts: checked })}
+          />
+        </Field>
       </section>
     </section>
   );

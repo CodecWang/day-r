@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { galleryDefaults, sortDefaults, useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
@@ -27,15 +28,25 @@ import {
 } from './ui/dialog';
 import { Slider } from './ui/slider';
 
+const timelineKeys = { none: 'a', day: 'd', month: 'm', year: 'y' };
+const timelines = ['none', 'day', 'month', 'year'] as const;
+
 export function TimelineToggle() {
   const t = useTranslations();
   const timeline = useAppStore((state) => state.timeline);
   const setPreferences = useAppStore((state) => state.setPreferences);
+  const grouping = useShortcut('gallery', Object.values(timelineKeys).join(' '), (key) => {
+    const value = timelines.find((item) => timelineKeys[item] === key);
+    if (!value) return false;
+    setPreferences({ timeline: value });
+    return true;
+  });
   return (
     <fieldset className="glass flex items-center" aria-label={t('timeline')}>
-      {(['none', 'day', 'month', 'year'] as const).map((value) => (
+      {timelines.map((value) => (
         <Button
           key={value}
+          aria-keyshortcuts={grouping['aria-keyshortcuts'] ? timelineKeys[value] : undefined}
           variant="ghost"
           size="sm"
           className={cn('rounded-full px-4 font-normal', timeline === value && 'bg-muted')}
@@ -83,8 +94,19 @@ function RangeField({
 }
 
 export function PhotoLayoutDialog({ disabled = false }: { disabled?: boolean }) {
+  const shortcut = useButtonShortcut('gallery', 'l');
   const t = useTranslations();
-  const { arrangement, photoSize, photoSpacing, photoRadius, setPreferences } = useAppStore();
+  const { arrangement, previousArrangement, photoSize, photoSpacing, photoRadius, setPreferences } =
+    useAppStore();
+  useShortcut(
+    'gallery',
+    'g',
+    () => {
+      setPreferences({ arrangement: arrangement === 'square' ? previousArrangement : 'square' });
+      return true;
+    },
+    () => !disabled,
+  );
   const changed =
     arrangement !== galleryDefaults.arrangement ||
     photoSize !== galleryDefaults.photoSize ||
@@ -93,7 +115,7 @@ export function PhotoLayoutDialog({ disabled = false }: { disabled?: boolean }) 
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <IconButton label={t('layout')} disabled={disabled}>
+        <IconButton label={t('layout')} disabled={disabled} {...shortcut}>
           <SlidersHorizontal />
         </IconButton>
       </DialogTrigger>
@@ -129,12 +151,12 @@ export function PhotoLayoutDialog({ disabled = false }: { disabled?: boolean }) 
             ))}
           </fieldset>
           <RangeField
-            label={t('photoSize')}
-            value={photoSize}
-            min={100}
-            max={600}
-            step={20}
-            onChange={(value) => setPreferences({ photoSize: value })}
+            label={t('photoRadius')}
+            value={photoRadius}
+            min={0}
+            max={48}
+            step={4}
+            onChange={(value) => setPreferences({ photoRadius: value })}
           />
           <RangeField
             label={t('photoSpacing')}
@@ -144,13 +166,14 @@ export function PhotoLayoutDialog({ disabled = false }: { disabled?: boolean }) 
             onChange={(value) => setPreferences({ photoSpacing: value })}
           />
           <RangeField
-            label={t('photoRadius')}
-            value={photoRadius}
-            min={0}
-            max={48}
-            step={4}
-            onChange={(value) => setPreferences({ photoRadius: value })}
+            label={t('photoSize')}
+            value={photoSize}
+            min={100}
+            max={600}
+            step={20}
+            onChange={(value) => setPreferences({ photoSize: value })}
           />
+
           {changed && (
             <Button
               variant="ghost"
@@ -168,11 +191,12 @@ export function PhotoLayoutDialog({ disabled = false }: { disabled?: boolean }) 
 }
 
 export function PhotoSortDialog({ disabled = false }: { disabled?: boolean }) {
+  const shortcut = useButtonShortcut('gallery', 's');
   const t = useTranslations();
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <IconButton label={t('sortAndGroup')} disabled={disabled}>
+        <IconButton label={t('sortAndGroup')} disabled={disabled} {...shortcut}>
           <ArrowDownWideNarrow />
         </IconButton>
       </DialogTrigger>
@@ -218,7 +242,7 @@ function PhotoSortControls() {
       <SelectField
         label={t('timeline')}
         value={timeline}
-        options={(['none', 'day', 'month', 'year'] as const).map((value) => ({
+        options={timelines.map((value) => ({
           value,
           label: t(value === 'none' ? 'all' : value),
         }))}

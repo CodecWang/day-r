@@ -1,6 +1,6 @@
 'use client';
 
-import { Check } from 'lucide-react';
+import { Check, Minus } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
 import PhotoAlbum from 'react-photo-album';
@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import type { PhotoDto, PhotoGroupDto } from '@day-r/dto';
 
 import { PhotoImage } from './photo-image';
+import { Button } from './ui/button';
 
 function PhotoTile({
   photo,
@@ -144,35 +145,53 @@ export function PhotoList({
           timeZone: 'UTC',
         })
       : group.title;
-    const allSelected =
-      group.photos.length > 0 && group.photos.every((photo) => selectedIds.has(photo.photoId));
+    const selectedCount = group.photos.reduce(
+      (count, photo) => count + Number(selectedIds.has(photo.photoId)),
+      0,
+    );
+    const allSelected = selectedCount > 0 && selectedCount === group.photos.length;
+    const label = (
+      <>
+        <span>{title}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{group.photos.length}</span>
+      </>
+    );
     return (
       <section key={group.title} data-photo-group={group.title} className="scroll-mt-14">
         {group.title && (
-          <div className="group/header relative flex h-12 items-center gap-3 px-4">
-            {onSelectGroup && (
+          <h2 aria-label={title} className="flex h-12 items-center gap-3 px-4 text-sm font-medium">
+            {onSelectGroup ? (
               <Checkbox.Root
+                asChild
                 aria-label={t('selectGroup', { title })}
-                checked={allSelected}
+                checked={selectedCount > 0 && !allSelected ? 'indeterminate' : allSelected}
                 disabled={disabled}
-                className={cn(
-                  'flex size-4 shrink-0 items-center justify-center rounded-full border border-primary shadow-xs data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground',
-                  !selecting &&
-                    !allSelected &&
-                    'sm:absolute sm:opacity-0 sm:group-hover/header:static sm:group-hover/header:opacity-100 sm:focus-visible:static sm:focus-visible:opacity-100',
-                )}
                 onCheckedChange={() => onSelectGroup(group.photos, allSelected)}
               >
-                <Checkbox.Indicator>
-                  <Check className="size-4" />
-                </Checkbox.Indicator>
+                <Button
+                  variant="ghost"
+                  className="group/header -ml-2 h-10 gap-3 rounded-full pr-3 pl-2 transition-colors duration-200 ease-out motion-reduce:transition-none"
+                >
+                  <span
+                    data-slot="group-indicator"
+                    className={cn(
+                      'flex size-4 shrink-0 items-center justify-center rounded-full border border-primary shadow-xs',
+                      'motion-safe:transition-[margin-right,opacity,scale] motion-safe:duration-200 motion-safe:ease-out',
+                      selectedCount > 0 && 'bg-primary text-primary-foreground',
+                      !selecting &&
+                        !selectedCount &&
+                        'sm:-mr-7 sm:scale-90 sm:opacity-0 sm:group-hover/header:mr-0 sm:group-hover/header:scale-100 sm:group-hover/header:opacity-100 sm:group-focus-visible/header:mr-0 sm:group-focus-visible/header:scale-100 sm:group-focus-visible/header:opacity-100',
+                    )}
+                  >
+                    <Checkbox.Indicator>{allSelected ? <Check /> : <Minus />}</Checkbox.Indicator>
+                  </span>
+                  {label}
+                </Button>
               </Checkbox.Root>
+            ) : (
+              label
             )}
-            <h2 className="text-sm font-medium">{title}</h2>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {group.photos.length}
-            </span>
-          </div>
+          </h2>
         )}
         {arrangement !== 'grid' && arrangement !== 'square' ? (
           <PhotoAlbum

@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { Tabs } from 'radix-ui';
 import { useState } from 'react';
 
 import { FaceProgress } from '@/components/face-progress';
@@ -167,20 +168,42 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
   );
 }
 
-export default function RecognitionPage() {
+export default function AIModelsPage() {
   const settings = useFaceSettings();
-  const t = useTranslations('recognition');
+  const t = useTranslations();
   return (
-    <section className="flex flex-col gap-6" aria-labelledby="recognition-title">
-      <header className="flex flex-col gap-2">
-        <h2 id="recognition-title" className="text-xl font-medium">
-          {t('title')}
-        </h2>
-        <p className="text-sm text-muted-foreground">{t('privacy')}</p>
-      </header>
-      {settings.isPending && <SectionSkeleton />}
-      <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
-      {settings.data && <ModelControls settings={settings.data} />}
+    <section className="flex flex-col gap-6" aria-labelledby="ai-models-title">
+      <h2 id="ai-models-title" className="text-xl font-medium">
+        {t('aiModels')}
+      </h2>
+      <Tabs.Root defaultValue="recognition" className="flex flex-col gap-6">
+        <Tabs.List
+          aria-labelledby="ai-models-title"
+          className="flex w-fit max-w-full rounded-full bg-muted p-1"
+        >
+          {(['recognition', 'semantic'] as const).map((value) => (
+            <Tabs.Trigger key={value} value={value} asChild>
+              <Button
+                variant="ghost"
+                className="h-auto min-h-9 rounded-full whitespace-normal data-[state=active]:bg-background data-[state=active]:shadow-xs"
+              >
+                {t(value === 'recognition' ? 'recognition.title' : 'semanticUnderstanding')}
+              </Button>
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+        <Tabs.Content
+          value="recognition"
+          forceMount
+          className="flex flex-col gap-6 data-[state=inactive]:hidden"
+        >
+          <p className="text-sm text-muted-foreground">{t('recognition.privacy')}</p>
+          {settings.isPending && <SectionSkeleton />}
+          <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
+          {settings.data && <ModelControls settings={settings.data} />}
+        </Tabs.Content>
+        <Tabs.Content value="semantic" />
+      </Tabs.Root>
     </section>
   );
 }

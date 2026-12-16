@@ -89,8 +89,8 @@ test('album photo picker toggles loaded groups and confirms bulk removal without
   const picker = page.getByRole('dialog', { name: '添加照片到「Weekend」', exact: true });
   const group = picker.getByRole('checkbox', { name: '选择分组 2026年1月', exact: true });
   await expect(picker.getByRole('button', { name: /^照片 p/ })).toHaveCount(10);
-  await expect(group).toHaveCSS('opacity', '1');
-  await expect(group).not.toBeChecked();
+  await expect(group.locator('[data-slot="group-indicator"]')).toHaveCSS('opacity', '1');
+  await expect(group).toBeChecked({ indeterminate: true });
   await group.check();
   await expect(picker.getByRole('status')).toHaveText('将添加 2 张 · 移除 0 张');
   await group.uncheck();

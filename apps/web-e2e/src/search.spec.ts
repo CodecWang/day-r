@@ -67,6 +67,32 @@ test('photo search: submits from Shell, shares filters and restores results from
   await expect(matchingPhoto).toHaveCount(0);
   await page.goBack();
   await expect(matchingPhoto).toBeVisible();
+  await search.getByRole('button', { name: '清空搜索词' }).click();
+  await search.getByRole('button', { name: '旅行 标签', exact: true }).click();
+  await expect(page).toHaveURL('/tags/tag00001');
+});
+
+test('photo search: keeps a tag distinct from the same text across reloads', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  const open = page.getByRole('button', { name: '搜索照片', exact: true });
+  const search = page.getByRole('search');
+  const input = search.getByRole('textbox');
+  await open.click();
+  await input.fill('旅行');
+  await input.press('Enter');
+  await expect(page.getByRole('heading', { name: '「旅行」的搜索结果' })).toBeVisible();
+  await input.fill('旅');
+  const tag = search.getByRole('button', { name: '旅行 标签', exact: true });
+  await tag.click();
+  await expect(page).toHaveURL('/tags/tag00001');
+  await page.reload();
+  await open.click();
+  await expect(tag).toBeVisible();
+  await search.getByRole('button', { name: '从历史中移除「旅行 标签」' }).click();
+  await expect(tag).toHaveCount(0);
+  await search.getByRole('button', { name: '旅行', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '「旅行」的搜索结果' })).toBeVisible();
 });
 
 test('photo search: shares tag URL filters across suggestions, edits and reloads', async ({
@@ -253,6 +279,9 @@ touchTest(
     await page.getByRole('link', { name: '返回', exact: true }).tap();
     await expect(page).toHaveURL(/\/search\?q=img_1$/);
     await expect(input).toHaveValue('img_1');
+    await page.getByRole('button', { name: '清空搜索词' }).tap();
+    await panel.getByRole('button', { name: 'Weekend 相册', exact: true }).tap();
+    await expect(page).toHaveURL(/\/albums\/album001$/);
   },
 );
 
@@ -271,15 +300,22 @@ test('photo search: album back skips viewer entries and preserves the search ori
   await expect(page).toHaveURL(/\/albums\/album001$/);
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '照片信息', exact: true })).toBeFocused();
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('b');
   await expect(page).toHaveURL(/\/albums\/album001$/);
   await page.reload();
   const back = page.getByRole('link', { name: '返回', exact: true });
-  await back.click();
+  await back.press('b');
   await expect(page).toHaveURL(/\/search\?q=img_1$/);
   await expect(input).toHaveValue('img_1');
-  await page.getByRole('button', { name: '退出搜索', exact: true }).click();
+  await input.fill('');
+  await input.press('b');
+  await expect(input).toHaveValue('b');
+  await page.getByRole('heading', { name: '「img_1」的搜索结果' }).click();
+  await page.keyboard.press('Shift+b');
+  await expect(page).toHaveURL(/\/search\?q=img_1$/);
+  await page.keyboard.press('b');
   await expect(page).toHaveURL(/\/photos$/);
+  await expect(page.getByRole('heading', { name: '照片', exact: true })).toBeVisible();
   await page.goto('/albums/album001');
   await back.click();
   await expect(page).toHaveURL(/\/albums$/);

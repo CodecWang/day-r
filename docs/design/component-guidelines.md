@@ -30,10 +30,11 @@ items, photo hit areas, and specialized selection controls retain their roles.
 Inputs, cards, menus, and dialogs are not covered by the pill-button rule.
 An expanded toolbar panel is a dialog surface, not a pill-shaped action bar.
 
-The floating Shell bar overlays page content. Keep only device safe-area padding
-at the bottom of `main`, without extra spacing to avoid the bar.
-Only illustrated empty pages reserve the resting bar's footprint in their
-own layout. Center the group below all in-flow controls, allowing natural
+Reserve the resting Shell bar's height and bottom offset in `main` so the
+last controls can scroll above it. Photo galleries keep only device safe-area
+padding, including galleries in albums, search, tags and people. Illustrated
+empty pages reserve the bar's footprint in their own layout instead of twice.
+Center the group below all in-flow controls, allowing natural
 document scrolling rather than fixing its position or measuring it with JS.
 
 Photo search is a non-modal Shell mode. The search icon moves from the
@@ -61,11 +62,22 @@ without stealing focus or opening suggestions; explicit Shell search activation
 focuses the field. Users can still collapse it manually.
 Press `/` to open or refocus Shell search without changing the draft. Leave
 typing, IME composition, modified shortcuts, dialogs and the viewer alone.
+`B` activates the visible back control, including Exit search, rather than
+stepping through browser history. Use the shared [keyboard shortcut bindings](../product-specs/keyboard-shortcuts.md)
+for page, gallery and viewer controls. The viewer's `B` only closes the preview.
+Shared icon button tooltips append the enabled shortcut from `aria-keyshortcuts`
+without changing the accessible button name or repeating the key to screen readers.
+Shortcut help has no spatial trigger. Use the default centered dialog rather
+than morphing it from the Shell. For more than eight actions at `md` and
+above, balance the list across two columns. Keep each label and its keys
+together, with the heading and close control outside the scrollable list.
 Keep "Exit search" in the result header rather than duplicating it in the empty
 state. The empty-state "Clear filters" action clears filters, not the query.
 Both search and the result toolbar use the same filter panel.
-Tag, person and album suggestions open their detail pages without changing
-the committed search. Only the search results page syncs filters to the URL.
+Selecting a tag, person or album suggestion saves the selected collection
+by type and ID, not the typed prefix. Show its name and type in recent searches.
+Selecting it again opens its detail page without changing the committed search.
+Only the search results page syncs filters to the URL.
 Outside search results, a pointer action outside the search surface cancels
 the temporary search mode and discards its unsubmitted draft. On search
 results it only hides suggestions, keeping the input and draft available.
@@ -121,6 +133,11 @@ inside the animated element so it can shrink to zero.
   clearing selection, or confirming discarded edits; retain those distinct actions.
 
 ### Accepted Motion Exceptions
+
+Centered dialogs without a morph anchor use a small upward spring and fade
+on entry, then fade and settle downward on exit. `DialogContent` handles
+reduced motion centrally. Set `animated={false}` when the caller owns the
+animation, as in the fullscreen photo viewer.
 
 Numeric radii on the existing animated surfaces are accepted exceptions:
 
@@ -267,6 +284,9 @@ for document scrolling with manually calculated toolbar transforms.
   to become the displayed photo. Nested dialogs retain their own keyboard scope.
   Handle viewer Escape once: dismiss details first, then leave the preview on
   the next press. Holding Escape must not dismiss both layers.
+- Keep fullscreen and zoom independent. Fullscreen includes the viewer's
+  nested dialogs. At 1:1, center the largest decoded preview, allow panning
+  without scrolling the gallery, and restore fit on photo navigation.
 - Place the current/total photo count at the bottom center of the preview,
   following the header's exact visibility, focus/hover exceptions, and fades.
   Keep it inside the resized preview and above the bottom safe area.
@@ -335,7 +355,11 @@ for document scrolling with manually calculated toolbar transforms.
   editable. Fetch membership only for each loaded page. Maintain local changes
   across pages; save only additions/removals, never replace the whole album with
   the loaded selection. Save at most 1000 changed photos in one transaction.
-- Keep date-group checkboxes visible in selection mode. Group selection toggles
+- Treat the date, count and selection indicator as one pill-sized checkbox,
+  not a full-row target. Reveal the indicator on hover or keyboard focus and
+  keep it visible in selection mode. Show a minus for partial selection and
+  a checkmark for full selection. Show the pill background only on hover.
+  Group selection toggles
   only that group's loaded photos; later pages retain their original membership
   until explicitly edited. Group deselection still requires removal confirmation
   when saving changes to existing members.
@@ -582,7 +606,8 @@ Use native progress semantics for tasks, not for an upload without byte counts.
 
 Follow the [recovery and notification matrix](../product-specs/notifications-and-errors.md).
 Use the shared illustrated layout for a blocking load or unavailable link,
-not for a failed refresh with retained data. Keep alerts neutral with a
+not for a failed refresh with retained data. Use a primary pill with a left
+arrow and text for 404 and search error recovery. Keep alerts neutral with a
 semantic icon, wrapping description and optional pill action. Field errors
 belong next to the control. Keep media retries inside the affected image or
 viewer. Use the shared Sonner host for transient feedback outside dialogs,
@@ -641,7 +666,10 @@ Keep the add-to-album picker uniform.
 Give pinned albums a separate, horizontally
 scrollable row of landscape covers with titles and photo counts. Label the
 region for assistive technology without a visible heading or tinted container.
-Keep them in their original year as well.
+Keep them in their original year as well. Show existing pins without an
+entrance animation on load. Expand or collapse the row and its spacing on
+the first pin or last unpin. Fade individual shortcuts and slide neighbors
+into place without scaling covers. Skip transitions for reduced motion.
 
 Year sections start expanded. Remember collapsed years locally across reloads.
 Use a compact ghost pill around the persistent
@@ -711,8 +739,8 @@ Keep the ungrouped grid free of year controls.
   cards in one row, shrinking them equally to fit narrower content areas.
 - Keep server-backed task history at `/settings/tasks`, with expandable
   cards for indexing, uploads and capture metadata on the left, and previews
-  and recognition on the right. Show capture metadata only when advanced
-  maintenance is expanded or its task is active. Scanning includes indexing, basic preview generation,
+  and recognition on the right. Always show all five cards with verb-first
+  titles, independent of the tools disclosure. Scanning includes indexing, basic preview generation,
   and missing-file reconciliation, not deletion of originals.
   Cards show the newest active task when present, otherwise the latest historical
   result, including percentage and last update time even while collapsed.
@@ -721,7 +749,8 @@ Keep the ungrouped grid free of year controls.
   Successful completion is 100%, including empty scans. Queued work and unknown
   totals remain indeterminate; percentages measure processing, not success.
   Never replace partial/failed status with success just because progress is 100%.
-  Place `rounded-2xl` cards in two independently expanding columns that share
+  Show the default Card shadow only while expanded. Place `rounded-2xl` cards
+  in two independently expanding columns that share
   the available width equally. Wrap to one full-width column on narrow screens. All task
   cards show a water level only for determinate active tasks. Show
   partial and failed outcomes beside its title, and a single file count on
@@ -735,15 +764,19 @@ Keep the ungrouped grid free of year controls.
   Fade the water level into the terminal result without replaying on page
   load. Keep each category's history heading visible while roughly four rows
   scroll internally, including pagination and retry controls.
-- Place the manual capture-metadata update below Scan all sources on Content
-  sources. Explain that it only updates outdated metadata, preserves existing
-  data on read failure and does not regenerate previews or alter originals,
-  photo dates, ratings or tags. Submit into the shared task system; disable
-  repeated submissions while an update is pending or active.
+- Keep Scan sources in the task center header. Place collapsible Maintenance
+  tools below the task cards with a wrench on the trigger and text-only actions.
+  Group scan and preview actions, capture
+  metadata, and face recognition. Explain each full-library operation in its
+  own confirmation rather than repeating descriptions below the controls.
+- Keep the source switch and scan action visible. Group ignoring a directory
+  and removing the source in the row's More menu. Use `text-xs` for scan times
+  beneath `text-sm` paths.
 - Expanded task categories contain a simple linked list of records, not nested
   disclosures. Each record opens `/settings/tasks/{taskId}` for counts, timestamps,
   and error information. Keep the task-center category selected on detail routes;
-  the detail page's back link returns to the task center, including on mobile.
+  the detail page's back link returns to the task center. Place its icon
+  beside the detail title on desktop and in the settings header on mobile.
 - Show active task count in a separate material pill to the right of Shell
   navigation. Both share a responsive dock, not a navigation surface. The task
   pill itself morphs upward into a modal; navigation is not its visual origin.
@@ -762,8 +795,11 @@ Keep the ungrouped grid free of year controls.
   partial and failed results in the panel or on their detail page. The first activity
   snapshot establishes a baseline and does not replay historical results.
   Closing never deletes server history or cancels background work.
-- Order Library links as Content sources, Task center, Face recognition, Tags,
-  Dashboard (`/settings/overview`). Display total photo and album
+- Order Library links as Content sources, Task center, AI models, Tags,
+  Dashboard (`/settings/overview`). Keep AI models at `/settings/people`, with
+  Face recognition and Semantic understanding tabs instead of stacked cards.
+  Open Face recognition by default and retain the model selection across tab changes.
+  Display total photo and album
   counts in text-only shadcn Cards, using `total` from the photo and album
   paginated list responses (`take=1`), not list lengths or a dedicated overview
   endpoint. Keep loading and errors distinct from a genuine zero count.
@@ -780,7 +816,8 @@ Keep the ungrouped grid free of year controls.
   Keep the upper-left corner inside the local fade. Tie opacity to the initial
   scroll distance, settling the base slightly before the title layer without
   moving the text or changing the scrim's size.
-  Keep it static for reduced motion and without scroll-driven animation support.
+  Hide both layers at the top, including on pages too short to scroll. With
+  reduced motion, show both layers immediately only after scrolling down.
 - For changes to these surfaces, check both glass and solid materials, including
   the viewer's local dark theme and nested overlays. Exercise toolbar-to-panel
   transitions when changing their geometry.

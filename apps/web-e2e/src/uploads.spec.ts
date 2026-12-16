@@ -46,8 +46,11 @@ test('submits multipart uploads and follows completion', async ({ page }) => {
     }),
   );
   await page.goto('/photos');
+  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+  const uploadButton = page.getByRole('button', { name: '上传照片', exact: true });
+  await expect(uploadButton).toBeEnabled();
   const cancelledChooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '上传照片', exact: true }).click();
+  await uploadButton.press('u');
   await (await cancelledChooser).setFiles([]);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const chooser = page.waitForEvent('filechooser');

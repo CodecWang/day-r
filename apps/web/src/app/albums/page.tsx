@@ -1,6 +1,8 @@
 'use client';
 
 import { ChevronRight } from 'lucide-react';
+import { AnimatePresence, useIsPresent, useReducedMotion } from 'motion/react';
+import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useLayoutEffect, useRef } from 'react';
@@ -19,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Separator } from '@/components/ui/separator';
 import { useAlbums, useFeaturedAlbums } from '@/hooks/use-library';
+import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { mergeAlbumPages } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -48,6 +51,49 @@ function AlbumCard({
         </div>
       )}
     </div>
+  );
+}
+
+function PinnedAlbums({ albums }: { albums: AlbumSummaryDto[] }) {
+  const t = useTranslations();
+  const present = useIsPresent();
+  const reduced = useReducedMotion();
+  const transition = { duration: reduced ? 0 : 0.28, ease: 'easeOut' } as const;
+
+  return (
+    <m.section
+      aria-label={t('pinned')}
+      inert={!present}
+      className="-mx-1 -mb-6 min-w-0 overflow-clip"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: 'auto', opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={transition}
+    >
+      {/* Include the parent's gap in the animated height. */}
+      <div className="pb-6">
+        <m.div
+          layoutScroll
+          className="relative flex snap-x snap-proximity gap-3 overflow-x-auto overscroll-x-contain p-1"
+        >
+          <AnimatePresence initial={false} mode="popLayout">
+            {albums.map((album) => (
+              <m.div
+                key={album.albumId}
+                layout={reduced ? false : 'position'}
+                className="w-52 shrink-0 snap-start sm:w-64"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0, pointerEvents: 'none' }}
+                transition={transition}
+              >
+                <AlbumCard album={album} variant="featured" />
+              </m.div>
+            ))}
+          </AnimatePresence>
+        </m.div>
+      </div>
+    </m.section>
   );
 }
 
@@ -105,6 +151,7 @@ function AlbumGrid({
 }
 
 export default function AlbumsPage() {
+  const createShortcut = useButtonShortcut('page', 'n');
   const t = useTranslations();
   const groupBy = useAppStore((state) => state.albumGroupBy);
   const collapsedYears = useAppStore((state) => state.collapsedAlbumYears);
@@ -119,7 +166,7 @@ export default function AlbumsPage() {
     <div className="empty-page">
       <PageHeader photoScrim title={t('albums')}>
         <ActionToolbar className="gap-1" disabled={query.isPending}>
-          <AlbumTitleDialog />
+          <AlbumTitleDialog triggerProps={createShortcut} />
           <SelectField
             hideLabel
             label={t('groupAlbums')}
@@ -158,16 +205,10 @@ export default function AlbumsPage() {
             <AlbumTitleDialog morphFrom="shell" triggerVariant="default" />
           </EmptyState>
         )}
-        {pinned.length > 0 && (
-          <section aria-label={t('pinned')} className="min-w-0">
-            <div className="-mx-1 flex snap-x snap-proximity gap-3 overflow-x-auto overscroll-x-contain p-1">
-              {pinned.map((album) => (
-                <div key={album.albumId} className="w-52 shrink-0 snap-start sm:w-64">
-                  <AlbumCard album={album} variant="featured" />
-                </div>
-              ))}
-            </div>
-          </section>
+        {query.data && (
+          <AnimatePresence initial={false}>
+            {pinned.length > 0 && <PinnedAlbums key="pinned" albums={pinned} />}
+          </AnimatePresence>
         )}
         {query.hasNextPage && (
           <ErrorNotice error={featured.error} retry={() => void featured.refetch()} />

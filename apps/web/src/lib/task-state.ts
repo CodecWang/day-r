@@ -5,7 +5,7 @@ export const taskLabels = {
   preview: 'previewTask',
   upload: 'upload',
   'metadata-refresh': 'metadataRefresh',
-  'face-recognition': 'recognition.title',
+  'face-recognition': 'faceRecognitionTask',
 } as const satisfies Record<TaskDto['type'], string>;
 
 export const taskHints = {

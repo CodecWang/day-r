@@ -18,7 +18,21 @@ export const galleryDefaults: GalleryPreferences = {
   photoRadius: 0,
 };
 
+export type SearchCollection = {
+  kind: 'tag' | 'album' | 'person';
+  id: string;
+  name: string | null;
+};
+
+type RecentPhotoSearch = string | SearchCollection;
+
+export function photoSearchKey(item: RecentPhotoSearch) {
+  return typeof item === 'string' ? `text:${item.toLowerCase()}` : `${item.kind}:${item.id}`;
+}
+
 type Preferences = GalleryPreferences & {
+  singleKeyShortcuts: boolean;
+  previousArrangement: Exclude<GalleryPreferences['arrangement'], 'square'>;
   language: AppLocale;
   material: 'glass' | 'solid';
   albumGroupBy: AlbumListQuery['groupBy'];
@@ -27,7 +41,7 @@ type Preferences = GalleryPreferences & {
   orderBy: PhotoListQuery['orderBy'];
   order: PhotoListQuery['order'];
   taskNotifications: TaskDto[];
-  recentPhotoSearches: string[];
+  recentPhotoSearches: RecentPhotoSearch[];
 };
 
 export const sortDefaults: Pick<Preferences, 'timeline' | 'orderBy' | 'order'> = {
@@ -49,13 +63,15 @@ type State = Preferences & {
   clearSelection: () => void;
   notifyTasks: (tasks: TaskDto[]) => void;
   acknowledgeTasks: (ids: string[]) => void;
-  rememberPhotoSearch: (term: string) => void;
-  forgetPhotoSearch: (term?: string) => void;
+  rememberPhotoSearch: (entry: RecentPhotoSearch) => void;
+  forgetPhotoSearch: (entry?: RecentPhotoSearch) => void;
 };
 
 export const useAppStore = create<State>()(
   persist(
     (set) => ({
+      singleKeyShortcuts: true,
+      previousArrangement: 'rows',
       language: defaultLocale,
       material: 'glass',
       albumGroupBy: 'year',
@@ -71,7 +87,12 @@ export const useAppStore = create<State>()(
       recentPhotoSearches: [],
       selected: [],
       selectionScope: '',
-      setPreferences: (value) => set(value),
+      setPreferences: (value) =>
+        set((state) =>
+          value.arrangement === 'square' && state.arrangement !== 'square'
+            ? { ...value, previousArrangement: state.arrangement }
+            : value,
+        ),
       togglePhoto: (id, scope) =>
         set((state) => {
           const selected = state.selectionScope === scope ? state.selected : [];
@@ -99,16 +120,21 @@ export const useAppStore = create<State>()(
             ? state
             : { taskNotifications: remaining };
         }),
-      rememberPhotoSearch: (term) =>
+      rememberPhotoSearch: (entry) =>
         set(({ recentPhotoSearches }) => ({
           recentPhotoSearches: [
-            term,
-            ...recentPhotoSearches.filter((item) => item.toLowerCase() !== term.toLowerCase()),
+            entry,
+            ...recentPhotoSearches.filter((item) => photoSearchKey(item) !== photoSearchKey(entry)),
           ].slice(0, 5),
         })),
-      forgetPhotoSearch: (term) =>
+      forgetPhotoSearch: (entry) =>
         set(({ recentPhotoSearches }) => ({
-          recentPhotoSearches: term ? recentPhotoSearches.filter((item) => item !== term) : [],
+          recentPhotoSearches:
+            entry === undefined
+              ? []
+              : recentPhotoSearches.filter(
+                  (item) => photoSearchKey(item) !== photoSearchKey(entry),
+                ),
         })),
     }),
     {
@@ -118,6 +144,9 @@ export const useAppStore = create<State>()(
         return {
           ...current,
           ...saved,
+          ...('previousArrangement' in saved && saved.previousArrangement === 'square'
+            ? { previousArrangement: current.previousArrangement }
+            : {}),
           orderBy:
             'orderBy' in saved && saved.orderBy === 'createdAt'
               ? 'createdAt'
@@ -129,6 +158,8 @@ export const useAppStore = create<State>()(
         if (error) console.error('Unable to restore DayR preferences', error);
       },
       partialize: ({
+        singleKeyShortcuts,
+        previousArrangement,
         language,
         material,
         albumGroupBy,
@@ -143,6 +174,8 @@ export const useAppStore = create<State>()(
         taskNotifications,
         recentPhotoSearches,
       }) => ({
+        singleKeyShortcuts,
+        previousArrangement,
         language,
         material,
         albumGroupBy,

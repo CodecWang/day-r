@@ -20,6 +20,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { CaptureTime, DateTime } from '@/components/date-time';
 import { usePhotoAttributesMutation } from '@/hooks/use-library';
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
+import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
 import { api } from '@/lib/api';
 import { errorKey } from '@/lib/error-message';
@@ -35,6 +36,7 @@ import { SectionSkeleton } from '../loading';
 import { PhotoPeople } from '../person-actions';
 import { PhotoAttributes } from '../photo-attributes';
 import { ResponsiveSidePanel, useSidePanelDesktop } from '../responsive-side-panel';
+import { ShortcutHelp } from '../shortcut-help';
 import { ActionToolbar } from '../ui/action-toolbar';
 import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
@@ -205,10 +207,12 @@ export function PhotoViewer({
   const [showDetails, setShowDetails] = useState(false);
   const detailsDesktop = useSidePanelDesktop();
   const detailsId = useId();
-  const detailsTriggerRef = useRef<HTMLButtonElement>(null);
-  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const [present, safeToRemove] = usePresence();
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
+  const [fullscreenError, setFullscreenError] = useState<Error | null>(null);
+  const [zoomedId, setZoomedId] = useState<string | null>(null);
+  if (zoomedId && zoomedId !== id) setZoomedId(null);
+  const zoomed = zoomedId === id;
   const [idle, setIdle] = useState(false);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const scheduleHeaderHide = useCallback(() => {
@@ -219,6 +223,16 @@ export function PhotoViewer({
     setIdle(false);
     scheduleHeaderHide();
   }, [scheduleHeaderHide]);
+  const back = useButtonShortcut('viewer', 'b');
+  const { ref: detailsTriggerRef, ...detailsShortcut } = useButtonShortcut(
+    'viewer',
+    'i',
+    wakeHeader,
+  );
+  const deleteShortcut = useButtonShortcut('viewer', 'd', wakeHeader);
+  const albumShortcut = useButtonShortcut('viewer', 'a', wakeHeader);
+  const [tagTrigger, setTagTrigger] = useState<HTMLButtonElement | null>(null);
+  const pendingTagsRef = useRef<string | null>(null);
   const reduced = useReducedMotion();
   const client = useQueryClient();
   const requestedRef = useRef(id);
@@ -262,7 +276,7 @@ export function PhotoViewer({
     id,
     metadata?.thumbnails ?? [],
     viewport,
-    'contain',
+    zoomed ? 'largest' : 'contain',
   );
   const imageQuery = useQuery({
     ...viewerImageOptions(id, candidate),
@@ -433,6 +447,83 @@ export function PhotoViewer({
   }, [id, previous, next, frame?.id, present, client, photos, viewport]);
 
   const photo = query.data;
+  // Fullscreen the portal root so nested dialogs stay visible and unmount releases fullscreen.
+  const fullscreenRoot = viewer?.closest<HTMLElement>('[data-viewer-root]');
+  const toggleFullscreen = () => {
+    if (!fullscreenRoot) return false;
+    setFullscreenError(null);
+    const change =
+      document.fullscreenElement === fullscreenRoot
+        ? document.exitFullscreen()
+        : fullscreenRoot.requestFullscreen();
+    change.catch((error: Error) => setFullscreenError(error));
+    return true;
+  };
+  const fullscreenShortcut = useShortcut(
+    'viewer',
+    'f',
+    toggleFullscreen,
+    () =>
+      present &&
+      !!fullscreenRoot &&
+      document.fullscreenEnabled &&
+      (!document.fullscreenElement || document.fullscreenElement === fullscreenRoot),
+  );
+  const zoomShortcut = useShortcut(
+    'viewer',
+    'z',
+    () => {
+      setZoomedId(zoomed ? null : id);
+      return true;
+    },
+    () => !actionsDisabled && !!frame && !!candidate,
+  );
+  const tagShortcut = useShortcut(
+    'viewer',
+    't',
+    () => {
+      wakeHeader();
+      if (showDetails && tagTrigger) tagTrigger.click();
+      else {
+        pendingTagsRef.current = displayedId;
+        setShowDetails(true);
+      }
+      return true;
+    },
+    () => !actionsDisabled && !query.isError && !attributesPending && !tagTrigger?.disabled,
+  );
+  useEffect(() => {
+    if (!showDetails || pendingTagsRef.current !== displayedId) pendingTagsRef.current = null;
+    if (!pendingTagsRef.current || !tagTrigger) return;
+    pendingTagsRef.current = null;
+    tagTrigger.click();
+  }, [showDetails, displayedId, tagTrigger]);
+  const ratingShortcut = useShortcut(
+    'viewer',
+    '1 2 3 4 5',
+    (key) => {
+      if (!photo) return false;
+      const value = Number(key);
+      const rating = photo.rating === value ? null : value;
+      setRatingFeedback({ photoId: displayedId, rating, visible: true });
+      clearTimeout(ratingTimerRef.current);
+      ratingTimerRef.current = setTimeout(() => {
+        setRatingFeedback((current) =>
+          current && !reduced ? { ...current, visible: false } : null,
+        );
+      }, 1500);
+      ratingMutation.mutate(
+        { photoId: displayedId, body: { rating } },
+        { onError: () => setRatingFeedback(null) },
+      );
+      return true;
+    },
+    () => !actionsDisabled && !!photo && !attributesPending,
+  );
+  const viewerKeys = [ratingShortcut, fullscreenShortcut, zoomShortcut]
+    .map((shortcut) => shortcut['aria-keyshortcuts'])
+    .filter(Boolean)
+    .join(' ');
   const basicPreviewOnly =
     frame?.id === id &&
     !loading &&
@@ -442,7 +533,7 @@ export function PhotoViewer({
     photo.thumbnails[0].type === 'sm' &&
     Math.max(photo.width ?? 0, photo.height ?? 0) > Math.max(candidate.width, candidate.height);
   return (
-    <PortalScope className="dark text-foreground" data-material={material}>
+    <PortalScope data-viewer-root="" className="dark text-foreground" data-material={material}>
       <Dialog
         open
         onOpenChange={(open) => {
@@ -451,6 +542,8 @@ export function PhotoViewer({
       >
         <DialogContent
           ref={setViewer}
+          data-shortcut-viewer=""
+          aria-keyshortcuts={viewerKeys || undefined}
           placement="fullscreen"
           showCloseButton={false}
           animated={false}
@@ -474,6 +567,7 @@ export function PhotoViewer({
               return;
             // Let an open popover handle Escape before the viewer.
             if (event.key === 'Escape') {
+              if (fullscreenRoot && document.fullscreenElement === fullscreenRoot) return;
               if (
                 event.target instanceof Element &&
                 event.target.closest(
@@ -500,49 +594,13 @@ export function PhotoViewer({
               event.preventDefault();
               navigate(1);
             }
-            if (
-              actionsDisabled ||
-              event.repeat ||
-              event.nativeEvent.isComposing ||
-              event.altKey ||
-              event.ctrlKey ||
-              event.metaKey ||
-              event.shiftKey
-            )
-              return;
-            if (/^[1-5]$/.test(event.key)) {
-              event.preventDefault();
-              if (!query.data || attributesPending) return;
-              const value = Number(event.key);
-              const rating = query.data.rating === value ? null : value;
-              setRatingFeedback({ photoId: displayedId, rating, visible: true });
-              clearTimeout(ratingTimerRef.current);
-              ratingTimerRef.current = setTimeout(() => {
-                setRatingFeedback((current) =>
-                  current && !reduced ? { ...current, visible: false } : null,
-                );
-              }, 1500);
-              ratingMutation.mutate(
-                { photoId: displayedId, body: { rating } },
-                { onError: () => setRatingFeedback(null) },
-              );
-              return;
-            }
-            const trigger =
-              event.key === 'i'
-                ? detailsTriggerRef.current
-                : event.key === 'd'
-                  ? deleteTriggerRef.current
-                  : null;
-            if (trigger && !trigger.matches(':disabled')) {
-              event.preventDefault();
-              wakeHeader();
-              trigger.click();
-            }
           }}
         >
           <DialogTitle className="sr-only">{t('details')}</DialogTitle>
           <DialogDescription className="sr-only">{id}</DialogDescription>
+          <ShortcutHelp
+            viewer={{ previous: !!previous, next: !!next || canLoadNext, details: showDetails }}
+          />
           <m.div
             data-viewer-backdrop=""
             className="absolute inset-0 bg-background"
@@ -570,6 +628,7 @@ export function PhotoViewer({
                       key={frame.id}
                       frame={frame}
                       bounds={bounds}
+                      zoomed={zoomed && decoded?.id === id}
                       closingOrigin={closingOrigin}
                       onExitComplete={finishClose}
                     />
@@ -589,6 +648,7 @@ export function PhotoViewer({
                 >
                   <IconButton
                     label={t('back')}
+                    {...back}
                     className="glass"
                     onClick={close}
                     disabled={!present}
@@ -597,13 +657,14 @@ export function PhotoViewer({
                   </IconButton>
                   <ActionToolbar disabled={actionsDisabled}>
                     <AddToAlbumDialog
+                      triggerProps={albumShortcut}
                       photoIds={[displayedId]}
                       onDone={() => undefined}
                       iconOnly
                       alignToolbar={detailsDesktop}
                     />
                     <ConfirmDialog
-                      triggerRef={deleteTriggerRef}
+                      triggerProps={deleteShortcut}
                       label={t('delete')}
                       description={t('deletePhotosHint')}
                       action={() => api.deletePhotos([displayedId])}
@@ -614,7 +675,7 @@ export function PhotoViewer({
                     />
                     <IconButton
                       ref={detailsTriggerRef}
-                      aria-keyshortcuts="i"
+                      {...detailsShortcut}
                       label={t(showDetails ? 'hideDetails' : 'details')}
                       variant={showDetails ? 'secondary' : 'ghost'}
                       aria-pressed={showDetails}
@@ -726,11 +787,19 @@ export function PhotoViewer({
                     </IconButton>
                   </div>
                 )}
-                {(imageQuery.error ||
+                {(fullscreenError ||
+                  imageQuery.error ||
                   query.error ||
                   metadataQuery.error ||
                   ratingMutation.error) && (
                   <div className="pointer-events-auto absolute right-4 bottom-4 left-4 z-30 space-y-2">
+                    {fullscreenError && (
+                      <ErrorNotice
+                        error={fullscreenError}
+                        message={t('fullscreenError')}
+                        retry={toggleFullscreen}
+                      />
+                    )}
                     {ratingMutation.error && (
                       <ErrorNotice
                         error={ratingMutation.error}
@@ -890,7 +959,12 @@ export function PhotoViewer({
                     </div>
                   </dl>
                   <Separator />
-                  <PhotoAttributes key={photo.photoId} photo={photo} linkSelectedTags />
+                  <PhotoAttributes
+                    key={photo.photoId}
+                    photo={photo}
+                    linkSelectedTags
+                    tagTriggerProps={{ ref: setTagTrigger, ...tagShortcut }}
+                  />
                   {!!photo.people?.length && <PhotoPeople faces={photo.people} />}
                 </div>
               )}

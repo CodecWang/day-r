@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, History, Images, ListFilter, Search, Tag, X } from 'lucide-react';
+import { ChevronDown, History, Images, ListFilter, Search, Tag, UserRound, X } from 'lucide-react';
 import { useIsPresent, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
@@ -17,7 +17,8 @@ import {
 
 import { api } from '@/lib/api';
 import { SearchFilterContext } from '@/lib/photo-search';
-import { useAppStore } from '@/lib/store';
+import { SEARCH_SHORTCUT } from '@/lib/shortcuts';
+import { photoSearchKey, useAppStore, type SearchCollection } from '@/lib/store';
 import { PHOTO_SEARCH_MAX_LENGTH, photoSearchTermSchema, type PhotoSearchQuery } from '@day-r/dto';
 
 import { FaceAvatar } from './face-avatar';
@@ -72,6 +73,7 @@ export function ShellSearch({
   const term = parsed.success ? parsed.data : '';
   const [debounced, setDebounced] = useState('');
   const recent = useAppStore((state) => state.recentPhotoSearches);
+  const shortcutsEnabled = useAppStore((state) => state.singleKeyShortcuts);
   const forget = useAppStore((state) => state.forgetPhotoSearch);
   const remember = useAppStore((state) => state.rememberPhotoSearch);
   const panelOpen = suggestionsOpen;
@@ -108,6 +110,15 @@ export function ShellSearch({
     inputRef.current?.blur();
     if (search.q) remember(search.q);
     onSubmit(search);
+  };
+  const collections = {
+    person: { path: '/people', icon: UserRound, label: common('people.title') },
+    tag: { path: '/tags', icon: Tag, label: t('tag') },
+    album: { path: '/albums', icon: Images, label: common('albums') },
+  };
+  const openCollection = (item: SearchCollection) => {
+    remember(item);
+    onCollection(`${collections[item.kind].path}/${item.id}`);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (composingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
@@ -164,7 +175,7 @@ export function ShellSearch({
           <InputGroup className="h-9 rounded-full border-transparent bg-transparent shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-transparent has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-transparent">
             <InputGroupInput
               ref={inputRef}
-              aria-keyshortcuts="/"
+              aria-keyshortcuts={shortcutsEnabled ? SEARCH_SHORTCUT : undefined}
               aria-label={t('title')}
               aria-controls={panelOpen ? panelId : undefined}
               placeholder={t('placeholder')}
@@ -286,7 +297,7 @@ export function ShellSearch({
                       data-search-option
                       variant="ghost"
                       className="justify-start rounded-full"
-                      onClick={() => onCollection(`/people/${personId}`)}
+                      onClick={() => openCollection({ kind: 'person', id: personId, name })}
                     >
                       <FaceAvatar face={cover} className="size-7" />
                       <span className="min-w-0 truncate">{name ?? common('people.unnamed')}</span>
@@ -303,7 +314,7 @@ export function ShellSearch({
                       data-search-option
                       variant="ghost"
                       className="justify-start rounded-full"
-                      onClick={() => onCollection(`/tags/${tagId}`)}
+                      onClick={() => openCollection({ kind: 'tag', id: tagId, name })}
                     >
                       <Tag data-icon="inline-start" />
                       <span className="min-w-0 truncate">{name}</span>
@@ -318,7 +329,7 @@ export function ShellSearch({
                       data-search-option
                       variant="ghost"
                       className="justify-start rounded-full"
-                      onClick={() => onCollection(`/albums/${albumId}`)}
+                      onClick={() => openCollection({ kind: 'album', id: albumId, name: title })}
                     >
                       <Images data-icon="inline-start" />
                       <span className="min-w-0 truncate">{title}</span>
@@ -348,30 +359,45 @@ export function ShellSearch({
                     {t('clearRecent')}
                   </Button>
                 </div>
-                {recent.map((item) => (
-                  <div key={item} className="flex min-w-0 items-center">
-                    <Button
-                      type="button"
-                      data-search-option
-                      variant="ghost"
-                      className="min-w-0 flex-1 justify-start rounded-full"
-                      onClick={() => finish({ q: item })}
-                    >
-                      <History data-icon="inline-start" />
-                      <span className="truncate">{item}</span>
-                    </Button>
-                    <IconButton
-                      type="button"
-                      label={t('removeRecent', { term: item })}
-                      onClick={() => {
-                        inputRef.current?.focus();
-                        forget(item);
-                      }}
-                    >
-                      <X />
-                    </IconButton>
-                  </div>
-                ))}
+                {recent.map((item) => {
+                  const collection = typeof item === 'string' ? null : collections[item.kind];
+                  const name =
+                    typeof item === 'string' ? item : (item.name ?? common('people.unnamed'));
+                  const Icon = collection?.icon ?? History;
+                  return (
+                    <div key={photoSearchKey(item)} className="flex min-w-0 items-center">
+                      <Button
+                        type="button"
+                        data-search-option
+                        variant="ghost"
+                        className="min-w-0 flex-1 justify-start rounded-full"
+                        onClick={() =>
+                          typeof item === 'string' ? finish({ q: item }) : openCollection(item)
+                        }
+                      >
+                        <Icon data-icon="inline-start" />
+                        <span className="truncate">{name}</span>
+                        {collection && (
+                          <span className="ms-auto text-xs text-muted-foreground">
+                            {collection.label}
+                          </span>
+                        )}
+                      </Button>
+                      <IconButton
+                        type="button"
+                        label={t('removeRecent', {
+                          term: collection ? `${name} ${collection.label}` : name,
+                        })}
+                        onClick={() => {
+                          inputRef.current?.focus();
+                          forget(item);
+                        }}
+                      >
+                        <X />
+                      </IconButton>
+                    </div>
+                  );
+                })}
               </>
             ) : (
               <p className="px-3 py-4 text-sm text-muted-foreground">{t('hint')}</p>

@@ -1,5 +1,3 @@
-'use client';
-
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, FolderPlus, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -40,6 +38,7 @@ function useAlbumMutation(onSuccess: () => void, albumId?: string) {
 
 export function AlbumTitleDialog({
   album,
+  triggerProps,
   defaultOpen = false,
   hideTrigger = false,
   triggerVariant = 'ghost',
@@ -48,6 +47,7 @@ export function AlbumTitleDialog({
   alignToolbar = false,
 }: {
   album?: AlbumDto;
+  triggerProps?: Pick<React.ComponentProps<'button'>, 'ref' | 'aria-keyshortcuts'>;
   defaultOpen?: boolean;
   hideTrigger?: boolean;
   triggerVariant?: 'default' | 'ghost';
@@ -77,13 +77,14 @@ export function AlbumTitleDialog({
     >
       {!hideTrigger && (
         <DialogTrigger asChild>
-          <Button variant={triggerVariant} className="rounded-full">
+          <Button {...triggerProps} variant={triggerVariant} className="rounded-full">
             {!album && <Plus data-icon="inline-start" />}
             {label}
           </Button>
         </DialogTrigger>
       )}
       <DialogContent
+        {...(!album && { 'aria-describedby': undefined })}
         morphFrom={morphFrom}
         morphResize
         alignToolbar={alignToolbar}
@@ -141,9 +142,11 @@ function AlbumTitleForm({
     <>
       <DialogHeader>
         <DialogTitle>{label}</DialogTitle>
-        <DialogDescription className={invalid && !conflict ? 'sr-only' : undefined}>
-          {t('invalidTitle')}
-        </DialogDescription>
+        {album && (
+          <DialogDescription className={invalid && !conflict ? 'sr-only' : undefined}>
+            {t('invalidTitle')}
+          </DialogDescription>
+        )}
       </DialogHeader>
       <form
         className="flex flex-col gap-4"
@@ -302,7 +305,7 @@ export function ConfirmDialog({
   morphFrom = 'toolbar',
   refreshAfterClose = false,
   alignToolbar = false,
-  triggerRef,
+  triggerProps,
 }: {
   label: string;
   description: React.ReactNode;
@@ -317,7 +320,7 @@ export function ConfirmDialog({
   morphFrom?: MorphOrigin;
   refreshAfterClose?: boolean;
   alignToolbar?: boolean;
-  triggerRef?: React.Ref<HTMLButtonElement>;
+  triggerProps?: Pick<React.ComponentProps<'button'>, 'ref' | 'aria-keyshortcuts'>;
 }) {
   const t = useTranslations();
   const client = useQueryClient();
@@ -349,11 +352,11 @@ export function ConfirmDialog({
       {!hideTrigger && (
         <DialogTrigger asChild>
           {iconOnly ? (
-            <IconButton ref={triggerRef} label={label} disabled={disabled}>
+            <IconButton {...triggerProps} label={label} disabled={disabled}>
               {icon}
             </IconButton>
           ) : (
-            <Button ref={triggerRef} variant="ghost" className="rounded-full" disabled={disabled}>
+            <Button {...triggerProps} variant="ghost" className="rounded-full" disabled={disabled}>
               {icon}
               {label}
             </Button>
@@ -411,11 +414,13 @@ export function ConfirmDialog({
 export function AddToAlbumDialog({
   photoIds,
   onDone,
+  triggerProps,
   iconOnly = false,
   alignToolbar = false,
 }: {
   photoIds: string[];
   onDone: () => void;
+  triggerProps?: Pick<React.ComponentProps<'button'>, 'ref' | 'aria-keyshortcuts'>;
   iconOnly?: boolean;
   alignToolbar?: boolean;
 }) {
@@ -441,17 +446,23 @@ export function AddToAlbumDialog({
     >
       <DialogTrigger asChild>
         {iconOnly ? (
-          <IconButton label={t('addToAlbum')} disabled={photoIds.length > 1000}>
+          <IconButton {...triggerProps} label={t('addToAlbum')} disabled={photoIds.length > 1000}>
             <FolderPlus />
           </IconButton>
         ) : (
-          <Button variant="ghost" className="rounded-full" disabled={photoIds.length > 1000}>
+          <Button
+            {...triggerProps}
+            variant="ghost"
+            className="rounded-full"
+            disabled={photoIds.length > 1000}
+          >
             <FolderPlus />
             {t('addToAlbum')}
           </Button>
         )}
       </DialogTrigger>
       <DialogContent
+        {...(creating && { 'aria-describedby': undefined })}
         morphFrom="toolbar"
         morphResize
         morphFrameClassName={creating ? undefined : 'w-120'}
