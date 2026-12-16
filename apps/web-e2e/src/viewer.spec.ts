@@ -162,8 +162,9 @@ for (const [theme, material] of [
     await viewer.focus();
     await page.clock.pauseAt(new Date(Date.now() + 1000));
     await page.mouse.move(640, 400);
+    const unboundKey = 'q';
     await page.clock.runFor(1500);
-    await page.keyboard.press('a');
+    await page.keyboard.press(unboundKey);
     await page.clock.runFor(1499);
     await expect(header).toHaveAttribute('data-idle', 'false');
     await page.clock.runFor(1);
@@ -175,7 +176,7 @@ for (const [theme, material] of [
     await expect(header).toHaveCSS('pointer-events', 'none');
     for (const [key, photoId] of [
       ['ArrowLeft', 'p0000002'],
-      ['a', 'p0000002'],
+      [unboundKey, 'p0000002'],
       ['ArrowRight', 'p0000003'],
     ]) {
       await page.keyboard.press(key);
