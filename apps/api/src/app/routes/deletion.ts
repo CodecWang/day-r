@@ -7,7 +7,13 @@ import {
   deletionRequestSchema,
   deletionResultSchema,
   deletionRetrySchema,
+  duplicatesPageSchema,
+  duplicatesQuerySchema,
+  emptyTrashOptionsSchema,
+  emptyTrashPreviewSchema,
+  emptyTrashRequestSchema,
   photoDeleteBodySchema,
+  storageSummarySchema,
   trashListSchema,
 } from '@day-r/dto';
 
@@ -19,11 +25,53 @@ export const deletionRoutes: FastifyPluginAsyncZod<{
   cleanup: () => Promise<number>;
 }> = async (api, { service, cleanup }) => {
   api.get(
+    '/storage/summary',
+    {
+      schema: { response: { 200: storageSummarySchema, ...errorResponses } },
+    },
+    () => service.storageSummary(),
+  );
+  api.get(
+    '/storage/duplicates',
+    {
+      schema: {
+        querystring: duplicatesQuerySchema,
+        response: { 200: duplicatesPageSchema, ...errorResponses },
+      },
+    },
+    (request) => service.duplicates(request.query),
+  );
+  api.get(
+    '/trash/photos/count',
+    { schema: { response: { 200: batchResultSchema, ...errorResponses } } },
+    () => service.trashCount(),
+  );
+  api.get(
     '/trash/photos',
     {
       schema: { response: { 200: trashListSchema, ...errorResponses } },
     },
     () => service.list(),
+  );
+  api.post(
+    '/trash/photos/empty-preview',
+    {
+      schema: {
+        body: emptyTrashOptionsSchema,
+        response: { 200: emptyTrashPreviewSchema, ...errorResponses },
+      },
+    },
+    (request) => service.emptyPreview(request.body.deleteFiles),
+  );
+  api.post(
+    '/trash/photos/empty',
+    {
+      schema: {
+        body: emptyTrashRequestSchema,
+        response: { 200: deletionResultSchema, ...errorResponses },
+      },
+    },
+    (request) => service.emptyTrash(request.body, cleanup),
   );
   api.post(
     '/trash/photos/restore',

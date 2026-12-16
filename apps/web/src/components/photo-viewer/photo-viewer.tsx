@@ -25,6 +25,7 @@ import { viewerImageOptions } from '@/hooks/use-viewer-image';
 import { api } from '@/lib/api';
 import { errorKey } from '@/lib/error-message';
 import { formatExposureTime } from '@/lib/exposure';
+import { formatFileSize } from '@/lib/file-size';
 import { selectPreview } from '@/lib/photo-previews';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
@@ -191,15 +192,6 @@ export function PhotoViewer({
 }) {
   const t = useTranslations();
   const format = useFormatter();
-  const formatFileSize = (bytes: number) => {
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let index = 0;
-    while (bytes >= 1000 && index < units.length - 1) {
-      bytes /= 1000;
-      index++;
-    }
-    return `${format.number(bytes, { maximumFractionDigits: 2 })} ${units[index]}`;
-  };
   const { user } = useSession();
   const canEdit = user.role !== 'VIEWER';
   const material = useAppStore((state) => state.material);
@@ -862,7 +854,9 @@ export function PhotoViewer({
                   <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                     <div>
                       <dt className="mb-1 text-xs text-muted-foreground">{t('fileSize')}</dt>
-                      <dd>{photo.fileSize === null ? '—' : formatFileSize(photo.fileSize)}</dd>
+                      <dd>
+                        {photo.fileSize === null ? '—' : formatFileSize(photo.fileSize, format)}
+                      </dd>
                     </div>
                     <div>
                       <dt className="mb-1 text-xs text-muted-foreground">

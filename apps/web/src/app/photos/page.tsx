@@ -1,16 +1,72 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
+import { Ellipsis, Trash2 } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { Suspense } from 'react';
 
+import { IconButton } from '@/components/icon-button';
 import { PhotoGridSkeleton } from '@/components/loading';
 import { PhotoGallery } from '@/components/photo-gallery';
+import { useSession } from '@/components/session';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { api } from '@/lib/api';
+
+function TrashMenuItem() {
+  const t = useTranslations('trash');
+  const format = useFormatter();
+  const trash = useQuery({
+    queryKey: ['trash', 'count'],
+    queryFn: ({ signal }) => api.trashCount(signal),
+    staleTime: 0,
+  });
+  return (
+    <DropdownMenuItem asChild>
+      <Link href="/trash" prefetch={false}>
+        <Trash2 />
+        {t('title')}
+        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+          {trash.isError
+            ? t('countUnavailable')
+            : trash.data?.count
+              ? format.number(trash.data.count)
+              : null}
+        </span>
+      </Link>
+    </DropdownMenuItem>
+  );
+}
 
 export default function PhotosPage() {
+  const t = useTranslations();
+  const { user } = useSession();
   return (
-    <>
-      <Suspense fallback={<PhotoGridSkeleton />}>
-        <PhotoGallery />
-      </Suspense>
-    </>
+    <Suspense fallback={<PhotoGridSkeleton />}>
+      <PhotoGallery
+        actions={
+          user.role !== 'VIEWER' && (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <IconButton label={t('more')}>
+                  <Ellipsis />
+                </IconButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-40">
+                <DropdownMenuGroup>
+                  <TrashMenuItem />
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        }
+      />
+    </Suspense>
   );
 }

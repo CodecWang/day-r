@@ -15,7 +15,12 @@ describe('library permissions', () => {
       const edit = member.role !== 'VIEWER';
       const own = member.role === 'OWNER';
       const disk = own && member.systemAdmin;
+      for (const route of ['/api/v1/trash/photos/empty-preview', '/api/v1/trash/photos/empty']) {
+        expect(permitted(member, 'POST', route, { deleteFiles: false })).toBe(own);
+        expect(permitted(member, 'POST', route, { deleteFiles: true })).toBe(disk);
+      }
       expect(permitted(member, 'HEAD', '/api/v1/trash/photos', undefined)).toBe(edit);
+      expect(permitted(member, 'GET', '/api/v1/trash/photos/count', undefined)).toBe(edit);
       expect(permitted(member, 'POST', '/api/v1/trash/photos/restore', {})).toBe(edit);
       expect(permitted(member, 'POST', '/api/v1/trash/photos/purge', { deleteFileIds: [] })).toBe(
         own,
@@ -24,6 +29,8 @@ describe('library permissions', () => {
         disk,
       );
       expect(permitted(member, 'GET', '/api/v1/deletions', undefined)).toBe(disk);
+      expect(permitted(member, 'GET', '/api/v1/storage/summary', undefined)).toBe(disk);
+      expect(permitted(member, 'HEAD', '/api/v1/storage/duplicates', undefined)).toBe(disk);
       for (const route of [
         'deletions/retry',
         'photos/delete-copies',

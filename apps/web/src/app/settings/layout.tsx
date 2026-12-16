@@ -10,7 +10,6 @@ import {
   PanelLeftOpen,
   ListTodo,
   Tags,
-  Trash2,
   UserRound,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -34,9 +33,10 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const { user } = useSession();
 
   function allowed(path: string) {
+    if (path === '/settings/overview/duplicates') return user.systemAdmin && user.role === 'OWNER';
     if (path === '/settings/sources') return user.systemAdmin;
     if (path === '/settings/people') return user.role === 'OWNER';
-    if (path === '/settings/tags' || path === '/settings/trash') return user.role !== 'VIEWER';
+    if (path === '/settings/tags') return user.role !== 'VIEWER';
     return true;
   }
 
@@ -57,7 +57,6 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
         { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
         { title: 'aiModels', href: '/settings/people', icon: BrainCircuit },
         { title: 'tagManagement', href: '/settings/tags', icon: Tags },
-        { title: 'trash.title', href: '/settings/trash', icon: Trash2 },
         { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
       ],
     },
@@ -67,7 +66,11 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
     const id = desktop ? 'settings-sidebar' : 'settings-index';
 
     return (
-      <nav id={id} aria-label={t('settingsNavigation')} className="flex flex-col gap-6">
+      <nav
+        id={id}
+        aria-label={t('settingsNavigation')}
+        className={cn('flex flex-col gap-6', desktop && 'overflow-y-auto overscroll-contain')}
+      >
         {groups.map(({ label, items }) => (
           <section
             key={label}
@@ -138,13 +141,21 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       <div className="contents sm:hidden">
         <PageHeader
           title={t('settings')}
-          backHref={isIndex ? undefined : isTaskDetail ? '/settings/tasks' : '/settings'}
+          backHref={
+            isIndex
+              ? undefined
+              : isTaskDetail
+                ? '/settings/tasks'
+                : pathname === '/settings/overview/duplicates'
+                  ? '/settings/overview'
+                  : '/settings'
+          }
         />
       </div>
       <div className="mx-auto flex max-w-6xl gap-12 px-4 py-6">
         <aside
           className={cn(
-            'hidden shrink-0 flex-col gap-4 self-start sm:sticky sm:top-20 sm:flex',
+            'hidden shrink-0 flex-col gap-4 self-start sm:sticky sm:top-20 sm:flex sm:max-h-[calc(100dvh-6.5rem-var(--shell-clearance))]',
             collapsed ? 'w-9' : 'w-52',
           )}
         >

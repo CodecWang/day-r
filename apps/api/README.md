@@ -98,10 +98,15 @@ All resource endpoints are under `/api/v1`.
 | DELETE | `/tags/:tagId`                        | Delete the tag and associations, keeping photos           |
 | DELETE | `/photos`                             | Move `{ photoIds }` to shared trash, retaining originals |
 | GET    | `/trash/photos`                       | List trashed photos and indexed availability |
+| GET    | `/trash/photos/count`                 | Count trashed photos in this library without fetching the list |
 | POST   | `/trash/photos/restore`               | Restore `{ photoIds }` with accessible originals |
 | POST   | `/trash/photos/deletion-preview`      | Inspect eligible and blocked copies for `{ photoIds }` |
 | POST   | `/trash/photos/purge`                 | Permanently exclude trashed photos and optionally queue disk deletion |
+| POST   | `/trash/photos/empty-preview`         | Preview `{ deleteFiles }` for the entire trash; returns photo count, eligible/skipped file counts and snapshot |
+| POST   | `/trash/photos/empty`                 | Confirm `{ deleteFiles, snapshot }` from preview; changes require a new preview (409) |
 | POST   | `/photos/delete-copies`               | Delete selected redundant copies of active photos |
+| GET    | `/storage/summary`                    | Indexed original count and bytes, duplicate count and bytes, estimated reclaimable bytes |
+| GET    | `/storage/duplicates`                 | Administrator owners: duplicate groups with deletion previews (`skip`, `take`, optional `sourceId`) |
 | GET    | `/deletions`                          | Read per-copy outcomes grouped by task |
 | POST   | `/deletions/retry`                    | Requeue confirmed failures by `{ taskId, fileIds }` using result row IDs |
 | POST   | `/photos/scan`                        | Scan all sources or an explicit configured subset; returns 202 |

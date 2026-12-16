@@ -8,6 +8,7 @@ import { useRef, useState } from 'react';
 
 import { invalidateLibraryQueries } from '@/hooks/use-library';
 import { api, ApiError } from '@/lib/api';
+import type { DeletionPreview } from '@day-r/dto';
 
 import { ConfirmDialog } from './album-dialogs';
 import { EmptyText, ErrorNotice } from './feedback';
@@ -79,6 +80,188 @@ export function DeletionResults({ taskId }: { taskId?: string }) {
   );
 }
 
+function DeletionCheckbox(props: React.ComponentProps<typeof Checkbox.Root>) {
+  return (
+    <Checkbox.Root
+      className="size-4 shrink-0 rounded border border-input focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+      {...props}
+    >
+      <Checkbox.Indicator>
+        <Check className="size-3.5" />
+      </Checkbox.Indicator>
+    </Checkbox.Root>
+  );
+}
+
+export function EmptyTrashDialog({ disabled }: { disabled: boolean }) {
+  const t = useTranslations();
+  const { user } = useSession();
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [deleteFiles, setDeleteFiles] = useState(false);
+  const preview = useQuery({
+    queryKey: ['empty-trash-preview', deleteFiles],
+    queryFn: ({ signal }) => api.emptyTrashPreview(deleteFiles, signal),
+    enabled: open,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const mutation = useMutation({
+    mutationFn: api.emptyTrash,
+    onSuccess: ({ taskId }) => {
+      setOpen(false);
+      if (taskId) void client.invalidateQueries({ queryKey: ['deletions'] });
+      void invalidateLibraryQueries(client);
+    },
+  });
+  const plan = preview.data;
+  const stale = mutation.error instanceof ApiError && mutation.error.status === 409;
+  function changeOpen(value: boolean) {
+    if (mutation.isPending) return;
+    if (value) {
+      setDeleteFiles(false);
+      mutation.reset();
+      void client.resetQueries({ queryKey: ['empty-trash-preview'] });
+    } else if (stale || plan?.count === 0) {
+      void client.invalidateQueries({ queryKey: ['trash'] });
+    }
+    setOpen(value);
+  }
+  return (
+    <Dialog open={open} onOpenChange={changeOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" className="rounded-full" disabled={disabled}>
+          {t('trash.emptyAction')}
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        morphFrom="shell"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        showCloseButton={false}
+      >
+        <DialogHeader>
+          <DialogTitle>{t('trash.emptyAction')}</DialogTitle>
+          <DialogDescription>
+            {plan
+              ? plan.count
+                ? t('trash.emptyHint', { count: plan.count })
+                : t('trash.empty')
+              : t('trash.emptyChecking')}
+          </DialogDescription>
+        </DialogHeader>
+        {user.systemAdmin && (
+          <Field orientation="horizontal">
+            <DeletionCheckbox
+              id="empty-trash-files"
+              checked={deleteFiles}
+              disabled={mutation.isPending || stale}
+              onCheckedChange={(checked) => {
+                mutation.reset();
+                setDeleteFiles(checked === true);
+              }}
+            />
+            <FieldLabel htmlFor="empty-trash-files">{t('trash.emptyDisk')}</FieldLabel>
+          </Field>
+        )}
+        {preview.isFetching && <InlineLoading />}
+        <ErrorNotice error={preview.error} retry={preview.refetch} busy={preview.isFetching} />
+        {!deleteFiles && <p className="text-sm">{t('trash.keepOriginals')}</p>}
+        {deleteFiles && plan && (
+          <output className="text-sm">
+            {t('trash.emptyFiles', { eligible: plan.eligible, skipped: plan.skipped })}
+            {plan.eligible > 0 && (
+              <span className="block text-destructive">{t('duplicateFiles.permanent')}</span>
+            )}
+          </output>
+        )}
+        <ErrorNotice error={mutation.error} message={stale ? t('trash.emptyChanged') : undefined} />
+        <DialogFooter>
+          <Button
+            variant="outline"
+            className="rounded-full"
+            disabled={mutation.isPending}
+            onClick={() => changeOpen(false)}
+          >
+            {t('cancel')}
+          </Button>
+          <ActionButton
+            variant="destructive"
+            className="rounded-full"
+            busy={mutation.isPending}
+            disabled={
+              !plan?.count ||
+              preview.isFetching ||
+              preview.isError ||
+              stale ||
+              (deleteFiles && !plan.eligible)
+            }
+            onClick={() => {
+              if (plan) mutation.mutate({ deleteFiles, snapshot: plan.snapshot });
+            }}
+          >
+            {t(deleteFiles ? 'trash.emptyWithFiles' : 'trash.emptyAction')}
+          </ActionButton>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function FileChoices({
+  files,
+  keepOne = false,
+  selected,
+  onChange,
+  disabled,
+  legend,
+}: {
+  files: DeletionPreview['files'];
+  keepOne?: boolean;
+  selected: number[];
+  onChange: (id: number, checked: boolean) => void;
+  disabled: boolean;
+  legend: string;
+}) {
+  const t = useTranslations();
+  const remaining = keepOne ? files.filter((file) => !selected.includes(file.id)) : [];
+  const retainedId = remaining.length === 1 ? remaining[0].id : undefined;
+  return (
+    <FieldSet className="min-w-0">
+      <FieldLegend variant="label">{legend}</FieldLegend>
+      <FieldGroup className="max-h-[35dvh] gap-4 overflow-y-auto p-1">
+        {files.map((file) => (
+          <Field
+            key={file.id}
+            orientation="horizontal"
+            data-disabled={file.reason !== null || retainedId === file.id}
+          >
+            <DeletionCheckbox
+              id={`file-${file.id}`}
+              checked={selected.includes(file.id)}
+              disabled={
+                disabled ||
+                retainedId === file.id ||
+                file.reason !== null ||
+                (selected.length >= 1000 && !selected.includes(file.id))
+              }
+              onCheckedChange={(checked) => onChange(file.id, checked === true)}
+            />
+            <FieldLabel
+              className="min-w-0 flex-col items-start wrap-anywhere"
+              htmlFor={`file-${file.id}`}
+            >
+              <span className="font-mono">{file.path}</span>
+              {file.reason !== null && <span>{t('trash.blocked', { reason: file.reason })}</span>}
+            </FieldLabel>
+          </Field>
+        ))}
+      </FieldGroup>
+    </FieldSet>
+  );
+}
+
 export function DeletionDialog({
   photoId,
   fileName,
@@ -111,7 +294,7 @@ export function DeletionDialog({
       ? files.filter((file) => selected.includes(file.id) && file.reason === null)
       : [];
   const mutation = useMutation({
-    mutationFn: (targets: typeof files) => api.deletePermanently(photoId, copies, targets),
+    mutationFn: (targets: typeof files) => api.deletePermanently([photoId], copies, targets),
     onSuccess: ({ taskId }) => {
       completedRef.current = true;
       if (taskId) void client.invalidateQueries({ queryKey: ['deletions'] });
@@ -179,49 +362,18 @@ export function DeletionDialog({
                   </div>
                 )}
                 {files.length > 1 && (
-                  <FieldSet className="min-w-0">
-                    <FieldLegend variant="label">{t('trash.disk')}</FieldLegend>
-                    <FieldGroup className="max-h-[35dvh] gap-4 overflow-y-auto p-1">
-                      {files.map((file) => (
-                        <Field
-                          key={file.id}
-                          orientation="horizontal"
-                          data-disabled={file.reason !== null}
-                        >
-                          <Checkbox.Root
-                            className="size-4 shrink-0 rounded border border-input focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
-                            id={`file-${file.id}`}
-                            checked={selected.includes(file.id)}
-                            disabled={
-                              mutation.isPending ||
-                              file.reason !== null ||
-                              (selected.length >= 1000 && !selected.includes(file.id))
-                            }
-                            onCheckedChange={(checked) =>
-                              setSelected((ids) =>
-                                checked === true
-                                  ? [...ids, file.id]
-                                  : ids.filter((id) => id !== file.id),
-                              )
-                            }
-                          >
-                            <Checkbox.Indicator>
-                              <Check className="size-3.5" />
-                            </Checkbox.Indicator>
-                          </Checkbox.Root>
-                          <FieldLabel
-                            className="min-w-0 flex-col items-start wrap-anywhere"
-                            htmlFor={`file-${file.id}`}
-                          >
-                            <span className="font-mono">{file.path}</span>
-                            {file.reason !== null && (
-                              <span>{t('trash.blocked', { reason: file.reason })}</span>
-                            )}
-                          </FieldLabel>
-                        </Field>
-                      ))}
-                    </FieldGroup>
-                  </FieldSet>
+                  <FileChoices
+                    files={files}
+                    keepOne={copies}
+                    selected={selected}
+                    disabled={mutation.isPending}
+                    legend={t('trash.disk')}
+                    onChange={(id, checked) =>
+                      setSelected((ids) =>
+                        checked ? [...ids, id] : ids.filter((value) => value !== id),
+                      )
+                    }
+                  />
                 )}
               </>
             )}

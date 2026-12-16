@@ -185,6 +185,11 @@ function createTestDatabase() {
   const database: Database = {
     membership: async () => ({ userId: 1, libraryId: 1, role: 'OWNER', systemAdmin: true }),
     deletion: {
+      emptyPreview: vi.fn<Database['deletion']['emptyPreview']>(),
+      emptyTrash: vi.fn<Database['deletion']['emptyTrash']>(),
+      trashCount: vi.fn<Database['deletion']['trashCount']>(),
+      storageSummary: vi.fn<Database['deletion']['storageSummary']>(),
+      duplicates: vi.fn<Database['deletion']['duplicates']>(),
       trash: vi.fn<Database['deletion']['trash']>().mockResolvedValue({ count: 1 }),
       list: vi.fn<Database['deletion']['list']>().mockResolvedValue({ items: [] }),
       preview: vi.fn<Database['deletion']['preview']>(),
@@ -2083,6 +2088,14 @@ describe('API', () => {
 
     expect(response.statusCode).toBe(200);
     expect(database.daos.album.setCover).toHaveBeenCalledExactlyOnceWith('album001', null);
+  });
+
+  it('returns the Photos menu trash count without loading photo details', async () => {
+    vi.mocked(database.deletion.trashCount).mockResolvedValue({ count: 3 });
+    const response = await server.inject('/api/v1/trash/photos/count');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ count: 3 });
+    expect(database.deletion.list).not.toHaveBeenCalled();
   });
 
   it('moves photos to trash without destroying album cover choices or photo data', async () => {
