@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
+      mode: ${{ steps.scope.outputs.mode }}
       backend: ${{ steps.targets.outputs.backend }}
       web: ${{ steps.targets.outputs.web }}
     steps:
@@ -166,3 +167,28 @@ jobs:
           name: playwright-${{ matrix.browser }}
           path: apps/web-e2e/test-output/playwright/
           retention-days: 7
+
+  required:
+    name: CI / Required
+    if: ${{ always() && !inputs.regression }}
+    needs: [checks, integration, browsers]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Validate every selected suite
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          MODE: ${{ needs.checks.outputs.mode }}
+          BACKEND: ${{ needs.checks.outputs.backend }}
+          WEB: ${{ needs.checks.outputs.web }}
+          INTEGRATION: ${{ needs.integration.result }}
+          BROWSERS: ${{ needs.browsers.result }}
+        run: |
+          state="$CHECKS:$MODE:$BACKEND:$WEB:$INTEGRATION:$BROWSERS"
+          case "$state" in
+            success:docs:::skipped:skipped) echo "Documentation only" ;;
+            success:all:true:true:success:success) echo "All suites passed" ;;
+            success:affected:true:true:success:success|success:affected:true:false:success:skipped|success:affected:false:true:skipped:success|success:affected:false:false:skipped:skipped)
+              echo "Affected suites passed" ;;
+            *) echo "::error::CI incomplete: $state"; exit 1 ;;
+          esac

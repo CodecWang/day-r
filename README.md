@@ -119,6 +119,10 @@ You can use `npx nx list` to get a list of installed plugins. Then, run `npx nx 
 
 ## Continuous integration
 
+The [PR quality gate](docs/architecture/quality-gate.md) compares production
+bundles, page loads and dependency changes against `main`, and tests critical
+side effects. See the guide for budgets, approvals and branch protection.
+
 [Daily CI](.github/workflows/ci.yml) runs on pull requests, pushes to `main`
 and manual dispatch. New runs supersede older runs on the same ref. It uses
 the PR base or last successful `main` push so a failed or cancelled run

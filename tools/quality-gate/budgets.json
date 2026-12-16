@@ -1,0 +1,20 @@
+{
+  "growthKiB": {
+    "js": [8, 20, 50],
+    "css": [2, 5, 15],
+    "page": [5, 15, 35],
+    "chunk": [30, 60, 120]
+  },
+  "pageGrowthPercent": [2, 5, 10],
+  "percentFloorKiB": 3,
+  "reviewPackages": ["sharp", "onnxruntime-node", "better-sqlite3", "canvas"],
+  "assetKiB": 1024,
+  "totalKiB": 680,
+  "pagesKiB": {
+    "/photos": 550,
+    "/search?q=img_1": 530,
+    "/albums": 550,
+    "/explore": 550,
+    "/settings/appearance": 580
+  }
+}

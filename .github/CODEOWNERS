@@ -1,0 +1,5 @@
+/.github/CODEOWNERS @CodecWang
+/.github/workflows/ @CodecWang
+/.github/actions/ @CodecWang
+/tools/quality-gate/ @CodecWang
+/apps/web-e2e/src/support/mock-api.ts @CodecWang
