@@ -1,12 +1,21 @@
 # Deployment storage and content sources
 
-## Three separate concepts
+## Storage and library boundaries
 
 | Layer       | Configuration        | Meaning                                                                                                     |
 | ----------- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Deployment  | `APP_DATA_ROOT`      | One absolute **runtime** directory shared by API and worker; application cache and temporary upload staging |
 | Deployment  | `STORAGE_DIRS`       | JSON array of `{ "path": "/absolute/root" }`; the directory browsing and scanning allowlist                 |
 | Application | `/content-sources` | Zero or more absolute content-source paths visible to the API and worker, selected after startup            |
+| Application | Library | Logical ownership and membership boundary; each content source belongs to exactly one library |
+
+A library is not a mount or a mandatory folder. With `/photos` allowed,
+one library can select `/photos/family` and `/photos/travel`, another
+`/photos/private`. A library can also span mounts. Selecting `/photos`
+itself reserves the entire tree: sources cannot overlap across libraries,
+even when disabled or excluded. Do not remove and re-add a source to move
+it between libraries: orphan cleanup can discard indexed metadata.
+`APP_DATA_ROOT` stays installation-wide. See [libraries and identity](product-specs/libraries.md).
 
 All configured paths are used directly; there is no host-to-runtime path
 mapping. API and worker must use the same paths and see the same mounts.

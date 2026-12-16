@@ -1,14 +1,31 @@
 import { Prisma } from '../../../generated/prisma/client.js';
 import { libraryTimeZone } from '../db.js';
+import { libraryId, userId } from '../scope.js';
 import { visiblePhotos } from '../visibility.js';
 import { createAlbumPhotoDao } from './album-photo.js';
 import type { DaoClient } from './client.js';
 import { albumListSelect, albumSelect } from './select-fields.js';
 
-export type AlbumListOptions = Pick<
-  Prisma.AlbumFindManyArgs,
-  'where' | 'orderBy' | 'cursor' | 'skip' | 'take'
->;
+type AlbumWhere = Omit<Prisma.AlbumWhereInput, 'Pins'> & { pinned?: boolean };
+type AlbumOrder = Prisma.AlbumOrderByWithRelationInput;
+export type AlbumListOptions = Pick<Prisma.AlbumFindManyArgs, 'skip' | 'take'> & {
+  where?: AlbumWhere;
+  orderBy?: AlbumOrder | AlbumOrder[] | [{ pinned: Prisma.SortOrder }, ...AlbumOrder[]];
+};
+
+function scope({ pinned, ...where }: AlbumWhere = {}): Prisma.AlbumWhereInput {
+  return {
+    ...where,
+    libraryId: libraryId(),
+    ...(pinned !== undefined && {
+      Pins: pinned ? { some: { userId: userId() } } : { none: { userId: userId() } },
+    }),
+  };
+}
+
+function withPin<T extends { Pins: { userId: number }[] }>({ Pins, ...fields }: T) {
+  return { ...fields, pinned: Pins.length > 0 };
+}
 
 export function createAlbumDao(
   client: Pick<DaoClient, 'album' | 'albumPhoto' | 'photo' | 'contentSource' | '$queryRaw'>,
@@ -17,32 +34,64 @@ export function createAlbumDao(
 
   async function summarySelect() {
     return {
-      ...albumSelect,
+      ...albumSelect(),
       Photo: { where: await visiblePhotos(client), select: { photoId: true } },
     } as const;
   }
 
-  async function list(options: AlbumListOptions = {}) {
-    const albums = await client.album.findMany({
-      ...options,
-      select: albumListSelect(await visiblePhotos(client)),
-    });
-    return albums.map((album) => ({ ...album, coverId: album.Photo?.photoId ?? null }));
+  async function list({ where, orderBy, skip = 0, take }: AlbumListOptions = {}) {
+    const select = albumListSelect(await visiblePhotos(client));
+    const orders: (AlbumOrder | { pinned: Prisma.SortOrder })[] = Array.isArray(orderBy)
+      ? orderBy
+      : orderBy
+        ? [orderBy]
+        : [];
+    const first = orders[0];
+    const pinnedFirst = first && 'pinned' in first ? first.pinned === 'desc' : undefined;
+    const order = orders.filter((item): item is AlbumOrder => !('pinned' in item));
+    const page = (filter: AlbumWhere | undefined, offset: number, limit?: number) =>
+      client.album.findMany({
+        where: scope(filter),
+        orderBy: order,
+        skip: offset,
+        take: limit,
+        select,
+      });
+
+    // Prisma cannot sort by a filtered relation count. Page across the two pin groups.
+    let albums;
+    if (pinnedFirst === undefined || where?.pinned !== undefined) {
+      albums = await page(where, skip, take);
+    } else {
+      const group = { ...where, pinned: pinnedFirst };
+      const count = await client.album.count({ where: scope(group) });
+      albums = skip < count ? await page(group, skip, take) : [];
+      if (take === undefined || albums.length < take) {
+        albums.push(
+          ...(await page(
+            { ...where, pinned: !pinnedFirst },
+            Math.max(0, skip - count),
+            take === undefined ? undefined : take - albums.length,
+          )),
+        );
+      }
+    }
+    return albums.map((album) => ({ ...withPin(album), coverId: album.Photo?.photoId ?? null }));
   }
 
   return {
-    count(where?: Prisma.AlbumWhereInput) {
-      return client.album.count({ where });
+    count(where?: AlbumWhere) {
+      return client.album.count({ where: scope(where) });
     },
 
     async findByAlbumId(albumId: string) {
       const album = await client.album.findUnique({
-        where: { albumId },
+        where: { albumId, libraryId: libraryId() },
         select: await summarySelect(),
       });
       if (!album) return null;
       const { Photo, ...fields } = album;
-      return { ...fields, coverId: Photo?.photoId ?? null };
+      return { ...withPin(fields), coverId: Photo?.photoId ?? null };
     },
 
     list,
@@ -50,7 +99,8 @@ export function createAlbumDao(
     async listByDate(skip: number, take: number, featuredOnly = false) {
       const ids = await client.$queryRaw<{ albumId: string }[]>`
         SELECT albumId FROM Album
-        ${featuredOnly ? Prisma.sql`WHERE featured = TRUE` : Prisma.empty}
+        WHERE libraryId = ${libraryId()}
+        ${featuredOnly ? Prisma.sql`AND featured = TRUE` : Prisma.empty}
         ORDER BY COALESCE(startDate, createdDay) DESC,
                  createdAt DESC, albumId DESC
         LIMIT ${take} OFFSET ${skip}`;
@@ -64,7 +114,7 @@ export function createAlbumDao(
     async captureRange(albumId: string) {
       return client.photo.aggregate({
         where: {
-          AlbumPhoto: { some: { albumId } },
+          AlbumPhoto: { some: { albumId, Album: { libraryId: libraryId() } } },
           AND: await visiblePhotos(client),
           Exif: { shotTime: { not: null } },
         },
@@ -73,47 +123,88 @@ export function createAlbumDao(
       });
     },
 
-    create(data: Omit<Prisma.AlbumCreateInput, 'createdDay' | 'createdAt'>) {
+    async create(
+      data: Pick<
+        Prisma.AlbumCreateInput,
+        'albumId' | 'title' | 'startDate' | 'endDate' | 'featured'
+      >,
+    ) {
       const createdAt = new Date();
       const createdDay = new Date(
         createdAt.toLocaleDateString('sv-SE', { timeZone: libraryTimeZone }),
       );
-      return client.album.create({ data: { ...data, createdAt, createdDay }, select: albumSelect });
+      return withPin(
+        await client.album.create({
+          data: { ...data, libraryId: libraryId(), createdAt, createdDay },
+          select: albumSelect(),
+        }),
+      );
     },
 
-    async update(albumId: string, data: Prisma.AlbumUpdateInput) {
+    async update(
+      albumId: string,
+      {
+        pinned,
+        ...data
+      }: Pick<Prisma.AlbumUpdateInput, 'title' | 'featured' | 'startDate' | 'endDate'> & {
+        pinned?: boolean;
+      },
+    ) {
       const { Photo, ...fields } = await client.album.update({
-        where: { albumId },
-        data,
+        where: { albumId, libraryId: libraryId() },
+        data: {
+          ...data,
+          ...(pinned !== undefined && {
+            Pins: pinned
+              ? { createMany: { data: [{ userId: userId() }], skipDuplicates: true } }
+              : { deleteMany: { userId: userId() } },
+          }),
+        },
         select: await summarySelect(),
       });
-      return { ...fields, coverId: Photo?.photoId ?? null };
+      return { ...withPin(fields), coverId: Photo?.photoId ?? null };
     },
 
-    setCover(albumId: string, photoId: string | null) {
-      return client.album.update({
-        where: { albumId },
-        data: { coverId: photoId },
-        select: albumSelect,
-      });
+    async setCover(albumId: string, photoId: string | null) {
+      return withPin(
+        await client.album.update({
+          where: { albumId, libraryId: libraryId() },
+          data: {
+            Photo:
+              photoId === null
+                ? { disconnect: true }
+                : { connect: { photoId, AND: await visiblePhotos(client) } },
+          },
+          select: albumSelect(),
+        }),
+      );
     },
 
     deleteByAlbumIds(albumIds: string[]) {
       return client.album.deleteMany({
-        where: { albumId: { in: albumIds } },
+        where: { libraryId: libraryId(), albumId: { in: albumIds } },
       });
     },
 
     clearCoversByPhotoIds(photoIds: string[]) {
       return client.album.updateMany({
-        where: { coverId: { in: photoIds } },
+        where: {
+          libraryId: libraryId(),
+          coverId: { in: photoIds },
+          Photo: { libraryId: libraryId() },
+        },
         data: { coverId: null },
       });
     },
 
-    setCoverIfEmpty(albumId: string, photoId: string) {
+    async setCoverIfEmpty(albumId: string, photoId: string) {
+      const photo = await client.photo.findUnique({
+        where: { photoId, AND: await visiblePhotos(client) },
+        select: { photoId: true },
+      });
+      if (!photo) return { count: 0 };
       return client.album.updateMany({
-        where: { albumId, coverId: null },
+        where: { albumId, libraryId: libraryId(), coverId: null },
         data: { coverId: photoId },
       });
     },

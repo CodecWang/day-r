@@ -1,10 +1,17 @@
-import { createDaos, createLibrary, type Library, type PrismaClient } from '@day-r/db';
+import {
+  createDaos,
+  createLibrary,
+  resolveMembership,
+  type Library,
+  type PrismaClient,
+} from '@day-r/db';
 
 import { createPeopleService } from './services/people.ts';
 
 export type ApiDaos = Pick<ReturnType<typeof createDaos>, 'album' | 'photo' | 'tag'>;
 
 export interface Database {
+  membership(): ReturnType<typeof resolveMembership>;
   people: ReturnType<typeof createPeopleService>;
   daos: ApiDaos;
   library: Library;
@@ -13,6 +20,7 @@ export interface Database {
 
 export function createDatabase(client: PrismaClient): Database {
   return {
+    membership: () => resolveMembership(client),
     people: createPeopleService(client),
     daos: createDaos(client),
     library: createLibrary(client),

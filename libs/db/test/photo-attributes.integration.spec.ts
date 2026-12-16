@@ -1,7 +1,13 @@
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, aroundEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createDaos, PrismaClient } from '../src/index.js';
+import {
+  createDaos,
+  createLibrary,
+  PrismaClient,
+  resolveMembership,
+  withMember,
+} from '../src/index.js';
 
 // Opt in only with a disposable database initialized from schema.sql.
 const url = process.env['PHOTO_ATTRIBUTES_TEST_DATABASE_URL'];
@@ -37,9 +43,10 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
       })),
     });
   });
+  aroundEach(async (run) => withMember(await resolveMembership(client), run));
   beforeEach(async () => {
     await client.photoTag.deleteMany({ where: { photoId: { in: ids } } });
-    await client.photo.updateMany({ where: { photoId: { in: ids } }, data: { rating: null } });
+    await client.photoRating.deleteMany({ where: { photoId: { in: ids } } });
     await client.tag.deleteMany({ where: { tagId: { in: tagIds } } });
     await client.tag.createMany({
       data: tagIds.map((tagId, index) => ({
@@ -57,6 +64,85 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
       await client.tag.deleteMany({ where: { tagId: { in: tagIds } } });
     } finally {
       await client.$disconnect();
+    }
+  });
+
+  it('keeps shared album pins and photo ratings personal across concurrent requests', async () => {
+    const { libraryId } = await resolveMembership(client);
+    const user = await client.user.create({
+      data: { name: 'Second member', Memberships: { create: { libraryId, role: 'EDITOR' } } },
+    });
+    const albumId = 'attrpin1';
+    const dao = createDaos(client);
+    try {
+      const first = await resolveMembership(client);
+      const second = await resolveMembership(client, { libraryId, userId: user.id });
+      await dao.album.create({ albumId, title: 'Shared' });
+      await withMember(first, () => dao.album.update(albumId, { pinned: true }));
+      await Promise.all(
+        [first, second].map((member, index) =>
+          withMember(member, async () => {
+            await dao.photo.updateAttributes(ids, index + 1);
+            expect(await dao.album.findByAlbumId(albumId)).toMatchObject({ pinned: index === 0 });
+            expect(await dao.photo.findByPhotoId(ids[0])).toMatchObject({ rating: index + 1 });
+          }),
+        ),
+      );
+      await withMember(second, () => dao.photo.updateAttributes(ids, null));
+      expect(await dao.photo.findByPhotoId(ids[0])).toMatchObject({ rating: 1 });
+    } finally {
+      await client.album.deleteMany({ where: { albumId } });
+      await client.user.delete({ where: { id: user.id } });
+    }
+  });
+
+  it('isolates duplicate hashes, titles, tags, tasks and reserved paths between libraries', async () => {
+    const library = await client.library.create({ data: { name: 'Other' } });
+    const libraryId = library.id;
+    const dao = createDaos(client);
+    try {
+      await expect(resolveMembership(client, { userId: 1, libraryId })).rejects.toThrow();
+      await client.libraryMember.create({ data: { userId: 1, libraryId, role: 'OWNER' } });
+      const member = await resolveMembership(client, { userId: 1, libraryId });
+      await dao.album.create({ albumId: 'scope001', title: 'Same' });
+      const { hash, ratio, blurHash, timelineAt, timelineLocal, modifiedTime } =
+        await client.photo.findUniqueOrThrow({ where: { photoId: ids[0] } });
+      await client.photo.create({
+        data: {
+          libraryId,
+          photoId: 'scope002',
+          hash,
+          ratio,
+          blurHash,
+          timelineAt,
+          timelineLocal,
+          modifiedTime,
+        },
+      });
+      await client.tag.create({
+        data: { libraryId, tagId: 'scope003', name: 'Attribute 0', normalizedName: 'attribute 0' },
+      });
+      await withMember(member, async () => {
+        await dao.album.create({ albumId: 'scope004', title: 'Same' });
+        await dao.queueTask.create({ taskId: 'scope005', type: 'scan' });
+        expect(await dao.photo.findByPhotoId(ids[0])).toBeNull();
+        expect(await dao.album.findByAlbumId('scope001')).toBeNull();
+        expect(await dao.tag.count({ tagId: tagIds[0] })).toBe(0);
+        expect(await createLibrary(client).sources()).toEqual([]);
+        await expect(
+          createLibrary(client).configureSources([
+            { path: '/attribute-test/nested', enabled: true, exclusions: [] },
+          ]),
+        ).rejects.toThrow('overlaps');
+      });
+      expect(await dao.queueTask.findByTaskId('scope005')).toBeNull();
+      expect(await dao.album.findByAlbumId('scope004')).toBeNull();
+    } finally {
+      await client.queueTask.deleteMany({ where: { libraryId } });
+      await client.album.deleteMany({ where: { albumId: { in: ['scope001', 'scope004'] } } });
+      await client.photo.deleteMany({ where: { libraryId } });
+      await client.tag.deleteMany({ where: { libraryId } });
+      await client.library.delete({ where: { id: libraryId } });
     }
   });
 
@@ -103,13 +189,13 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
       await dao.photo.removeTags([ids[0]], [tagIds[0]]);
     });
     expect(await client.photoTag.count({ where: { photoId: { in: ids } } })).toBe(3);
-    expect(await client.photo.count({ where: { photoId: { in: ids }, rating: 5 } })).toBe(2);
+    expect(await client.photoRating.count({ where: { photoId: { in: ids }, rating: 5 } })).toBe(2);
     expect(
       await client.photoTag.findMany({ where: { photoId: ids[0] }, select: { tagId: true } }),
     ).toEqual([{ tagId: tagIds[1] }]);
     await createDaos(client).photo.removeTags(ids);
     expect(await client.photoTag.count({ where: { photoId: { in: ids } } })).toBe(0);
-    expect(await client.photo.count({ where: { photoId: { in: ids }, rating: 5 } })).toBe(2);
+    expect(await client.photoRating.count({ where: { photoId: { in: ids }, rating: 5 } })).toBe(2);
   });
 
   it('rolls back the entire batch after a later write fails', async () => {
@@ -119,10 +205,10 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
         await dao.photo.lockByPhotoIds(ids);
         await dao.photo.updateAttributes(ids, 4);
         await dao.photo.addTags(ids, tagIds);
-        await tx.photo.update({ where: { photoId: 'missing1' }, data: { rating: 1 } });
+        await tx.photoRating.create({ data: { userId: 1, photoId: 'missing1', rating: 1 } });
       }),
     ).rejects.toThrow();
-    expect(await client.photo.count({ where: { photoId: { in: ids }, rating: null } })).toBe(2);
+    expect(await client.photoRating.count({ where: { photoId: { in: ids } } })).toBe(0);
     expect(await client.photoTag.count({ where: { photoId: { in: ids } } })).toBe(0);
   });
 
@@ -160,7 +246,7 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
 
   it('enforces rating/name constraints and cascades deleted tags without deleting photos', async () => {
     await expect(
-      client.photo.update({ where: { photoId: ids[0] }, data: { rating: 6 } }),
+      client.photoRating.create({ data: { userId: 1, photoId: ids[0], rating: 6 } }),
     ).rejects.toThrow();
     await expect(
       client.tag.create({

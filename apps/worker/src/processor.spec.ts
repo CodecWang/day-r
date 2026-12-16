@@ -13,9 +13,16 @@ import {
 import { join } from 'node:path';
 
 import sharp from 'sharp';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, aroundEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SourceChangedError, type Library, type SourceRecord } from '@day-r/db';
+import {
+  libraryId,
+  type PrismaClient,
+  SourceChangedError,
+  withLibrary,
+  type Library,
+  type SourceRecord,
+} from '@day-r/db';
 import type { JobContext } from '@day-r/queue';
 
 import { collectImages } from './files.ts';
@@ -27,12 +34,14 @@ import {
   type WorkerLogger,
 } from './image.ts';
 import { createProcessor } from './processor.ts';
-import type { WorkerRepository } from './repository.ts';
+import { createWorkerRepository, type WorkerRepository } from './repository.ts';
 import { fileStamp } from './scan.ts';
 
 describe('image ingestion', () => {
+  aroundEach((run) => withLibrary(1, run));
   let directory: string;
   const sourceVersions = [{ id: 7, revision: 2 }];
+  const jobScope = { libraryId: 1, sourceVersions };
   let root: SourceRecord;
   const logger = { error: vi.fn<WorkerLogger['error']>(), warn: vi.fn<WorkerLogger['warn']>() };
 
@@ -108,6 +117,44 @@ describe('image ingestion', () => {
     };
   }
 
+  it('enters job scope before checking task ownership and never touches foreign work', async () => {
+    const repo = repository();
+    vi.mocked(repo.findTask).mockImplementation(async () => {
+      await Promise.resolve();
+      expect(libraryId()).toBe(2);
+      return null;
+    });
+    const run = createProcessor(repo, { appDataRoot: directory, storageDirs: [directory] }, logger);
+    await expect(
+      run(
+        { type: 'scan', libraryId: 2, sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+        { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
+      ),
+    ).rejects.toThrow('does not exist');
+    expect(repo.library.assertSources).not.toHaveBeenCalled();
+    expect(repo.library.pending).not.toHaveBeenCalled();
+    expect(repo.updateTask).not.toHaveBeenCalled();
+  });
+
+  it('keeps previews separate for identical content in different libraries', async () => {
+    const file = await image();
+    const prepare = createImageProcessor(join(directory, 'media'), logger);
+    const [first, second] = await Promise.all(
+      [1, 2].map((id) => withLibrary(id, () => prepare(file))),
+    );
+    expect(first.hash).toBe(second.hash);
+    expect(first.thumbnails[0].filePath).not.toBe(second.thumbnails[0].filePath);
+  });
+
+  it('does not retry another library’s pending cleanup', async () => {
+    const repo = createWorkerRepository({} as PrismaClient);
+    await withLibrary(2, () => repo.library.scheduleUploadDeletion('task0001'));
+    expect(await withLibrary(1, () => repo.library.pending())).toEqual([]);
+    expect(await withLibrary(2, () => repo.library.pending())).toMatchObject([
+      { kind: 'upload', filePath: 'task0001' },
+    ]);
+  });
+
   it('skips unchanged originals and verifies content without decoding on deep scans', async () => {
     const file = await image();
     const hash = await hashFile(file);
@@ -126,7 +173,7 @@ describe('image ingestion', () => {
     const run = createProcessor(repo, { appDataRoot: media, storageDirs: [directory] }, logger);
     const job = {
       type: 'scan',
-      sourceVersions,
+      ...jobScope,
       taskId: 'task0001',
       photoDirs: [directory],
     } as const;
@@ -169,7 +216,7 @@ describe('image ingestion', () => {
       { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
       logger,
     );
-    const job = { sourceVersions, taskId: 'task0001', photoDirs: [directory] };
+    const job = { ...jobScope, taskId: 'task0001', photoDirs: [directory] };
     const context = { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() };
     await run({ ...job, type: 'scan' }, context);
     expect(repo.saveImage).toHaveBeenCalledWith(
@@ -199,7 +246,7 @@ describe('image ingestion', () => {
     );
     const job = {
       type: 'scan' as const,
-      sourceVersions,
+      ...jobScope,
       taskId: 'task0001',
       photoDirs: [directory],
       automatic: true,
@@ -298,7 +345,7 @@ describe('image ingestion', () => {
       { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
       logger,
     )(
-      { type: 'metadata-refresh', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+      { type: 'metadata-refresh', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
       { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
     );
     expect(result).toEqual({ total: 2, processed: 2, success: 1, failed: 1, skipped: 0 });
@@ -339,7 +386,7 @@ describe('image ingestion', () => {
       { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
       logger,
     )(
-      { type: 'metadata-refresh', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+      { type: 'metadata-refresh', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
       { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
     );
     expect(result.failed).toBe(1);
@@ -358,7 +405,7 @@ describe('image ingestion', () => {
       { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
       logger,
     )(
-      { type: 'metadata-refresh', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+      { type: 'metadata-refresh', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
       { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
     );
     expect(result).toEqual({ total: 0, processed: 0, success: 0, failed: 0, skipped: 0 });
@@ -486,7 +533,7 @@ describe('image ingestion', () => {
       logger,
     );
     await run(
-      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
       {
         attempt: 1,
         maxAttempts: 1,
@@ -527,7 +574,7 @@ describe('image ingestion', () => {
       { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
       logger,
     )(
-      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
       { attempt: 1, maxAttempts: 3, progress: vi.fn<JobContext['progress']>() },
     );
     expect(result).toMatchObject({ total: 1, success: 1 });
@@ -557,7 +604,7 @@ describe('image ingestion', () => {
       )(
         {
           type: 'scan',
-          sourceVersions,
+          ...jobScope,
           taskId: 'task0001',
           photoDirs: [directory],
           confirmEmpty: true,
@@ -593,7 +640,7 @@ describe('image ingestion', () => {
       progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
     };
     const result = await process(
-      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
       context,
     );
     expect(result.success).toBe(1);
@@ -606,7 +653,7 @@ describe('image ingestion', () => {
     root.path = `${directory}-outside`;
     await expect(
       process(
-        { type: 'scan', sourceVersions, taskId: 'task0002', photoDirs: [`${directory}-outside`] },
+        { type: 'scan', ...jobScope, taskId: 'task0002', photoDirs: [`${directory}-outside`] },
         context,
       ),
     ).rejects.toMatchObject({ kind: 'invalid' });
@@ -630,7 +677,7 @@ describe('image ingestion', () => {
     );
 
     const result = await process(
-      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
       {
         attempt: 1,
         maxAttempts: 3,
@@ -659,7 +706,7 @@ describe('image ingestion', () => {
       logger,
     );
     await process(
-      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
       {
         attempt: 1,
         maxAttempts: 1,
@@ -692,16 +739,13 @@ describe('image ingestion', () => {
       progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
     };
     await expect(
-      process(
-        { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
-        context,
-      ),
+      process({ type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] }, context),
     ).rejects.toThrow('confirmEmpty');
     expect(repo.library.reconcile).not.toHaveBeenCalled();
     await process(
       {
         type: 'scan',
-        sourceVersions,
+        ...jobScope,
         taskId: 'task0002',
         photoDirs: [directory],
         confirmEmpty: true,
@@ -731,7 +775,7 @@ describe('image ingestion', () => {
       logger,
     );
     await process(
-      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
       {
         attempt: 1,
         maxAttempts: 1,
@@ -763,7 +807,7 @@ describe('image ingestion', () => {
     );
     await expect(
       process(
-        { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+        { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
         {
           attempt: 1,
           maxAttempts: 1,
@@ -790,7 +834,7 @@ describe('image ingestion', () => {
     ]);
     const process = createProcessor(repo, { appDataRoot: media, storageDirs: [directory] }, logger);
     const result = await process(
-      { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+      { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
       {
         attempt: 1,
         maxAttempts: 1,
@@ -825,7 +869,7 @@ describe('image ingestion', () => {
 
       await expect(
         process(
-          { type: 'scan', sourceVersions, taskId: 'task0001', photoDirs: [directory] },
+          { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
           {
             attempt,
             maxAttempts: 3,
@@ -861,7 +905,7 @@ describe('image ingestion', () => {
       process(
         {
           type: 'upload',
-          sourceVersions,
+          ...jobScope,
           taskId: 'task0001',
           targetDir: directory,
           files: [{ name: 'image.png', path: 'file0001' }],
@@ -896,7 +940,7 @@ describe('image ingestion', () => {
     const result = await process(
       {
         type: 'upload',
-        sourceVersions,
+        ...jobScope,
         taskId: 'task0001',
         targetDir: join(directory, 'photos', 'school'),
         files: [{ name: '../../escape.png', path: 'file0001' }],
@@ -943,7 +987,7 @@ describe('image ingestion', () => {
         process(
           {
             type: 'upload',
-            sourceVersions,
+            ...jobScope,
             taskId: 'task0001',
             targetDir,
             files: [{ name: 'image.png', path: 'file0001' }],

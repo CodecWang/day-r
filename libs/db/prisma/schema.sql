@@ -1,7 +1,32 @@
 -- DayR: initialize an empty MySQL 8.4 database once. Not an upgrade script.
 -- Keep schema.prisma in sync; CHECK constraints and collations live in SQL.
 
+CREATE TABLE `User` (
+  `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `name` varchar(64) NOT NULL,
+  `systemAdmin` boolean NOT NULL DEFAULT false
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `Library` (
+  `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `name` varchar(64) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `LibraryMember` (
+  `userId` int NOT NULL,
+  `libraryId` int NOT NULL,
+  `role` enum('OWNER','EDITOR','VIEWER') NOT NULL,
+  PRIMARY KEY (`userId`,`libraryId`),
+  CONSTRAINT `LibraryMember_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `LibraryMember_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `User` (`id`,`name`,`systemAdmin`) VALUES (1,'Administrator',true);
+INSERT INTO `Library` (`id`,`name`) VALUES (1,'Default');
+INSERT INTO `LibraryMember` (`userId`,`libraryId`,`role`) VALUES (1,1,'OWNER');
+
 CREATE TABLE `Photo` (
+  `libraryId` int NOT NULL DEFAULT 1,
   `id` int NOT NULL AUTO_INCREMENT,
   `photoId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
   `hash` char(32) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -15,17 +40,26 @@ CREATE TABLE `Photo` (
   `modifiedTime` datetime NOT NULL,
   `createdAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `rating` tinyint unsigned DEFAULT NULL,
   `previewVersion` int NOT NULL DEFAULT '0',
   `previewRequestedAt` datetime(3) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `photoId` (`photoId`),
-  UNIQUE KEY `hash` (`hash`),
+  UNIQUE KEY `Photo_libraryId_hash_key` (`libraryId`,`hash`),
   KEY `Photo_timelineLocal_photoId_idx` (`timelineLocal`,`photoId`),
-  KEY `Photo_rating_timelineLocal_photoId_idx` (`rating`,`timelineLocal`,`photoId`),
   KEY `Photo_previewRequestedAt_idx` (`previewRequestedAt`),
   KEY `Photo_previewVersion_id_idx` (`previewVersion`,`id`),
-  CONSTRAINT `Photo_rating_range` CHECK ((`rating` between 1 and 5))
+  CONSTRAINT `Photo_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `PhotoRating` (
+  `userId` int NOT NULL,
+  `photoId` char(8) NOT NULL,
+  `rating` tinyint unsigned NOT NULL,
+  PRIMARY KEY (`userId`,`photoId`),
+  KEY `PhotoRating_userId_rating_idx` (`userId`,`rating`),
+  CONSTRAINT `PhotoRating_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `PhotoRating_photoId_fkey` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `PhotoRating_rating_range` CHECK ((`rating` between 1 and 5))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `Thumbnail` (
@@ -65,6 +99,8 @@ CREATE TABLE `Exif` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `ContentSource` (
+  `libraryId` int NOT NULL DEFAULT 1,
+  CONSTRAINT `ContentSource_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   `id` int NOT NULL AUTO_INCREMENT,
   `path` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `enabled` tinyint(1) NOT NULL DEFAULT '1',
@@ -107,11 +143,12 @@ CREATE TABLE `PhotoFile` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `Album` (
+  `libraryId` int NOT NULL DEFAULT 1,
+  CONSTRAINT `Album_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   `id` int NOT NULL AUTO_INCREMENT,
   `albumId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
   `title` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `coverId` char(8) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `pinned` tinyint(1) NOT NULL DEFAULT '0',
   `featured` tinyint(1) NOT NULL DEFAULT '0',
   `startDate` date DEFAULT NULL,
   `endDate` date DEFAULT NULL,
@@ -120,10 +157,18 @@ CREATE TABLE `Album` (
   `updatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `albumId` (`albumId`),
-  UNIQUE KEY `Album_title_key` (`title`),
+  UNIQUE KEY `Album_libraryId_title_key` (`libraryId`,`title`),
   KEY `coverId` (`coverId`),
   CONSTRAINT `Album_ibfk_1` FOREIGN KEY (`coverId`) REFERENCES `Photo` (`photoId`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `Album_date_range` CHECK (((`endDate` is null) or ((`startDate` is not null) and (`endDate` >= `startDate`))))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `AlbumPin` (
+  `userId` int NOT NULL,
+  `albumId` char(8) NOT NULL,
+  PRIMARY KEY (`userId`,`albumId`),
+  CONSTRAINT `AlbumPin_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `AlbumPin_albumId_fkey` FOREIGN KEY (`albumId`) REFERENCES `Album` (`albumId`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `AlbumPhoto` (
@@ -138,6 +183,8 @@ CREATE TABLE `AlbumPhoto` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `Tag` (
+  `libraryId` int NOT NULL DEFAULT 1,
+  CONSTRAINT `Tag_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   `id` int NOT NULL AUTO_INCREMENT,
   `tagId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -146,7 +193,7 @@ CREATE TABLE `Tag` (
   `updatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `tagId` (`tagId`),
-  UNIQUE KEY `normalizedName` (`normalizedName`)
+  UNIQUE KEY `Tag_libraryId_normalizedName_key` (`libraryId`,`normalizedName`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `PhotoTag` (
@@ -160,6 +207,7 @@ CREATE TABLE `PhotoTag` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `FaceIndex` (
+  CONSTRAINT `FaceIndex_id_fkey` FOREIGN KEY (`id`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   `id` int NOT NULL,
   `enabled` tinyint(1) NOT NULL DEFAULT '0',
   `model` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'standard',
@@ -228,6 +276,8 @@ CREATE TABLE `FaceScan` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `QueueTask` (
+  `libraryId` int NOT NULL DEFAULT 1,
+  CONSTRAINT `QueueTask_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   `id` int NOT NULL AUTO_INCREMENT,
   `taskId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
   `type` char(32) COLLATE utf8mb4_unicode_ci NOT NULL,

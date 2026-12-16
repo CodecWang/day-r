@@ -1,5 +1,7 @@
 # Albums
 
+Pins are personal shortcuts. Featured status, covers and album contents are shared within a library.
+
 Albums collect library photos without copying or moving the originals. One photo can belong to several albums. Open **Albums** to browse the collection, or open an album from [search](search.md). The [gallery](gallery.md) shows its photos.
 
 ## Create and edit

@@ -2,18 +2,52 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
-import { expect, it, vi } from 'vitest';
+import { aroundEach, expect, it, vi } from 'vitest';
 
-import { PrismaClient } from '@day-r/db';
+import { PrismaClient, withLibrary } from '@day-r/db';
 
 import { createFaceScanner } from './face-scanner.ts';
 import { hashFile, type WorkerLogger } from './image.ts';
 import { createWorkerRepository } from './repository.ts';
 
 const detect = vi.hoisted(() => vi.fn<() => Promise<[]>>(async () => []));
+aroundEach((run) => withLibrary(1, run));
+const uninstall = vi.hoisted(() => vi.fn<() => Promise<void>>());
 vi.mock('./face-engine.ts', () => ({
   openFaceEngine: async () => ({ detect, close: async () => {} }),
+  uninstallFaceModels: uninstall,
 }));
+
+it('retains shared model files when another library still uses them', async () => {
+  const updateMany = vi.fn<PrismaClient['faceIndex']['updateMany']>();
+  const findFirst = vi
+    .fn<() => Promise<{ id: number } | null>>()
+    .mockResolvedValueOnce({ id: 1 })
+    .mockResolvedValueOnce(null);
+  const db = {
+    contentSource: { findMany: async () => [] },
+    faceIndex: {
+      findUnique: async () => ({ model: 'standard', uninstall: true, revision: 3 }),
+      findFirst,
+      updateMany,
+    },
+  };
+  const scan = createFaceScanner(
+    db as unknown as PrismaClient,
+    { appDataRoot: '/data', storageDirs: ['/photos'] },
+    { warn: vi.fn<WorkerLogger['warn']>(), error: vi.fn<WorkerLogger['error']>() },
+    () => false,
+  );
+  await scan(2);
+  expect(uninstall).not.toHaveBeenCalled();
+  expect(updateMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { id: 2, revision: 3 },
+    }),
+  );
+  await scan(1);
+  expect(uninstall).toHaveBeenCalledOnce();
+});
 
 const url = process.env['WORKER_PEOPLE_TEST_DATABASE_URL'];
 it.skipIf(!url)(
@@ -27,12 +61,13 @@ it.skipIf(!url)(
     const root = await mkdtemp(join(process.cwd(), '.face-task-'));
     const path = join(root, 'sample.jpg');
     const logger = { warn: vi.fn<WorkerLogger['warn']>(), error: vi.fn<WorkerLogger['error']>() };
-    const scan = createFaceScanner(
+    const scanLibrary = createFaceScanner(
       db,
       { appDataRoot: join(root, 'data'), storageDirs: [root] },
       logger,
       () => false,
     );
+    const scan = () => scanLibrary(1);
     const tasks = () =>
       db.queueTask.findMany({ where: { type: 'face-recognition' }, orderBy: { id: 'asc' } });
     async function ingest(taskId: string, type: string) {
@@ -44,6 +79,12 @@ it.skipIf(!url)(
       expect(await db.queueTask.count()).toBe(0);
       expect(await db.faceIndex.count()).toBe(0);
       expect(await db.photo.count()).toBe(0);
+      await db.library.upsert({
+        where: { id: 1 },
+        create: { id: 1, name: 'Test library' },
+        update: {},
+      });
+      const other = await db.library.create({ data: { name: 'Other library' } });
       const source = await db.contentSource.create({
         data: { path: root, Exclusions: { create: { relativePath: 'temp' } } },
       });
@@ -99,6 +140,16 @@ it.skipIf(!url)(
         ]);
         await ingest('scan0002', 'scan');
         expect((await tasks()).at(-1)).toMatchObject({ status: 'pending' });
+        await db.faceIndex.create({ data: { id: other.id, enabled: true } });
+        await withLibrary(other.id, async () => {
+          expect(await repository.findTask('scan0002', 'scan')).toBeNull();
+          expect(await repository.hasPhoto(await hashFile(path))).toBe(false);
+          expect(await repository.filesWithin(source.id)).toEqual([]);
+          expect(await repository.metadataCandidates([source.id])).toEqual([]);
+        });
+        await scanLibrary(other.id);
+        expect((await tasks()).at(-1)).toMatchObject({ status: 'pending', libraryId: 1 });
+        expect(detect).not.toHaveBeenCalled();
         await scan();
         await ingest('upload01', 'upload');
         await scan();
@@ -132,6 +183,7 @@ it.skipIf(!url)(
         await db.contentSource.delete({ where: { id: source.id } });
         await db.faceIndex.deleteMany();
         await db.queueTask.deleteMany();
+        await db.library.delete({ where: { id: other.id } });
       }
     } finally {
       await db.$disconnect();

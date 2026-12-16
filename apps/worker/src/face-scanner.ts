@@ -6,8 +6,10 @@ import { z } from 'zod';
 
 import {
   fileScope,
+  libraryId,
   readSources,
   SourceChangedError,
+  withLibrary,
   type Prisma,
   type PrismaClient,
 } from '@day-r/db';
@@ -26,7 +28,11 @@ async function loadGroups(db: PrismaClient, model: string, visible: Prisma.Photo
   let cursor = '';
   for (;;) {
     const page = await db.faceEmbedding.findMany({
-      where: { model, faceId: { gt: cursor }, Face: { quality: { gte: 0.9 }, Photo: visible } },
+      where: {
+        model,
+        faceId: { gt: cursor },
+        Face: { Person: { indexId: libraryId() }, quality: { gte: 0.9 }, Photo: visible },
+      },
       select: { faceId: true, vector: true, Face: { select: { personId: true, quality: true } } },
       orderBy: { faceId: 'asc' },
       take: 1000,
@@ -65,17 +71,22 @@ export function createFaceScanner(
   stopping: () => boolean,
   publish?: () => Promise<void>,
 ) {
-  return async () => {
-    const state = await db.faceIndex.findUnique({ where: { id: 1 } });
+  return (indexId: number) => withLibrary(indexId, () => scan(indexId));
+
+  async function scan(indexId: number) {
+    const scope = { libraryId: indexId };
+    const state = await db.faceIndex.findUnique({ where: { id: indexId } });
     if (!state || state.error || (!state.enabled && !state.uninstall)) return;
-    const where = { id: 1, revision: state.revision };
+    const where = { id: indexId, revision: state.revision };
     const model = modelName.parse(state.model);
     const sources = (await readSources(db)).filter((source) => source.enabled);
     const files = fileScope(sources);
-    const visible = { PhotoFile: { some: files } };
+    const visible = { ...scope, PhotoFile: { some: files } };
     const versions = sources.map(({ id, revision }) => ({ id, revision }));
     async function checkSources(client: Prisma.TransactionClient) {
-      const count = await client.contentSource.count({ where: { enabled: true, OR: versions } });
+      const count = await client.contentSource.count({
+        where: { ...scope, enabled: true, OR: versions },
+      });
       if (count !== versions.length) throw new SourceChangedError('Content source changed');
     }
     const pending = { ...visible, FaceScan: { none: { model } } };
@@ -93,7 +104,14 @@ export function createFaceScanner(
     try {
       if (state.uninstall) {
         const { uninstallFaceModels } = await import('./face-engine.ts');
-        await uninstallFaceModels(config.appDataRoot);
+        const shared = await db.faceIndex.findFirst({
+          where: {
+            id: { not: indexId },
+            OR: [{ enabled: true }, { standard: true }, { light: true }],
+          },
+          select: { id: true },
+        });
+        if (!shared) await uninstallFaceModels(config.appDataRoot);
         await db.faceIndex.updateMany({
           where,
           data: {
@@ -108,10 +126,10 @@ export function createFaceScanner(
       const task = await db.$transaction(async (tx) => {
         const lock = await tx.$queryRaw<
           { revision: number }[]
-        >`SELECT revision FROM FaceIndex WHERE id=1 FOR UPDATE`;
+        >`SELECT revision FROM FaceIndex WHERE id=${indexId} FOR UPDATE`;
         if (lock[0]?.revision !== state.revision) return;
         const current = await tx.queueTask.findFirst({
-          where: { type, status: { in: ['pending', 'running'] } },
+          where: { ...scope, type, status: { in: ['pending', 'running'] } },
           orderBy: { id: 'asc' },
         });
         // Polling resumes explicit work; changing visibility alone must not enqueue it.
@@ -121,14 +139,14 @@ export function createFaceScanner(
         const data = { status: 'running', total, updatedAt: new Date() };
         if (!remaining && !state.busy && current) {
           await tx.queueTask.update({
-            where: { id: current.id },
+            where: { ...scope, id: current.id },
             data: { ...data, status: 'completed' },
           });
           return;
         }
         return current
-          ? tx.queueTask.update({ where: { id: current.id }, data })
-          : tx.queueTask.create({ data: { ...data, type, taskId: id() } });
+          ? tx.queueTask.update({ where: { ...scope, id: current.id }, data })
+          : tx.queueTask.create({ data: { ...scope, ...data, type, taskId: id() } });
       });
       if (!task) return;
       taskId = task.taskId;
@@ -160,7 +178,7 @@ export function createFaceScanner(
               photoId: true,
               hash: true,
               PhotoFile: { where: files, select: { filePath: true } },
-              Face: { orderBy: { faceId: 'asc' } },
+              Face: { where: { Person: { indexId } }, orderBy: { faceId: 'asc' } },
             },
           });
           if (!photos.length) break;
@@ -192,7 +210,7 @@ export function createFaceScanner(
               // Serialize with manual edits, disable and clear; discard stale inference results.
               const lock = await tx.$queryRaw<
                 { revision: number }[]
-              >`SELECT revision FROM FaceIndex WHERE id=1 FOR UPDATE`;
+              >`SELECT revision FROM FaceIndex WHERE id=${indexId} FOR UPDATE`;
               if (lock[0]?.revision !== state.revision) return false;
               await checkSources(tx);
               if (
@@ -208,14 +226,17 @@ export function createFaceScanner(
                 if (!existing[i]) {
                   const match = box.quality >= 0.9 ? index?.match(vector, occupied) : undefined;
                   const personId = match ?? id();
-                  if (!match) await tx.person.create({ data: { personId } });
+                  if (!match) await tx.person.create({ data: { indexId, personId } });
                   await tx.face.create({ data: { ...box, faceId, personId, photoId } });
                   occupied.add(personId);
                   if (box.quality >= 0.9) index?.add(personId, { vector, quality: box.quality });
                 }
                 const bytes = new Uint8Array(Float32Array.from(vector).buffer);
                 await tx.faceEmbedding.upsert({
-                  where: { faceId_model: { faceId, model } },
+                  where: {
+                    faceId_model: { faceId, model },
+                    Face: { Person: { indexId }, Photo: scope },
+                  },
                   create: { faceId, model, vector: bytes },
                   update: { vector: bytes },
                 });
@@ -233,7 +254,7 @@ export function createFaceScanner(
               else if (!detected.length) task.skipped++;
               else task.success++;
               await tx.queueTask.update({
-                where: { id: task.id },
+                where: { ...scope, id: task.id },
                 data: {
                   processed: task.processed,
                   failed: task.failed,
@@ -279,18 +300,18 @@ export function createFaceScanner(
                   ? 'partial'
                   : 'completed';
             await tx.queueTask.update({
-              where: { id: task.id },
+              where: { ...scope, id: task.id },
               data: { status, total: task.processed, updatedAt: new Date() },
             });
             if (failed) {
               await tx.queueTask.updateMany({
-                where: { type, status: 'pending' },
+                where: { ...scope, type, status: 'pending' },
                 data: { status: 'cancelled', updatedAt: new Date() },
               });
               return;
             }
             await tx.faceEmbedding.deleteMany({
-              where: { model: { not: model }, Face: { Photo: visible } },
+              where: { model: { not: model }, Face: { Person: { indexId }, Photo: visible } },
             });
             await tx.faceScan.deleteMany({ where: { model: { not: model }, Photo: visible } });
           },
@@ -304,7 +325,7 @@ export function createFaceScanner(
         await db.$transaction([
           db.faceIndex.updateMany({ where, data: { busy: false } }),
           db.queueTask.updateMany({
-            where: { taskId, status: 'running' },
+            where: { ...scope, taskId, status: 'running' },
             data: { status: 'cancelled', updatedAt: new Date() },
           }),
         ]);
@@ -322,7 +343,7 @@ export function createFaceScanner(
         });
         if (updated.count)
           await tx.queueTask.updateMany({
-            where: { type, status: { in: ['running', 'pending'] } },
+            where: { ...scope, type, status: { in: ['running', 'pending'] } },
             data: {
               status: 'failed',
               errorCode: 'faceEngine',
@@ -335,5 +356,5 @@ export function createFaceScanner(
     } finally {
       if (taskId || state.busy) await publish?.();
     }
-  };
+  }
 }

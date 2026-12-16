@@ -1,4 +1,5 @@
 import type { Prisma } from '../../../generated/prisma/client.js';
+import { libraryId } from '../scope.js';
 import { visiblePhotos } from '../visibility.js';
 import type { DaoClient } from './client.js';
 
@@ -14,8 +15,17 @@ export function createThumbnailDao(client: Pick<DaoClient, 'thumbnail' | 'conten
       return client.thumbnail.findMany({ where: { photoId, Photo: await visiblePhotos(client) } });
     },
 
-    create(data: Prisma.ThumbnailCreateInput) {
-      return client.thumbnail.create({ data });
+    create(
+      data: Omit<Prisma.ThumbnailCreateInput, 'Photo'> & {
+        Photo: { connect: { photoId: string } };
+      },
+    ) {
+      return client.thumbnail.create({
+        data: {
+          ...data,
+          Photo: { connect: { photoId: data.Photo.connect.photoId, libraryId: libraryId() } },
+        },
+      });
     },
   };
 }

@@ -2,6 +2,9 @@
 
 These documents describe how DayR works today.
 
+[Libraries and identity](libraries.md) distinguishes the current foundation
+from the planned sign-in experience and later work.
+
 | Specification | User goal |
 | --- | --- |
 | [Gallery and viewer](gallery.md) | Browse by date, inspect a photo and return to the same place. |

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { open, realpath, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-import type { createDaos, SourceVersion } from '@day-r/db';
+import { libraryId, type createDaos, type SourceVersion } from '@day-r/db';
 import { taskDtoSchema, type TaskAccepted, type TaskDto, type TaskListQuery } from '@day-r/dto';
 import {
   containsPath,
@@ -66,6 +66,7 @@ export function createIngestionService(
     )
       throw new BadRequestError('Select enabled content sources');
     return {
+      libraryId: libraryId(),
       photoDirs: sources.map((source) => source.path),
       sourceVersions: sources.map(({ id, revision }) => ({ id, revision })),
     };
@@ -167,6 +168,7 @@ export function createIngestionService(
         throw error;
       }
       return enqueue({
+        libraryId: libraryId(),
         type: 'upload',
         taskId,
         files,

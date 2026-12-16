@@ -18,6 +18,12 @@ The queue library owns validated job contracts, explicit connection factories
 and shared storage-path rules. The worker owns ingestion logic. No Redis client
 or worker is created just by importing a library.
 
+Every ingestion job carries the server-resolved `libraryId`, not a user or session.
+The worker checks the task ID and type in that library before work or cleanup,
+then verifies the selected sources and revisions. Automation discovers library
+IDs and schedules scans and maintenance independently in each scope. Before
+switching databases, finish uploads, drain old jobs and stop old workers.
+
 ## Run
 
 Node.js 26 or newer is required for native Temporal support.
@@ -71,9 +77,10 @@ pnpm exec nx serve api
   and never become filesystem paths. Existing destination files are not
   overwritten; retries reuse only a regular file with matching content.
 - **Deduplication:** MD5 matches the existing 32-character database hash column.
-  Duplicate content reuses a photo, records additional file locations and
+  Duplicate content within a library reuses a photo, records additional file locations and
   keeps the original photo's dates. MD5 is an indexing key,
-  not a security integrity guarantee.
+  not a security integrity guarantee. Preview directories also separate libraries
+  so cleanup cannot remove another library's copy of an identical image.
 - **Images:** auto-orient using EXIF, generate `sm` (320) and a 4x3 BlurHash.
   The `preview` job completes AVIF tiers `md` (640), `lg` (1280) and `xl`
   (2560) without enlargement. Decode
@@ -95,7 +102,10 @@ pnpm exec nx serve api
 - **Face recognition:** when enabled and not blocked by a model error, completed
   and partially successful scans and uploads schedule a separate `face-recognition`
   task only with outstanding work. The `photo-faces` queue processes photos locally, resuming
-  from MySQL after interruptions. Only visible copies are eligible. A run with
+  from MySQL after interruptions. Scan wake-ups identify a library; matching,
+  model changes and task progress are limited to its face index. Model files
+  are shared and retained while another index needs them.
+  Only visible copies are eligible. A run with
   no new work completes with zero items. Visibility changes alone do not start work.
   See [People](../../docs/product-specs/people.md) for model installation.
 - **Metadata refresh:** the independent `metadata-refresh` job updates indexed

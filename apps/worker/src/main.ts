@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { z } from 'zod';
 
-import { PrismaClient, utcDatabaseUrl } from '@day-r/db';
+import { PrismaClient, utcDatabaseUrl, withLibrary } from '@day-r/db';
 import {
   createFaceWorker,
   createIngestionQueue,
@@ -62,12 +62,19 @@ async function main() {
   const faces = createFaceWorker(
     { redisUrl: config.REDIS_URL },
     createFaceScanner(prisma, config.storage, logger, () => stopping, events.publish),
+    () =>
+      prisma.faceIndex.findMany({
+        where: { error: null, OR: [{ enabled: true }, { uninstall: true }] },
+        select: { id: true },
+      }),
     (error) => logger.error(error, 'Face worker error'),
   );
   for (const worker of runner.workers) {
     worker.on('completed', (job) => {
       if (!stopping && ['scan', 'upload'].includes(job.data.type))
-        void faces.wake().catch((error) => logger.error(error, 'Face scan scheduling failed'));
+        void faces
+          .wake(job.data.libraryId)
+          .catch((error) => logger.error(error, 'Face scan scheduling failed'));
     });
     worker.on('failed', (job, error) => {
       logger.error(error, `Job ${job?.id} failed`);
@@ -78,11 +85,13 @@ async function main() {
           return;
         }
 
-        const update = repository
-          .updateTask(payload.data.taskId, { status: 'failed' })
-          .catch((statusError: unknown) =>
-            logger.error(statusError, 'Could not persist final task failure'),
-          );
+        const { libraryId, taskId, type } = payload.data;
+        const update = withLibrary(libraryId, async () => {
+          if (await repository.findTask(taskId, type))
+            await repository.updateTask(taskId, { status: 'failed' });
+        }).catch((statusError: unknown) =>
+          logger.error(statusError, 'Could not persist final task failure'),
+        );
         pending.add(update);
         void update.finally(() => pending.delete(update));
       }

@@ -5,6 +5,7 @@ import { isAbsolute, relative, sep } from 'node:path';
 import { createConnection } from 'mariadb';
 
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import { libraryId } from './scope.js';
 import {
   fileScope,
   readSources,
@@ -23,6 +24,14 @@ function childPrefix(parent: string, path: string) {
 }
 
 async function replaceSources(tx: Prisma.TransactionClient, inputs: SourceInput[]) {
+  const reserved = await tx.contentSource.findMany({
+    where: { libraryId: { not: libraryId() } },
+    select: { path: true },
+  });
+  for (const { path } of inputs) {
+    if (reserved.some((other) => childPrefix(other.path, path) || childPrefix(path, other.path)))
+      throw new SourceChangedError('Directory overlaps an existing content source');
+  }
   const previous = await readSources(tx);
   for (const { path, enabled, exclusions, id, revision } of inputs) {
     const current = previous.find((source) => source.path === path);
@@ -30,7 +39,9 @@ async function replaceSources(tx: Prisma.TransactionClient, inputs: SourceInput[
       throw new SourceChangedError('Content source changed; reload settings');
     const create = exclusions.map((relativePath) => ({ relativePath }));
     if (!current) {
-      await tx.contentSource.create({ data: { path, enabled, Exclusions: { create } } });
+      await tx.contentSource.create({
+        data: { libraryId: libraryId(), path, enabled, Exclusions: { create } },
+      });
     } else {
       const changed =
         exclusions.length !== current.exclusions.length ||
@@ -74,16 +85,23 @@ export async function pruneOrphanPhotos(tx: Prisma.TransactionClient, photoIds?:
   if (photoIds?.length === 0) return { removed, thumbnails };
   for (;;) {
     const photos = await tx.photo.findMany({
-      where: { PhotoFile: { none: {} }, ...(photoIds ? { photoId: { in: photoIds } } : {}) },
+      where: {
+        libraryId: libraryId(),
+        PhotoFile: { none: {} },
+        ...(photoIds ? { photoId: { in: photoIds } } : {}),
+      },
       select: { photoId: true, Thumbnail: { select: { filePath: true } } },
       take: 200,
     });
     if (!photos.length) return { removed, thumbnails };
     const ids = photos.map((photo) => photo.photoId);
     thumbnails.push(...photos.flatMap((photo) => photo.Thumbnail.map((item) => item.filePath)));
-    await tx.album.updateMany({ where: { coverId: { in: ids } }, data: { coverId: null } });
+    await tx.album.updateMany({
+      where: { libraryId: libraryId(), coverId: { in: ids } },
+      data: { coverId: null },
+    });
     const deleted = await tx.photo.deleteMany({
-      where: { photoId: { in: ids }, PhotoFile: { none: {} } },
+      where: { libraryId: libraryId(), photoId: { in: ids }, PhotoFile: { none: {} } },
     });
     if (!deleted.count) throw new Error('Orphan photo cleanup made no progress');
     removed += deleted.count;
@@ -208,7 +226,9 @@ export function createLibrary(client: PrismaClient) {
       if (kind === 'thumbnail') return (await client.thumbnail.count({ where: { filePath } })) > 0;
       if (kind === 'temporary') return false;
       if (kind === 'upload') {
-        const task = await client.queueTask.findUnique({ where: { taskId: filePath } });
+        const task = await client.queueTask.findUnique({
+          where: { taskId: filePath, libraryId: libraryId() },
+        });
         return (
           !task ||
           !['completed', 'partial'].includes(task.status) ||

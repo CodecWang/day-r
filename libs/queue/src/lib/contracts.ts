@@ -7,8 +7,10 @@ export type { TaskErrorCode } from '@day-r/dto';
 
 const absolutePath = z.string().min(1).refine(isAbsolute, 'An absolute path is required');
 const sourceVersions = sourceVersionsSchema.min(1);
+export const libraryIdSchema = z.int32().positive();
 export const ingestionJobSchema = z.discriminatedUnion('type', [
   z.strictObject({
+    libraryId: libraryIdSchema,
     type: z.literal('preview'),
     sourceVersions,
     taskId: idSchema,
@@ -16,6 +18,7 @@ export const ingestionJobSchema = z.discriminatedUnion('type', [
     force: z.boolean().optional(),
   }),
   z.strictObject({
+    libraryId: libraryIdSchema,
     type: z.literal('metadata-refresh'),
     force: z.boolean().optional(),
     sourceVersions,
@@ -23,6 +26,7 @@ export const ingestionJobSchema = z.discriminatedUnion('type', [
     photoDirs: z.array(absolutePath).min(1),
   }),
   z.strictObject({
+    libraryId: libraryIdSchema,
     type: z.literal('scan'),
     sourceVersions,
     taskId: idSchema,
@@ -32,6 +36,7 @@ export const ingestionJobSchema = z.discriminatedUnion('type', [
     deep: z.boolean().optional(),
   }),
   z.strictObject({
+    libraryId: libraryIdSchema,
     type: z.literal('upload'),
     sourceVersions,
     taskId: idSchema,

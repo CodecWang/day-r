@@ -2,6 +2,7 @@ import multipart from '@fastify/multipart';
 import type { FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 
+import { withMember } from '@day-r/db';
 import { getAppDataPaths, type StorageConfig } from '@day-r/queue';
 
 import type { Database } from './database.ts';
@@ -33,6 +34,10 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
   fastify.setValidatorCompiler(validatorCompiler);
   fastify.setSerializerCompiler(serializerCompiler);
   installErrorHandler(fastify);
+  fastify.addHook('onRequest', (request, _reply, done) => {
+    if (request.routeOptions.url === '/health') return done();
+    void options.database.membership().then((member) => withMember(member, done), done);
+  });
   await fastify.register(peopleRoutes, {
     prefix: '/api/v1/people',
     service: options.database.people,

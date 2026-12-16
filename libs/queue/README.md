@@ -5,6 +5,10 @@ Nx-generated backend library shared by API producers and the worker.
 - BullMQ 6 with its explicit node-redis adapter; no global Redis singleton.
 - `ingestionJobSchema`: validated scan, upload, preview and metadata jobs with bounded uploads,
   absolute scan roots, required host `targetDir`, and server-generated staging IDs.
+  Every payload requires a positive integer `libraryId` from the server's resolved
+  scope, never a browser session. Jobs without it are rejected, not defaulted.
+- `createFaceWorker`: the periodic discovery tick only lists active index IDs;
+  each scan wake-up carries and deduplicates by its own library ID.
 - `createIngestionQueue`: fail-fast API producer, stable `taskId` job IDs.
 - `createIngestionWorker`: sequential consumer with retry-attempt context and
   Redis progress reporting.

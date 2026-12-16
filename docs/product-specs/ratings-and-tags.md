@@ -1,6 +1,6 @@
 # Ratings and tags
 
-Ratings and tags belong to photos, not albums. The library, search and every album share one set of attributes. Each photo can be unrated or have one to five stars and any number of tags.
+Ratings are personal; tags are shared within a library. Both follow the photo across search and every album. Each member can leave a photo unrated or give it one to five stars.
 
 - **Single photo:** Edit from details or a single selection in the gallery. Changes save immediately. Click the current rating to clear it. The viewer also accepts keys `1` through `5`. A failed rating update restores the previous value and allows retry. The viewer stays open if the edit removes the photo from the current filter.
 - **Tags:** Use the plus button to search or create a tag. Removing a tag from a photo does not delete the tag.

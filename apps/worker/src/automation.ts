@@ -8,7 +8,9 @@ import {
   createQueueTaskDao,
   EXIF_METADATA_VERSION,
   fileScope,
+  libraryId,
   readSources,
+  withLibrary,
   type PrismaClient,
   type SourceRecord,
 } from '@day-r/db';
@@ -37,6 +39,7 @@ const settings = z.object({
 
 type Work = Exclude<IngestionJob['type'], 'upload'>;
 interface Schedule {
+  libraryId: number;
   revision: number;
   next: number;
   recovery?: number;
@@ -56,7 +59,7 @@ export function startAutomation(
   const interval = config.AUTO_SCAN_INTERVAL_MS;
   let closed = false;
   let timer: NodeJS.Timeout | undefined;
-  let maintenanceAt = 0;
+  const maintenanceAt = new Map<number, number>();
 
   function report(error: unknown) {
     onError(error instanceof Error ? error : new Error(String(error)));
@@ -92,7 +95,7 @@ export function startAutomation(
     // can therefore be replayed without starting another copy of a live job.
     const id = (retry: number) =>
       createHash('sha256')
-        .update(JSON.stringify([type, sourceVersions, generation, retry]))
+        .update(JSON.stringify([libraryId(), type, sourceVersions, generation, retry]))
         .digest('base64url')
         .slice(0, 8);
     let taskId = id(0);
@@ -125,8 +128,8 @@ export function startAutomation(
     try {
       await queue.add(
         type === 'scan'
-          ? { type, taskId, sourceVersions, photoDirs, automatic: true }
-          : { type, taskId, sourceVersions, photoDirs },
+          ? { type, libraryId: libraryId(), taskId, sourceVersions, photoDirs, automatic: true }
+          : { type, libraryId: libraryId(), taskId, sourceVersions, photoDirs },
       );
       return true;
     } catch (error) {
@@ -135,10 +138,11 @@ export function startAutomation(
     }
   }
 
-  async function reconcile() {
+  async function reconcileLibrary() {
     const sources = await readSources(db, { enabled: true });
     if (closed) return;
     for (const [id, state] of schedules) {
+      if (state.libraryId !== libraryId()) continue;
       if (!sources.some((source) => source.id === id && source.revision === state.revision)) {
         state.watcher?.close();
         schedules.delete(id);
@@ -160,7 +164,7 @@ export function startAutomation(
         if (closed) return;
         let state = schedules.get(source.id);
         if (!state) {
-          state = { revision: source.revision, next: now };
+          state = { libraryId: libraryId(), revision: source.revision, next: now };
           schedules.set(source.id, state);
           if (config.AUTO_SCAN_WATCH) await subscribe(source, state).catch(report);
         }
@@ -182,10 +186,11 @@ export function startAutomation(
         if (!recoverOnly) state.next = now + interval;
       }
     }
-    if (closed || !config.AUTO_MAINTENANCE_ENABLED || now < maintenanceAt) return;
+    if (closed || !config.AUTO_MAINTENANCE_ENABLED || now < (maintenanceAt.get(libraryId()) ?? 0))
+      return;
     if (scanActive || submittedScan || active.some(({ type }) => type === 'upload')) return;
-    maintenanceAt = now + 60_000;
-    const visible = { PhotoFile: { some: fileScope(sources) } };
+    maintenanceAt.set(libraryId(), now + 60_000);
+    const visible = { libraryId: libraryId(), PhotoFile: { some: fileScope(sources) } };
     for (const type of ['preview', 'metadata-refresh'] as const) {
       if (closed || active.some((task) => task.type === type)) continue;
       const version = type === 'preview' ? 1 : EXIF_METADATA_VERSION;
@@ -203,6 +208,21 @@ export function startAutomation(
         const requested = type === 'preview' ? candidate.previewRequestedAt?.getTime() : undefined;
         await submit(type, sources, `${version}:${candidate.id}:${requested ?? 0}`);
       }
+    }
+  }
+
+  async function reconcile() {
+    const libraries = await db.library.findMany({ select: { id: true } });
+    const active = new Set(libraries.map(({ id }) => id));
+    for (const [id, state] of schedules) {
+      if (active.has(state.libraryId)) continue;
+      state.watcher?.close();
+      schedules.delete(id);
+    }
+    for (const id of maintenanceAt.keys()) if (!active.has(id)) maintenanceAt.delete(id);
+    for (const { id } of libraries) {
+      if (closed) return;
+      await withLibrary(id, reconcileLibrary).catch(report);
     }
   }
 

@@ -1,10 +1,11 @@
 import type { Prisma } from '../../generated/prisma/client.js';
+import { libraryId } from './scope.js';
 
 type SourceClient = Pick<Prisma.TransactionClient, 'contentSource'>;
 
 export async function readSources(client: SourceClient, where?: Prisma.ContentSourceWhereInput) {
   const rows = await client.contentSource.findMany({
-    where,
+    where: { ...where, libraryId: libraryId() },
     orderBy: { id: 'asc' },
     select: {
       id: true,
@@ -40,7 +41,7 @@ export function fileScope(sources: SourceRecord[]): Prisma.PhotoFileWhereInput {
       .map(({ id, revision, exclusions }) => ({
         sourceId: id,
         // A concurrent change must not allow an outdated set of exclusions.
-        Source: { enabled: true, revision },
+        Source: { libraryId: libraryId(), enabled: true, revision },
         NOT: exclusions.map((path) => ({
           relativePath: { startsWith: path.replace(/[\\%_]/g, '\\$&') + '/' },
         })),
@@ -53,5 +54,5 @@ export async function visibleFiles(client: SourceClient): Promise<Prisma.PhotoFi
 }
 
 export async function visiblePhotos(client: SourceClient): Promise<Prisma.PhotoWhereInput> {
-  return { PhotoFile: { some: await visibleFiles(client) } };
+  return { libraryId: libraryId(), PhotoFile: { some: await visibleFiles(client) } };
 }
