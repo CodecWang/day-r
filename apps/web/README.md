@@ -80,7 +80,7 @@ container network. Existing MySQL/Redis connection ports are unchanged.
 
 - Paginated photo timelines with date grouping, ordering, layout controls, selection,
   batch moves to trash, album membership management, and large-thumbnail viewing.
-- **Settings → Trash** lets editors and owners restore photos.
+- **Photos → More actions → Trash** lets editors and owners restore photos.
   Trash never empties automatically. Only owners can purge photos, permanently
   removing their metadata and excluding the content from future scans.
   Removing a photo from an album or deleting an album never trashes photos.

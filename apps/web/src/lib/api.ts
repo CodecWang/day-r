@@ -11,6 +11,11 @@ import {
   deletionPreviewSchema,
   deletionHistorySchema,
   deletionResultSchema,
+  emptyTrashPreviewSchema,
+  type EmptyTrashRequest,
+  storageSummarySchema,
+  duplicatesPageSchema,
+  type DuplicatesQuery,
   type DeletionPreview,
   type DeletionRequest,
   facesPageSchema,
@@ -255,6 +260,15 @@ export const api = {
   deletePhotos: (photoIds: string[]) =>
     request('/photos', batchResultSchema, json('DELETE', { photoIds })),
   trash: (signal: AbortSignal) => request('/trash/photos', trashListSchema, { signal }),
+  emptyTrashPreview: (deleteFiles: boolean, signal: AbortSignal) =>
+    request('/trash/photos/empty-preview', emptyTrashPreviewSchema, {
+      ...json('POST', { deleteFiles }),
+      signal,
+    }),
+  emptyTrash: (body: EmptyTrashRequest) =>
+    request('/trash/photos/empty', deletionResultSchema, json('POST', body)),
+  trashCount: (signal: AbortSignal) =>
+    request('/trash/photos/count', batchResultSchema, { signal }),
   restore: (photoId: string) =>
     request('/trash/photos/restore', batchResultSchema, json('POST', { photoIds: [photoId] })),
   deletionPreview: (photoId: string, signal: AbortSignal) =>
@@ -262,13 +276,17 @@ export const api = {
       ...json('POST', { photoIds: [photoId] }),
       signal,
     }),
-  deletePermanently: (photoId: string, copies: boolean, files: DeletionPreview['files']) => {
+  storageSummary: (signal: AbortSignal) =>
+    request('/storage/summary', storageSummarySchema, { signal }),
+  duplicates: (query: DuplicatesQuery, signal: AbortSignal) =>
+    request(`/storage/duplicates?${queryString(query)}`, duplicatesPageSchema, { signal }),
+  deletePermanently: (photoIds: string[], copies: boolean, files: DeletionPreview['files']) => {
     const sources = new Map(files.map((file) => [file.sourceId, file.revision]));
     return request(
       copies ? '/photos/delete-copies' : '/trash/photos/purge',
       deletionResultSchema,
       json('POST', {
-        photoIds: [photoId],
+        photoIds,
         deleteFileIds: files.map((file) => file.id),
         sourceVersions: Array.from(sources, ([id, revision]) => ({ id, revision })),
       } satisfies DeletionRequest),

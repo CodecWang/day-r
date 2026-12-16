@@ -241,7 +241,8 @@ test('keeps loaded-photo selection in the toolbar and adapts upload to viewport 
   );
   await toolbar.getByRole('button', { name: '上传照片', exact: true }).hover();
   await expect(page.getByRole('tooltip', { name: '上传照片', exact: true })).toBeVisible();
-  await expect(toolbar.getByRole('button')).toHaveCount(4);
+  await expect(toolbar.getByRole('button')).toHaveCount(5);
+  await expect(toolbar.getByRole('button', { name: '更多操作' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(pagination.pageSize);
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
   await expect(toolbar.getByRole('button', { name: /^筛选照片/, includeHidden: true })).toHaveCount(

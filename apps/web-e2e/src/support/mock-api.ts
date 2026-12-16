@@ -145,6 +145,7 @@ export async function mockApi(
         expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
       });
     }
+    if (path === '/trash/photos/count') return respond({ count: 0 });
     if (path === '/people/settings') {
       if (method === 'POST') {
         const body = request.postDataJSON();
@@ -388,6 +389,15 @@ export async function mockApi(
         return respond({ ...contentSources, cleanupPending: 0 });
       }
       return respond(contentSources);
+    }
+    if (path === '/storage/summary') {
+      return respond({
+        files: 12,
+        bytes: 12000000,
+        duplicateFiles: 2,
+        duplicateBytes: 2000000,
+        reclaimableBytes: 1000000,
+      });
     }
     if (path === '/storage/roots') {
       return respond({ roots: [{ path: '/photos' }, { path: '/family & friends' }] });

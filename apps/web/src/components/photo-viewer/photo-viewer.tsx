@@ -15,7 +15,16 @@ import {
 import { AnimatePresence, usePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { CaptureTime, DateTime } from '@/components/date-time';
 import { usePhotoAttributesMutation } from '@/hooks/use-library';
@@ -25,12 +34,12 @@ import { viewerImageOptions } from '@/hooks/use-viewer-image';
 import { api } from '@/lib/api';
 import { errorKey } from '@/lib/error-message';
 import { formatExposureTime } from '@/lib/exposure';
+import { formatFileSize } from '@/lib/file-size';
 import { selectPreview } from '@/lib/photo-previews';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
 
 import { AddToAlbumDialog, ConfirmDialog } from '../album-dialogs';
-import { DeletionDialog } from '../deletion-dialog';
 import { ErrorNotice, MediaError } from '../feedback';
 import { IconButton } from '../icon-button';
 import { SectionSkeleton } from '../loading';
@@ -54,6 +63,10 @@ import {
 import { PhotoViewerLoading, PreviewStatus } from './photo-viewer-loading';
 
 import styles from './photo-viewer.module.css';
+
+const DeletionDialog = lazy(() =>
+  import('../deletion-dialog').then(({ DeletionDialog }) => ({ default: DeletionDialog })),
+);
 
 function FileLocation({ file }: { file: PhotoDetailDto['files'][number] }) {
   const t = useTranslations();
@@ -191,15 +204,6 @@ export function PhotoViewer({
 }) {
   const t = useTranslations();
   const format = useFormatter();
-  const formatFileSize = (bytes: number) => {
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let index = 0;
-    while (bytes >= 1000 && index < units.length - 1) {
-      bytes /= 1000;
-      index++;
-    }
-    return `${format.number(bytes, { maximumFractionDigits: 2 })} ${units[index]}`;
-  };
   const { user } = useSession();
   const canEdit = user.role !== 'VIEWER';
   const material = useAppStore((state) => state.material);
@@ -211,7 +215,6 @@ export function PhotoViewer({
   const [showDetails, setShowDetails] = useState(false);
   const detailsDesktop = useSidePanelDesktop();
   const detailsId = useId();
-  const [present, safeToRemove] = usePresence();
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
   const [fullscreenError, setFullscreenError] = useState<Error | null>(null);
   const [zoomedId, setZoomedId] = useState<string | null>(null);
@@ -245,6 +248,8 @@ export function PhotoViewer({
   );
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const [bounds, setBounds] = useState<ImageBounds | null>(null);
+  // Only a mounted image needs manual exit coordination. Motion owns the backdrop exit.
+  const [present, safeToRemove] = usePresence(!!frame && !!bounds);
   const [closingOrigin, setClosingOrigin] = useState<ImageOrigin | null | undefined>();
   const closeRequestedRef = useRef(false);
   const pendingNextRef = useRef(false);
@@ -610,11 +615,9 @@ export function PhotoViewer({
             data-viewer-backdrop=""
             className="absolute inset-0 bg-background"
             initial={{ opacity: 0 }}
-            animate={{ opacity: present ? 1 : 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: reduced ? 0 : 0.2 }}
-            onAnimationComplete={() => {
-              if (!present && !frame) finishClose();
-            }}
           />
           <div className="absolute inset-0 flex">
             <div data-slot="viewer-canvas" className={`${styles.canvas} relative min-w-0 flex-1`}>
@@ -852,17 +855,21 @@ export function PhotoViewer({
                 <div className="flex flex-col gap-6">
                   <PhotoFiles key={`files-${photo.photoId}`} files={photo.files} />
                   {user.role === 'OWNER' && user.systemAdmin && photo.files.length > 1 && (
-                    <DeletionDialog
-                      key={`copies-${photo.photoId}`}
-                      photoId={photo.photoId}
-                      disabled={actionsDisabled}
-                      copies
-                    />
+                    <Suspense fallback={null}>
+                      <DeletionDialog
+                        key={`copies-${photo.photoId}`}
+                        photoId={photo.photoId}
+                        disabled={actionsDisabled}
+                        copies
+                      />
+                    </Suspense>
                   )}
                   <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                     <div>
                       <dt className="mb-1 text-xs text-muted-foreground">{t('fileSize')}</dt>
-                      <dd>{photo.fileSize === null ? '—' : formatFileSize(photo.fileSize)}</dd>
+                      <dd>
+                        {photo.fileSize === null ? '—' : formatFileSize(photo.fileSize, format)}
+                      </dd>
                     </div>
                     <div>
                       <dt className="mb-1 text-xs text-muted-foreground">

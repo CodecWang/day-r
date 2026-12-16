@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import { batchResultSchema, idSchema } from './common.js';
+import { batchResultSchema, idSchema, paginationSchema } from './common.js';
 import { sourceVersionsSchema } from './content-sources.js';
-import { photoDeleteBodySchema } from './photo.js';
+import { photoDeleteBodySchema, photoDtoSchema } from './photo.js';
 
 const fileId = z.int().positive();
 const fileIds = z.array(fileId).max(1000);
@@ -32,6 +32,38 @@ export const deletionPreviewSchema = z.strictObject({
 export const deletionRequestSchema = photoDeleteBodySchema.extend({
   deleteFileIds: fileIds,
   sourceVersions: sourceVersionsSchema,
+});
+const count = z.int().nonnegative();
+export const emptyTrashOptionsSchema = z.strictObject({ deleteFiles: z.boolean() });
+export const emptyTrashRequestSchema = emptyTrashOptionsSchema.extend({
+  snapshot: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export const emptyTrashPreviewSchema = emptyTrashRequestSchema.extend({
+  count,
+  eligible: count,
+  skipped: count,
+});
+export type EmptyTrashRequest = z.infer<typeof emptyTrashRequestSchema>;
+export const storageSummarySchema = z.strictObject({
+  files: count,
+  bytes: count,
+  duplicateFiles: count,
+  duplicateBytes: count,
+  reclaimableBytes: count,
+});
+export const duplicatesQuerySchema = paginationSchema.extend({
+  sourceId: z.coerce.number().int().positive().optional(),
+});
+export type DuplicatesQuery = z.infer<typeof duplicatesQuerySchema>;
+export const duplicatesPageSchema = z.strictObject({
+  hasMore: z.boolean(),
+  items: z.array(
+    z.strictObject({
+      photo: photoDtoSchema,
+      bytes: count.nullable(),
+      files: deletionPreviewSchema.shape.files,
+    }),
+  ),
 });
 export const deletionResultSchema = batchResultSchema.extend({ taskId: z.uuid().nullable() });
 export const deletionRetrySchema = z.strictObject({ taskId: z.uuid(), fileIds: fileIds.min(1) });

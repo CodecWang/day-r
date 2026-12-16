@@ -20,8 +20,13 @@ export function permitted(
   const path = route.replace(/\/$/, '');
 
   if (method === 'GET' || method === 'HEAD') {
-    if (path === '/api/v1/trash/photos') return editor;
-    if (path === '/api/v1/deletions') return owner && member.systemAdmin;
+    if (path === '/api/v1/trash/photos' || path === '/api/v1/trash/photos/count') return editor;
+    if (
+      path === '/api/v1/deletions' ||
+      path === '/api/v1/storage/duplicates' ||
+      path === '/api/v1/storage/summary'
+    )
+      return owner && member.systemAdmin;
     if (path.startsWith('/api/v1/storage/')) return member.systemAdmin;
     if (path === '/api/v1/content-sources') return editor || member.systemAdmin;
     return true;
@@ -30,6 +35,18 @@ export function permitted(
   switch (`${method} ${path}`) {
     case 'POST /api/v1/trash/photos/restore':
       return editor;
+    case 'POST /api/v1/trash/photos/empty-preview':
+    case 'POST /api/v1/trash/photos/empty':
+      return (
+        owner &&
+        (member.systemAdmin ||
+          !!(
+            body &&
+            typeof body === 'object' &&
+            'deleteFiles' in body &&
+            body.deleteFiles === false
+          ))
+      );
     case 'POST /api/v1/trash/photos/purge':
       return (
         owner &&

@@ -366,7 +366,7 @@ function ShellNavigation({
   const hidden = expanded || !present;
   const shortcutsEnabled = useAppStore((state) => state.singleKeyShortcuts);
   const navLink = (key: 'photos' | 'albums' | 'explore' | 'settings') => {
-    const active = pathname.startsWith(`/${key}`);
+    const active = pathname.startsWith(`/${key}`) || (key === 'photos' && pathname === '/trash');
     return (
       <Link
         key={key}

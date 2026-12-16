@@ -2,6 +2,45 @@ import { expect, test } from '@playwright/test';
 
 import { albumDefaults, date, mockApi, photo } from './support/mock-api';
 
+test('settings sidebar stays in place while long pages scroll on short desktops', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await mockApi(page);
+  await page.goto('/settings/appearance');
+  const sidebar = page.getByRole('navigation', { name: '设置分类' });
+  await expect(sidebar).toBeVisible();
+  const before = await sidebar.boundingBox();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect((await sidebar.boundingBox())!.y).toBeCloseTo(before!.y, 0);
+  await sidebar.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  expect(await sidebar.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(sidebar.getByRole('link', { name: '仪表板' })).toBeInViewport();
+});
+
+test('dashboard hides duplicate metrics and actions when only originals remain', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.route('**/api/v1/storage/summary', (route) =>
+    route.fulfill({
+      json: {
+        files: 2,
+        bytes: 12000000,
+        duplicateFiles: 0,
+        duplicateBytes: 0,
+        reclaimableBytes: 0,
+      },
+    }),
+  );
+  await page.goto('/settings/overview');
+  await expect(page.getByText('12 MB', { exact: true })).toBeVisible();
+  await expect(page.getByText('磁盘文件', { exact: true })).toBeVisible();
+  await expect(page.getByText(/重复文件|重复占用空间|预计可释放空间/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '管理重复文件' })).toHaveCount(0);
+});
+
 test('settings sidebar collapses to accessible icons and stays collapsed across categories', async ({
   page,
 }, testInfo) => {
@@ -20,7 +59,7 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
   const expand = page.getByRole('button', { name: '展开设置侧栏', exact: true });
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   expect((await content.boundingBox())!.x).toBeLessThan(expandedBounds!.x);
-  await expect(navigation.getByRole('link')).toHaveCount(8);
+  await expect(navigation.getByRole('link')).toHaveCount(7);
   await expect(navigation.getByRole('link', { name: '账户' })).toBeVisible();
   await expect(sources).toHaveAccessibleName('内容源');
   await sources.focus();
@@ -64,7 +103,7 @@ for (const width of [375, 320]) {
     await mockApi(page);
     await page.goto('/settings');
     const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
-    await expect(navigation.getByRole('link')).toHaveCount(8);
+    await expect(navigation.getByRole('link')).toHaveCount(7);
     await expect(page.getByRole('combobox')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '收起设置侧栏', exact: true })).toHaveCount(0);
     await expect(navigation.locator('[aria-current]')).toHaveCount(0);
@@ -185,7 +224,6 @@ for (const width of [1280, 375]) {
       '任务中心',
       'AI模型',
       '标签管理',
-      '回收站',
       '仪表板',
     ]);
     await navigation.getByRole('link', { name: '仪表板', exact: true }).click();
@@ -198,6 +236,8 @@ for (const width of [1280, 375]) {
     });
     await expect(photos.getByText('1,234', { exact: true })).toBeVisible();
     await expect(albums.getByText('125', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 MB', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 MB', { exact: true })).toBeVisible();
     expect(new Set(listQueries.map((url) => url.pathname))).toEqual(
       new Set(['/api/v1/photos', '/api/v1/albums']),
     );

@@ -1,7 +1,16 @@
 import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -20,6 +29,9 @@ import {
   deletionHistorySchema,
   deletionPreviewSchema,
   deletionResultSchema,
+  emptyTrashPreviewSchema,
+  duplicatesPageSchema,
+  storageSummarySchema,
   trashListSchema,
   photoDetailDtoSchema,
   photoListDtoSchema,
@@ -836,8 +848,42 @@ it('keeps trash across source changes and purges only the selected writable copy
     }
     await replaceSources([first, second]);
     await scan();
-    const { photoId } = await prisma.photoFile.findUniqueOrThrow({ where: { filePath: original } });
+    const { photoId, sourceId } = await prisma.photoFile.findUniqueOrThrow({
+      where: { filePath: original },
+    });
     const selection = { photoIds: [photoId] };
+    const summary = async () =>
+      storageSummarySchema.parse(await (await request('/storage/summary')).json());
+    const duplicates = async (sourceId: number) =>
+      duplicatesPageSchema.parse(
+        await (await request(`/storage/duplicates?sourceId=${sourceId}&take=1`)).json(),
+      );
+    expect(await summary()).toEqual({
+      files: 2,
+      bytes: 2 * bytes.length,
+      duplicateFiles: 1,
+      duplicateBytes: bytes.length,
+      reclaimableBytes: bytes.length,
+    });
+    await replaceSources([first, { ...second, allowFileDeletion: true }]);
+    expect(await summary()).toMatchObject({ reclaimableBytes: bytes.length });
+    await replaceSources([first, { ...second, allowFileDeletion: false }]);
+    const page = await duplicates(sourceId);
+    expect(page.hasMore).toBe(false);
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0].photo.photoId).toBe(photoId);
+    expect(page.items[0].files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: original, reason: null }),
+        expect.objectContaining({ path: backup, reason: expect.any(String) }),
+      ]),
+    );
+    await replaceSources([{ ...first, allowFileDeletion: false }, second]);
+    expect(await summary()).toMatchObject({ duplicateFiles: 1, reclaimableBytes: 0 });
+    await replaceSources([first, { ...second, enabled: false }]);
+    expect(await summary()).toMatchObject({ files: 1, duplicateBytes: 0, reclaimableBytes: 0 });
+    expect((await duplicates(sourceId)).items).toEqual([]);
+    await replaceSources([first, second]);
     const preview = async () => {
       const { files } = deletionPreviewSchema.parse(
         await (await mutate('/trash/photos/deletion-preview', selection)).json(),
@@ -853,6 +899,7 @@ it('keeps trash across source changes and purges only the selected writable copy
       };
     };
     await waitDeleted(await mutate('/photos/delete-copies', await preview()));
+    expect(await summary()).toMatchObject({ files: 1, bytes: bytes.length, duplicateFiles: 0 });
     await expect(readFile(original)).rejects.toMatchObject({ code: 'ENOENT' });
     expect((await request(`/photos/${photoId}`)).status).toBe(200);
     await writeFile(original, bytes);
@@ -871,6 +918,12 @@ it('keeps trash across source changes and purges only the selected writable copy
     await replaceSources([first, second]);
     await scan();
     expect((await request(`/photos/${photoId}`)).status).toBe(404);
+    expect(await summary()).toMatchObject({
+      files: 0,
+      bytes: 0,
+      duplicateFiles: 0,
+      reclaimableBytes: 0,
+    });
     expect((await request(`/photos/${photoId}/thumbnails?type=sm`)).status).toBe(404);
     expect(
       trashListSchema.parse(await (await request('/trash/photos')).json()).items,
@@ -882,10 +935,23 @@ it('keeps trash across source changes and purges only the selected writable copy
     expect((await request(`/photos/${photoId}`)).status).toBe(200);
     await mutate('/photos', selection, 'DELETE');
     const stale = await preview();
+    const emptyPreview = async () =>
+      emptyTrashPreviewSchema.parse(
+        await (await mutate('/trash/photos/empty-preview', { deleteFiles: true })).json(),
+      );
+    const oldPlan = await emptyPreview();
+    expect(oldPlan).toMatchObject({ count: 1, eligible: 1, skipped: 1 });
     await replaceSources([{ ...first, allowFileDeletion: false }, second]);
+    expect(
+      (await mutate('/trash/photos/empty', { deleteFiles: true, snapshot: oldPlan.snapshot }))
+        .status,
+    ).toBe(409);
     expect((await mutate('/trash/photos/purge', stale)).status).toBe(409);
     await replaceSources([first, second]);
-    await waitDeleted(await mutate('/trash/photos/purge', await preview()));
+    const plan = await emptyPreview();
+    await waitDeleted(
+      await mutate('/trash/photos/empty', { deleteFiles: true, snapshot: plan.snapshot }),
+    );
     await expect(readFile(original)).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await readFile(backup)).toEqual(bytes);
     await writeFile(join(first.path, 'renamed.png'), bytes);
@@ -902,5 +968,67 @@ it('keeps trash across source changes and purges only the selected writable copy
     await replaceSources([]);
     await prisma.fileDeletion.deleteMany({ where: { libraryId: 1, hash, filePath: original } });
     await prisma.photoExclusion.deleteMany({ where: { libraryId: 1, hash } });
+  }
+});
+
+it('empties more than one selection batch without disk jobs and rejects a stale confirmation', async () => {
+  const now = new Date();
+  const photos = Array.from({ length: 1001 }, (_, i) => ({
+    photoId: `emp${String(i).padStart(5, '0')}`,
+    hash: createHash('md5').update(`empty-${i}`).digest('hex'),
+    ratio: 1,
+    blurHash: '',
+    timelineAt: now,
+    timelineLocal: now,
+    modifiedTime: now,
+    trashedAt: now,
+    trashedById: 1,
+  }));
+  const post = (path: string, body: object) =>
+    request(`/trash/photos/${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const preview = async () =>
+    emptyTrashPreviewSchema.parse(
+      await (await post('empty-preview', { deleteFiles: false })).json(),
+    );
+  const where = { libraryId: 1, hash: { in: photos.map((photo) => photo.hash) } };
+  const path = await mkdtemp(join(scanRoot, 'empty-trash-'));
+  const filePath = join(path, 'retained.jpg');
+  expect(await prisma.photo.count({ where: { libraryId: 1, trashedAt: { not: null } } })).toBe(0);
+  try {
+    await prisma.photo.createMany({ data: photos.slice(0, 1000) });
+    await writeFile(filePath, 'empty-0');
+    const stamp = await lstat(filePath, { bigint: true });
+    const source = await prisma.contentSource.create({ data: { path, allowFileDeletion: true } });
+    await prisma.photoFile.create({
+      data: {
+        sourceId: source.id,
+        photoId: photos[0].photoId,
+        fileName: 'retained.jpg',
+        relativePath: 'retained.jpg',
+        filePath,
+        indexedSize: stamp.size,
+        indexedMtimeNs: stamp.mtimeNs,
+      },
+    });
+    const old = await preview();
+    await prisma.photo.create({ data: photos[1000] });
+    expect((await post('empty', { deleteFiles: false, snapshot: old.snapshot })).status).toBe(409);
+    expect(await prisma.photo.count({ where })).toBe(1001);
+    const plan = await preview();
+    expect(plan.count).toBe(1001);
+    const result = await post('empty', { deleteFiles: false, snapshot: plan.snapshot });
+    expect(await result.json()).toEqual({ count: 1001, taskId: null });
+    expect(await prisma.photoExclusion.count({ where })).toBe(1001);
+    expect(await prisma.fileDeletion.count({ where })).toBe(0);
+    expect(await prisma.photo.count({ where })).toBe(0);
+    expect(await readFile(filePath, 'utf8')).toBe('empty-0');
+  } finally {
+    await prisma.photo.deleteMany({ where });
+    await prisma.photoExclusion.deleteMany({ where });
+    await prisma.contentSource.deleteMany({ where: { path } });
   }
 });

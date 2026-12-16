@@ -728,7 +728,8 @@ Keep the ungrouped grid free of year controls.
 - At the `sm` breakpoint (640px) and above, place category navigation to the left
   of the content, with an explicit expand/collapse IconButton. Collapse to an icon rail, retaining
   accessible link names and tooltips. Preserve the collapse state while
-  navigating between settings pages.
+  navigating between settings pages. Keep the sidebar stationary during page
+  scroll; on short screens the navigation scrolls independently beneath its toggle.
 - Below 640px, `/settings` is the category index, not a row above the
   settings form. Category links open second-level pages with a back link to
   `/settings`; hide category navigation on these detail pages.
@@ -803,6 +804,9 @@ Keep the ungrouped grid free of year controls.
   counts in text-only shadcn Cards, using `total` from the photo and album
   paginated list responses (`take=1`), not list lengths or a dedicated overview
   endpoint. Keep loading and errors distinct from a genuine zero count.
+  Show storage estimates in a separate card for administrator owners.
+  Open duplicate selection and disk confirmation on `/settings/overview/duplicates`,
+  keeping Dashboard active and returning there from the detail page.
 
 ## DayR Materials
 
