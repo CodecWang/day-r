@@ -35,7 +35,7 @@ test('viewers cannot see or request trash even by direct link', async ({ page })
   await expect(page.getByRole('heading', { name: '照片', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '更多操作' })).toHaveCount(0);
   await page.goto('/trash');
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '没有访问权限' })).toBeVisible();
   expect(requests).toEqual([]);
 });
 
@@ -49,7 +49,7 @@ test('an owner without storage rights cannot open duplicate file paths', async (
   await expect(page.getByRole('heading', { name: '仪表板' })).toBeVisible();
   await expect(page.getByRole('link', { name: '管理重复文件' })).toHaveCount(0);
   await page.goto('/settings/overview/duplicates');
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '没有访问权限' })).toBeVisible();
   expect(requests).toEqual([]);
 });
 
