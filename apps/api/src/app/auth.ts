@@ -1,0 +1,250 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { prismaAdapter } from '@better-auth/prisma-adapter';
+import rateLimit from '@fastify/rate-limit';
+import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
+import { hashPassword } from 'better-auth/crypto';
+import { username } from 'better-auth/plugins/username';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+
+import type { MemberScope, PrismaClient } from '@day-r/db';
+
+import type { Database } from './database.ts';
+
+const credentials = z.strictObject({
+  username: z.string().regex(/^[a-zA-Z0-9_.]{3,32}$/),
+  password: z.string().min(12).max(128),
+});
+const claim = credentials.extend({ code: z.string().regex(/^[a-f0-9]{32}$/) });
+const passwordChange = z
+  .strictObject({
+    currentPassword: credentials.shape.password,
+    newPassword: credentials.shape.password,
+  })
+  .refine(({ currentPassword, newPassword }) => currentPassword !== newPassword);
+
+async function signingSecret(root: string) {
+  if (process.env.BETTER_AUTH_SECRET !== undefined)
+    return z.string().min(32).parse(process.env.BETTER_AUTH_SECRET);
+  const file = join(root, 'auth.secret');
+  await mkdir(root, { recursive: true });
+  try {
+    await writeFile(file, randomBytes(48).toString('base64url'), { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+  }
+  return z
+    .string()
+    .min(32)
+    .parse(await readFile(file, 'utf8'));
+}
+
+function cookies(request: FastifyRequest) {
+  return new Headers({ cookie: request.headers.cookie ?? '' });
+}
+
+function reject(reply: FastifyReply, status: number, code: string, message: string) {
+  return reply.code(status).send({ error: { code, message } });
+}
+
+export async function installAuth(
+  server: FastifyInstance,
+  db: PrismaClient,
+  root: string,
+): Promise<Database['membership']> {
+  const port = process.env.WEB_PORT ?? '1224';
+  const origins = process.env.BETTER_AUTH_URL
+    ? [new URL(process.env.BETTER_AUTH_URL).origin]
+    : [`http://localhost:${port}`, `http://127.0.0.1:${port}`];
+  const origin = new URL(origins[0]);
+  if (
+    origin.protocol !== 'https:' &&
+    !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
+  )
+    throw new Error('BETTER_AUTH_URL requires HTTPS outside localhost');
+  const auth = betterAuth({
+    baseURL: origin.origin,
+    secret: await signingSecret(root),
+    database: prismaAdapter(db, { provider: 'mysql', transaction: true }),
+    user: { modelName: 'authUser' },
+    emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
+    plugins: [username({ maxUsernameLength: 32 })],
+    session: { expiresIn: 7 * 86400, disableSessionRefresh: true },
+    advanced: { cookiePrefix: 'dayr', useSecureCookies: origin.protocol === 'https:' },
+  });
+
+  async function membership(id: string): Promise<MemberScope | null> {
+    const row = await db.libraryMember.findFirst({
+      where: { libraryId: 1, User: { Identity: { id } } },
+      select: {
+        userId: true,
+        libraryId: true,
+        role: true,
+        User: { select: { systemAdmin: true } },
+      },
+    });
+    if (!row) return null;
+    const { User, ...member } = row;
+    return { ...member, systemAdmin: User.systemAdmin };
+  }
+
+  const session = (request: FastifyRequest) => auth.api.getSession({ headers: cookies(request) });
+  const unclaimed = async () =>
+    !(await db.authUser.findUnique({
+      where: { appUserId: 1 },
+      select: { id: true },
+    }));
+  async function sendSession(
+    reply: FastifyReply,
+    id: string,
+    name: string | null | undefined,
+    expiresAt: Date,
+  ) {
+    const member = await membership(id);
+    if (!member) return reject(reply, 403, 'FORBIDDEN', 'Library membership required');
+    return reply.send({
+      setupRequired: false,
+      user: { username: name, role: member.role, systemAdmin: member.systemAdmin },
+      expiresAt: expiresAt.toISOString(),
+    });
+  }
+
+  server.addHook('onRequest', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (request.method === 'GET' || request.method === 'HEAD') return;
+    const { origin } = request.headers;
+    if (
+      request.headers['x-dayr-request'] !== '1' ||
+      (origin !== undefined && !origins.includes(origin))
+    )
+      return reject(reply, 403, 'FORBIDDEN', 'Request origin or header not allowed');
+  });
+
+  await server.register(rateLimit, { global: false });
+  const limits = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, bodyLimit: 4096 };
+  server.get('/api/v1/auth/session', async (request, reply) => {
+    const current = await session(request);
+    if (!current) return { setupRequired: await unclaimed(), user: null, expiresAt: null };
+    return sendSession(
+      reply,
+      current.user.id,
+      current.user.displayUsername,
+      current.session.expiresAt,
+    );
+  });
+
+  async function login(body: z.infer<typeof credentials>, reply: FastifyReply) {
+    try {
+      const { headers, response } = await auth.api.signInUsername({ body, returnHeaders: true });
+      const record = await db.session.findUniqueOrThrow({
+        where: { token: response.token },
+        select: { expiresAt: true },
+      });
+      reply.header('set-cookie', headers.getSetCookie());
+      return sendSession(reply, response.user.id, response.user.displayUsername, record.expiresAt);
+    } catch (error) {
+      if (error instanceof APIError && error.status === 'UNAUTHORIZED')
+        return reject(reply, 401, 'INVALID_CREDENTIALS', 'Invalid username or password');
+      throw error;
+    }
+  }
+
+  server.post('/api/v1/auth/login', limits, async (request, reply) => {
+    const result = credentials.safeParse(request.body);
+    if (!result.success)
+      return reject(reply, 400, 'VALIDATION_ERROR', 'Invalid credentials format');
+    return login(result.data, reply);
+  });
+
+  server.post('/api/v1/auth/setup', limits, async (request, reply) => {
+    const result = claim.safeParse(request.body);
+    if (!result.success) return reject(reply, 400, 'VALIDATION_ERROR', 'Invalid setup details');
+    if (!(await unclaimed())) return reject(reply, 409, 'ALREADY_CLAIMED', 'Already initialized');
+    const { code, username, password } = result.data;
+    const digest = createHash('sha256').update(code).digest('hex');
+    const hashed = await hashPassword(password);
+    const claimed = await db.$transaction(async (tx) => {
+      const consumed = await tx.adminSetup.deleteMany({
+        where: { userId: 1, digest, expiresAt: { gt: new Date() } },
+      });
+      if (!consumed.count) return false;
+      const id = randomUUID();
+      await tx.user.update({
+        where: {
+          id: 1,
+          systemAdmin: true,
+          Identity: null,
+          Memberships: { some: { libraryId: 1, role: 'OWNER' } },
+        },
+        data: {
+          name: username,
+          Identity: {
+            create: {
+              id,
+              username: username.toLowerCase(),
+              displayUsername: username,
+              name: username,
+              email: `${id}@dayr.invalid`,
+              accounts: {
+                create: {
+                  id: randomUUID(),
+                  providerId: 'credential',
+                  accountId: id,
+                  password: hashed,
+                },
+              },
+            },
+          },
+        },
+      });
+      return true;
+    });
+    if (!claimed) return reject(reply, 401, 'INVALID_SETUP_CODE', 'Invalid or expired setup code');
+    return login({ username, password }, reply);
+  });
+
+  async function signOut(request: FastifyRequest, reply: FastifyReply) {
+    const { headers } = await auth.api.signOut({ headers: cookies(request), returnHeaders: true });
+    return reply.header('set-cookie', headers.getSetCookie()).code(204).send();
+  }
+
+  server.post('/api/v1/auth/change-password', limits, async (request, reply) => {
+    const current = await session(request);
+    if (!current) return reject(reply, 401, 'UNAUTHORIZED', 'Sign in required');
+    if (!(await membership(current.user.id)))
+      return reject(reply, 403, 'FORBIDDEN', 'Library membership required');
+    const result = passwordChange.safeParse(request.body);
+    if (!result.success) return reject(reply, 400, 'VALIDATION_ERROR', 'Invalid password change');
+    try {
+      await auth.api.changePassword({
+        headers: cookies(request),
+        body: { ...result.data, revokeOtherSessions: true },
+      });
+    } catch (error) {
+      if (error instanceof APIError && error.body?.code === 'INVALID_PASSWORD')
+        return reject(reply, 400, 'INVALID_CURRENT_PASSWORD', 'Incorrect current password');
+      if (error instanceof APIError && error.status === 'UNAUTHORIZED')
+        return reject(reply, 401, 'UNAUTHORIZED', 'Sign in required');
+      throw error;
+    }
+    // Better Auth issues a replacement session; DayR requires a fresh sign-in instead.
+    await db.session.deleteMany({ where: { userId: current.user.id } });
+    return signOut(request, reply);
+  });
+
+  server.post('/api/v1/auth/logout', async (request, reply) => {
+    const current = await session(request);
+    if (current) await db.session.deleteMany({ where: { id: current.session.id } });
+    return signOut(request, reply);
+  });
+
+  return async (request: FastifyRequest) => {
+    const current = await session(request);
+    if (!current) return null;
+    return (await membership(current.user.id)) ?? 'forbidden';
+  };
+}

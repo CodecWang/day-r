@@ -25,6 +25,7 @@ import { DateTime, RelativeTime } from './date-time';
 import { EmptyText, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
 import { ActionButton, SectionSkeleton } from './loading';
+import { useSession } from './session';
 import { Alert } from './ui/alert';
 import { Button } from './ui/button';
 import {
@@ -323,6 +324,7 @@ export function UploadProvider({
 }) {
   const t = useTranslations();
   const inputRef = useRef<HTMLInputElement>(null);
+  const { systemAdmin } = useSession().user;
   const triggerRef = useRef<HTMLElement>(null);
   const filePickerReturnRef = useRef<(() => void) | null>(null);
   const dialogReturnRef = useRef<(() => void) | null>(null);
@@ -515,9 +517,11 @@ export function UploadProvider({
               </Button>
             </DialogClose>
             {!sources.isError && directories?.length === 0 ? (
-              <Button asChild className="rounded-full">
-                <Link href="/settings/sources">{t('contentSources')}</Link>
-              </Button>
+              systemAdmin && (
+                <Button asChild className="rounded-full">
+                  <Link href="/settings/sources">{t('contentSources')}</Link>
+                </Button>
+              )
             ) : (
               <>
                 <Button

@@ -9,6 +9,7 @@ import type { PhotoAttributesDto, Rating, TagChanges } from '@day-r/dto';
 
 import { ErrorNotice } from './feedback';
 import { ActionButton, SectionSkeleton } from './loading';
+import { useSession } from './session';
 import { TagPicker } from './tag-picker';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -69,6 +70,7 @@ export function PhotoAttributes({
 }) {
   const t = useTranslations('photoAttributes');
   const [creatingTag, setCreatingTag] = useState(false);
+  const canEdit = useSession().user.role !== 'VIEWER';
   const tagIds = photo.tags.map((tag) => tag.tagId);
   const mutation = usePhotoAttributesMutation(onSaved);
   const saving = useIsMutating({ mutationKey: ['photo-attributes'] }) > 0;
@@ -96,7 +98,7 @@ export function PhotoAttributes({
             value={tagIds}
             selectedTags={photo.tags}
             maxSelected={Infinity}
-            disabled={saving}
+            disabled={!canEdit || saving}
             allowCreate
             collapsible
             linkSelectedTags={linkSelectedTags}

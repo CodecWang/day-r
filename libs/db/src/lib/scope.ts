@@ -2,11 +2,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { PrismaClient } from '../../generated/prisma/client.js';
 
-const bootstrapIdentity = { userId: 1, libraryId: 1 } as const;
-
 export async function resolveMembership(
   client: PrismaClient,
-  identity: { userId: number; libraryId: number } = bootstrapIdentity,
+  identity: { userId: number; libraryId: number },
 ) {
   const { User, ...member } = await client.libraryMember.findUniqueOrThrow({
     where: { userId_libraryId: identity },
@@ -33,9 +31,13 @@ export function libraryId() {
   return current.libraryId;
 }
 
-export function userId() {
+export function currentMember() {
   const current = scope.getStore();
   if (!current || !('userId' in current))
     throw new Error('Personal state requires a library member');
-  return current.userId;
+  return current;
+}
+
+export function userId() {
+  return currentMember().userId;
 }

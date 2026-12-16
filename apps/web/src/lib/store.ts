@@ -31,6 +31,7 @@ export function photoSearchKey(item: RecentPhotoSearch) {
 }
 
 type Preferences = GalleryPreferences & {
+  sessionOwner: string | null;
   singleKeyShortcuts: boolean;
   previousArrangement: Exclude<GalleryPreferences['arrangement'], 'square'>;
   language: AppLocale;
@@ -70,6 +71,7 @@ type State = Preferences & {
 export const useAppStore = create<State>()(
   persist(
     (set) => ({
+      sessionOwner: null,
       singleKeyShortcuts: true,
       previousArrangement: 'rows',
       language: defaultLocale,
@@ -158,6 +160,7 @@ export const useAppStore = create<State>()(
         if (error) console.error('Unable to restore DayR preferences', error);
       },
       partialize: ({
+        sessionOwner,
         singleKeyShortcuts,
         previousArrangement,
         language,
@@ -174,6 +177,7 @@ export const useAppStore = create<State>()(
         taskNotifications,
         recentPhotoSearches,
       }) => ({
+        sessionOwner,
         singleKeyShortcuts,
         previousArrangement,
         language,
@@ -193,3 +197,16 @@ export const useAppStore = create<State>()(
     },
   ),
 );
+
+export function resetPrivateState(sessionOwner: string | null) {
+  useAppStore.setState({
+    sessionOwner,
+    collapsedAlbumYears: [],
+    albumSlides: {},
+    taskNotifications: [],
+    recentPhotoSearches: [],
+    selected: [],
+    selectionScope: '',
+    viewerActive: false,
+  });
+}

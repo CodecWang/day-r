@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { FaceProgress } from '@/components/face-progress';
 import { ErrorNotice } from '@/components/feedback';
 import { ActionButton, SectionSkeleton } from '@/components/loading';
+import { useSession } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -25,6 +26,7 @@ import { useFaceAction, useFaceSettings } from '@/hooks/use-people';
 import type { FaceModel, FaceSettings } from '@day-r/dto';
 
 function ModelControls({ settings }: { settings: FaceSettings }) {
+  const { systemAdmin } = useSession().user;
   const t = useTranslations('recognition');
   const common = useTranslations();
   const [model, setModel] = useState<FaceModel>(settings.model);
@@ -85,7 +87,7 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
         >
           {t(installed ? 'enable' : 'verify')}
         </ActionButton>
-        {(!installed || settings.error) && (
+        {systemAdmin && (!installed || settings.error) && (
           <ActionButton
             busy={pending?.action === 'enable' && pending.download}
             className="rounded-full"
@@ -152,7 +154,7 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-        {!settings.enabled && (
+        {systemAdmin && !settings.enabled && (
           <ActionButton
             busy={pending?.action === 'uninstall'}
             className="rounded-full"

@@ -5,10 +5,10 @@
 An installation starts with a default user (system administrator) and a
 default library. The user is its OWNER through a unique user/library membership.
 Membership roles are OWNER, EDITOR and VIEWER. Users and libraries have
-independent lifetimes. There is no login, registration or library picker yet:
-keep **both Web and API on trusted local interfaces**. This is not authentication.
+independent lifetimes. Phase 2 replaces the initial implicit user with
+sign-in. There is still no public registration or library picker.
 
-The server resolves the default membership, never a user or library supplied
+The server resolves the signed-in user's default-library membership, never a user or library supplied
 by the browser. Missing membership is an error, not access to all libraries.
 Keep the existing HTTP shapes and single-library experience. All reads,
 writes and transactions run in the resolved scope. Foreign IDs must behave
@@ -37,16 +37,19 @@ work. A fresh local install starts empty except for bootstrap data; this
 phase does not migrate historical libraries. Stop old workers and finish
 pending uploads before switching databases.
 
-## Phase 2 — sign-in and authorization (planned)
+## Phase 2 — sign-in and authorization
 
 1. On an unclaimed installation, a one-time, locally authorized setup
    claims the existing administrator identity, preserving personal state.
    Concurrent or repeated claims must fail. No public registration or
-   shipped password. Choose the authentication provider and its tables
-   before implementation; its identities map to stable application user IDs.
+   shipped password. `pnpm auth:setup` generates a 15-minute single-use
+   code; the database holds only its digest. Better Auth's username plugin
+   uses a separate identity linked to the original application user.
+   Choose 3–32 ASCII letters, digits, underscores or dots (case insensitive)
+   and a 12–128 character password. No email delivery is required.
 2. Sign in, restore a session on reload and sign out (invalidate server-side).
    Use protected HTTP-only cookies, HTTPS in deployment, CSRF protection
-   for mutations and bounded session lifetimes. Expiry returns to sign-in
+   for mutations and a fixed seven-day session lifetime. Expiry returns to sign-in
    and clears user-scoped client state. Never fall back to the phase 1 user.
 3. Require a valid session and current membership on every private route,
    including originals, previews, progress and downloads. Return 401 for
@@ -55,8 +58,20 @@ pending uploads before switching databases.
 4. VIEWER reads and manages personal state; EDITOR additionally uploads
    and edits shared content; OWNER additionally manages library settings.
    Only system admins browse deployment roots, allocate sources and manage
-   installation settings. Admin status alone grants no library membership.
+   installation settings. Editors can list their library's sources for
+   upload. Owners run scans, maintenance and face settings; downloading
+   or uninstalling shared models additionally requires system admin.
+   Admin status alone grants no library membership.
    Verify revocation, logout, direct URLs and role restrictions in tests.
+5. Settings → Account shows username, library role and system admin status.
+   Members can sign out or change their own password by entering the current
+   password and confirming a different new password. A successful change
+   signs out all devices. A failed change leaves the session intact.
+6. For a claimed default administrator, `pnpm auth:reset` requires typing
+   `RESET` locally. In one transaction remove that login identity (including
+   credentials and sessions) and issue a new setup code. Cancelling leaves
+   the identity untouched. Reclaim the same application user through the
+   initial setup screen. No remote recovery endpoint or public registration.
 
 ## Later (TBD)
 

@@ -49,16 +49,38 @@ container mount targets, directory access boundaries and migration.
 
 ```sh
 curl http://127.0.0.1:1225/health
-curl 'http://127.0.0.1:1225/api/v1/photos?timeline=month&take=50'
-curl -X POST http://127.0.0.1:1225/api/v1/albums \
-  -H 'Content-Type: application/json' \
-  -d '{"title":"Travel"}'
+curl http://127.0.0.1:1225/api/v1/auth/session
 ```
 
 `GET /health` checks HTTP process liveness, not database availability. Database
-connections are opened lazily, and are closed on SIGINT/SIGTERM. This initial
-application has no authentication; keep it on a trusted local interface until
-authentication is implemented.
+connections are opened lazily, and are closed on SIGINT/SIGTERM.
+
+## Authentication
+
+Keep the API internal. Set `BETTER_AUTH_URL` to the public HTTPS Web
+origin (defaults to localhost and 127.0.0.1 on `WEB_PORT` in development).
+The API generates `APP_DATA_ROOT/auth.secret` with mode 0600 unless a
+private `BETTER_AUTH_SECRET` of at least 32 characters is supplied.
+Use a shared stable secret across instances. Rotating it invalidates cookies.
+
+`GET /api/v1/auth/session` reports `setupRequired`, `user` and `expiresAt`.
+`POST /api/v1/auth/setup` accepts `{code, username, password}` from the
+[first sign-in flow](../../README.md#first-sign-in). `POST /api/v1/auth/login`
+accepts `{username, password}`. Both set an HTTP-only cookie and return
+the session view, never a bearer token. `POST /api/v1/auth/logout` revokes
+the session and clears the cookie. No generic Better Auth handler is exposed.
+
+`POST /api/v1/auth/change-password` requires an authenticated member and
+`{currentPassword, newPassword}`. A wrong current password returns 400
+(`INVALID_CURRENT_PASSWORD`); the new password must be different and
+12–128 characters long. Success returns 204, expires the browser cookie and
+revokes all sessions for that identity. Administrator recovery is available
+[only on the server](../../README.md#password-changes-and-administrator-recovery).
+
+All writes require `X-DayR-Request: 1` and, when present, a matching Origin.
+Private endpoints require a current session (401) and a permitted role
+(403). Thumbnails revalidate even with a matching version; progress streams
+recheck membership at heartbeats.
 
 ## Endpoints
 
@@ -131,9 +153,8 @@ Photo queries support:
 Album queries support `groupBy=none|year` (default `none`), `skip`, and `take`.
 `scope=featured` restricts both results and total to featured albums before
 pagination, independently of pinning.
-The server resolves the [default membership](../../docs/product-specs/libraries.md)
-on each application request. Ratings and pins belong to that user; the client
-cannot choose a user or library. This is not authentication.
+The server resolves the [signed-in membership](../../docs/product-specs/libraries.md)
+on each application request. Ratings and pins belong to that user.
 
 The album picker uses `sort=pinned` to put pinned albums first before pagination,
 newest created first within each section. Otherwise albums sort descending by

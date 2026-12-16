@@ -299,3 +299,70 @@ CREATE TABLE `QueueTask` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `taskId` (`taskId`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `AdminSetup` (
+  `userId` int NOT NULL PRIMARY KEY,
+  `digest` char(64) NOT NULL,
+  `expiresAt` datetime(3) NOT NULL,
+  CONSTRAINT `AdminSetup_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `AuthUser` (
+  `id` varchar(191) NOT NULL PRIMARY KEY,
+  `appUserId` int NOT NULL,
+  `username` varchar(32) NOT NULL,
+  `displayUsername` varchar(32) NOT NULL,
+  `name` varchar(191) NOT NULL,
+  `email` varchar(191) NOT NULL,
+  `emailVerified` boolean NOT NULL DEFAULT false,
+  `image` text,
+  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` datetime(3) NOT NULL,
+  UNIQUE KEY `AuthUser_appUserId_key` (`appUserId`),
+  UNIQUE KEY `AuthUser_username_key` (`username`),
+  UNIQUE KEY `AuthUser_email_key` (`email`),
+  CONSTRAINT `AuthUser_appUserId_fkey` FOREIGN KEY (`appUserId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `Session` (
+  `id` varchar(191) NOT NULL PRIMARY KEY,
+  `token` varchar(191) NOT NULL,
+  `expiresAt` datetime(3) NOT NULL,
+  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` datetime(3) NOT NULL,
+  `ipAddress` varchar(191),
+  `userAgent` text,
+  `userId` varchar(191) NOT NULL,
+  UNIQUE KEY `Session_token_key` (`token`),
+  KEY `Session_userId_idx` (`userId`),
+  CONSTRAINT `Session_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `AuthUser` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `Account` (
+  `id` varchar(191) NOT NULL PRIMARY KEY,
+  `providerId` varchar(64) NOT NULL,
+  `accountId` varchar(191) NOT NULL,
+  `userId` varchar(191) NOT NULL,
+  `password` text,
+  `accessToken` text,
+  `refreshToken` text,
+  `idToken` text,
+  `accessTokenExpiresAt` datetime(3),
+  `refreshTokenExpiresAt` datetime(3),
+  `scope` varchar(191),
+  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` datetime(3) NOT NULL,
+  KEY `Account_userId_idx` (`userId`),
+  UNIQUE KEY `Account_providerId_accountId_key` (`providerId`,`accountId`),
+  CONSTRAINT `Account_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `AuthUser` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `Verification` (
+  `id` varchar(191) NOT NULL PRIMARY KEY,
+  `identifier` varchar(191) NOT NULL,
+  `value` text NOT NULL,
+  `expiresAt` datetime(3) NOT NULL,
+  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` datetime(3) NOT NULL,
+  KEY `Verification_identifier_idx` (`identifier`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

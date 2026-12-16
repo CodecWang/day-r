@@ -3,7 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
-  "scripts": {},
+  "scripts": {
+    "auth:setup": "pnpm nx build db && node --env-file-if-exists=.env apps/api/src/setup.ts",
+    "auth:reset": "pnpm nx build db && node --env-file-if-exists=.env apps/api/src/setup.ts --reset"
+  },
   "dependencies": {
     "fastify": "~5.12.5",
     "next": "~16.4.1",

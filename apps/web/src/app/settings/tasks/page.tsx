@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/album-dialogs';
 import { EmptyState, EmptyText, ErrorNotice } from '@/components/feedback';
 import { InfiniteScroll } from '@/components/infinite-scroll';
 import { ActionButton, SectionSkeleton } from '@/components/loading';
+import { useSession } from '@/components/session';
 import { TaskCard } from '@/components/task-card';
 import { TaskStatus, TaskUpdatedAt, useTaskActivity } from '@/components/tasks';
 import { Button } from '@/components/ui/button';
@@ -180,6 +181,7 @@ const actions = {
 } as const;
 
 export default function TasksPage() {
+  const owner = useSession().user.role === 'OWNER';
   const t = useTranslations();
   const activity = useTaskActivity();
   const client = useQueryClient();
@@ -228,7 +230,7 @@ export default function TasksPage() {
           <h2 id="tasks-title" className="text-xl font-medium">
             {t('tasks')}
           </h2>
-          {action('scan')}
+          {owner && action('scan')}
         </div>
         <p className="text-sm text-muted-foreground">{t('taskCenterHint')}</p>
       </header>
@@ -243,34 +245,36 @@ export default function TasksPage() {
           </div>
         ))}
       </div>
-      <Collapsible className="rounded-2xl border p-2">
-        <CollapsibleTrigger asChild>
-          <Button variant="ghost" className="w-full rounded-full">
-            <Wrench data-icon="inline-start" />
-            {t('maintenanceTools')}
-            <ChevronDown
-              data-icon="inline-end"
-              className="ml-auto transition-transform in-aria-expanded:rotate-180 motion-reduce:transition-none"
-            />
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <div className="mt-2 divide-y border-t">
-            <div className="flex flex-wrap gap-2 py-2">
-              {action('deep')}
-              {action('preview')}
+      {owner && (
+        <Collapsible className="rounded-2xl border p-2">
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" className="w-full rounded-full">
+              <Wrench data-icon="inline-start" />
+              {t('maintenanceTools')}
+              <ChevronDown
+                data-icon="inline-end"
+                className="ml-auto transition-transform in-aria-expanded:rotate-180 motion-reduce:transition-none"
+              />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="mt-2 divide-y border-t">
+              <div className="flex flex-wrap gap-2 py-2">
+                {action('deep')}
+                {action('preview')}
+              </div>
+              <div className="flex flex-wrap gap-2 py-2">
+                {action('backfill')}
+                {action('reread')}
+              </div>
+              <div className="flex flex-wrap gap-2 py-2 empty:hidden">
+                <RetryFaces />
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2 py-2">
-              {action('backfill')}
-              {action('reread')}
-            </div>
-            <div className="flex flex-wrap gap-2 py-2 empty:hidden">
-              <RetryFaces />
-            </div>
-          </div>
-        </CollapsibleContent>
-        {submit.variables !== 'scan' && <ErrorNotice error={submit.error} />}
-      </Collapsible>
+          </CollapsibleContent>
+          {submit.variables !== 'scan' && <ErrorNotice error={submit.error} />}
+        </Collapsible>
+      )}
     </section>
   );
 }

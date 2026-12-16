@@ -62,6 +62,7 @@ import { PhotoViewer } from './photo-viewer/photo-viewer';
 import { readImageOrigin, type ImageOrigin } from './photo-viewer/photo-viewer-image';
 import { useSidePanelDesktop } from './responsive-side-panel';
 import { SearchExitButton } from './search-exit-button';
+import { useSession } from './session';
 import { UploadButton, UploadProvider, useUploadController } from './tasks';
 import { ActionToolbar } from './ui/action-toolbar';
 import { Button } from './ui/button';
@@ -105,6 +106,8 @@ function PhotoGalleryContent({
 }: GalleryProps) {
   const t = useTranslations();
   const upload = useUploadController();
+  const { user } = useSession();
+  const canEdit = user.role !== 'VIEWER';
   const state = useAppStore();
   const router = useRouter();
   const pathname = usePathname();
@@ -228,6 +231,7 @@ function PhotoGalleryContent({
 
     event.preventDefault();
     const canDrop =
+      canEdit &&
       !search &&
       !collection &&
       !viewerId &&
@@ -296,7 +300,7 @@ function PhotoGalleryContent({
   const clearShortcut = useButtonShortcut('selection', 'Escape');
   const albumShortcut = useButtonShortcut('selection', 'a');
   const canEditSelection = () =>
-    selecting && selected.length <= 1000 && !query.isPending && !selectionDialog;
+    canEdit && selecting && selected.length <= 1000 && !query.isPending && !selectionDialog;
   const tagsShortcut = useShortcut(
     'selection',
     't',
@@ -326,7 +330,7 @@ function PhotoGalleryContent({
       upload.openFilePicker(gallery.current);
       return true;
     },
-    () => !selecting && !search && !collection && !query.isPending && !upload.isPending,
+    () => canEdit && !selecting && !search && !collection && !query.isPending && !upload.isPending,
   );
   const resetShortcut = useShortcut(
     'gallery',
@@ -405,48 +409,52 @@ function PhotoGalleryContent({
                 />
                 {selected.length > 0 && (
                   <>
-                    <AddToAlbumDialog
-                      triggerProps={albumShortcut}
-                      photoIds={selected}
-                      onDone={clear}
-                      iconOnly
-                      alignToolbar
-                    />
-                    <div className={albumId ? 'hidden items-center gap-1 sm:flex' : 'contents'}>
-                      {albumId && selected.length === 1 && (
-                        <IconButton
-                          label={t('cover')}
-                          disabled={cover.isPending}
-                          aria-busy={cover.isPending}
-                          onClick={() => setCover(albumId)}
-                        >
-                          <ActionIcon busy={cover.isPending} icon={ImageIcon} />
-                        </IconButton>
-                      )}
-                      {albumId && (
+                    {canEdit && (
+                      <AddToAlbumDialog
+                        triggerProps={albumShortcut}
+                        photoIds={selected}
+                        onDone={clear}
+                        iconOnly
+                        alignToolbar
+                      />
+                    )}
+                    {canEdit && (
+                      <div className={albumId ? 'hidden items-center gap-1 sm:flex' : 'contents'}>
+                        {albumId && selected.length === 1 && (
+                          <IconButton
+                            label={t('cover')}
+                            disabled={cover.isPending}
+                            aria-busy={cover.isPending}
+                            onClick={() => setCover(albumId)}
+                          >
+                            <ActionIcon busy={cover.isPending} icon={ImageIcon} />
+                          </IconButton>
+                        )}
+                        {albumId && (
+                          <ConfirmDialog
+                            label={t('removeFromAlbum')}
+                            alignToolbar
+                            description={t('removeHint')}
+                            icon={<ImageMinus />}
+                            iconOnly
+                            disabled={selected.length > 1000}
+                            action={() => api.albumPhotos(albumId, selected, 'DELETE')}
+                            onDone={clear}
+                          />
+                        )}
                         <ConfirmDialog
-                          label={t('removeFromAlbum')}
+                          triggerProps={{ ref: deleteTriggerRef, ...deleteShortcut }}
+                          label={t('delete')}
                           alignToolbar
-                          description={t('removeHint')}
-                          icon={<ImageMinus />}
+                          description={t('deletePhotosHint')}
+                          icon={<Trash2 />}
                           iconOnly
                           disabled={selected.length > 1000}
-                          action={() => api.albumPhotos(albumId, selected, 'DELETE')}
+                          action={() => api.deletePhotos(selected)}
                           onDone={clear}
                         />
-                      )}
-                      <ConfirmDialog
-                        triggerProps={{ ref: deleteTriggerRef, ...deleteShortcut }}
-                        label={t('delete')}
-                        alignToolbar
-                        description={t('deletePhotosHint')}
-                        icon={<Trash2 />}
-                        iconOnly
-                        disabled={selected.length > 1000}
-                        action={() => api.deletePhotos(selected)}
-                        onDone={clear}
-                      />
-                    </div>
+                      </div>
+                    )}
                     <>
                       <DropdownMenu modal={false}>
                         <DropdownMenuTrigger asChild>
@@ -468,16 +476,18 @@ function PhotoGalleryContent({
                               <Star />
                               {t('photoAttributes.setRating')}
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              disabled={selected.length > 1000}
-                              {...tagsShortcut}
-                              onSelect={() => setSelectionDialog('tags')}
-                            >
-                              <Tags />
-                              {t('photoAttributes.editTags')}
-                            </DropdownMenuItem>
+                            {canEdit && (
+                              <DropdownMenuItem
+                                disabled={selected.length > 1000}
+                                {...tagsShortcut}
+                                onSelect={() => setSelectionDialog('tags')}
+                              >
+                                <Tags />
+                                {t('photoAttributes.editTags')}
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuGroup>
-                          {albumId && (
+                          {canEdit && albumId && (
                             <DropdownMenuGroup className="sm:hidden">
                               <DropdownMenuItem
                                 disabled={photos.length > 1000}
@@ -554,7 +564,7 @@ function PhotoGalleryContent({
               </ActionToolbar>
             ) : (
               <ActionToolbar disabled={query.isPending}>
-                {search || collection ? null : albumId ? (
+                {!canEdit || search || collection ? null : albumId ? (
                   <AddPhotosDialog albumId={albumId} albumTitle={title ?? t('albums')} compact />
                 ) : (
                   <UploadButton compact {...uploadShortcut} />
@@ -659,7 +669,7 @@ function PhotoGalleryContent({
                       <RotateCcw data-icon="inline-start" />
                       {t(search?.query.q ? 'photoSearch.resetFilters' : 'photoFilters.resetAll')}
                     </Button>
-                  ) : search || collection ? null : (
+                  ) : !canEdit || search || collection ? null : (
                     <>
                       {albumId && (
                         <AddPhotosDialog
@@ -669,9 +679,11 @@ function PhotoGalleryContent({
                         />
                       )}
                       {!albumId && <UploadButton />}
-                      <Button variant="outline" className="rounded-full" asChild>
-                        <Link href="/settings/sources">{t('settings')}</Link>
-                      </Button>
+                      {user.systemAdmin && (
+                        <Button variant="outline" className="rounded-full" asChild>
+                          <Link href="/settings/sources">{t('settings')}</Link>
+                        </Button>
+                      )}
                     </>
                   )}
                 </EmptyState>

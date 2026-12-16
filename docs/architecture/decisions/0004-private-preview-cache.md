@@ -1,6 +1,8 @@
 # 0004. Cache versioned previews privately and revalidate with ETags
 
-Status: Accepted, 2026-12-15
+Status: Superseded in part by [Phase 2 authentication](../../product-specs/libraries.md).
+The historical freshness window below no longer applies. All direct API
+previews revalidate; the Web proxy disables storage. See [current policy](../../storage.md#preview-http-caching).
 
 ## Context
 

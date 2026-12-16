@@ -1,0 +1,229 @@
+import { expect, test } from '@playwright/test';
+
+import { mockApi } from './support/mock-api';
+
+test('account validates password changes, handles errors and clears private state on success', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  await mockApi(page);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({
+        state: {
+          language: 'en',
+          material: 'solid',
+          sessionOwner: 'owner',
+          recentPhotoSearches: ['private search'],
+        },
+        version: 0,
+      }),
+    );
+  });
+  const currentPassword = 'old test password';
+  const newPassword = 'new password';
+  const responses = [
+    { status: 400, json: { error: { code: 'INVALID_CURRENT_PASSWORD' } } },
+    { status: 400, json: { error: { code: 'VALIDATION_ERROR' } } },
+    { status: 429, json: { error: { code: 'RATE_LIMITED' } } },
+    { status: 204 },
+  ];
+  await page.route('**/api/v1/auth/change-password', (route) => {
+    const request = route.request();
+    expect(request.method()).toBe('POST');
+    expect(request.headers()['x-dayr-request']).toBe('1');
+    expect(request.postDataJSON()).toEqual({ currentPassword, newPassword });
+    return route.fulfill(responses.shift()!);
+  });
+  await page.goto('/settings');
+  await page.getByRole('link', { name: 'Account' }).click();
+  await expect(page).toHaveURL(/\/settings\/account$/);
+  const account = page.getByRole('region', { name: 'Account' });
+  await expect(account.locator('dd')).toHaveText(['owner', 'Owner', 'Yes']);
+  await expect(account.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(account.getByText(/all devices/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  const submit = account.getByRole('button', { name: 'Change password' });
+  const next = account.getByLabel('New password', { exact: true });
+  const confirm = account.getByLabel('Confirm new password');
+  await account.getByLabel('Current password').fill(currentPassword);
+  for (const value of ['a'.repeat(11), 'a'.repeat(129), currentPassword]) {
+    await next.fill(value);
+    await confirm.fill(value);
+    await submit.click();
+    await expect(next).toBeFocused();
+    await expect(next).toHaveAttribute('aria-invalid', 'true');
+  }
+  await next.fill(newPassword);
+  await submit.click();
+  await expect(confirm).toBeFocused();
+  await expect(confirm).toHaveAccessibleDescription(/don’t match/);
+  await confirm.fill(newPassword);
+  for (const message of [/Incorrect current password/, /Invalid request/, /Too many requests/]) {
+    await submit.click();
+    await expect(account.getByRole('alert')).toContainText(message);
+  }
+  await submit.click();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByText(/Password changed/)).toBeVisible();
+  await expect(page).toHaveURL(/\/photos$/);
+  expect(await page.evaluate(() => localStorage.getItem('day-r-preferences'))).not.toContain(
+    'private search',
+  );
+});
+
+test('viewers can open account settings and an expired password change returns to sign-in', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        user: { username: 'guest', role: 'VIEWER', systemAdmin: false },
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      },
+    }),
+  );
+  await page.route('**/api/v1/auth/change-password', (route) => route.fulfill({ status: 401 }));
+  await page.goto('/settings/account');
+  await expect(page.getByRole('link', { name: '账户' })).toHaveAttribute('aria-current', 'page');
+  const account = page.getByRole('region', { name: '账户' });
+  await expect(account.locator('dd')).toHaveText(['guest', '查看者', '否']);
+  await account.getByLabel('当前密码').fill('old test password');
+  await account.getByLabel('新密码', { exact: true }).fill('new test password');
+  await account.getByLabel('确认新密码').fill('new test password');
+  await account.getByRole('button', { name: '修改密码' }).click();
+  await expect(page.getByRole('button', { name: '登录' })).toBeVisible();
+  await expect(account).toHaveCount(0);
+  await expect(page.getByText(/密码已修改/)).toHaveCount(0);
+});
+
+test('returns to sign-in at the session deadline without waiting for a private request', async ({
+  page,
+}) => {
+  const now = new Date('2026-01-01T00:00:00Z');
+  await page.clock.install({ time: now });
+  await mockApi(page);
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        user: { username: 'guest', role: 'VIEWER', systemAdmin: false },
+        expiresAt: new Date(now.getTime() + 60_000).toISOString(),
+      },
+    }),
+  );
+  await page.goto('/photos');
+  await expect(page.getByRole('button', { name: '照片 p0000001' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '上传照片' })).toHaveCount(0);
+  await page.clock.fastForward(61_000);
+  await expect(page.getByRole('button', { name: '登录' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '照片 p0000001' })).toHaveCount(0);
+});
+
+test('claims once, restores the session, signs out and signs in without exposing private data', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  await mockApi(page);
+  let setupRequired = true;
+  let signedIn = false;
+  const privateRequests: string[] = [];
+  const credentials = { username: 'library.owner', password: 'password for mock only' };
+  const code = '0123456789abcdef0123456789abcdef';
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/v1/') && !path.startsWith('/api/v1/auth/'))
+      privateRequests.push(path);
+  });
+  await page.route('**/api/v1/auth/*', async (route) => {
+    const request = route.request();
+    const action = new URL(request.url()).pathname.split('/').at(-1);
+    if (action !== 'session') {
+      expect(request.method()).toBe('POST');
+      expect(request.headers()['x-dayr-request']).toBe('1');
+      if (action === 'logout') {
+        signedIn = false;
+        return route.fulfill({ status: 204 });
+      }
+      expect(action).toBe(setupRequired ? 'setup' : 'login');
+      expect(request.postDataJSON()).toEqual(
+        setupRequired ? { ...credentials, code } : credentials,
+      );
+      setupRequired = false;
+      signedIn = true;
+    }
+    return route.fulfill({
+      json: {
+        setupRequired,
+        user: signedIn
+          ? { username: credentials.username, role: 'OWNER', systemAdmin: true }
+          : null,
+        expiresAt: signedIn ? new Date(Date.now() + 3600_000).toISOString() : null,
+      },
+    });
+  });
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'English' }).click();
+  await page.getByLabel('Setup code').fill(code);
+  await page.getByLabel('Username').fill(credentials.username);
+  await page.getByLabel('Password').fill(credentials.password);
+  expect(privateRequests).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', { name: 'Create administrator' }).click();
+  const logout = page.getByRole('button', { name: 'Sign out' });
+  await expect(logout).toBeVisible();
+  await page.reload();
+  await logout.click();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByLabel('Setup code')).toHaveCount(0);
+  await expect(page.locator('[data-slot="shell-bar"]')).toHaveCount(0);
+  await page.getByLabel('Username').fill(credentials.username);
+  await page.getByLabel('Password').fill(credentials.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('[data-slot="shell-bar"]')).toBeVisible();
+});
+
+test('viewer cannot open sources, and an expired session removes private state', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        user: { username: 'guest', role: 'VIEWER', systemAdmin: false },
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      },
+    }),
+  );
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({
+        state: { sessionOwner: 'guest', recentPhotoSearches: ['private search'] },
+        version: 0,
+      }),
+    );
+  });
+  await page.goto('/settings/sources');
+  await expect(page.getByRole('alert').filter({ hasText: /权限/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: '内容源' })).toHaveCount(0);
+  await page.route('**/api/v1/photos?*', (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: 'UNAUTHORIZED', message: 'Expired' } },
+    }),
+  );
+  await page.goto('/photos');
+  await expect(page.getByRole('button', { name: '登录' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('day-r-preferences'))).not.toContain(
+    'private search',
+  );
+});

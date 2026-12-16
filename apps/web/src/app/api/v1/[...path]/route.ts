@@ -43,6 +43,7 @@ async function proxy(request: Request) {
     };
     const upstream = await fetch(`${getApiOrigin()}${url.pathname}${url.search}`, options);
     const responseHeaders = proxyHeaders(upstream.headers);
+    responseHeaders.set('cache-control', 'private, no-store');
     // fetch decodes upstream bodies; wire encoding and length must not be forwarded.
     responseHeaders.delete('content-encoding');
     return new Response(upstream.body, {
@@ -56,7 +57,7 @@ async function proxy(request: Request) {
       {
         error: { code: 'API_UNAVAILABLE', message: 'API service is unavailable' },
       },
-      { status: 502 },
+      { status: 502, headers: { 'cache-control': 'private, no-store' } },
     );
   }
 }

@@ -2,8 +2,8 @@
 
 These documents describe how DayR works today.
 
-[Libraries and identity](libraries.md) distinguishes the current foundation
-from the planned sign-in experience and later work.
+[Libraries and identity](libraries.md) covers ownership, first sign-in,
+permissions and later work.
 
 | Specification | User goal |
 | --- | --- |

@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 
+import { mockApi } from './support/mock-api';
+
 test('unmatched URLs return a localized 404 with a working library exit', async ({ page }) => {
+  await mockApi(page);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
   await page.addInitScript(() => {
@@ -22,6 +25,7 @@ test('unmatched URLs return a localized 404 with a working library exit', async 
 });
 
 test('task card playground is only available during development', async ({ page }) => {
+  if (process.env.CI) await mockApi(page);
   const response = await page.goto('/dev/tasks');
   if (process.env.CI) {
     expect(response?.status()).toBe(404);
@@ -32,6 +36,7 @@ test('task card playground is only available during development', async ({ page 
 });
 
 test('feedback playground is only available during development', async ({ page }) => {
+  if (process.env.CI) await mockApi(page);
   const requests: string[] = [];
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.url());

@@ -1,5 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import sharp from 'sharp';
@@ -39,6 +40,24 @@ let mediaRoot: string;
 let scanRoot: string;
 let baseUrl: string;
 let logs = '';
+let cookie = '';
+const credentials = { username: 'DayR.Test', password: randomUUID() };
+
+function postAuth(path: string, body: object) {
+  return request(`/auth/${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+function acceptCookie(response: Response) {
+  const value = response.headers
+    .getSetCookie()
+    .find((item) => item.includes('dayr.session_token='));
+  if (!value || !value.includes('HttpOnly')) throw new Error('Missing HTTP-only session cookie');
+  cookie = value.split(';')[0];
+}
 
 function start(entry: string, env: NodeJS.ProcessEnv) {
   const child = spawn(process.execPath, [join(workspace, entry)], {
@@ -74,8 +93,12 @@ async function waitFor<T>(work: () => Promise<T | undefined>, description: strin
 }
 
 async function request(path: string, options?: RequestInit) {
+  const headers = new Headers(options?.headers);
+  if (cookie) headers.set('cookie', cookie);
+  headers.set('x-dayr-request', '1');
   return fetch(`${baseUrl}/api/v1${path}`, {
     ...options,
+    headers,
     signal: AbortSignal.timeout(10_000),
   });
 }
@@ -128,6 +151,149 @@ beforeAll(async () => {
     const response = await fetch(`${baseUrl}/health`, { signal: AbortSignal.timeout(500) });
     return response.ok && logs.includes('Photo ingestion worker ready') ? true : undefined;
   }, 'API and worker startup');
+});
+
+it('claims the existing administrator exactly once with the local setup command', async () => {
+  const initial = await request('/auth/session');
+  expect(await initial.json()).toEqual({ setupRequired: true, user: null, expiresAt: null });
+  const { stdout } = await promisify(execFile)(process.execPath, ['apps/api/src/setup.ts'], {
+    cwd: workspace,
+    env: { ...process.env, DATABASE_URL: databaseUrl },
+  });
+  const code = stdout.match(/[a-f0-9]{32}/)?.[0];
+  if (!code) throw new Error('Setup did not return a code');
+  const where = { userId: 1 };
+  const original = await prisma.adminSetup.findUniqueOrThrow({ where });
+  await prisma.adminSetup.update({ where, data: { expiresAt: new Date(0) } });
+  expect((await postAuth('setup', { ...credentials, code })).status).toBe(401);
+  await prisma.adminSetup.update({ where, data: { expiresAt: original.expiresAt } });
+  const results = await Promise.all([1, 2].map(() => postAuth('setup', { ...credentials, code })));
+  expect(results.filter((result) => result.ok)).toHaveLength(1);
+  expect(results.some((result) => [401, 409].includes(result.status))).toBe(true);
+  const signedIn = results.find((result) => result.ok);
+  if (!signedIn) throw new Error('Setup failed');
+  acceptCookie(signedIn);
+  expect(await signedIn.json()).toMatchObject({
+    setupRequired: false,
+    user: { username: credentials.username, role: 'OWNER', systemAdmin: true },
+  });
+  expect((await postAuth('setup', { ...credentials, code })).status).toBe(409);
+});
+
+it('requires an active membership and session, rejects cross-origin writes and invalidates logout', async () => {
+  const identity = { userId: 1, libraryId: 1 };
+  await prisma.libraryMember.delete({ where: { userId_libraryId: identity } });
+  try {
+    expect((await request('/photos')).status).toBe(403);
+  } finally {
+    await prisma.libraryMember.create({ data: { ...identity, role: 'OWNER' } });
+  }
+  const logout = `${baseUrl}/api/v1/auth/logout`;
+  expect((await fetch(logout, { method: 'POST', headers: { cookie } })).status).toBe(403);
+  expect(
+    (
+      await request('/auth/logout', {
+        method: 'POST',
+        headers: { origin: 'https://other.invalid' },
+      })
+    ).status,
+  ).toBe(403);
+  expect((await request('/auth/logout', { method: 'POST' })).status).toBe(204);
+  for (const path of [
+    '/photos',
+    '/photos/private1/thumbnails?type=sm',
+    '/photos/tasks/events',
+    '/storage/roots',
+  ]) {
+    expect((await request(path)).status).toBe(401);
+  }
+  cookie = '';
+  expect((await postAuth('login', { ...credentials, password: randomUUID() })).status).toBe(401);
+  const login = await postAuth('login', credentials);
+  expect(login.status).toBe(200);
+  acceptCookie(login);
+  expect(await (await request('/auth/session')).json()).toMatchObject({ user: { role: 'OWNER' } });
+  await prisma.session.updateMany({
+    where: { user: { appUserId: 1 } },
+    data: { expiresAt: new Date(0) },
+  });
+  expect((await request('/photos')).status).toBe(401);
+  acceptCookie(await postAuth('login', credentials));
+});
+
+it('verifies the current password and revokes every session on password change', async () => {
+  const newPassword = randomUUID();
+  const change = (currentPassword: string, next = newPassword) =>
+    postAuth('change-password', { currentPassword, newPassword: next });
+  expect((await change(credentials.password, credentials.password)).status).toBe(400);
+  const wrong = await change(randomUUID());
+  expect(wrong.status).toBe(400);
+  expect(await wrong.json()).toMatchObject({ error: { code: 'INVALID_CURRENT_PASSWORD' } });
+  const previous = cookie;
+  acceptCookie(await postAuth('login', credentials));
+  const changed = await change(credentials.password);
+  expect(changed.status).toBe(204);
+  expect((await request('/photos')).status).toBe(401);
+  cookie = previous;
+  expect((await request('/photos')).status).toBe(401);
+  expect(await prisma.session.count({ where: { user: { appUserId: 1 } } })).toBe(0);
+  cookie = '';
+  expect((await change(newPassword)).status).toBe(401);
+  expect((await postAuth('login', credentials)).status).toBe(401);
+  credentials.password = newPassword;
+  acceptCookie(await postAuth('login', credentials));
+});
+
+it('requires local confirmation and preserves the owner and personal pins through recovery', async () => {
+  function reset(answer: string) {
+    return spawnSync(process.execPath, ['apps/api/src/setup.ts', '--reset'], {
+      cwd: workspace,
+      env: { ...process.env, DATABASE_URL: databaseUrl },
+      input: `${answer}\n`,
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+  }
+  const albumId = 'reset001';
+  await prisma.album.create({
+    data: { albumId, title: 'Recovery', createdDay: new Date(), Pins: { create: { userId: 1 } } },
+  });
+  try {
+    expect(reset('cancel').status).not.toBe(0);
+    expect((await request('/photos')).status).toBe(200);
+    const confirmed = reset('RESET');
+    expect(confirmed.status).toBe(0);
+    const code = confirmed.stdout.match(/[a-f0-9]{32}/)?.[0];
+    if (!code) throw new Error('Reset did not issue a code');
+    expect((await request('/photos')).status).toBe(401);
+    expect(await (await request('/auth/session')).json()).toMatchObject({ setupRequired: true });
+    expect((await postAuth('login', credentials)).status).toBe(401);
+    credentials.password = randomUUID();
+    acceptCookie(await postAuth('setup', { ...credentials, code }));
+    expect(await (await request(`/albums/${albumId}`)).json()).toMatchObject({ pinned: true });
+    expect(await prisma.authUser.count({ where: { appUserId: 1 } })).toBe(1);
+  } finally {
+    await prisma.album.delete({ where: { albumId } });
+  }
+});
+
+it('applies role changes on the next request without requiring a new login', async () => {
+  const where = { userId_libraryId: { userId: 1, libraryId: 1 } };
+  await prisma.libraryMember.update({ where, data: { role: 'VIEWER' } });
+  try {
+    expect((await request('/photos')).status).toBe(200);
+    expect((await request('/photos/scan', { method: 'POST' })).status).toBe(403);
+    const edit = (body: object) =>
+      request('/albums/absent01', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    expect((await edit({ pinned: true })).status).toBe(404);
+    expect((await edit({ pinned: true, title: 'Shared' })).status).toBe(403);
+  } finally {
+    await prisma.libraryMember.update({ where, data: { role: 'OWNER' } });
+  }
 });
 
 it('returns a healthy status from the running API', async () => {
@@ -332,6 +498,9 @@ afterAll(async () => {
   }
   try {
     if (mediaRoot && scanRoot) {
+      await prisma.authUser.deleteMany({
+        where: { appUserId: 1, username: credentials.username.toLowerCase() },
+      });
       const photos = await prisma.photo.findMany({
         where: {
           PhotoFile: {
@@ -466,14 +635,14 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
   const url = `/photos/${first.photoId}/thumbnails?type=sm&v=${version}`;
   const cached = await request(url);
   expect(cached.status).toBe(200);
-  expect(cached.headers.get('cache-control')).toBe('private, max-age=86400, immutable');
+  expect(cached.headers.get('cache-control')).toBe('private, no-cache');
   expect(cached.headers.get('etag')).toBe(`"${version}"`);
   await cached.arrayBuffer();
   const headers = { 'If-None-Match': `"old", W/"${version}"` };
   const validated = await request(url, { headers });
   expect(validated.status).toBe(304);
   expect(validated.headers.get('etag')).toBe(`"${version}"`);
-  expect(validated.headers.get('cache-control')).toBe('private, max-age=86400, immutable');
+  expect(validated.headers.get('cache-control')).toBe('private, no-cache');
   expect((await validated.arrayBuffer()).byteLength).toBe(0);
   const staleVersion = version === '0000000000000000' ? '1111111111111111' : '0000000000000000';
   const stale = await request(`/photos/${first.photoId}/thumbnails?type=sm&v=${staleVersion}`, {
