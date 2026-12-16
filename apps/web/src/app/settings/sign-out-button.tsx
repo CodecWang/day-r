@@ -3,15 +3,12 @@
 import { LogOut } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { ErrorNotice } from '@/components/feedback';
-import { IconButton } from '@/components/icon-button';
 import { ActionButton } from '@/components/loading';
 import { useSession } from '@/components/session';
-import { errorKey } from '@/lib/error-message';
 
-export function SignOutButton({ compact = false }: { compact?: boolean }) {
+export function SignOutButton() {
   const t = useTranslations();
   const { logout } = useSession();
   const [busy, setBusy] = useState(false);
@@ -20,17 +17,12 @@ export function SignOutButton({ compact = false }: { compact?: boolean }) {
     setBusy(true);
     setError(null);
     logout().catch((reason) => {
-      if (compact) toast.error(t(errorKey(reason)));
-      else setError(reason);
+      setError(reason);
       setBusy(false);
     });
   }
 
-  return compact ? (
-    <IconButton label={t('auth.logout')} onClick={signOut} disabled={busy}>
-      <LogOut />
-    </IconButton>
-  ) : (
+  return (
     <>
       <ActionButton
         className="min-h-11 justify-start rounded-full"

@@ -2,6 +2,51 @@ import { expect, test } from '@playwright/test';
 
 import { mockApi } from './support/mock-api';
 
+test('username changes validate, retain edits on conflict and update the signed-in account', async ({
+  page,
+}) => {
+  await mockApi(page);
+  const currentPassword = 'old test password';
+  await page.route('**/api/v1/auth/change-username', (route) => {
+    const body = route.request().postDataJSON();
+    if (body.newUsername === 'taken')
+      return route.fulfill({ status: 409, json: { error: { code: 'CONFLICT' } } });
+    expect(body).toEqual({ currentPassword, newUsername: 'DayR.Test' });
+    return route.fulfill({
+      json: {
+        setupRequired: false,
+        user: { username: body.newUsername, role: 'OWNER', systemAdmin: true },
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      },
+    });
+  });
+  await page.goto('/settings/account');
+  const account = page.getByRole('region', { name: '账户' });
+  await expect(account.locator('input')).toHaveCount(0);
+  const edit = account.getByRole('button', { name: '修改用户名' });
+  await edit.click();
+  const dialog = page.getByRole('dialog', { name: '修改用户名' });
+  const name = dialog.getByLabel('新用户名');
+  const save = dialog.getByRole('button', { name: '保存' });
+  await expect(name).toHaveValue('owner');
+  await dialog.getByLabel('当前密码').fill(currentPassword);
+  for (const value of ['owner', 'bad name', 'taken']) {
+    await name.fill(value);
+    await save.click();
+    await expect(name).toHaveAttribute('aria-invalid', 'true');
+  }
+  await expect(name).toHaveAccessibleDescription(/已被使用/);
+  await name.fill('DayR.Test');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(account.locator('dd').first()).toHaveText('DayR.Test');
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await expect(dialog.getByLabel('当前密码')).toHaveValue('');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
 test('account validates password changes, handles errors and clears private state on success', async ({
   page,
 }) => {
@@ -43,13 +88,15 @@ test('account validates password changes, handles errors and clears private stat
   const account = page.getByRole('region', { name: 'Account' });
   await expect(account.locator('dd')).toHaveText(['owner', 'Owner', 'Yes']);
   await expect(account.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await expect(account.getByText(/all devices/)).toBeVisible();
+  await account.getByRole('button', { name: 'Change password' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change password' });
+  await expect(dialog.getByText(/all devices/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
-  const submit = account.getByRole('button', { name: 'Change password' });
-  const next = account.getByLabel('New password', { exact: true });
-  const confirm = account.getByLabel('Confirm new password');
-  await account.getByLabel('Current password').fill(currentPassword);
+  const submit = dialog.getByRole('button', { name: 'Save' });
+  const next = dialog.getByLabel('New password', { exact: true });
+  const confirm = dialog.getByLabel('Confirm new password');
+  await dialog.getByLabel('Current password').fill(currentPassword);
   for (const value of ['a'.repeat(11), 'a'.repeat(129), currentPassword]) {
     await next.fill(value);
     await confirm.fill(value);
@@ -64,7 +111,7 @@ test('account validates password changes, handles errors and clears private stat
   await confirm.fill(newPassword);
   for (const message of [/Incorrect current password/, /Invalid request/, /Too many requests/]) {
     await submit.click();
-    await expect(account.getByRole('alert')).toContainText(message);
+    await expect(dialog.getByRole('alert')).toContainText(message);
   }
   await submit.click();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
@@ -93,10 +140,12 @@ test('viewers can open account settings and an expired password change returns t
   await expect(page.getByRole('link', { name: '账户' })).toHaveAttribute('aria-current', 'page');
   const account = page.getByRole('region', { name: '账户' });
   await expect(account.locator('dd')).toHaveText(['guest', '查看者', '否']);
-  await account.getByLabel('当前密码').fill('old test password');
-  await account.getByLabel('新密码', { exact: true }).fill('new test password');
-  await account.getByLabel('确认新密码').fill('new test password');
   await account.getByRole('button', { name: '修改密码' }).click();
+  const dialog = page.getByRole('dialog', { name: '修改密码' });
+  await dialog.getByLabel('当前密码').fill('old test password');
+  await dialog.getByLabel('新密码', { exact: true }).fill('new test password');
+  await dialog.getByLabel('确认新密码').fill('new test password');
+  await dialog.getByRole('button', { name: '保存' }).click();
   await expect(page.getByRole('button', { name: '登录' })).toBeVisible();
   await expect(account).toHaveCount(0);
   await expect(page.getByText(/密码已修改/)).toHaveCount(0);

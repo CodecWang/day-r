@@ -61,8 +61,9 @@ persistent; see [authentication settings](apps/api/README.md#authentication).
 
 ## Password changes and administrator recovery
 
-If you know the current password, use **Settings → Account** to change it.
-All devices, including the current one, must sign in again.
+Use **Settings → Account** to change your username or password. Both dialogs
+require your current password. Renaming keeps all devices signed in; use the
+new username next time. Changing your password signs out every device.
 
 If locked out, run `pnpm auth:reset` from the server's repository root.
 Check the database and administrator shown before typing `RESET`. This

@@ -191,6 +191,8 @@ export const api = {
       json('POST', credentials),
     ),
   logout: () => request('/auth/logout', { parse: () => undefined }, { method: 'POST' }),
+  changeUsername: (body: { currentPassword: string; newUsername: string }) =>
+    request('/auth/change-username', sessionSchema, json('POST', body)),
   changePassword: (body: { currentPassword: string; newPassword: string }) =>
     request('/auth/change-password', { parse: () => undefined }, json('POST', body)),
   faceSettings: (signal?: AbortSignal) =>

@@ -118,12 +118,10 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
               })}
           </section>
         ))}
-        {pathname !== '/settings/account' && (
+        {!desktop && (
           <div className="flex flex-col gap-1">
-            {!compact && (
-              <span className="truncate px-3 text-sm text-muted-foreground">{user.username}</span>
-            )}
-            <SignOutButton compact={compact} />
+            <span className="truncate px-3 text-sm text-muted-foreground">{user.username}</span>
+            <SignOutButton />
           </div>
         )}
       </nav>
