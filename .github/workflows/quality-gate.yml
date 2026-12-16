@@ -1,0 +1,162 @@
+name: Quality Gate
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: quality-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  NEXT_TELEMETRY_DISABLED: '1'
+  NX_DAEMON: 'false'
+  NX_NO_CLOUD: 'true'
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      scope: ${{ steps.scope.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        name: Identify documentation-only changes
+        run: |
+          test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
+          git diff --name-only --no-renames -z "$BASE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/paths"
+          mode=docs
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              .github/*|tools/quality-gate/*) mode=check ;;
+              docs/*|*.md) ;;
+              *) mode=check ;;
+            esac
+          done < "$RUNNER_TEMP/paths"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v6
+        if: steps.scope.outputs.mode == 'check'
+      - uses: actions/setup-node@v6
+        if: steps.scope.outputs.mode == 'check'
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Build both revisions, measure and run contracts
+        if: steps.scope.outputs.mode == 'check'
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/base"
+          git worktree add --detach "$base" "$BASE_SHA"
+          policy="$base/tools/quality-gate"
+          if [[ ! -d "$policy" ]]; then
+            echo '::warning::Bootstrap: gate not present on main; owner approval required.'
+            mkdir -p "$base/tools"
+            cp -R tools/quality-gate "$policy"
+          fi
+          (
+            cd "$base"
+            pnpm install --frozen-lockfile
+            pnpm nx run web:build --skipNxCache
+            pnpm exec playwright install --with-deps chromium
+          )
+          node "$policy/measure.mjs" "$base" "$RUNNER_TEMP/base.json" base
+          pnpm install --frozen-lockfile
+          node --test tools/quality-gate/compare.test.mjs
+          pnpm nx run web:build --skipNxCache
+          node "$policy/measure.mjs" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/merge.json" merge
+      - uses: actions/upload-artifact@v7
+        if: steps.scope.outputs.mode == 'check'
+        with:
+          name: gate-snapshots
+          path: |
+            ${{ runner.temp }}/base.json
+            ${{ runner.temp }}/merge.json
+          if-no-files-found: error
+          retention-days: 14
+
+  compare:
+    needs: measure
+    if: needs.measure.outputs.scope == 'check'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      level: ${{ steps.compare.outputs.level }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: gate-snapshots
+          path: ${{ runner.temp }}/metrics
+      - name: Evaluate against base policy
+        id: compare
+        run: |
+          set -euo pipefail
+          policy="$RUNNER_TEMP/base/tools/quality-gate"
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          if [[ ! -d "$policy" ]]; then policy="$GITHUB_WORKSPACE/tools/quality-gate"; fi
+          node "$policy/compare.mjs" "$BASE_SHA" "$RUNNER_TEMP/metrics"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: quality-report
+          path: ${{ runner.temp }}/metrics/report.json
+          if-no-files-found: error
+          retention-days: 30
+
+  approval:
+    needs: compare
+    if: needs.compare.outputs.level == 'REVIEW'
+    runs-on: ubuntu-24.04
+    environment: performance-approval
+    permissions:
+      actions: read
+    steps:
+      - name: Verify explicit owner approval of this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e 'any(.[]; .state == "approved" and .user.login == "CodecWang" and
+              any(.environments[]; .name == "performance-approval"))' ||
+            { echo '::error::No owner approval found. Check performance-approval environment settings.'; exit 1; }
+
+  required:
+    name: Quality Gate / Required
+    needs: [measure, compare, approval]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Reject incomplete checks or missing approval
+        env:
+          MEASURE: ${{ needs.measure.result }}
+          SCOPE: ${{ needs.measure.outputs.scope }}
+          COMPARE: ${{ needs.compare.result }}
+          LEVEL: ${{ needs.compare.outputs.level }}
+          APPROVAL: ${{ needs.approval.result }}
+        run: |
+          state="$MEASURE:$SCOPE:$COMPARE:$LEVEL:$APPROVAL"
+          echo "Decision: $state" >> "$GITHUB_STEP_SUMMARY"
+          case "$state" in
+            success:docs:skipped::skipped) echo "Documentation only" ;;
+            success:check:success:PASS:skipped|success:check:success:WARN:skipped) echo "$LEVEL" ;;
+            success:check:success:REVIEW:success) echo "Approved" ;;
+            *) echo "::error::Quality gate blocked: $state"; exit 1 ;;
+          esac
