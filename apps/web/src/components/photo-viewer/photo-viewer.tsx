@@ -202,6 +202,16 @@ export function PhotoViewer({
     safeToRemove?.();
   };
   const displayedId = frame?.id ?? id;
+  const trashedRef = useRef<{ id: string; index: number } | null>(null);
+  const [trashed, setTrashed] = useState<{ id: string; index: number } | null>(null);
+  async function moveToTrash() {
+    const result = await api.deletePhotos([displayedId]);
+    // The library refresh runs before the confirmation and viewer finish closing.
+    trashedRef.current = { id: displayedId, index: ids.indexOf(displayedId) };
+    pendingNextRef.current = false;
+    await client.cancelQueries({ queryKey: ['photo', displayedId] });
+    return result;
+  }
   const ratingMutation = usePhotoAttributesMutation();
   const attributesPending = useIsMutating({ mutationKey: ['photo-attributes'] }) > 0;
   const [ratingFeedback, setRatingFeedback] = useState<{
@@ -221,7 +231,7 @@ export function PhotoViewer({
   const metadataQuery = useQuery({
     queryKey: ['photo', id],
     queryFn: ({ signal }) => api.photo(id, signal),
-    enabled: present && !listedPhoto,
+    enabled: () => present && !listedPhoto && trashedRef.current?.id !== id,
   });
   const metadata = listedPhoto ?? metadataQuery.data;
   const { candidate, commit } = usePreviewCandidate(
@@ -232,7 +242,12 @@ export function PhotoViewer({
   );
   const imageQuery = useQuery({
     ...viewerImageOptions(id, candidate),
-    enabled: present && !!metadata && viewport.width > 0 && viewport.height > 0,
+    enabled: () =>
+      present &&
+      trashedRef.current?.id !== id &&
+      !!metadata &&
+      viewport.width > 0 &&
+      viewport.height > 0,
   });
   useEffect(() => {
     if (imageQuery.data) commit();
@@ -240,6 +255,7 @@ export function PhotoViewer({
   const query = useQuery({
     queryKey: ['photo', displayedId],
     queryFn: ({ signal }) => api.photo(displayedId, signal),
+    enabled: () => present && trashedRef.current?.id !== displayedId,
   });
   const photoOffset = offsets.get(displayedId);
   const requestedIndex = ids.indexOf(id);
@@ -252,27 +268,46 @@ export function PhotoViewer({
       (query.isPending && !showDetails) ||
       (imageQuery.isPending && !metadataQuery.isError));
   const actionsDisabled = !present || displayedId !== id || (!frame && loading);
-  const close = () => {
+  const close = useCallback(() => {
     if (!present || closeRequestedRef.current) return;
     closeRequestedRef.current = true;
     onClose();
-  };
+  }, [present, onClose]);
   const dismiss = () => {
     if (showDetails) {
       setShowDetails(false);
       detailsTriggerRef.current?.focus({ preventScroll: true });
     } else close();
   };
+  const goTo = useCallback(
+    (target: string) => {
+      pendingNextRef.current = false;
+      clearTimeout(ratingTimerRef.current);
+      requestedRef.current = target;
+      onNavigate(target);
+    },
+    [onNavigate],
+  );
+  useEffect(() => {
+    if (!present || closeRequestedRef.current || trashed?.id !== id || requestedRef.current !== id)
+      return;
+    // Refetching fills the deleted slot with the next photo, including across pages.
+    const index = ids.indexOf(id);
+    const target =
+      index >= 0
+        ? (ids[index + 1] ?? ids[index - 1])
+        : (ids[trashed.index] ?? ids[trashed.index - 1]);
+    if (target) {
+      viewer?.focus({ preventScroll: true });
+      goTo(target);
+    } else close();
+  }, [trashed, present, id, ids, viewer, goTo, close]);
   const navigate = (direction: number) => {
     if (!present) return;
     const position = ids.indexOf(requestedRef.current);
     const target = position >= 0 ? ids[position + direction] : undefined;
     if (target) {
-      pendingNextRef.current = false;
-      clearTimeout(ratingTimerRef.current);
-      setRatingFeedback(null);
-      requestedRef.current = target;
-      onNavigate(target);
+      goTo(target);
     } else if (direction > 0 && position >= 0 && hasNextPage) {
       pendingNextRef.current = true;
       if (!isFetchingNextPage) onLoadNextPage();
@@ -293,15 +328,11 @@ export function PhotoViewer({
     const position = ids.indexOf(requestedRef.current);
     const target = position >= 0 ? ids[position + 1] : undefined;
     if (target) {
-      pendingNextRef.current = false;
-      clearTimeout(ratingTimerRef.current);
-      setRatingFeedback(null);
-      requestedRef.current = target;
-      onNavigate(target);
+      goTo(target);
     } else if (!hasNextPage && !isFetchingNextPage) {
       pendingNextRef.current = false;
     }
-  }, [ids, hasNextPage, isFetchingNextPage, onNavigate, present]);
+  }, [ids, hasNextPage, isFetchingNextPage, goTo, present]);
 
   useEffect(() => {
     if (present) closeRequestedRef.current = false;
@@ -326,11 +357,18 @@ export function PhotoViewer({
       setFrame({ ...frame, large: decoded });
     } else if (frame?.id !== id && !transitioning) {
       setTransitioning(!!frame);
+      const from = frame ? ids.indexOf(frame.id) : -1;
+      const direction =
+        trashed && frame?.id === trashed.id
+          ? requestedIndex < trashed.index
+            ? -1
+            : 1
+          : Math.sign(requestedIndex - from);
       setFrame({
         id,
         base: decoded,
         large: decoded,
-        direction: frame ? Math.sign(ids.indexOf(id) - ids.indexOf(frame.id)) : 0,
+        direction: frame ? direction : 0,
         origin: null,
       });
     }
@@ -621,8 +659,8 @@ export function PhotoViewer({
                           label={t('delete')}
                           confirmLabel={t('trash.move')}
                           description={t('deletePhotosHint')}
-                          action={() => api.deletePhotos([displayedId])}
-                          onDone={close}
+                          action={moveToTrash}
+                          onDone={() => setTrashed(trashedRef.current)}
                           icon={<Trash2 />}
                           iconOnly
                           alignToolbar={detailsDesktop}
