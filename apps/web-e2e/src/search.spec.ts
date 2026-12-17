@@ -484,6 +484,7 @@ for (const appearance of [
     expect(expanded.y + expanded.height).toBeCloseTo(restSurface.y + restSurface.height, 0);
     await expect(panel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(panel).toHaveCSS('box-shadow', 'none');
+    await expect(surface).toHaveCSS('box-shadow', /0px 0px 0px 2px/);
     expect(frames.every((frame) => Math.abs(frame.bottom - rest.y - rest.height) < 2)).toBe(true);
     const finalInputHeight = field.height;
     expect(

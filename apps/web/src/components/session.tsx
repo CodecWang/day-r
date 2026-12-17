@@ -43,7 +43,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   if (
     process.env.NODE_ENV === 'development' &&
-    (pathname === '/dev/feedback' || pathname === '/dev/tasks')
+    (pathname === '/dev/feedback' || pathname === '/dev/tasks' || pathname === '/dev/navigation')
   ) {
     return children;
   }

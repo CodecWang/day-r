@@ -388,7 +388,7 @@ function PhotoGalleryContent({
             }
           >
             {selecting ? (
-              <ActionToolbar className="gap-1" disabled={query.isPending}>
+              <ActionToolbar disabled={query.isPending}>
                 <IconButton
                   label={t('selectAll')}
                   className={albumId ? 'hidden sm:inline-flex' : undefined}

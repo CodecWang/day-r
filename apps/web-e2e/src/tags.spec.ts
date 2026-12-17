@@ -30,6 +30,9 @@ test('photo attributes: searches and creates tags in the settings dropdown, then
   await search.focus();
   await expect(search).toHaveValue('');
   await expect(available.getByRole('option', { name: '风景', exact: true })).toBeVisible();
+  const popup = page.locator('[data-slot="combobox-content"]');
+  await expect(popup).toHaveCSS('border-width', '1px');
+  await expect(popup).toHaveCSS('border-color', 'rgba(0, 0, 0, 0.08)');
   await search.press('ArrowDown');
   await expect(search).toBeFocused();
   await expect(available.getByRole('option', { name: '旅行', exact: true })).toHaveAttribute(

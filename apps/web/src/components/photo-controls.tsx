@@ -42,14 +42,16 @@ export function TimelineToggle() {
     return true;
   });
   return (
-    <fieldset className="glass flex items-center" aria-label={t('timeline')}>
+    <fieldset
+      className="glass flex items-center gap-1 bar-controls p-[3px]"
+      aria-label={t('timeline')}
+    >
       {timelines.map((value) => (
         <Button
           key={value}
           aria-keyshortcuts={grouping['aria-keyshortcuts'] ? timelineKeys[value] : undefined}
           variant="ghost"
-          size="sm"
-          className={cn('rounded-full px-4 font-normal', timeline === value && 'bg-muted')}
+          className="rounded-full font-normal"
           aria-pressed={timeline === value}
           onClick={() => setPreferences({ timeline: value })}
         >

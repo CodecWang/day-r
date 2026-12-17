@@ -77,7 +77,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   if (
     process.env.NODE_ENV === 'development' &&
-    (pathname === '/dev/feedback' || pathname === '/dev/tasks')
+    (pathname === '/dev/feedback' || pathname === '/dev/tasks' || pathname === '/dev/navigation')
   ) {
     return <main>{children}</main>;
   }
@@ -284,7 +284,7 @@ function ShellDock({
           <m.div
             data-slot="shell-surface"
             layoutId={layoutId}
-            className="glass pointer-events-none absolute inset-0 -z-10 shadow-[0_8px_40px_-8px_#0003] group-has-[[data-slot=input-group-control]:focus-visible]/shell:ring-2 group-has-[[data-slot=input-group-control]:focus-visible]/shell:ring-ring/50"
+            className="glass pointer-events-none absolute inset-0 -z-10 group-has-[[data-slot=input-group-control]:focus-visible]/shell:ring-2 group-has-[[data-slot=input-group-control]:focus-visible]/shell:ring-ring/50"
             style={{ borderRadius: 24 }}
             transition={reducedMotion ? { duration: 0 } : morphTransition}
           />
@@ -373,10 +373,7 @@ function ShellNavigation({
         href={`/${key}`}
         aria-keyshortcuts={shortcutsEnabled && key !== 'albums' ? navigationKeys[key] : undefined}
         aria-current={active ? 'page' : undefined}
-        className={cn(
-          'flex h-9 items-center justify-center rounded-full px-2 text-sm transition-colors hover:bg-muted focus-visible:outline-offset-0 sm:px-4',
-          active && 'bg-muted font-medium',
-        )}
+        className="flex h-9 items-center justify-center rounded-full px-2 text-sm transition-colors focus-visible:outline-offset-0 sm:px-4"
       >
         {t(key)}
       </Link>
@@ -388,7 +385,7 @@ function ShellNavigation({
       layout="position"
       data-slot="shell-content"
       aria-label={t('library')}
-      className="grid min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-1"
+      className="bar-controls grid min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-1"
       inert={hidden}
       aria-hidden={hidden || undefined}
       initial={{ opacity: 0 }}

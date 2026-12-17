@@ -131,7 +131,7 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
           <m.div
             layoutId={layoutId}
             className={cn(
-              'glass pointer-events-none absolute inset-0 -z-10 shadow-[0_8px_40px_-8px_#0003]',
+              'glass pointer-events-none absolute inset-0 -z-10',
               status === 'completed' && 'ring-1 ring-success/40',
               status === 'partial' && 'ring-1 ring-warning/40',
               (status === 'failed' || status === 'error') && 'ring-1 ring-destructive/40',
@@ -140,6 +140,7 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
             transition={morphTransition}
           />
           <m.div
+            className="bar-controls"
             inert={expanded}
             aria-hidden={expanded || undefined}
             initial={false}

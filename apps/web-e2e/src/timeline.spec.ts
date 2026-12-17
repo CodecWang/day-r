@@ -58,6 +58,12 @@ touchTest(
     );
     const x = bounds.x + 4;
     const dateLabel = rail.locator('[data-slot="photo-timeline-label"]');
+    await expect(dateLabel).toHaveCSS('backdrop-filter', 'blur(24px)');
+    await expect(dateLabel).toHaveCSS('border-color', 'rgba(255, 255, 255, 0.12)');
+    await expect(rail.locator('[data-slot="photo-timeline-track"]')).toHaveCSS(
+      'box-shadow',
+      'none',
+    );
     const labelRight = () => dateLabel.evaluate((element) => element.getBoundingClientRect().right);
     const restingLabelRight = await labelRight();
     await page.mouse.move(x, bounds.y + bounds.height * 0.4);
@@ -176,6 +182,9 @@ test('photo timeline keeps the visible photo anchored when loading earlier pages
   );
   const dateLabel = rail.locator('[data-slot="photo-timeline-label"]');
   const labelRight = await dateLabel.evaluate((element) => element.getBoundingClientRect().right);
+  const track = rail.locator('[data-slot="photo-timeline-track"]');
+  await expect(track).toHaveCSS('box-shadow', 'none');
+  await expect(track).toHaveCSS('background-color', /0\.45\)$/);
   await page.mouse.move(bounds.x + 4, bounds.y + bounds.height * 0.9);
   await expect(rail).toHaveCSS('opacity', '1');
   expect((await rail.boundingBox())!.width).toBe(bounds.width);

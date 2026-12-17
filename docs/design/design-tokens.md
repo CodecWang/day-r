@@ -29,9 +29,11 @@ These are application behavior, not shadcn/ui default tokens:
 | Extension | Purpose |
 | --- | --- |
 | `--material-background` | Surface fill for the selected glass/solid material |
-| `--material-border` | Material-specific surface border |
+| `--material-border` | Shared edge for both materials: 8% black in light, 12% white in dark |
 | `--material-backdrop` | Material-specific backdrop filtering |
-| `.glass` | Shared material surface with pill shape, border, and padding |
+| `.glass` | Shared material plus pill shape, 1px border and padding, without a drop shadow |
+| `--bar-shadow` | Optional light (12%) and dark (32%) shadow presets for the navigation playground |
+| `.bar-controls` | Resting bar hover, selection and press feedback via `--bar-hover`, `--bar-selected` and `--bar-pressed` |
 | `.material-surface` | Shared material appearance without prescribing shape |
 | `--background-light` / `--background-dark` | Browser chrome color hints when viewer and app themes differ |
 | `data-browser-theme` | Browser color-scheme override during viewer lifetime |

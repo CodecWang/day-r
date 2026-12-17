@@ -66,10 +66,21 @@
   /* Browser chrome can stay dark while the app behind the viewer stays light. */
   --background-light: oklch(1 0 0);
   --background-dark: oklch(0.145 0 0);
+  --material-border: rgb(0 0 0 / 8%);
+  /* Shadow presets are opt-in for the navigation playground. */
+  --bar-shadow: 0 4px 20px -4px rgb(0 0 0 / 12%);
+  --bar-hover: rgb(0 0 0 / 4%);
+  --bar-selected: rgb(0 0 0 / 8%);
+  --bar-pressed: rgb(0 0 0 / 12%);
 }
 
 .dark {
   color-scheme: dark;
+  --material-border: rgb(255 255 255 / 12%);
+  --bar-shadow: 0 4px 20px -4px rgb(0 0 0 / 32%);
+  --bar-hover: rgb(255 255 255 / 6%);
+  --bar-selected: rgb(255 255 255 / 12%);
+  --bar-pressed: rgb(255 255 255 / 16%);
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -104,13 +115,11 @@
 :root,
 [data-material='glass'] {
   --material-background: color-mix(in oklab, var(--background) 70%, transparent);
-  --material-border: #ffffff33;
   --material-backdrop: blur(24px);
 }
 
 [data-material='solid'] {
   --material-background: var(--background);
-  --material-border: var(--border);
   --material-backdrop: none;
 }
 
@@ -137,16 +146,36 @@
     }
   }
 
-  .glass {
-    @apply rounded-full border p-1;
-  }
-
   .glass,
   .material-surface {
     background-color: var(--material-background);
     border-color: var(--material-border);
     -webkit-backdrop-filter: var(--material-backdrop);
     backdrop-filter: var(--material-backdrop);
+  }
+
+  /* Floating controls add pill geometry to the shared panel material. */
+  .glass {
+    @apply rounded-full border p-1;
+  }
+}
+
+@utility bar-controls {
+  & :is(a[href], button[data-variant='ghost'], button[data-variant='secondary']) {
+    @media (hover: hover) {
+      &:not(:disabled, [aria-current='page'], [aria-pressed='true']):hover {
+        background-color: var(--bar-hover);
+      }
+    }
+
+    &:is([aria-current='page'], [aria-pressed='true']) {
+      background-color: var(--bar-selected);
+      font-weight: 500;
+    }
+
+    &:not(:disabled):active {
+      background-color: var(--bar-pressed);
+    }
   }
 }
 

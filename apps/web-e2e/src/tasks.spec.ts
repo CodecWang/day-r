@@ -80,6 +80,17 @@ for (const appearance of [
     const shell = page.locator('[data-slot="shell-bar"]');
     const trigger = bar.getByRole('button');
     await expect(trigger).toBeVisible();
+    const surface = bar.locator('.glass');
+    const shellSurface = shell.locator('[data-slot="shell-surface"]');
+    await expect(surface).toHaveCSS(
+      'box-shadow',
+      await shellSurface.evaluate((el) => getComputedStyle(el).boxShadow),
+    );
+    await trigger.hover();
+    await expect(trigger).toHaveCSS(
+      'background-color',
+      appearance.theme === 'light' ? 'rgba(0, 0, 0, 0.04)' : 'rgba(255, 255, 255, 0.06)',
+    );
     const bounds = await bar.boundingBox();
     const navBounds = await shell.boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(navBounds!.x + navBounds!.width);
@@ -88,6 +99,7 @@ for (const appearance of [
     await trigger.press('Enter');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toHaveAttribute('data-morph-origin', 'tasks');
+    await expect(dialog.locator('[data-task-panel]')).toHaveCSS('box-shadow', /0px 0px 0px 1px/);
     await expect(shell).toHaveAttribute('data-expanded', 'false');
     await expect(bar).toHaveAttribute('data-expanded', 'true');
     await expect(dialog.getByText(/scan0001/)).toBeVisible();
@@ -582,6 +594,7 @@ test('task results retain simultaneous failures and fast completions until viewe
   await expect(bar).toHaveAttribute('data-task-status', 'failed', { timeout: 10000 });
   await page.reload();
   await expect(bar).toHaveAttribute('data-task-status', 'failed');
+  await expect(bar.locator('.glass')).toHaveCSS('box-shadow', /0px 0px 0px 1px/);
   await bar.getByRole('button').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('link', { name: /past0001/ })).toHaveCount(0);
