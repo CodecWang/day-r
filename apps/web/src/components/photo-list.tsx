@@ -37,6 +37,9 @@ function PhotoTile({
   const t = useTranslations();
   const arrangement = useAppStore((state) => state.arrangement);
   const radius = useAppStore((state) => state.photoRadius);
+  // Keep the button inside the corner arc, capped at the center of narrow tiles.
+  const cornerInset = radius * (1 - Math.SQRT1_2);
+  const selectionInset = `clamp(0px, max(0.5rem, ${cornerInset}px + 0.25rem), 50% - 0.5rem)`;
 
   return (
     <div
@@ -55,7 +58,7 @@ function PhotoTile({
         thumbnails={photo.thumbnails}
         fit={arrangement === 'square' ? 'cover' : 'contain'}
         className={cn(
-          'transition-transform duration-200 motion-reduce:transition-none',
+          'rounded-[inherit] transition-transform duration-200 motion-reduce:transition-none',
           selected && 'scale-[0.86]',
         )}
       />
@@ -82,8 +85,9 @@ function PhotoTile({
         aria-label={t('selectPhotoLabel', { id: photo.photoId })}
         aria-pressed={selected}
         disabled={disabled}
+        style={{ top: selectionInset, left: selectionInset }}
         className={cn(
-          'absolute top-2 left-2 z-10 flex size-4 items-center justify-center rounded-full border border-white/80 bg-black/20 text-white transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100',
+          'absolute z-10 flex size-4 items-center justify-center rounded-full border border-white/80 bg-black/20 text-white transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100',
           (selecting || selected) && 'sm:opacity-100',
           selected && 'border-primary bg-primary text-primary-foreground',
         )}

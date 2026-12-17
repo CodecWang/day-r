@@ -108,12 +108,12 @@ function useVisiblePhotoOffset(gallery: RefObject<HTMLDivElement | null>, total:
   return offset;
 }
 
-export function useGalleryOverflow(gallery: RefObject<HTMLDivElement | null>) {
+export function useGalleryOverflow(gallery: RefObject<HTMLDivElement | null>, enabled: boolean) {
   const [overflow, setOverflow] = useState(false);
 
   useEffect(() => {
     const element = gallery.current;
-    if (!element) return;
+    if (!enabled || !element) return;
     const update = () =>
       setOverflow(element.getBoundingClientRect().height + PHOTO_SCROLL_INSET > window.innerHeight);
     const observer = new ResizeObserver(update);
@@ -123,7 +123,7 @@ export function useGalleryOverflow(gallery: RefObject<HTMLDivElement | null>) {
       observer.disconnect();
       window.removeEventListener('resize', update);
     };
-  }, [gallery]);
+  }, [gallery, enabled]);
 
   return overflow;
 }

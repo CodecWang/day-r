@@ -40,6 +40,8 @@ import { TaskBar } from './task-bar';
 import { TaskProvider } from './tasks';
 import { morphTransition, ShellAnchorContext } from './ui/morph-origin';
 
+import chrome from './gallery-chrome.module.css';
+
 type SearchMode = 'closed' | 'idle' | 'focused';
 const navigationKeys = { photos: 'p', explore: 'e', settings: ',' };
 
@@ -262,9 +264,11 @@ function ShellDock({
         layout
         transition={reducedMotion ? { duration: 0 } : morphTransition}
         data-slot="shell-dock"
+        data-searching={searching}
         style={{ left: filterOpen && desktop ? `calc(50% - ${SIDE_PANEL_WIDTH / 2}px)` : '50%' }}
         className={cn(
           'pointer-events-auto absolute bottom-[calc(var(--shell-keyboard,0px)+var(--shell-bottom))] flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-end gap-2',
+          chrome.dock,
           searching && 'w-[min(34rem,calc(100%-2rem))]',
         )}
       >

@@ -154,7 +154,7 @@ function RetryFaces() {
 }
 
 const actions = {
-  scan: { type: 'scan', label: 'scanAllSources', run: () => api.scan() },
+  scan: { type: 'scan', label: 'startScan', run: () => api.scan() },
   deep: {
     type: 'scan',
     label: 'deepScan',

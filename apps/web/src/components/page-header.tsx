@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 
 import { IconButton } from './icon-button';
 
+import chrome from './gallery-chrome.module.css';
 import styles from './page-header.module.css';
 
 const reveal = cubicBezier(0.3, 0, 0.3, 1);
@@ -49,8 +50,7 @@ export function PageHeader({
       const progress = reduced.matches && distance > 0 ? 36 : distance;
       if (progress === previous) return;
       previous = progress;
-      header.style.setProperty('--header-opacity', String(reveal(Math.min(progress / 30, 1))));
-      header.style.setProperty('--title-opacity', String(reveal(progress / 36)));
+      header.style.setProperty('--scrim-strength', String(reveal(progress / 36)));
     };
     update();
     window.addEventListener('scroll', update, { passive: true });
@@ -65,15 +65,15 @@ export function PageHeader({
   return (
     <m.header
       ref={headerRef}
+      data-slot={photoScrim ? 'gallery-header' : undefined}
       layout
       layoutRoot
       className={cn(
         'sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 px-3 py-2 sm:px-4',
-        photoScrim && styles.galleryHeader,
+        photoScrim && [styles.galleryHeader, chrome.header],
       )}
     >
-      <div className={cn('flex min-w-0 items-center gap-2', photoScrim && 'relative')}>
-        {photoScrim && <div aria-hidden="true" data-slot="title-scrim" className={styles.scrim} />}
+      <div className="flex min-w-0 items-center gap-2">
         {backButton}
         {backHref && (
           <IconButton label={t('back')} asChild>

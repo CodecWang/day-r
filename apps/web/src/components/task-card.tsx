@@ -132,10 +132,7 @@ export function TaskCard({
               {t(taskLabels[type])}
             </button>
             {task && !done && task.status !== 'running' && (
-              <TaskStatus
-                status={task.status}
-                compact={task.status === 'partial' || task.status === 'failed'}
-              />
+              <TaskStatus status={task.status} compact />
             )}
             <ChevronDown
               aria-hidden

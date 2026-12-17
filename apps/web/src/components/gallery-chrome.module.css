@@ -1,0 +1,41 @@
+.header {
+  --hidden-offset: 0 -12px;
+}
+
+.dock {
+  --hidden-offset: -50% 16px;
+}
+
+/* Fading the header itself would isolate backdrop-filter from the photos during the transition. */
+.header::before,
+.header > *,
+.dock {
+  opacity: var(--chrome-opacity, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .header,
+  .header::before,
+  .header > *,
+  .dock {
+    transition:
+      opacity var(--chrome-duration, 150ms) ease-out,
+      translate var(--chrome-duration, 150ms) ease-out;
+  }
+}
+
+:global(html[data-immersive]:not([data-reveal-header]))
+  .header:not(:has(:focus-visible, [data-expanded='true'], [aria-expanded='true'])),
+:global(html[data-immersive]:not([data-reveal-dock], [data-reveal-issue]))
+  .dock:not(
+    [data-searching='true'],
+    :has(:focus-visible, [data-expanded='true'], [aria-expanded='true'])
+  ) {
+  pointer-events: none;
+  --chrome-opacity: 0;
+  --chrome-duration: 180ms;
+
+  @media (prefers-reduced-motion: no-preference) {
+    translate: var(--hidden-offset);
+  }
+}

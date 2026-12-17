@@ -76,6 +76,7 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await expect.poll(columnCount).toBe(2);
   await expect(help.getByText('照片大小')).toHaveCount(0);
   await expect(help.getByText('按日分组')).toBeVisible();
+  await expect(help.getByText('任务动态')).toHaveCount(0);
   await expect(help.getByText('重置全部筛选')).toHaveCount(0);
   await expect(help.getByText('返回')).toHaveCount(0);
   await page.keyboard.press('d');

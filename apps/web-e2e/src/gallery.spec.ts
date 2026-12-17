@@ -1,43 +1,186 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { expectCenteredIllustration } from './support/helpers';
-import { mockApi } from './support/mock-api';
+import { date, mockApi } from './support/mock-api';
 
-function scrimOpacity(page: Page) {
+function scrimStrength(page: Page) {
   return page
-    .locator('[data-slot="title-scrim"]')
-    .evaluate((title) => [
-      Number(getComputedStyle(title.closest('header')!, '::before').opacity),
-      Number(getComputedStyle(title).opacity),
-    ]);
+    .locator('main header')
+    .evaluate((header) =>
+      Number(getComputedStyle(header, '::before').getPropertyValue('--scrim-strength')),
+    );
 }
 
-test('header and title scrims stay hidden on short galleries', async ({ page }) => {
+test('immersive browsing uses scroll thresholds and independent edge reveals', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 480 });
+  await mockApi(page, 40);
+  await page.goto('/photos');
+  await expect(page.locator('[data-photo-id]').first()).toBeVisible();
+  const header = page.locator('main header');
+  const title = header.locator('h1').locator('../..');
+  const dock = page.locator('[data-slot="shell-dock"]');
+  const scroll = (y: number) => page.evaluate((top) => window.scrollTo(0, top), y);
+  await page.mouse.move(450, 240);
+  await scroll(79);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(79);
+  await expect(title).toHaveCSS('opacity', '1');
+  await scroll(80);
+  await expect(title).toHaveCSS('opacity', '0');
+  await expect(dock).toHaveCSS('opacity', '0');
+  await expect(header).toHaveCSS('pointer-events', 'none');
+  await expect(dock).toHaveCSS('pointer-events', 'none');
+  const reveal = header.evaluate(async (element) => {
+    const title = element.querySelector('h1')!.parentElement!.parentElement!;
+    const frames = [];
+    const start = performance.now();
+    do {
+      await new Promise(requestAnimationFrame);
+      frames.push({
+        header: Number(getComputedStyle(element).opacity),
+        title: Number(getComputedStyle(title).opacity),
+        scrim: Number(getComputedStyle(element, '::before').opacity),
+      });
+    } while (performance.now() - start < 500);
+    return frames;
+  });
+  await page.mouse.move(450, 24);
+  await expect(title).toHaveCSS('opacity', '1');
+  const frames = await reveal;
+  expect(frames.some(({ title }) => title > 0 && title < 1)).toBe(true);
+  expect(
+    frames.every(({ header, title, scrim }) => header === 1 && Math.abs(title - scrim) < 0.01),
+  ).toBe(true);
+  await expect(dock).toHaveCSS('opacity', '0');
+  await page.mouse.move(450, 440);
+  await expect(dock).toHaveCSS('opacity', '1');
+  await expect(title).toHaveCSS('opacity', '0');
+  await page.mouse.move(450, 240);
+  await expect(dock).toHaveCSS('opacity', '0');
+  await scroll(49);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(49);
+  await expect(title).toHaveCSS('opacity', '0');
+  await scroll(48);
+  await expect(title).toHaveCSS('opacity', '1');
+  await expect(dock).toHaveCSS('opacity', '1');
+  await scroll(200);
+  await expect(dock).toHaveCSS('opacity', '0');
+  await page.keyboard.press('/');
+  await expect(dock.locator('input')).toBeFocused();
+  await expect(dock).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Escape');
+  await scroll(0);
+  await expect(title).toHaveCSS('opacity', '1');
+});
+
+test('immersive browsing keeps keyboard, selection and other pages usable', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 480 });
+  await mockApi(page, 40);
+  await page.goto('/photos');
+  await expect(page.locator('[data-photo-id]').first()).toBeVisible();
+  const header = page.locator('main header');
+  const title = header.locator('h1').locator('../..');
+  const dock = page.locator('[data-slot="shell-dock"]');
+  await page.mouse.move(450, 240);
+  await page.evaluate(() => window.scrollTo(0, 120));
+  await expect(title).toHaveCSS('opacity', '0');
+  await page.keyboard.press('l');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(title).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(header.getByRole('button', { name: '照片布局' })).toBeFocused();
+  await expect(title).toHaveCSS('opacity', '1');
+  await page.getByRole('button', { name: '选择 p0000005', exact: true }).click();
+  await page.evaluate(() => window.scrollTo(0, 480));
+  await expect(title).toHaveCSS('opacity', '1');
+  await expect(dock).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Escape');
+  await expect(header.getByRole('button', { name: '照片布局' })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await expect(dock).toHaveCSS('opacity', '0');
+  await page.keyboard.press(',');
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(dock).toHaveCSS('opacity', '1');
+});
+
+test('immersive browsing reveals new issues once without moving reduced-motion controls', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockApi(page, 40);
+  let failed = false;
+  const task = {
+    taskId: 'scan0001',
+    type: 'scan',
+    total: 1,
+    processed: 0,
+    success: 0,
+    failed: 0,
+    skipped: 0,
+    createdAt: date,
+    updatedAt: date,
+  };
+  await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+    route.fulfill({
+      json: {
+        tasks: failed ? [] : [{ ...task, status: 'running' }],
+        finished: failed ? [{ ...task, status: 'failed', failed: 1, processed: 1 }] : [],
+        completionCursor: date,
+      },
+    }),
+  );
+  await page.goto('/photos');
+  const bar = page.locator('[data-slot="task-bar"]');
+  const dock = page.locator('[data-slot="shell-dock"]');
+  await expect(bar).toHaveAttribute('data-task-status', 'running');
+  await expect(page.locator('[data-photo-id]').first()).toBeVisible();
+  const before = await dock.boundingBox();
+  await page.evaluate(() => window.scrollTo(0, 200));
+  await expect(dock).toHaveCSS('opacity', '0');
+  expect(await dock.boundingBox()).toEqual(before);
+  failed = true;
+  await expect(bar).toHaveAttribute('data-task-status', 'failed');
+  await expect(dock).toHaveCSS('opacity', '1');
+  await expect(page.locator('main header')).toHaveCSS('pointer-events', 'none');
+  await expect(dock).toHaveCSS('opacity', '0', { timeout: 6000 });
+  await page.keyboard.press('j');
+  await expect(page.getByRole('dialog', { name: '任务动态' })).toBeVisible();
+  await expect(dock).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(dock).toHaveCSS('opacity', '1');
+});
+
+test('the header scrim stays hidden on short galleries', async ({ page }) => {
   await mockApi(page, 1);
   await page.goto('/photos');
   await expect(page.locator('[data-photo-id]')).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(
     true,
   );
-  expect(await scrimOpacity(page)).toEqual([0, 0]);
+  expect(await scrimStrength(page)).toBe(0);
 });
 
-test('both gallery scrims follow scroll distance and reduced motion', async ({ page }) => {
+test('the gallery scrim follows scroll distance and reduced motion', async ({ page }) => {
   await mockApi(page, 80);
   await page.setViewportSize({ width: 900, height: 480 });
   await page.goto('/photos');
   await expect(page.locator('[data-photo-id]').first()).toBeVisible();
-  const opacity = () => scrimOpacity(page);
-  await expect.poll(opacity).toEqual([0, 0]);
-  await page.evaluate(() => window.scrollTo(0, 30));
-  await expect.poll(async () => (await opacity())[0]).toBe(1);
-  const [, title] = await opacity();
-  expect(title).toBeGreaterThan(0);
-  expect(title).toBeLessThan(1);
+  const strength = () => scrimStrength(page);
+  await expect.poll(strength).toBe(0);
+  await page.evaluate(() => window.scrollTo(0, 18));
+  await expect.poll(strength).toBeGreaterThan(0);
+  expect(await strength()).toBeLessThan(1);
+  await page.evaluate(() => window.scrollTo(0, 36));
+  await expect.poll(strength).toBe(1);
+  await page.evaluate(() => window.scrollTo(0, 1));
+  await expect.poll(strength).toBeLessThan(1);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect.poll(opacity).toEqual([1, 1]);
+  await expect.poll(strength).toBe(1);
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect.poll(opacity).toEqual([0, 0]);
+  await expect.poll(strength).toBe(0);
 });
 
 test('refresh and shell navigation skip the startup label and keep thumbnails covered', async ({

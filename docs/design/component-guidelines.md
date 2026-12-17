@@ -53,6 +53,9 @@ animations cannot pull it down while suggestions collapse.
 The fixed viewport root also needs `layoutScroll` so route-driven document
 scroll resets do not replay as a bottom-entry animation.
 Keep the resting navigation's 36px controls, 4px padding, and 1px border.
+Follow [immersive browsing](../product-specs/gallery.md#immersive-browsing)
+on Photos home. Keep the sticky header and dock mounted; animate opacity and
+individual CSS translation separately from Motion's layout transforms.
 Do not put photo grids in this panel. Submit to the photo gallery, and keep
 the committed result when the bar collapses. "Exit search" returns to the
 history entry before the entire search session, including after query changes
@@ -245,6 +248,9 @@ for document scrolling with manually calculated toolbar transforms.
   not application-control tokens. Do not force them onto the UI radius or
   spacing scale. Viewer transitions must continue to respect the source photo's
   actual radius and crop.
+  Inset the photo selection control as the corner radius grows so the circle
+  remains visible and clickable without changing the tile's crop or dimensions.
+  Keep the preview's corners rounded as it scales down during selection.
 - The photo viewer intentionally uses a local dark theme, independently of the
   app theme. Keep its nested portals in that scope and do not overwrite the
   user's saved application theme.
@@ -264,8 +270,10 @@ for document scrolling with manually calculated toolbar transforms.
   fractional image edges during sidebar resizing.
   Composite the fitted photo separately from the backdrop so moving its edges
   leaves both gutters clear throughout the transition.
-- On fine-pointer, hover-capable devices, reveal previous/next controls within
-  the outer 128px of the preview area only while hovered, not on keyboard focus.
+- On fine-pointer, hover-capable devices, use the outer 18% of the preview
+  on each side (at most 280px per side). Hover reveals the arrow without
+  navigating; clicking anywhere in the zone navigates once. When zoomed or
+  on touchscreens, limit navigation to the arrow buttons to preserve panning.
   Keep these pointer controls out of the Tab order; Left/Right keys provide
   keyboard navigation without revealing them.
   Omit previous on the first photo and next on the last; never wrap navigation.
@@ -740,7 +748,8 @@ Keep the ungrouped grid free of year controls.
   settings at `/settings/sources`. Desktop `/settings` also shows interface
   preferences by default.
 - Material preview cards are left-aligned and capped at 14.5rem each. Keep both
-  cards in one row, shrinking them equally to fit narrower content areas.
+  cards in one row, shrinking them equally to fit narrower content areas. Keep
+  the border neutral and use a muted fill and the radio indicator for selection.
 - Keep server-backed task history at `/settings/tasks`, with expandable
   cards for indexing, uploads and capture metadata on the left, and previews
   and recognition on the right. Always show all five cards with verb-first
@@ -756,9 +765,10 @@ Keep the ungrouped grid free of year controls.
   Show the default Card shadow only while expanded. Place `rounded-2xl` cards
   in two independently expanding columns that share
   the available width equally. Wrap to one full-width column on narrow screens. All task
-  cards show a water level only for determinate active tasks. Show
-  partial and failed outcomes beside its title, and a single file count on
-  success. For partial tasks, distinguish successful, failed and skipped files
+  cards show a water level only for determinate active tasks. Use compact
+  title statuses, with warning for partial failures and destructive for
+  failures. Show a single file count on success.
+  For partial tasks, distinguish successful, failed and skipped files
   from cleanup-only warnings. Show the failed count if all files failed, but
   retain processed/total for interrupted tasks.
   Layer the percentage behind the text and above the water without reserving
@@ -768,7 +778,8 @@ Keep the ungrouped grid free of year controls.
   Fade the water level into the terminal result without replaying on page
   load. Keep each category's history heading visible while roughly four rows
   scroll internally, including pagination and retry controls.
-- Keep Scan sources in the task center header. Place collapsible Maintenance
+- Keep Start scan in the task center header and Scan all beside the individual
+  source scans in content source settings. Place collapsible Maintenance
   tools below the task cards with a wrench on the trigger and text-only actions.
   Group scan and preview actions, capture
   metadata, and face recognition. Explain each full-library operation in its
@@ -781,6 +792,8 @@ Keep the ungrouped grid free of year controls.
   and error information. Keep the task-center category selected on detail routes;
   the detail page's back link returns to the task center. Place its icon
   beside the detail title on desktop and in the settings header on mobile.
+  Reveal the small task ID copy action on hover or keyboard focus; keep it
+  visible on touchscreens.
 - Show active task count in a separate material pill to the right of Shell
   navigation. Both share a responsive dock, not a navigation surface. The task
   pill itself morphs upward into a modal; navigation is not its visual origin.
@@ -789,8 +802,8 @@ Keep the ungrouped grid free of year controls.
   Status-fetch failures keep a retryable task entry visible; never imply idle.
   On small screens the pill shows only its icon; its accessible name retains
   the task count so translated navigation labels do not overflow the viewport.
-  The dialog contains compact linked task summaries, using the same status,
-  percentage, and timestamp presentation as category cards, not full details.
+  The dialog contains compact linked rows with task type, ID, status and
+  running progress. Keep timestamps and counts in the details.
   Successful unread results use a green check, partial failures a warning, and
   failures an error icon; failure indications take priority over concurrent work.
   New results remain on this device across reloads until the user views them.
@@ -828,14 +841,12 @@ Keep the ungrouped grid free of year controls.
   without a drop shadow. Keep focus and task status rings.
 - Respect the user's glass/solid preference, including preview cards that show
   each material independently.
-- Fade a faint tint and blur from top to bottom across sticky photo gallery
-  and album list headers, independent of the material preference. Layer a
-  soft local fade over it sized to the title and back action.
-  Keep the upper-left corner inside the local fade. Tie opacity to the initial
-  scroll distance, settling the base slightly before the title layer without
-  moving the text or changing the scrim's size.
-  Hide both layers at the top, including on pages too short to scroll. With
-  reduced motion, show both layers immediately only after scrolling down.
+- Use one backdrop scrim for sticky gallery and album list headers regardless
+  of material. Keep it strongest behind the title and back action, taper to a
+  faint tint on the right and fade out below the header. Ramp its strength over
+  the first 36px of scroll; with reduced motion, show it immediately after
+  scrolling. Leave it clear at the top and on short pages. Fade the scrim and
+  controls in sync, not their parent, so blur can sample photos throughout.
 - For changes to these surfaces, check both glass and solid materials, including
   the viewer's local dark theme and nested overlays. Exercise toolbar-to-panel
   transitions when changing their geometry.

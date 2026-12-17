@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Copy } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -13,6 +13,7 @@ import { SectionSkeleton } from '@/components/loading';
 import { TaskDetails, TaskProgress, TaskStatus, useTaskActivity } from '@/components/tasks';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useNotify } from '@/components/ui/sonner';
 import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { api } from '@/lib/api';
 import { isTaskActive, needsAcknowledgement, taskHints, taskLabels } from '@/lib/task-state';
@@ -21,6 +22,7 @@ export default function TaskDetailPage() {
   const back = useButtonShortcut<HTMLAnchorElement>('page', 'b');
   const { taskId } = useParams<{ taskId: string }>();
   const t = useTranslations();
+  const notify = useNotify();
   const { acknowledgeTasks, notifications } = useTaskActivity();
   const query = useQuery({
     queryKey: ['tasks', 'detail', taskId],
@@ -44,7 +46,25 @@ export default function TaskDetailPage() {
             {t('taskDetails')}
           </h2>
         </div>
-        <p className="font-mono text-sm break-all text-muted-foreground sm:ml-11">{taskId}</p>
+        <div className="group flex items-center gap-1 self-start text-muted-foreground sm:ml-11">
+          <code className="text-sm break-all select-all">{taskId}</code>
+          <IconButton
+            size="icon-xs"
+            className="group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0"
+            label={t('copyTaskId')}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(taskId);
+              } catch {
+                notify.warning('copy-task-id', t('taskIdCopyFailed'));
+                return;
+              }
+              notify.success('copy-task-id', t('taskIdCopied'));
+            }}
+          >
+            <Copy />
+          </IconButton>
+        </div>
       </header>
       {query.isPending && <SectionSkeleton />}
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />

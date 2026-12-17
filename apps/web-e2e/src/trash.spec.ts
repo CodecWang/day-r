@@ -53,6 +53,16 @@ test('an owner without storage rights cannot open duplicate file paths', async (
   expect(requests).toEqual([]);
 });
 
+test('desktop duplicate management returns to the dashboard with B', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/settings/overview/duplicates');
+  await expect(
+    page.getByRole('region', { name: '管理重复文件' }).getByRole('link', { name: '仪表板' }),
+  ).toHaveAttribute('aria-keyshortcuts', 'b');
+  await page.keyboard.press('b');
+  await expect(page).toHaveURL(/\/settings\/overview$/);
+});
+
 test('dashboard filters duplicate groups and confirms only chosen copies across photos', async ({
   page,
 }) => {

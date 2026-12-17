@@ -62,7 +62,9 @@ export function usePhotos(albumId?: string, start = 0, filters: PhotoConditions 
 
 export function usePhotoTimeline(albumId?: string, filters: PhotoConditions = {}) {
   const sort = usePhotoSort();
+  const enabled = useAppStore((state) => state.showPhotoTimeline);
   return useQuery({
+    enabled,
     queryKey: ['photos', 'timeline', albumId ?? null, { ...sort, filters }],
     queryFn: ({ signal }) => api.photoTimeline({ ...filters, ...sort }, albumId, signal),
   });

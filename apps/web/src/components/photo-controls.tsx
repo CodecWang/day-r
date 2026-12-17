@@ -33,6 +33,7 @@ const timelines = ['none', 'day', 'month', 'year'] as const;
 
 export function TimelineToggle() {
   const t = useTranslations();
+  const visible = useAppStore((state) => state.showDateGrouping);
   const timeline = useAppStore((state) => state.timeline);
   const setPreferences = useAppStore((state) => state.setPreferences);
   const grouping = useShortcut('gallery', Object.values(timelineKeys).join(' '), (key) => {
@@ -41,6 +42,7 @@ export function TimelineToggle() {
     setPreferences({ timeline: value });
     return true;
   });
+  if (!visible) return null;
   return (
     <fieldset
       className="glass flex items-center gap-1 bar-controls p-[3px]"

@@ -31,7 +31,7 @@ function MaterialSettings() {
         {(['glass', 'solid'] as const).map((value) => (
           <label
             key={value}
-            className="max-w-58 min-w-0 flex-1 cursor-pointer rounded-2xl border p-2 transition-colors has-checked:border-primary has-focus-visible:ring-2 has-focus-visible:ring-ring"
+            className="max-w-58 min-w-0 flex-1 cursor-pointer rounded-2xl border p-2 hover:bg-muted/50 has-checked:bg-muted has-checked:font-medium has-focus-visible:ring-2 has-focus-visible:ring-ring motion-safe:transition-colors"
           >
             <div
               data-material={value}
@@ -64,11 +64,34 @@ function MaterialSettings() {
   );
 }
 
+function PreferenceSwitch({
+  name,
+}: {
+  name: 'immersiveBrowsing' | 'showPhotoTimeline' | 'showDateGrouping' | 'singleKeyShortcuts';
+}) {
+  const t = useTranslations();
+  const checked = useAppStore((state) => state[name]);
+  const setPreferences = useAppStore((state) => state.setPreferences);
+  return (
+    <Field orientation="horizontal">
+      <FieldContent>
+        <FieldLabel htmlFor={name}>{t(name)}</FieldLabel>
+        <FieldDescription id={`${name}-hint`}>{t(`${name}Hint`)}</FieldDescription>
+      </FieldContent>
+      <Switch
+        id={name}
+        aria-describedby={`${name}-hint`}
+        checked={checked}
+        onCheckedChange={(value) => setPreferences({ [name]: value })}
+      />
+    </Field>
+  );
+}
+
 export default function AppearancePage() {
   const t = useTranslations();
   const locale = useLocale();
   const { theme, setTheme } = useTheme();
-  const singleKeyShortcuts = useAppStore((state) => state.singleKeyShortcuts);
   const setPreferences = useAppStore((state) => state.setPreferences);
 
   return (
@@ -106,26 +129,24 @@ export default function AppearancePage() {
         <MaterialSettings />
       </section>
       <section
+        aria-labelledby="photo-browsing-title"
+        className="flex flex-col gap-5 rounded-2xl border p-4 sm:p-6"
+      >
+        <h3 id="photo-browsing-title" className="text-lg font-medium">
+          {t('photoBrowsing')}
+        </h3>
+        <PreferenceSwitch name="immersiveBrowsing" />
+        <PreferenceSwitch name="showPhotoTimeline" />
+        <PreferenceSwitch name="showDateGrouping" />
+      </section>
+      <section
         aria-labelledby="keyboard-title"
         className="flex flex-col gap-5 rounded-2xl border p-4 sm:p-6"
       >
         <h3 id="keyboard-title" className="text-lg font-medium">
           {t('keyboard')}
         </h3>
-        <Field orientation="horizontal">
-          <FieldContent>
-            <FieldLabel htmlFor="single-key-shortcuts">{t('singleKeyShortcuts')}</FieldLabel>
-            <FieldDescription id="single-key-shortcuts-hint">
-              {t('singleKeyShortcutsHint')}
-            </FieldDescription>
-          </FieldContent>
-          <Switch
-            id="single-key-shortcuts"
-            aria-describedby="single-key-shortcuts-hint"
-            checked={singleKeyShortcuts}
-            onCheckedChange={(checked) => setPreferences({ singleKeyShortcuts: checked })}
-          />
-        </Field>
+        <PreferenceSwitch name="singleKeyShortcuts" />
       </section>
     </section>
   );

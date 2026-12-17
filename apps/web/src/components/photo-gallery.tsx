@@ -28,6 +28,7 @@ import {
   useState,
 } from 'react';
 
+import { useImmersiveBrowsing } from '@/hooks/use-immersive-browsing';
 import { useLibraryMutation, usePhotoTimeline, useSelectedTags } from '@/hooks/use-library';
 import { usePhotoFilters, type FilterDraft } from '@/hooks/use-photo-filters';
 import { usePhotoNavigation } from '@/hooks/use-photo-navigation';
@@ -197,8 +198,9 @@ function PhotoGalleryContent({
       if (current.selectionScope === scope) current.clearSelection();
     };
   }, [scope]);
-  const overflows = useGalleryOverflow(gallery);
+  const overflows = useGalleryOverflow(gallery, state.showPhotoTimeline);
   const showTimeline =
+    state.showPhotoTimeline &&
     entries.length > 0 &&
     total !== undefined &&
     total > 1 &&
@@ -297,6 +299,14 @@ function PhotoGalleryContent({
       scope,
     );
   const selecting = selected.length > 0;
+  useImmersiveBrowsing(
+    state.immersiveBrowsing &&
+      pathname === '/photos' &&
+      photos.length > 0 &&
+      !selecting &&
+      !filterOpen &&
+      !viewerId,
+  );
   const clearShortcut = useButtonShortcut('selection', 'Escape');
   const albumShortcut = useButtonShortcut('selection', 'a');
   const canEditSelection = () =>

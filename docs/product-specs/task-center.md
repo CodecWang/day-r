@@ -2,7 +2,7 @@
 
 See [background work](background-work.md) for scanning and maintenance policies.
 
-Settings groups background work by type. Each card prioritizes active work and otherwise shows its latest result. Expand a card to page through server history. Open a record for progress, counts, timestamps and failure information.
+Settings groups background work by type. Each card prioritizes active work and otherwise shows its latest result. Expand a card to page through server history. Open a record to copy its task ID or check progress, counts, timestamps and failure information.
 
 | Type | Purpose |
 | --- | --- |
@@ -26,12 +26,21 @@ model: visible photos become pending, existing face locations are reused,
 features are replaced on success and person assignments remain intact.
 Clearing people is a different, destructive action.
 
+The task bar counts all unacknowledged failures and partial failures together,
+matching the panel's bulk action. Any failure takes icon priority over warnings.
+Without issues, the count matches the highest-priority group: active (including
+queued), cancelled, then completed. The tooltip and accessible name break down
+all nonempty groups.
+
 The compact task panel lists active jobs by newest submission first and results
-by newest completion first. Successes and cancellations are acknowledged on
-view. Failures and partial failures persist until explicitly acknowledged from
-the detail page or in bulk from the task panel. For known errors, details show
-a localized cause and recovery advice. Where available, the first failed item
-is a basename or photo ID, never a full path, stack trace or raw worker log.
+by newest completion first. Each row opens the task record and previews its
+type, identifier, and status. Running tasks also show the current phase or
+percentage; timestamps and item counts are in the record. Successes and
+cancellations are acknowledged on view. Failures and partial failures persist
+until explicitly acknowledged from the detail page or in bulk from the task
+panel. For known errors, details show a localized cause and recovery advice.
+Where available, the first failed item is a basename or photo ID, never a
+full path, stack trace or raw worker log.
 
 The application listens to `GET /api/v1/photos/tasks/events` once per web
 session. A Redis change signal asks the client to refresh the activity

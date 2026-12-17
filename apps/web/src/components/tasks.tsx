@@ -1,5 +1,3 @@
-'use client';
-
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Ban,
@@ -229,16 +227,6 @@ export function TaskProgress({
           max={100}
         />
       )}
-    </div>
-  );
-}
-
-export function TaskSummary({ task }: { task: TaskDto }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <TaskStatus status={task.status} />
-      <TaskProgress task={task} />
-      <TaskUpdatedAt task={task} />
     </div>
   );
 }

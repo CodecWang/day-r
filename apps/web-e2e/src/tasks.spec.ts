@@ -87,6 +87,9 @@ for (const appearance of [
       await shellSurface.evaluate((el) => getComputedStyle(el).boxShadow),
     );
     await trigger.hover();
+    await expect(trigger).toHaveAccessibleName(
+      appearance.language === 'en' ? 'In progress 2' : '进行中 2',
+    );
     await expect(trigger).toHaveCSS(
       'background-color',
       appearance.theme === 'light' ? 'rgba(0, 0, 0, 0.04)' : 'rgba(255, 255, 255, 0.06)',
@@ -105,14 +108,16 @@ for (const appearance of [
     await expect(dialog.getByText(/scan0001/)).toBeVisible();
     await expect(dialog.getByRole('link', { name: /0001/ })).toHaveText([/load0001/, /scan0001/]);
     await expect(dialog.getByText(/load0001/)).toBeVisible();
-    await expect(dialog.getByRole('link', { name: /scan0001/ })).toHaveAttribute(
-      'href',
-      '/settings/tasks/scan0001',
-    );
+    const scan = dialog.getByRole('link', { name: /scan0001/ });
+    await expect(scan).toHaveAttribute('href', '/settings/tasks/scan0001');
+    await expect(scan.getByText('40%', { exact: true })).toBeVisible();
     await expect(dialog.getByRole('progressbar').first()).not.toHaveAttribute('value');
     await expect(dialog.getByRole('progressbar').last()).toHaveAttribute('value', '40');
     await expect(dialog.locator('details')).toHaveCount(0);
     await expect(dialog.locator('[data-task-panel]')).toHaveCSS('transform', 'none');
+    const rowBounds = (await scan.boundingBox())!;
+    expect(rowBounds.height).toBeGreaterThanOrEqual(44);
+    expect(rowBounds.height).toBeLessThanOrEqual(60);
     const panelBounds = await dialog.locator('[data-task-panel]').boundingBox();
     expect(panelBounds!.x).toBeGreaterThanOrEqual(0);
     expect(panelBounds!.x + panelBounds!.width).toBeLessThanOrEqual(appearance.width);
@@ -126,10 +131,15 @@ for (const appearance of [
     completed = true;
     await expect(
       dialog.getByRole('heading', {
-        name: appearance.language === 'en' ? 'New results' : '新的执行结果',
+        name: appearance.language === 'en' ? 'Results to review' : '待查看结果',
       }),
     ).toBeVisible();
-    await expect(dialog.getByText('100%', { exact: true })).toHaveCount(2);
+    await expect(
+      dialog
+        .getByRole('link', { name: /0001/ })
+        .getByText(appearance.language === 'en' ? 'Completed' : '已完成', { exact: true }),
+    ).toHaveCount(2);
+    await expect(dialog.getByRole('progressbar')).toHaveCount(0);
     await expect(bar).toBeAttached();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
@@ -415,7 +425,9 @@ test('face recognition appears in the task bar and retains its task center histo
   const card = page.locator('[data-task-type="face-recognition"]');
   await expect(card.getByText('40%')).toBeVisible();
   await page.locator('[data-slot="task-bar"] button').first().click();
-  await expect(page.getByText('识别人物 · face0001')).toBeVisible();
+  await expect(
+    page.getByRole('dialog').getByRole('link', { name: /识别人物.*face0001/ }),
+  ).toBeVisible();
   running = false;
   await expect(page.locator('[data-slot="task-bar"]')).toHaveAttribute(
     'data-task-status',
@@ -532,10 +544,49 @@ test('task summaries prefer active work and retain the latest completed result w
   );
 });
 
+test('task bar counts only the warning when three other tasks succeeded', async ({ page }) => {
+  await mockApi(page);
+  const taskNotifications = Array.from({ length: 4 }, (_, index) => ({
+    taskId: `scan000${index}`,
+    type: 'scan',
+    status: index === 0 ? 'partial' : 'completed',
+    total: 2,
+    processed: 2,
+    success: index === 0 ? 1 : 2,
+    failed: index === 0 ? 1 : 0,
+    skipped: 0,
+    createdAt: date,
+    updatedAt: date,
+  }));
+  let firstPoll = true;
+  await page.route('**/api/v1/photos/tasks/activity**', (route) => {
+    const finished = firstPoll ? [] : taskNotifications;
+    firstPoll = false;
+    return route.fulfill({ json: { tasks: [], finished, completionCursor: date } });
+  });
+  await page.goto('/photos');
+  const bar = page.locator('[data-slot="task-bar"]');
+  await expect(bar).toHaveAttribute('data-task-status', 'partial', { timeout: 10000 });
+  const trigger = bar.getByRole('button');
+  await expect(trigger.getByText('1', { exact: true })).toBeVisible();
+  await expect(trigger).toHaveAccessibleName('部分失败 1 · 已完成 3');
+  await expect(trigger).toHaveAttribute('aria-keyshortcuts', 'j');
+  await page.keyboard.press('?');
+  const help = page.getByRole('dialog', { name: '键盘快捷键' });
+  await expect(help.getByText('任务动态')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(help).toHaveCount(0);
+  const select = page.getByRole('button', { name: '选择 p0000001', exact: true });
+  await select.click();
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('j');
+  await expect(page.getByRole('dialog').getByRole('link', { name: /scan000/ })).toHaveCount(4);
+});
+
 test('task results retain simultaneous failures and fast completions until viewed, without replaying history', async ({
   page,
 }, testInfo) => {
-  await page.setViewportSize({ width: 320, height: 800 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   const old = {
     taskId: 'past0001',
@@ -562,6 +613,8 @@ test('task results retain simultaneous failures and fast completions until viewe
       errorItem: 'broken.jpg',
     },
     { ...old, taskId: 'part0001', status: 'partial', total: 10, processed: 10, failed: 1 },
+    { ...old, taskId: 'fast0002' },
+    { ...old, taskId: 'fast0003' },
   ];
   let completed = false;
   await page.route('**/api/v1/photos/tasks/activity**', (route) =>
@@ -592,20 +645,29 @@ test('task results retain simultaneous failures and fast completions until viewe
   await expect(bar).toHaveCount(0);
   completed = true;
   await expect(bar).toHaveAttribute('data-task-status', 'failed', { timeout: 10000 });
+  const trigger = bar.getByRole('button');
+  await expect(trigger.getByText('2', { exact: true })).toBeVisible();
+  await trigger.hover();
+  await expect(page.getByRole('tooltip')).toContainText('失败 1 · 部分失败 1 · 已完成 3');
+  await expect(page.getByRole('tooltip').locator('kbd')).toHaveText('J');
+  await page.setViewportSize({ width: 320, height: 800 });
   await page.reload();
   await expect(bar).toHaveAttribute('data-task-status', 'failed');
   await expect(bar.locator('.glass')).toHaveCSS('box-shadow', /0px 0px 0px 1px/);
   await bar.getByRole('button').click();
   const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAccessibleDescription('点击任务查看详情，失败结果可标记为已读。');
   await expect(dialog.getByRole('link', { name: /past0001/ })).toHaveCount(0);
-  await expect(dialog.getByRole('link', { name: /0001/ })).toHaveCount(3);
-  await expect(dialog.getByRole('link', { name: /0001/ })).toHaveText([
+  await expect(dialog.getByRole('button', { name: '将 2 条异常标为已读' })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: /000\d/ })).toHaveText([
+    /fast0003/,
+    /fast0002/,
     /part0001/,
     /fail0001/,
     /fast0001/,
   ]);
-  await expect(dialog.getByText('100%', { exact: true })).toHaveCount(2);
-  await expect(dialog.getByText('30%', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('已完成', { exact: true })).toHaveCount(3);
+  await expect(dialog.getByText('失败', { exact: true })).toBeVisible();
   await expect(dialog.getByText('部分失败', { exact: true })).toBeVisible();
   await expect(dialog.locator('[data-task-panel]')).toHaveCSS('transform', 'none');
   await page.screenshot({
@@ -615,12 +677,30 @@ test('task results retain simultaneous failures and fast completions until viewe
   await dialog.getByRole('link', { name: /fail0001/ }).click();
   await expect(page).toHaveURL(/\/settings\/tasks\/fail0001$/);
   await expect(page.getByRole('heading', { name: '任务详情' })).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => sessionStorage.setItem('copied', text) },
+    });
+  });
+  const copy = page.getByRole('button', { name: '复制任务 ID' });
+  await page.mouse.move(0, 0);
+  await expect(copy).toHaveCSS('opacity', '0');
+  await copy.focus();
+  await expect(copy).toHaveCSS('opacity', '1');
+  await copy.blur();
+  await expect(copy).toHaveCSS('opacity', '0');
+  await page.locator('code').filter({ hasText: 'fail0001' }).hover();
+  await expect(copy).toHaveCSS('opacity', '1');
+  await copy.click();
+  await expect(page.getByText('已复制任务 ID', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toBe('fail0001');
   await expect(page.getByText('30%', { exact: true })).toBeVisible();
   await expect(page.getByText(/无法读取或解码图片/)).toBeVisible();
   await expect(page.getByText('首个失败项：broken.jpg')).toBeVisible();
   await expect(bar).toHaveAttribute('data-task-status', 'failed');
   await page.getByRole('button', { name: '标记为已读', exact: true }).click();
   await expect(bar).toHaveAttribute('data-task-status', 'partial');
+  await expect(trigger).toHaveText('1');
   await page.reload();
   await bar.getByRole('button').click();
   await expect(dialog.getByRole('link', { name: /0001/ })).toHaveCount(1);
