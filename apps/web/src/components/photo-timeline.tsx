@@ -294,29 +294,29 @@ export function PhotoTimeline({
       >
         <Slider.Track
           data-slot="photo-timeline-track"
-          className="pointer-events-none relative h-full w-px bg-border shadow-sm"
+          className="pointer-events-none relative h-full w-px bg-muted-foreground/45 dark:bg-border"
         />
         <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-1.5">
           {yearLabels.map(({ month, offset }) => (
             <span
               key={month}
-              className="absolute right-0 flex -translate-y-1/2 items-center gap-1 rounded-sm bg-background/90 px-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+              className="absolute right-0 flex -translate-y-1/2 items-center gap-1 rounded-sm bg-background/70 px-1 text-xs whitespace-nowrap text-foreground/75 tabular-nums"
               style={{ top: `${(offset / max) * 100}%` }}
             >
               {month.slice(0, 4)}
-              <span className="w-1 border-t border-muted-foreground" />
+              <span className="w-1 border-t border-foreground/35" />
             </span>
           ))}
         </div>
         <Slider.Thumb
           aria-label={t('photoTimelineLabel', { date: orderLabel })}
           aria-valuetext={label(value)}
-          className="relative -right-[0.28125rem] block size-2.5 rounded-full bg-primary ring-2 ring-background outline-none before:absolute before:-inset-2 focus-visible:ring-ring"
+          className="relative right-[-0.28125rem] block size-2.5 rounded-full bg-primary ring-2 ring-background outline-none before:absolute before:-inset-2 focus-visible:ring-ring"
         />
         <span
           data-slot="photo-timeline-label"
           aria-hidden="true"
-          className="pointer-events-none absolute right-5 -translate-y-1/2 rounded-md border bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-sm"
+          className="material-surface pointer-events-none absolute right-5 -translate-y-1/2 rounded-md border px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-sm"
           style={{ top: `${(active / max) * 100}%` }}
         >
           {label(active)}

@@ -283,7 +283,7 @@ function DialogContent({
                     data-task-panel={morphFrom === 'tasks' ? '' : undefined}
                     layoutId={anchor.layoutId}
                     className={cn(
-                      'material-surface relative isolate grid grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden border p-6 shadow-lg',
+                      'material-surface relative isolate grid grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden border p-6 shadow-sm ring-1 ring-(--material-border)',
                       bottomOrigin ? 'max-h-[calc(100dvh-2rem)]' : 'max-h-[calc(100dvh-1rem)]',
                       className,
                     )}
@@ -331,9 +331,9 @@ function DialogContent({
         asChild={spring}
         data-slot="dialog-content"
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-3xl border p-6 shadow-lg outline-none sm:max-w-lg',
+          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-3xl border p-6 outline-none sm:max-w-lg',
           spring ? 'transition-none' : 'duration-200',
-          placement === 'fullscreen' ? 'bg-background' : 'material-surface',
+          placement === 'fullscreen' ? 'bg-background' : 'material-surface shadow-sm',
           cssAnimation &&
             'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none',
           placement === 'bottom' &&

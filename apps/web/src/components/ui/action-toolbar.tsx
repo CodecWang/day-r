@@ -29,7 +29,7 @@ export function ActionToolbar({
         data-expanded={expanded}
         ref={toolbarRef}
         className={cn(
-          'relative isolate flex items-center rounded-full border border-transparent p-1',
+          'relative isolate flex items-center gap-1 rounded-full border border-transparent p-1',
           className,
         )}
         {...props}
@@ -44,7 +44,7 @@ export function ActionToolbar({
         <m.fieldset
           data-slot="toolbar-content"
           disabled={disabled}
-          className="flex min-w-0 items-center gap-[inherit] disabled:pointer-events-none"
+          className="bar-controls flex min-w-0 items-center gap-[inherit] disabled:pointer-events-none"
           initial={false}
           animate={{ opacity: expanded ? 0 : 1 }}
           transition={{

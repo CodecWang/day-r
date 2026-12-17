@@ -701,6 +701,9 @@ Keep the ungrouped grid free of year controls.
   continuous movement inside each month rather than snapping to month ticks.
   A month label applies until the next month's boundary. Show fixed year ticks
   as four digits without a suffix, and suppress overlapping year labels.
+- Keep the 1px track shadowless and subdued, especially over dark photos in
+  light mode. Year ticks use a translucent backing without blur or elevation;
+  keep the thumb and active date more prominent.
 - Overlay the rail without reserving gallery space or changing photo sizes.
   Hide it at rest; reveal on right-edge hover, keyboard focus, touch interaction,
   or fast page scrolling (at least 75px at 0.7px/ms), fading out one second
@@ -810,8 +813,19 @@ Keep the ungrouped grid free of year controls.
 
 ## DayR Materials
 
-- Reuse `.glass` for existing floating pill bars and `.material-surface` for
-  existing material-aware panels. Do not duplicate their blur or color values.
+- Reuse `.glass` for floating pills, round controls and badges, and
+  `.material-surface` for panels, menus, tooltips, the timeline date preview,
+  toasts and combobox popups. Both share the fill, blur and theme border.
+  Use `shadow-sm` for transient overlays and none for resting bars and docked
+  panels. Morph panels add a persistent 1px outer ring in the material
+  border color without changing layout. Ordinary dialogs do not add this ring.
+  Keep the Shell's distinct 2px search focus ring and task status rings.
+- For the Shell, task pill, timeline grouping control and action toolbars,
+  use a 44px visible bar with 36px controls, 4px gaps and a 4px
+  inset including the border. Motion wrappers retain their transparent
+  measurement border. Selected navigation and grouping labels use medium
+  weight; hover must not obscure selection. Both themes use a fine border
+  without a drop shadow. Keep focus and task status rings.
 - Respect the user's glass/solid preference, including preview cards that show
   each material independently.
 - Fade a faint tint and blur from top to bottom across sticky photo gallery

@@ -125,12 +125,17 @@ test('previews and persists unified bar materials while keeping the header immer
           background: style.backgroundColor,
           border: style.borderColor,
           backdrop: style.backdropFilter,
+          height: element.getBoundingClientRect().height,
+          shadow: style.boxShadow,
         };
       }),
     );
   const solidSurfaces = await readSurfaces();
   expect(new Set(solidSurfaces.map((surface) => JSON.stringify(surface))).size).toBe(1);
   expect(solidSurfaces[0].backdrop).toBe('none');
+  expect(solidSurfaces[0].height).toBe(44);
+  expect(solidSurfaces[0].border).toBe('rgba(255, 255, 255, 0.12)');
+  expect(solidSurfaces[0].shadow).toBe('none');
   expect(solidSurfaces[0].background).toBe(
     await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor),
   );
@@ -152,6 +157,9 @@ test('previews and persists unified bar materials while keeping the header immer
   const glassSurfaces = await readSurfaces();
   expect(new Set(glassSurfaces.map((surface) => JSON.stringify(surface))).size).toBe(1);
   expect(glassSurfaces[0].backdrop).toBe('blur(24px)');
+  expect(glassSurfaces[0].height).toBe(44);
+  expect(glassSurfaces[0].border).toBe('rgba(0, 0, 0, 0.08)');
+  expect(glassSurfaces[0].shadow).toBe('none');
   await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(header).toHaveCSS('backdrop-filter', 'none');
   await page.screenshot({ path: testInfo.outputPath('glass-bars.png') });
@@ -166,12 +174,7 @@ test('applies the selected material to layout dialog and filter sidebar', async 
     await page.goto('/settings/appearance');
     await page.getByRole('radio', { name: material, exact: true }).check();
     await page.getByRole('link', { name: '照片', exact: true }).click();
-    const expectedSurface = await page
-      .locator('[data-slot="shell-surface"]')
-      .evaluate((element) => {
-        const style = getComputedStyle(element);
-        return { background: style.backgroundColor, border: style.borderColor };
-      });
+    const expectedSurface = await panelMaterial(page.locator('[data-slot="shell-surface"]'));
     for (const label of ['照片布局', '排序和分组', '筛选照片']) {
       await page.getByRole('button', { name: label, exact: true }).click();
       const dialog = page.getByRole(label === '筛选照片' ? 'complementary' : 'dialog', {
@@ -183,6 +186,13 @@ test('applies the selected material to layout dialog and filter sidebar', async 
       await expect(surface).toHaveCSS('backdrop-filter', backdrop);
       await expect(surface).toHaveCSS('background-color', expectedSurface.background);
       await expect(surface).toHaveCSS('border-color', expectedSurface.border);
+      if (label === '筛选照片') {
+        await expect(surface).toHaveCSS('box-shadow', 'none');
+      } else {
+        await expect(surface).toHaveCSS('border-width', '1px');
+        await expect(surface).toHaveCSS('box-shadow', /0px 1px 3px/);
+        await expect(surface).toHaveCSS('box-shadow', /0px 0px 0px 1px/);
+      }
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
       await expect(page.getByRole('button', { name: label, exact: true })).toBeFocused();
@@ -190,10 +200,68 @@ test('applies the selected material to layout dialog and filter sidebar', async 
   }
 });
 
+async function panelMaterial(bar: Locator) {
+  return bar.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      background: style.backgroundColor,
+      border: style.borderColor,
+      backdrop: style.backdropFilter,
+    };
+  });
+}
+
 for (const [material, label] of [
   ['glass', '磨砂玻璃'],
   ['solid', '纯色'],
 ] as const) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`floating bars share geometry and interaction states in ${theme} ${material}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      await mockApi(page);
+      await page.goto('/settings/appearance');
+      await page.getByRole('radio', { name: label, exact: true }).check();
+      await page.getByRole('link', { name: '照片', exact: true }).click();
+      const timeline = page.locator('header fieldset.glass');
+      const toolbar = page.locator('header [data-slot="toolbar-content"]');
+      const shell = page.locator('[data-slot="shell-content"]');
+      await expect(timeline).toBeVisible();
+      const dark = theme === 'dark';
+      const ink = dark ? '255, 255, 255' : '0, 0, 0';
+      const selected = `rgba(${ink}, ${dark ? 0.12 : 0.08})`;
+      for (const surface of [
+        timeline,
+        page.locator('[data-slot="shell-surface"]'),
+        page.locator('header [data-slot="toolbar-surface"]'),
+      ]) {
+        await expect(surface).toHaveCSS('height', '44px');
+        await expect(surface).toHaveCSS('border-color', selected);
+        await expect(surface).toHaveCSS('box-shadow', 'none');
+      }
+      for (const group of [timeline, toolbar, shell]) {
+        await expect(group).toHaveCSS('column-gap', '4px');
+        const item = group.locator('button:enabled:not([aria-pressed="true"])').first();
+        await expect(item).toHaveCSS('height', '36px');
+        await item.hover();
+        await expect(item).toHaveCSS('background-color', `rgba(${ink}, ${dark ? 0.06 : 0.04})`);
+      }
+      for (const active of [
+        timeline.locator('[aria-pressed="true"]'),
+        shell.locator('[aria-current="page"]'),
+      ]) {
+        await active.hover();
+        await expect(active).toHaveCSS('font-weight', '500');
+        await expect(active).toHaveCSS('background-color', selected);
+        await page.mouse.down();
+        await expect(active).toHaveCSS('background-color', `rgba(${ink}, ${dark ? 0.16 : 0.12})`);
+        await page.mouse.move(0, 0);
+        await page.mouse.up();
+      }
+    });
+  }
+
   test(`shares ${material} material across albums, menus and viewer overlays`, async ({ page }) => {
     await mockApi(page);
     await page.goto('/settings/appearance');
@@ -203,14 +271,8 @@ for (const [material, label] of [
     await page.getByRole('option', { name: '深色', exact: true }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
     const navigation = page.getByRole('navigation', { name: '我的图库', exact: true });
-    const expected = await page.locator('[data-slot="shell-surface"]').evaluate((element) => {
-      const style = getComputedStyle(element);
-      return {
-        background: style.backgroundColor,
-        border: style.borderColor,
-        backdrop: style.backdropFilter,
-      };
-    });
+    const bar = page.locator('[data-slot="shell-surface"]');
+    const expected = await panelMaterial(bar);
     const expectMaterial = async (surface: Locator) => {
       await expect(surface).toHaveCSS('background-color', expected.background);
       await expect(surface).toHaveCSS('border-color', expected.border);
@@ -228,9 +290,11 @@ for (const [material, label] of [
     await more.click();
     await expectMaterial(page.getByRole('menu'));
     await page.getByRole('menuitem', { name: '编辑相册', exact: true }).click();
-    await expectMaterial(
-      page.getByRole('dialog', { name: '编辑相册', exact: true }).locator('[data-shell-panel]'),
-    );
+    const shellPanel = page
+      .getByRole('dialog', { name: '编辑相册', exact: true })
+      .locator('[data-shell-panel]');
+    await expectMaterial(shellPanel);
+    await expect(shellPanel).toHaveCSS('box-shadow', /0px 0px 0px 1px/);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await more.click();
@@ -246,6 +310,8 @@ for (const [material, label] of [
     await expect(viewer).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(viewer).toHaveCSS('backdrop-filter', 'none');
     await expectMaterial(viewer.locator('[data-slot="toolbar-surface"]'));
+    await expectMaterial(viewer.getByRole('button', { name: '返回', exact: true }));
+    await expectMaterial(viewer.locator('[data-slot="viewer-counter"]'));
     await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
     await expectMaterial(viewer.getByRole('complementary', { name: '照片信息', exact: true }));
     await viewer.getByRole('button', { name: '加入相册', exact: true }).click();

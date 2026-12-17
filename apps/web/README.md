@@ -13,6 +13,11 @@ to exercise real empty states, delayed loading, progress, retries, alerts, toast
 media errors without the API or worker. Theme, language and material use the
 same browser preferences as DayR. The production route returns 404.
 
+The development-only [navigation playground](http://localhost:1224/dev/navigation)
+compares no shadow, shadows in both themes and dark-only shadows on the same
+bar. Theme selection is shared with DayR; preview interactions stay local.
+Compare the original navigation (A) with custom labels and center icons (B).
+
 The development-only [task card playground](http://localhost:1224/dev/tasks)
 compares nine scan cards (A–I) with shared progress and playback controls.
 D and F morph into dialogs; the others expand within their own column.
@@ -218,12 +223,12 @@ Page headers stay transparent while scrolling; only the floating bars have a
 surface. Appearance settings offer live preview cards for Frosted glass (the
 default, translucent and blurred) and Solid (opaque, without blur). The material
 preference persists on this device and applies consistently to navigation,
-action, timeline and viewer bars through the shared `.glass` surface tokens.
-Dialogs (including album creation/renaming, confirmations and nested album
-pickers), dropdown/select menus, tooltips, album overlay controls, floating error
-panels and the viewer metadata panel share the same `.material-surface` tokens.
+action, timeline and viewer bars, task pills and album overlay controls via `.glass`.
+Dialogs, menus, selects, combobox popups, tooltips, timeline date previews,
+toasts and side panels share the same fill, blur and border via `.material-surface`.
+Morph dialogs add a persistent 1px outer ring; search uses a 2px focus ring.
 Full-screen viewer image backdrops, modal scrims, ordinary content cards and form
-controls retain their purpose-specific appearance.
+controls and inline error cards retain their purpose-specific appearance.
 Preview cards show both materials independently of the active choice.
 
 The photo viewer always uses a local dark theme without changing the app's theme

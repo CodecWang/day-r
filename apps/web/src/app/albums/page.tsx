@@ -167,7 +167,7 @@ export default function AlbumsPage() {
   return (
     <div className="empty-page">
       <PageHeader photoScrim title={t('albums')}>
-        <ActionToolbar className="gap-1" disabled={query.isPending}>
+        <ActionToolbar disabled={query.isPending}>
           {canEdit && <AlbumTitleDialog triggerProps={createShortcut} />}
           <SelectField
             hideLabel

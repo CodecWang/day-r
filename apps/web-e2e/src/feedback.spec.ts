@@ -24,6 +24,31 @@ test('unmatched URLs return a localized 404 with a working library exit', async 
   await expect(page).toHaveURL('/photos');
 });
 
+test('navigation playground compares shadow policies without navigating', async ({ page }) => {
+  if (process.env.CI) await mockApi(page);
+  const response = await page.goto('/dev/navigation');
+  if (process.env.CI) {
+    expect(response?.status()).toBe(404);
+    return;
+  }
+  const preview = page.getByRole('region', { name: '阴影对比' });
+  const bars = preview.locator('fieldset');
+  await expect(bars).toHaveCount(3);
+  for (const theme of ['浅色', '深色']) {
+    await page.getByRole('radio', { name: theme, exact: true }).click();
+    await expect
+      .poll(() =>
+        bars.evaluateAll((elements) =>
+          elements.map((bar) => getComputedStyle(bar).boxShadow.includes('4px 20px -4px')),
+        ),
+      )
+      .toEqual([false, true, theme === '深色']);
+  }
+  await preview.getByRole('button', { name: '相册', exact: true }).first().click();
+  await expect(preview.getByRole('button', { name: '相册', pressed: true })).toHaveCount(3);
+  await expect(page).toHaveURL(/\/dev\/navigation$/);
+});
+
 test('task card playground is only available during development', async ({ page }) => {
   if (process.env.CI) await mockApi(page);
   const response = await page.goto('/dev/tasks');
@@ -80,6 +105,18 @@ test('feedback playground is only available during development', async ({ page }
   ).toBe(0);
   await page.getByRole('button', { name: '重复警告 3 次' }).click();
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(1);
+  const toast = page.locator('[data-sonner-toast]');
+  await expect(toast).toHaveCSS('box-shadow', /0px 1px 3px/);
+  const materialPanel = page.locator('header .material-surface');
+  for (const property of ['background-color', 'border-color', 'backdrop-filter']) {
+    await expect(toast).toHaveCSS(
+      property,
+      await materialPanel.evaluate(
+        (el, key) => getComputedStyle(el).getPropertyValue(key),
+        property,
+      ),
+    );
+  }
   await page.getByRole('button', { name: '全部关闭' }).click();
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
   await page.getByRole('button', { name: '模拟重名' }).click();
