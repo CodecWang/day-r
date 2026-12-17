@@ -294,9 +294,12 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   const deletions: unknown[] = [];
+  const requestsAfterDelete: string[] = [];
   page.on('request', (request) => {
     if (request.method() === 'DELETE' && request.url().endsWith('/photos'))
       deletions.push(request.postDataJSON());
+    if (deletions.length && new URL(request.url()).pathname === '/api/v1/photos/p0000001')
+      requestsAfterDelete.push(request.url());
   });
   await page.goto('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
@@ -336,8 +339,44 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await page.keyboard.press('d');
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button', { name: '移入回收站', exact: true }).click();
-  await expect(viewer).toHaveCount(0);
+  await expect(viewer.locator('[data-viewer-image="p0000002"]')).toBeVisible();
+  await expect(page).toHaveURL(/photo=p0000002/);
   expect(deletions).toEqual([{ photoIds: ['p0000001'] }]);
+  expect(requestsAfterDelete).toEqual([]);
+});
+
+test('trashing photos advances in order, falls back at the end and closes only when empty', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/photos?photo=p0000002');
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  for (const id of ['p0000002', 'p0000003', 'p0000001']) {
+    await expect(page).toHaveURL(new RegExp(`photo=${id}`));
+    await expect(viewer.locator(`[data-viewer-image="${id}"]`)).toBeVisible();
+    await viewer.getByRole('button', { name: '删除', exact: true }).click();
+    await page.getByRole('button', { name: '移入回收站', exact: true }).click();
+  }
+  await expect(viewer).toHaveCount(0);
+  await expect(page).toHaveURL(/\/photos$/);
+});
+
+test('trashing the last loaded photo advances across the page boundary', async ({ page }) => {
+  const pagination = await mockApi(page, (take) => take + 1);
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto('/photos');
+  await expect(page.locator('[data-photo-id="p0000001"]')).toBeAttached();
+  const photoId = (position: number) => `p${String(position).padStart(7, '0')}`;
+  const current = photoId(pagination.pageSize);
+  const following = photoId(pagination.pageSize + 1);
+  await page.goto(`/photos?photo=${current}`);
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer.locator(`[data-viewer-image="${current}"]`)).toBeVisible();
+  await expect(page.locator(`[data-photo-id="${following}"]`)).toHaveCount(0);
+  await viewer.getByRole('button', { name: '删除', exact: true }).click();
+  await page.getByRole('button', { name: '移入回收站', exact: true }).click();
+  await expect(viewer.locator(`[data-viewer-image="${following}"]`)).toBeVisible();
 });
 
 test('viewer action shortcuts ignore modified keys, composition and text editing', async ({
