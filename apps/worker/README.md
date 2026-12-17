@@ -158,6 +158,29 @@ Prisma. A final BullMQ failure also persists a failed task status.
 
 ## Verification
 
+For an offline, read-only comparison of installed profiles, use an authorized
+sample with one immediate subdirectory per distinct person and one primary
+subject per image (JPEG, PNG, WebP or AVIF). Run from the repository root:
+
+```sh
+node apps/worker/scripts/evaluate-faces.ts "$APP_DATA_ROOT" /path/to/sample standard
+node apps/worker/scripts/evaluate-faces.ts "$APP_DATA_ROOT" /path/to/sample buffalo_m
+```
+
+This requires installed weights, not a database or model download. The script
+reports aggregate counts without saving photos, filenames or embeddings.
+`detectedPhotos` counts images with any detection, not verified face recall.
+All detections participate in grouping. Only the largest box per photo is
+scored against the folder label, which can be wrong for group shots.
+`primaryGroups` counts distinct groups for those boxes. Pair precision is
+same-folder pairs among predicted matches; recall is correctly matched pairs
+among same-folder pairs with detections. Undefined ratios are `null`.
+Forward and reverse path order expose sensitivity to incremental matching.
+The default profile is `standard`. Use `light` for INT8. Buffalo_M weights
+are restricted to non-commercial research unless separately licensed.
+Elapsed time covers image processing, not model startup, grouping or database I/O.
+Use a separate labeled holdout before drawing conclusions about accuracy.
+
 ```sh
 pnpm exec nx run-many -t build,typecheck,test,lint -p worker,queue,api,dto,db
 ```

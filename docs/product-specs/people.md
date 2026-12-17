@@ -6,7 +6,7 @@ Face recognition is disabled by default. Self-hosted libraries can group similar
 
 When recognition is off, Explore shows an illustrated prompt linking to Settings > People. Opening settings does not enable recognition.
 
-1. In Settings, select the standard or light profile and explicitly download the models or verify local files. Initial activation indexes existing photos. Scans and uploads trigger incremental recognition while enabled. Review each run in the [task center](task-center.md) or task bar. Photos without faces count as processed. Failed photos can be retried.
+1. In Settings > AI models, select Standard, Light or Buffalo_M and explicitly download the models or verify local files. Initial activation indexes existing photos. Scans and uploads trigger incremental recognition while enabled. Review each run in the [task center](task-center.md) or task bar. Photos without faces count as processed. Failed photos can be retried.
 2. Explore previews up to eight people in a single horizontal row, named people first. Each portrait has an album-style name and distinct photo count. More appears over the portrait on hover or keyboard focus and stays visible on touch and narrow screens. View all expands a searchable grid with separate groups for unnamed people appearing once and hidden people. Visible person cards, photo details and suggestions open `/people/:personId`. More offers naming, cover selection, correction, merging and hiding, not permanent deletion. Multiple file copies of one photo count once.
 3. Name or rename a person, pick a cover from their faces, merge into another person, or move one or more misclassified faces to an existing or new person. Merging preserves the destination's name and cover and redirects old IDs. Hiding a person is reversible and does not hide photos. If a cover photo is removed, another available face becomes the cover.
 4. Photo details show visible people. [Search](search.md) matches names directly. Avatars and IDs distinguish people with identical names. Selecting multiple people matches any of them, while date, tag and other filters still apply. An unavailable person must not turn a restricted query into an unrestricted one.
@@ -14,13 +14,15 @@ When recognition is off, Explore shows an illustrated prompt linking to Settings
 
 ## Deployment and offline installation
 
-Back up MySQL before upgrading. For an existing database, check the collation of `Photo.photoId` against the [database instructions](../../libs/db/README.md), apply the [additive SQL](../../libs/db/prisma/changes/add-people.sql) once, regenerate the Prisma client and update API, worker and web together. Do not reset an existing library. Keep the existing MySQL, Redis, worker and [shared paths](../storage.md). Persist `APP_DATA_ROOT/models/`.
+Back up MySQL before upgrading. Follow the [database instructions](../../libs/db/README.md) to add the Buffalo_M installation flag, regenerate the Prisma client and update API, worker and web together. Persist `APP_DATA_ROOT/models/`.
 
-Only an explicit download contacts the pinned [OpenCV Zoo revision](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models). For an air-gapped deployment, obtain the actual ONNX files, not Git LFS pointers, on another machine. Copy the detector and chosen recognizer directly into the worker's `APP_DATA_ROOT/models/`, then verify locally.
+Only explicit downloads contact the pinned [OpenCV Zoo revision](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models) or [InsightFace v0.7](https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_m.zip). The [InsightFace pretrained weights](https://github.com/deepinsight/insightface/tree/master/model_zoo) are for non-commercial research only unless separately licensed. The worker downloads the 276 MB archive but installs only the two files below. For offline setup, copy the two extracted ONNX files for your profile directly into the worker's `APP_DATA_ROOT/models/`, then verify locally.
 
 | Profile | Filename | Bytes | Upstream directory license |
 | --- | --- | ---: | --- |
-| Both | `face_detection_yunet_2023mar.onnx` | 232589 | [MIT](https://github.com/opencv/opencv_zoo/blob/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/LICENSE) |
+| Standard / Light | `face_detection_yunet_2023mar.onnx` | 232589 | [MIT](https://github.com/opencv/opencv_zoo/blob/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/LICENSE) |
+| Buffalo_M | `det_2.5g.onnx` | 3292009 | Non-commercial research |
+| Buffalo_M | `w600k_r50.onnx` | 174383860 | Non-commercial research |
 | Standard | `face_recognition_sface_2021dec.onnx` | 38696353 | [Apache-2.0](https://github.com/opencv/opencv_zoo/blob/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface/LICENSE) |
 | Light | `face_recognition_sface_2021dec_int8.onnx` | 9896933 | Apache-2.0 |
 
@@ -28,7 +30,7 @@ See the [manifest](../../apps/worker/src/face-engine-models.ts) for sizes, SHA-2
 
 ## Data and design decisions
 
-The [local worker](../architecture/decisions/0003-local-face-index.md) uses Sharp for orientation, YuNet for boxes and five landmarks, and SFace for normalized 128-dimensional embeddings. It compares up to three high-confidence samples per person using cosine similarity. It keeps ambiguous matches, low-confidence faces and duplicate appearances in one photo separate. Automatic processing does not override manual assignments.
+The [local worker](../architecture/decisions/0003-local-face-index.md) uses Sharp for orientation and five landmarks for alignment. Standard and Light use YuNet and SFace (128 dimensions); Buffalo_M uses SCRFD-2.5GF and ResNet50 (512 dimensions). Compare normalized embeddings against up to six diverse references per person. Weak detections may match but cannot seed references. Keep ambiguous matches and duplicate appearances in one photo separate. Automatic processing does not override manual assignments.
 
 | Table | Role |
 | --- | --- |
@@ -39,7 +41,7 @@ The [local worker](../architecture/decisions/0003-local-face-index.md) uses Shar
 | `FaceScan` | Per-photo, per-profile progress including negative results and failures. Keeps incremental work distinct from task history. |
 | `QueueTask` | Existing shared task records. `face-recognition` uses the existing type and status columns, not a separate history table. |
 
-The detector is shared. Profile changes reuse boxes, landmarks and negative detections while rebuilding embeddings. Old results remain available until the switch succeeds. Failures retain the old index for retry. Switching does not reassign curated people.
+Standard and Light reuse boxes, landmarks and negative detections while rebuilding embeddings. Switching to or from Buffalo_M requires manually clearing face data first, even after disabling recognition. This permanently removes names, covers and corrections. The next activation detects and groups photos from scratch. Selecting a profile never clears data.
 
 The separate BullMQ queue has global concurrency one. ONNX Runtime uses one thread per intra- and inter-operation pool. Import completion wakes the scanner; periodic reconciliation recovers missing work. The database persists progress across restarts. Avatars crop existing thumbnails in the browser rather than generating additional files.
 

@@ -11,7 +11,8 @@ chosen covers to survive model changes.
 ## Decision
 
 Run YuNet and SFace through the Node CPU runtime on a separate BullMQ queue.
-Use one shared detector across both recognition profiles. Keep stable people
+Standard and Light share YuNet. Optional Buffalo_M runs SCRFD and ResNet50
+in the same worker for licensed research use. Keep stable people
 and face assignments in MySQL, separate from replaceable model embeddings.
 Use local search over names and IDs, not query-time inference.
 
@@ -25,8 +26,9 @@ database adds deployment requirements before their benefits are measured.
 
 Deployments must protect biometric data and provide compatible CPU binaries.
 Comparisons grow with the number of distinct people. Switching recognizers
-temporarily requires space for two embedding sets. A new detector would need
-a separate migration for existing face coordinates and corrections.
+within the YuNet family temporarily requires space for two embedding sets.
+Switching detector families requires explicit manual clearing instead of
+transferring incompatible face coordinates and corrections.
 See the [product spec](../../product-specs/people.md) for user flows and offline installation.
 
 ## Verification and limits

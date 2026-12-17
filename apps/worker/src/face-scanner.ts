@@ -15,23 +15,28 @@ import {
 } from '@day-r/db';
 import { resolveStorageDirectory, type StorageConfig } from '@day-r/queue';
 
+import type { FaceProfile } from './face-engine-models.ts';
 import type { DetectedFace } from './face-engine.ts';
 import { FaceGroups } from './face-groups.ts';
 import { hashFile, type WorkerLogger } from './image.ts';
 
 const id = () => randomBytes(6).toString('base64url');
 const points = z.array(z.number()).length(10);
-const modelName = z.enum(['standard', 'light']);
+const modelName = z.enum(['standard', 'light', 'buffalo_m']);
 
-async function loadGroups(db: PrismaClient, model: string, visible: Prisma.PhotoWhereInput) {
-  const groups = new FaceGroups();
+async function loadGroups(db: PrismaClient, model: FaceProfile, visible: Prisma.PhotoWhereInput) {
+  const groups = new FaceGroups(model);
   let cursor = '';
   for (;;) {
     const page = await db.faceEmbedding.findMany({
       where: {
         model,
         faceId: { gt: cursor },
-        Face: { Person: { indexId: libraryId() }, quality: { gte: 0.9 }, Photo: visible },
+        Face: {
+          Person: { indexId: libraryId() },
+          quality: { gte: groups.referenceQuality },
+          Photo: visible,
+        },
       },
       select: { faceId: true, vector: true, Face: { select: { personId: true, quality: true } } },
       orderBy: { faceId: 'asc' },
@@ -107,7 +112,7 @@ export function createFaceScanner(
         const shared = await db.faceIndex.findFirst({
           where: {
             id: { not: indexId },
-            OR: [{ enabled: true }, { standard: true }, { light: true }],
+            OR: [{ enabled: true }, { standard: true }, { light: true }, { buffalo_m: true }],
           },
           select: { id: true },
         });
@@ -119,6 +124,7 @@ export function createFaceScanner(
             busy: false,
             standard: false,
             light: false,
+            buffalo_m: false,
           },
         });
         return;
@@ -193,7 +199,7 @@ export function createFaceScanner(
             }));
             let faces: DetectedFace[] | undefined;
             if (switching && !existing.length) {
-              // Both profiles use the same detector, including its negative results.
+              // Only the two YuNet profiles can switch without a reset.
               faces = [];
             } else {
               try {
@@ -224,12 +230,13 @@ export function createFaceScanner(
               for (const [i, { vector, ...box }] of (detected ?? []).entries()) {
                 const faceId = existing[i]?.faceId ?? id();
                 if (!existing[i]) {
-                  const match = box.quality >= 0.9 ? index?.match(vector, occupied) : undefined;
+                  const sample = { vector, quality: box.quality };
+                  const match = index?.match(sample, occupied);
                   const personId = match ?? id();
                   if (!match) await tx.person.create({ data: { indexId, personId } });
                   await tx.face.create({ data: { ...box, faceId, personId, photoId } });
                   occupied.add(personId);
-                  if (box.quality >= 0.9) index?.add(personId, { vector, quality: box.quality });
+                  index?.add(personId, sample);
                 }
                 const bytes = new Uint8Array(Float32Array.from(vector).buffer);
                 await tx.faceEmbedding.upsert({

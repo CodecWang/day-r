@@ -23,7 +23,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui
 import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useFaceAction, useFaceSettings } from '@/hooks/use-people';
-import type { FaceModel, FaceSettings } from '@day-r/dto';
+import { faceModelSchema, requiresFaceReset, type FaceModel, type FaceSettings } from '@day-r/dto';
 
 function ModelControls({ settings }: { settings: FaceSettings }) {
   const { systemAdmin } = useSession().user;
@@ -34,6 +34,7 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
   const mutation = useFaceAction();
   const installed = settings.installed.includes(model);
   const busy = settings.busy || mutation.isPending;
+  const resetRequired = requiresFaceReset(settings.active, model);
   const pending = mutation.isPending ? mutation.variables : undefined;
   const enable = (download: boolean) => mutation.mutate({ action: 'enable', model, download });
   return (
@@ -45,14 +46,15 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
           <ToggleGroup
             type="single"
             variant="outline"
-            className="justify-start"
+            className="max-w-full flex-wrap justify-start"
             value={model}
             aria-label={t('model')}
             onValueChange={(value) => {
-              if (value === 'standard' || value === 'light') setModel(value);
+              const choice = faceModelSchema.safeParse(value);
+              if (choice.success) setModel(choice.data);
             }}
           >
-            {(['standard', 'light'] as const).map((choice) => (
+            {(['buffalo_m', 'standard', 'light'] as const).map((choice) => (
               <ToggleGroupItem key={choice} value={choice}>
                 {t(choice)}
               </ToggleGroupItem>
@@ -62,19 +64,29 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
             {t(installed ? 'installed' : 'missing')} · {t('platform')}
           </FieldDescription>
           <FieldDescription>
-            {t('source')}: OpenCV Zoo @ 48b10fa · YuNet 2023mar (MIT) + SFace 2021dec (Apache-2.0)
+            {t('source')}:{' '}
+            {model === 'buffalo_m'
+              ? 'InsightFace v0.7 · Buffalo_M (SCRFD-2.5GF + ResNet50)'
+              : 'OpenCV Zoo @ 48b10fa · YuNet 2023mar (MIT) + SFace 2021dec (Apache-2.0)'}
           </FieldDescription>
+          {model === 'buffalo_m' && <FieldDescription>{t('researchOnly')}</FieldDescription>}
           <FieldDescription>{t('offline')}</FieldDescription>
           <ul className="list-inside list-disc text-sm wrap-anywhere">
-            <li>face_detection_yunet_2023mar.onnx · 233 KB</li>
             <li>
-              {model === 'standard'
-                ? 'face_recognition_sface_2021dec.onnx · 38.7 MB'
-                : 'face_recognition_sface_2021dec_int8.onnx · 9.9 MB'}
+              {model === 'buffalo_m'
+                ? 'det_2.5g.onnx · 3.3 MB'
+                : 'face_detection_yunet_2023mar.onnx · 233 KB'}
+            </li>
+            <li>
+              {model === 'buffalo_m'
+                ? 'w600k_r50.onnx · 174.4 MB'
+                : model === 'standard'
+                  ? 'face_recognition_sface_2021dec.onnx · 38.7 MB'
+                  : 'face_recognition_sface_2021dec_int8.onnx · 9.9 MB'}
             </li>
           </ul>
           {settings.active && settings.active !== model && (
-            <FieldDescription>{t('rebuild')}</FieldDescription>
+            <FieldDescription>{t(resetRequired ? 'resetRequired' : 'rebuild')}</FieldDescription>
           )}
         </Field>
       </FieldGroup>
@@ -82,7 +94,7 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
         <ActionButton
           className="rounded-full"
           busy={pending?.action === 'enable' && !pending.download}
-          disabled={busy}
+          disabled={busy || resetRequired}
           onClick={() => enable(false)}
         >
           {t(installed ? 'enable' : 'verify')}
@@ -92,7 +104,7 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
             busy={pending?.action === 'enable' && pending.download}
             className="rounded-full"
             variant="outline"
-            disabled={busy}
+            disabled={busy || resetRequired}
             onClick={() => enable(true)}
           >
             {t('download')}

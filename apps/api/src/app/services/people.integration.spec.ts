@@ -177,7 +177,23 @@ it.skipIf(!url)(
         );
         expect(await search([a])).toBe(0);
         expect(await service.forPhoto(photos[0])).toEqual([]);
+        const buffalo = { action: 'enable', model: 'buffalo_m', download: false } as const;
+        await expect(service.configure(buffalo)).rejects.toThrow('Clear face data');
+        expect(await service.settings()).toMatchObject({ enabled: false, active: 'standard' });
+        await service.configure({ ...buffalo, model: 'light' });
         await service.configure({ action: 'clear' });
+        await service.configure(buffalo);
+        await db.faceIndex.update({
+          where: { id: 1 },
+          data: { active: 'buffalo_m', buffalo_m: true, busy: false },
+        });
+        await expect(service.configure({ ...buffalo, model: 'light' })).rejects.toThrow(
+          'Clear face data',
+        );
+        expect(await service.settings()).toMatchObject({
+          enabled: true,
+          installed: expect.arrayContaining(['buffalo_m']),
+        });
         expect(await db.face.count({ where: { Photo: { libraryId: 1 } } })).toBe(0);
         expect(await db.photo.count({ where: { libraryId: 1 } })).toBe(2);
         await withLibrary(other.id, async () => {

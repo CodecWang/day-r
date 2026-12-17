@@ -1,7 +1,7 @@
 import type { InferenceSession } from 'onnxruntime-node';
 import sharp, { type Sharp } from 'sharp';
 
-import { loadModel } from './face-engine-models.ts';
+import { loadFaceModels, type FaceProfile } from './face-engine-models.ts';
 
 export { uninstallFaceModels } from './face-engine-models.ts';
 
@@ -59,14 +59,56 @@ function decode(outputs: InferenceSession.ReturnType, width: number, height: num
     }
   }
 
+  return suppress(candidates, 0.3);
+}
+
+function suppress(candidates: Box[], threshold: number) {
   const kept: Box[] = [];
   for (const face of candidates.sort((a, b) => b.quality - a.quality)) {
-    if (!kept.some((other) => overlap(face, other) > 0.3)) kept.push(face);
+    if (!kept.some((other) => overlap(face, other) > threshold)) kept.push(face);
   }
   return kept;
 }
 
-// SFace's five target points, in YuNet order. Fit a similarity transform
+// SCRFD uses two anchors at each grid point. Outputs are grouped by score, box and landmarks.
+export function decodeScrfd(outputs: readonly Float32Array[], width: number, height: number) {
+  const candidates: Box[] = [];
+  for (const [level, stride] of [8, 16, 32].entries()) {
+    const grid = side / stride;
+    const scores = outputs[level];
+    const boxes = outputs[level + 3];
+    const points = outputs[level + 6];
+    if (
+      scores.length !== grid * grid * 2 ||
+      boxes.length !== scores.length * 4 ||
+      points.length !== scores.length * 10
+    )
+      throw new Error('Invalid SCRFD output shape');
+    for (let i = 0; i < scores.length; i++) {
+      const quality = scores[i];
+      if (quality < 0.5) continue;
+      const cell = Math.floor(i / 2);
+      const col = cell % grid;
+      const row = Math.floor(cell / grid);
+      const x = clamp(((col - boxes[4 * i]) * stride) / width);
+      const y = clamp(((row - boxes[4 * i + 1]) * stride) / height);
+      const w = clamp(((col + boxes[4 * i + 2]) * stride) / width) - x;
+      const h = clamp(((row + boxes[4 * i + 3]) * stride) / height) - y;
+      if (w <= 0 || h <= 0) continue;
+      const landmarks = [];
+      for (let k = 10 * i; k < 10 * i + 10; k += 2) {
+        landmarks.push(
+          clamp(((col + points[k]) * stride) / width),
+          clamp(((row + points[k + 1]) * stride) / height),
+        );
+      }
+      candidates.push({ x, y, width: w, height: h, landmarks, quality });
+    }
+  }
+  return suppress(candidates, 0.4);
+}
+
+// Both recognizers use the same five-point template. Fit a similarity transform
 // from original pixels to target, then sample its inverse at each output pixel.
 const template = [
   [38.2946, 51.6963],
@@ -119,13 +161,9 @@ function align(rgb: Buffer, width: number, height: number, landmarks: number[]) 
   return input;
 }
 
-export async function openFaceEngine(
-  dataRoot: string,
-  model: 'standard' | 'light',
-  download: boolean,
-) {
-  const yunet = await loadModel(dataRoot, 'detector', download);
-  const sface = await loadModel(dataRoot, model, download);
+export async function openFaceEngine(dataRoot: string, model: FaceProfile, download: boolean) {
+  const { detection, recognition } = await loadFaceModels(dataRoot, model, download);
+  const buffalo = model === 'buffalo_m';
   // The native runtime reads this once at initialization, before any sessions exist.
   process.env['ORT_DISABLE_TELEMETRY'] = '1';
   const ort = await import('onnxruntime-node');
@@ -135,50 +173,64 @@ export async function openFaceEngine(
     interOpNumThreads: 1,
     logSeverityLevel: 3,
   };
-  const detector = await ort.InferenceSession.create(yunet.data, options);
+  const detector = await ort.InferenceSession.create(detection.data, options);
   const sessions = [detector];
   async function close() {
     await Promise.all(sessions.splice(0).map((session) => session.release()));
   }
   try {
-    const recognizer = await ort.InferenceSession.create(sface.data, options);
+    const recognizer = await ort.InferenceSession.create(recognition.data, options);
     sessions.push(recognizer);
-    const locate = (data: Float32Array) =>
-      detector.run({ input: new ort.Tensor('float32', data, [1, 3, side, side]) });
-    async function embed(data: Float32Array) {
-      const output = await recognizer.run({
-        data: new ort.Tensor('float32', data, [1, 3, crop, crop]),
+    async function locate(data: Float32Array, width: number, height: number) {
+      const outputs = await detector.run({
+        [detector.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, side, side]),
       });
-      const values = output.fc1.data as Float32Array;
+      return buffalo
+        ? decodeScrfd(
+            detector.outputNames.map((name) => outputs[name].data as Float32Array),
+            width,
+            height,
+          )
+        : decode(outputs, width, height);
+    }
+    async function embed(data: Float32Array) {
+      if (buffalo) for (let i = 0; i < data.length; i++) data[i] = (data[i] - 127.5) / 127.5;
+      const output = await recognizer.run({
+        [recognizer.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, crop, crop]),
+      });
+      const values = output[recognizer.outputNames[0]].data as Float32Array;
       const norm = Math.hypot(...values);
-      if (values.length !== 128 || !Number.isFinite(norm) || norm === 0) {
-        throw new Error('Invalid SFace embedding');
+      if (values.length !== (buffalo ? 512 : 128) || !Number.isFinite(norm) || norm === 0) {
+        throw new Error(`Invalid ${model} embedding`);
       }
       return values.map((value) => value / norm);
     }
 
-    decode(await locate(new Float32Array(3 * side * side)), side, side);
+    await locate(new Float32Array(3 * side * side), side, side);
     await embed(new Float32Array(3 * crop * crop));
-    await yunet.install?.();
-    await sface.install?.();
+    await detection.install?.();
+    await recognition.install?.();
 
     async function findBoxes(photo: Sharp) {
       const { data, info } = await photo
         .resize(side, side, { fit: 'inside' })
         .raw()
         .toBuffer({ resolveWithObject: true });
-      // YuNet takes BGR planes with zero padding on the bottom and right.
+      // Pad in pixel space: YuNet expects BGR, SCRFD normalized RGB.
       const input = new Float32Array(3 * side * side);
+      if (buffalo) input.fill(-127.5 / 128);
       for (let y = 0; y < info.height; y++) {
         for (let x = 0; x < info.width; x++) {
           const source = (y * info.width + x) * 3;
           const index = y * side + x;
-          input[index] = data[source + 2];
-          input[index + side * side] = data[source + 1];
-          input[index + 2 * side * side] = data[source];
+          for (let channel = 0; channel < 3; channel++) {
+            input[index + channel * side * side] = buffalo
+              ? (data[source + channel] - 127.5) / 128
+              : data[source + 2 - channel];
+          }
         }
       }
-      return decode(await locate(input), info.width, info.height);
+      return locate(input, info.width, info.height);
     }
 
     async function detect(filePath: string, existing?: Box[]): Promise<DetectedFace[]> {
