@@ -200,6 +200,7 @@ test('manages content sources with bounded browsing, individual scans and remova
   }
   await expect(all).toBeEnabled();
   await page.getByRole('link', { name: '任务中心', exact: true }).click();
+  await expect(page.getByRole('button', { name: '开始扫描', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '索引照片', exact: true }).click();
   await expect(page.getByRole('link', { name: /索引照片 · task0001 · 已完成/ })).toBeVisible();
   await page.getByRole('link', { name: '内容源', exact: true }).click();

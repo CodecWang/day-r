@@ -50,6 +50,11 @@
     pointer-events: none;
   }
 
+  .navigation {
+    width: min(18%, 280px);
+    pointer-events: none;
+  }
+
   @media (hover: hover) and (pointer: fine) {
     .canvas:has(.header[data-idle='true']):not(:has(.header:hover)):not(
         :has(.header :focus-visible)
@@ -60,9 +65,15 @@
       --viewer-chrome-easing: ease-in-out;
     }
 
+    /* Keep the glass filter on the icon so the hit area spans the positioned rail. */
+    .canvas[data-zoomed='false'] .navigation button:enabled::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+
     .navigation:not(:hover) button {
       opacity: 0;
-      pointer-events: none;
     }
   }
 

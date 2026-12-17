@@ -33,6 +33,9 @@ export function photoSearchKey(item: RecentPhotoSearch) {
 type Preferences = GalleryPreferences & {
   sessionOwner: string | null;
   singleKeyShortcuts: boolean;
+  immersiveBrowsing: boolean;
+  showPhotoTimeline: boolean;
+  showDateGrouping: boolean;
   previousArrangement: Exclude<GalleryPreferences['arrangement'], 'square'>;
   language: AppLocale;
   material: 'glass' | 'solid';
@@ -73,6 +76,9 @@ export const useAppStore = create<State>()(
     (set) => ({
       sessionOwner: null,
       singleKeyShortcuts: true,
+      immersiveBrowsing: true,
+      showPhotoTimeline: true,
+      showDateGrouping: true,
       previousArrangement: 'rows',
       language: defaultLocale,
       material: 'glass',
@@ -162,6 +168,9 @@ export const useAppStore = create<State>()(
       partialize: ({
         sessionOwner,
         singleKeyShortcuts,
+        immersiveBrowsing,
+        showPhotoTimeline,
+        showDateGrouping,
         previousArrangement,
         language,
         material,
@@ -179,6 +188,9 @@ export const useAppStore = create<State>()(
       }) => ({
         sessionOwner,
         singleKeyShortcuts,
+        immersiveBrowsing,
+        showPhotoTimeline,
+        showDateGrouping,
         previousArrangement,
         language,
         material,

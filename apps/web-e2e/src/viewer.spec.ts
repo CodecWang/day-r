@@ -18,11 +18,11 @@ test.describe('preview zoom', () => {
     await expect(image).toHaveCSS('width', '1440px');
     await expect(image).toHaveCSS('height', '960px');
     await expect.poll(async () => (await image.boundingBox())?.x).toBe(-560);
-    await page.mouse.move(160, 240);
+    await page.mouse.move(270, 180);
     await page.mouse.down();
-    await page.mouse.move(220, 290, { steps: 5 });
+    await page.mouse.move(310, 230, { steps: 5 });
     await page.mouse.up();
-    await expect.poll(async () => (await image.boundingBox())?.x).toBe(-500);
+    await expect.poll(async () => (await image.boundingBox())?.x).toBe(-520);
     await page.keyboard.press('z');
     await expect(image).toHaveCSS('width', '320px');
     await page.keyboard.press('z');
@@ -31,6 +31,29 @@ test.describe('preview zoom', () => {
     await expect(second).toBeVisible();
     await expect(second).toHaveCSS('width', '320px');
   });
+});
+
+test('viewer click zones shrink with the preview and stop growing on wide screens', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const next = page.getByRole('button', { name: '下一张', exact: true });
+  await expect(next).toBeEnabled();
+  await page.mouse.click(240, 200);
+  await expect(page).toHaveURL(/photo=p0000001/);
+  await page.mouse.click(270, 200);
+  await expect(page).toHaveURL(/photo=p0000002/);
+  await page.setViewportSize({ width: 1920, height: 800 });
+  const previous = page.getByRole('button', { name: '上一张', exact: true });
+  await page.mouse.move(281, 300);
+  await expect(previous).toHaveCSS('opacity', '0');
+  await page.mouse.move(279, 300);
+  await expect(previous).toHaveCSS('opacity', '1');
+  await page.mouse.click(279, 300);
+  await expect(page).toHaveURL(/photo=p0000001/);
 });
 
 test('viewer F toggles native fullscreen including nested panels and releases it on close', async ({
@@ -129,11 +152,12 @@ for (const [theme, material] of [
     await page.mouse.move(640, 400);
     await expect(previous).toHaveCount(0);
     await expect(next).toHaveCSS('opacity', '0');
-    await page.mouse.move(1151, 400);
+    await page.mouse.move(1048, 400);
     await expect(next).toHaveCSS('opacity', '0');
-    await page.mouse.move(1153, 400);
+    await page.mouse.move(1051, 400);
     await expect(next).toHaveCSS('opacity', '1');
-    await next.click();
+    await expect(page).toHaveURL(/photo=p0000001/);
+    await page.mouse.click(1051, 400);
     await expect(page).toHaveURL(/photo=p0000002/);
     await page.mouse.move(640, 400);
     await expect(next).toHaveCSS('opacity', '0');
@@ -316,9 +340,9 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await page.keyboard.up('i');
   await expect(viewer.locator('[data-slot="viewer-stage"]')).toHaveCSS('width', '960px');
   const next = viewer.getByRole('button', { name: '下一张', exact: true });
-  await page.mouse.move(831, 400);
+  await page.mouse.move(786, 400);
   await expect(next).toHaveCSS('opacity', '0');
-  await page.mouse.move(833, 400);
+  await page.mouse.move(789, 400);
   await expect(next).toHaveCSS('opacity', '1');
   await page.keyboard.press('i');
   await expect(details).toHaveCount(0);

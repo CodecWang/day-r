@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ChevronRight,
   CircleAlert,
   CircleCheck,
   CircleX,
@@ -10,19 +11,19 @@ import {
 } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { needsAcknowledgement, taskLabels } from '@/lib/task-state';
+import { useButtonShortcut } from '@/hooks/use-shortcut';
+import { isTaskActive, needsAcknowledgement, taskLabels, taskPercentage } from '@/lib/task-state';
 import { cn } from '@/lib/utils';
 import type { TaskDto } from '@day-r/dto';
 
 import { EmptyState, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
-import { TaskSummary, useTaskActivity } from './tasks';
+import { TaskStatus, useTaskActivity } from './tasks';
 import { Button } from './ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import {
   Dialog,
   DialogClose,
@@ -34,31 +35,75 @@ import {
 } from './ui/dialog';
 import { morphTransition, TaskAnchorContext } from './ui/morph-origin';
 
-function TaskLinkCard({ task }: { task: TaskDto }) {
+function TaskPreview({ task }: { task: TaskDto }) {
   const t = useTranslations();
+  const format = useFormatter();
+  const active = isTaskActive(task);
+  const percentage = active ? taskPercentage(task) : null;
+  const progress =
+    task.status !== 'running'
+      ? null
+      : task.phase === 'discovering'
+        ? t('taskDiscovering')
+        : task.phase === 'reconciling'
+          ? t('taskReconciling')
+          : percentage === null
+            ? t('taskPreparing')
+            : format.number(percentage / 100, { style: 'percent' });
+
   return (
-    <Card className="relative gap-3 py-4">
-      <CardHeader className="px-4">
-        <CardTitle>
-          <DialogClose asChild>
-            <Link
-              href={`/settings/tasks/${task.taskId}`}
-              className="wrap-break-word after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring"
-            >
-              {t(taskLabels[task.type])} · {task.taskId}
-            </Link>
-          </DialogClose>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="px-4">
-        <TaskSummary task={task} />
-      </CardContent>
-    </Card>
+    <li className="min-w-0">
+      <DialogClose asChild>
+        <Link
+          href={`/settings/tasks/${task.taskId}`}
+          className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          <span className="flex min-w-0 flex-col">
+            <span className="text-sm font-medium wrap-anywhere">{t(taskLabels[task.type])}</span>
+            <span className="truncate text-xs text-muted-foreground" title={task.taskId}>
+              {task.taskId}
+            </span>
+          </span>
+          <span className="flex max-w-28 flex-col items-end text-right">
+            <TaskStatus status={task.status} compact />
+            {progress && (
+              <span className="text-xs text-muted-foreground tabular-nums">{progress}</span>
+            )}
+          </span>
+          <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+        </Link>
+      </DialogClose>
+      {active && (
+        <progress
+          className="sr-only"
+          aria-label={t('processed')}
+          value={percentage ?? undefined}
+          max={100}
+        />
+      )}
+    </li>
+  );
+}
+
+function TaskPreviewGroup({ title, tasks }: { title: string; tasks: TaskDto[] }) {
+  const id = useId();
+  return (
+    <section className="flex min-w-0 flex-col gap-1.5" aria-labelledby={id}>
+      <h3 id={id} className="text-sm font-medium text-muted-foreground">
+        {title}
+      </h3>
+      <ul className="rounded-xl border p-0.5">
+        {tasks.map((task) => (
+          <TaskPreview key={task.taskId} task={task} />
+        ))}
+      </ul>
+    </section>
   );
 }
 
 export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClose: () => void }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const shortcut = useButtonShortcut('global', 'j');
   const t = useTranslations();
   const activity = useTaskActivity();
   // The activity API returns oldest first, including the database ID tie-breaker.
@@ -77,17 +122,20 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const issues = results.filter(needsAcknowledgement);
   const { acknowledgeTasks } = activity;
-  const status = activity.isError
-    ? 'error'
-    : results.some((task) => task.status === 'failed')
-      ? 'failed'
-      : results.some((task) => task.status === 'partial')
-        ? 'partial'
-        : tasks.length
-          ? 'running'
-          : results.some((task) => task.status === 'cancelled')
-            ? 'cancelled'
-            : 'completed';
+  const groups = (['failed', 'partial', 'running', 'cancelled', 'completed'] as const)
+    .map((status) => ({
+      status,
+      count:
+        status === 'running'
+          ? tasks.length
+          : results.filter((task) => task.status === status).length,
+    }))
+    .filter(({ count }) => count > 0);
+  const primary = groups[0];
+  const status = activity.isError ? 'error' : (primary?.status ?? 'completed');
+  const label = activity.isError
+    ? t('taskStatusUnavailable')
+    : groups.map(({ status, count }) => t('taskBarSummary', { status, count })).join(' · ');
   const Icon = {
     error: CircleAlert,
     failed: CircleX,
@@ -152,14 +200,8 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
           >
             <DialogTrigger asChild>
               <IconButton
-                label={
-                  activity.isError
-                    ? t('taskStatusUnavailable')
-                    : t('taskBarSummary', {
-                        active: tasks.length,
-                        unread: activity.notifications.length,
-                      })
-                }
+                {...shortcut}
+                label={label || t('taskActivity')}
                 className="sm:w-auto sm:gap-2 sm:px-3"
               >
                 <Icon
@@ -170,9 +212,9 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
                     (status === 'failed' || status === 'error') && 'text-destructive',
                   )}
                 />
-                {!activity.isError && (
+                {!activity.isError && primary && (
                   <span aria-hidden="true" className="hidden text-xs tabular-nums sm:inline">
-                    {tasks.length + results.length}
+                    {issues.length > 0 ? issues.length : primary.count}
                   </span>
                 )}
               </IconButton>
@@ -206,32 +248,27 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
           {activity.isSuccess && tasks.length === 0 && results.length === 0 && (
             <EmptyState icon={ListChecks} title={t('noActiveTasks')} />
           )}
-          {tasks.length > 0 && <h3 className="text-sm font-medium">{t('activeTasks')}</h3>}
-          {tasks.map((task) => (
-            <TaskLinkCard key={task.taskId} task={task} />
-          ))}
-          {results.length > 0 && <h3 className="text-sm font-medium">{t('taskResults')}</h3>}
-          {results.map((task) => (
-            <TaskLinkCard key={task.taskId} task={task} />
-          ))}
-          {issues.length > 0 && (
+          {tasks.length > 0 && <TaskPreviewGroup title={t('activeTasks')} tasks={tasks} />}
+          {results.length > 0 && <TaskPreviewGroup title={t('taskResults')} tasks={results} />}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {issues.length > 0 && (
+              <DialogClose asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="rounded-full"
+                  onClick={() => acknowledgeTasks(issues.map((task) => task.taskId))}
+                >
+                  {t('readTaskIssues', { count: issues.length })}
+                </Button>
+              </DialogClose>
+            )}
             <DialogClose asChild>
-              <Button
-                variant="outline"
-                className="rounded-full"
-                onClick={() => {
-                  acknowledgeTasks(issues.map((task) => task.taskId));
-                }}
-              >
-                {t('readTaskIssues', { count: issues.length })}
+              <Button asChild size="sm" className="rounded-full">
+                <Link href="/settings/tasks">{t('viewTaskCenter')}</Link>
               </Button>
             </DialogClose>
-          )}
-          <DialogClose asChild>
-            <Button asChild variant="outline" className="rounded-full">
-              <Link href="/settings/tasks">{t('viewTaskCenter')}</Link>
-            </Button>
-          </DialogClose>
+          </div>
         </DialogContent>
       </Dialog>
     </TaskAnchorContext>

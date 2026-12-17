@@ -3,6 +3,56 @@ import { expect, test, type Locator } from '@playwright/test';
 import { loadAllPhotoPages } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
+test('photo browsing preferences persist without disabling date grouping shortcuts', async ({
+  page,
+}) => {
+  await mockApi(page, 40);
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.goto('/settings/appearance');
+  const browsing = page.getByRole('region', { name: '照片浏览' });
+  const timeline = browsing.getByRole('switch', { name: '显示时间轴' });
+  for (const name of ['沉浸式浏览', '显示时间轴', '显示日期分组栏']) {
+    const toggle = browsing.getByRole('switch', { name, exact: true });
+    await expect(toggle).toBeChecked();
+    await toggle.click();
+  }
+  await page.reload();
+  await expect(browsing.getByRole('switch', { checked: false })).toHaveCount(3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  const requests: string[] = [];
+  await page.route('**/photos/timeline?**', (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({ json: [{ month: '2026-01', offset: 0 }] });
+  });
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.mouse.move(640, 320);
+  await page.goto('/photos');
+  await expect(page.locator('[data-photo-id]').first()).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
+    .toBeGreaterThan(150);
+  await page.evaluate(() => window.scrollTo(0, 120));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(120);
+  await expect(page.locator('main header')).toHaveCSS('pointer-events', 'auto');
+  await expect(page.locator('[data-slot="shell-dock"]')).toHaveCSS('pointer-events', 'auto');
+  await expect(page.getByRole('group', { name: '时间分组' })).toHaveCount(0);
+  await page.keyboard.press('m');
+  await expect(page.getByRole('heading', { name: '2026年1月' })).toBeVisible();
+  await page.keyboard.press('s');
+  await expect(page.getByRole('combobox', { name: '时间分组' })).toHaveText('月');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-slot="photo-timeline"]')).toHaveCount(0);
+  expect(requests).toEqual([]);
+
+  await page.goto('/settings/appearance');
+  await timeline.click();
+  await page.goto('/photos');
+  await expect(page.locator('[data-slot="photo-timeline"]')).toBeAttached();
+  await expect(page.getByRole('group', { name: '时间分组' })).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+});
+
 test('single-character shortcuts can be disabled without disabling Escape', async ({ page }) => {
   await mockApi(page);
   await page.goto('/settings/appearance');
@@ -93,6 +143,12 @@ test('previews and persists unified bar materials while keeping the header immer
   );
   await solid.check();
   await expect(page.locator('html')).toHaveAttribute('data-material', 'solid');
+  const cards = materials.locator('label');
+  await expect(cards.last()).toHaveCSS(
+    'border-color',
+    await cards.first().evaluate((card) => getComputedStyle(card).borderColor),
+  );
+  await expect(cards.last()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(materials.locator('[data-material="glass"] .glass')).toHaveCSS(
     'backdrop-filter',
     'blur(24px)',

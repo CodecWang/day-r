@@ -184,36 +184,38 @@ export default function AccountPage() {
   const { user } = useSession();
 
   return (
-    <section aria-labelledby="account-title" className="flex max-w-xl flex-col gap-6">
+    <section aria-labelledby="account-title" className="flex flex-col gap-6">
       <h2 id="account-title" className="text-xl font-medium">
         {t('account')}
       </h2>
-      <div className="flex items-center justify-between gap-4">
-        <dl className="flex min-w-0 flex-col gap-1 text-sm">
-          <dt className="font-medium">{t('username')}</dt>
-          <dd className="wrap-anywhere text-muted-foreground">{user.username}</dd>
-        </dl>
-        <AccountDialog kind="username" />
-      </div>
-      <Separator />
-      <div className="flex items-center justify-between gap-4 text-sm">
-        <div className="flex flex-col gap-1">
-          <span className="font-medium">{t('password')}</span>
-          <span aria-hidden className="tracking-wider text-muted-foreground">
-            ••••••••
-          </span>
+      <div className="flex flex-col gap-5 rounded-2xl border p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <dl className="flex min-w-0 flex-col gap-1 text-sm">
+            <dt className="font-medium">{t('username')}</dt>
+            <dd className="wrap-anywhere text-muted-foreground">{user.username}</dd>
+          </dl>
+          <AccountDialog kind="username" />
         </div>
-        <AccountDialog kind="password" />
-      </div>
-      <Separator />
-      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-sm">
-        <dt className="text-muted-foreground">{t('role')}</dt>
-        <dd>{t(`roles.${user.role}`)}</dd>
-        <dt className="text-muted-foreground">{t('systemAdmin')}</dt>
-        <dd>{t(user.systemAdmin ? 'yes' : 'no')}</dd>
-      </dl>
-      <div>
-        <SignOutButton />
+        <Separator />
+        <div className="flex flex-wrap items-center justify-between gap-4 text-sm">
+          <div className="flex flex-col gap-1">
+            <span className="font-medium">{t('password')}</span>
+            <span aria-hidden className="tracking-wider text-muted-foreground">
+              ••••••••
+            </span>
+          </div>
+          <AccountDialog kind="password" />
+        </div>
+        <Separator />
+        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-sm">
+          <dt className="text-muted-foreground">{t('role')}</dt>
+          <dd>{t(`roles.${user.role}`)}</dd>
+          <dt className="text-muted-foreground">{t('systemAdmin')}</dt>
+          <dd>{t(user.systemAdmin ? 'yes' : 'no')}</dd>
+        </dl>
+        <div>
+          <SignOutButton />
+        </div>
       </div>
     </section>
   );

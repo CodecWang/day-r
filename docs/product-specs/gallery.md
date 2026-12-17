@@ -3,7 +3,7 @@
 Photos, album, tag and person details, and [search results](search.md) share the gallery. Back on a detail page skips its viewer entries and returns to the source. Direct links fall back to Albums, tag management or Explore, respectively. Users can change the layout, sorting and date grouping, and select photos individually or by group. An empty gallery hides date grouping and disables layout and sorting, but keeps [filters](filters.md) available.
 
 - **Timeline:** When the gallery scrolls or has more pages and date anchors are available, use the right-hand timeline to jump to a date. Loading earlier photos preserves the visible position. A group spanning pages has only one heading.
-- **Viewer:** Clicking a photo opens a linkable preview. Left and right arrow keys navigate. Moving the pointer near an edge reveals the corresponding navigation button unless the viewer is at that end. `Esc` closes details before exiting the viewer.
+- **Viewer:** Clicking a photo opens a linkable preview. Left and right arrow keys navigate. Moving the pointer near an edge reveals the corresponding arrow unless the viewer is at that end. Click anywhere in the edge zone to navigate; when zoomed or using touch, use the arrow itself. `Esc` closes details before exiting the viewer.
 - **Move to trash:** After a successful move, show the next photo in the
   current gallery order, including across page boundaries. At the end, show
   the preceding photo. Close only when there is no neighbor. Do not request
@@ -13,3 +13,36 @@ Photos, album, tag and person details, and [search results](search.md) share the
 - **Details:** Inspect filenames, storage locations, file size, original dimensions, capture metadata and visible [people](people.md). Edit [ratings and tags](ratings-and-tags.md). Each file copy has its own filename and [source-relative location](content-sources.md#storage-locations-and-names). Expand the list for more than three copies. Hover, focus or activate a location to see the full path; copying includes the filename.
 
 Use [Add to album](album-picker.md#add-to-album) from the gallery or viewer to choose a destination. Inside an [album](albums.md), select one photo to set its cover or use [Add photos](album-picker.md#add-photos) to add and remove members together.
+
+## Photo browsing preferences
+
+Interface & preferences stores three independent switches on this device.
+They default to on, including for existing installations:
+
+- **Immersive browsing** controls automatic hiding on Photos home only.
+  Turning it off leaves the scroll scrim and viewer controls unchanged.
+- **Show timeline** controls the right-hand date rail in all shared galleries.
+  When off, skip timeline requests, scroll tracking for the rail and its hit area.
+- **Show date grouping bar** controls the wide-screen header shortcut bar in
+  all shared galleries. Hiding it preserves the selected grouping, the Sort
+  and group dialog and the `A`, `D`, `M`, `Y` shortcuts.
+
+## Immersive browsing
+
+Only the populated Photos home gallery uses automatic hiding. Start with the
+header and bottom dock (navigation and task bar) visible. Hide both after
+80px of downward travel; reveal both after 32px upward or at either page end.
+Measure from the last scroll extreme so small reversals do not cause flicker.
+Stopping or moving the pointer across photos does not reveal controls.
+
+- With a fine pointer, entering the top 24px reveals the header; entering the
+  bottom 40px reveals the dock. Keep each visible over its controls and for
+  800ms after leaving. Do not intercept photo clicks with edge overlays.
+- Keep controls mounted and keyboard reachable. Keyboard focus, open menus,
+  search and expanded panels keep the corresponding controls visible. Suspend
+  hiding for selection and filters. The viewer manages its own controls.
+- A newly reported failure or partial failure temporarily reveals the dock
+  for four seconds. Progress, success and previously reported issues do not.
+- Fade out over 180ms, moving the header up 12px and the dock down 16px.
+  Return over 150ms without moving the grid. Skip transitions and movement
+  for reduced motion. Hidden controls must not intercept pointer input.

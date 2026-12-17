@@ -601,7 +601,11 @@ export function PhotoViewer({
             transition={{ duration: reduced ? 0 : 0.2 }}
           />
           <div className="absolute inset-0 flex">
-            <div data-slot="viewer-canvas" className={`${styles.canvas} relative min-w-0 flex-1`}>
+            <div
+              data-slot="viewer-canvas"
+              data-zoomed={zoomed}
+              className={`${styles.canvas} relative min-w-0 flex-1`}
+            >
               <div
                 ref={setStage}
                 data-slot="viewer-stage"
@@ -752,32 +756,36 @@ export function PhotoViewer({
                 {previous && (
                   <div
                     data-slot="viewer-navigation"
-                    className={`${styles.navigation} pointer-events-auto absolute inset-y-0 left-0 z-10 flex w-32 items-center pl-3 sm:pl-4`}
+                    className={`${styles.navigation} absolute inset-y-0 left-0 z-10 flex items-center pl-3 sm:pl-4`}
                   >
                     <IconButton
                       label={t('previous')}
                       disabled={!present}
                       tabIndex={-1}
-                      className="glass transition-opacity duration-150 motion-reduce:transition-none"
+                      className="pointer-events-auto transition-opacity duration-150 motion-reduce:transition-none"
                       onClick={() => navigate(-1)}
                     >
-                      <ChevronLeft />
+                      <span className="glass flex size-9 items-center justify-center">
+                        <ChevronLeft />
+                      </span>
                     </IconButton>
                   </div>
                 )}
                 {(next || canLoadNext) && (
                   <div
                     data-slot="viewer-navigation"
-                    className={`${styles.navigation} pointer-events-auto absolute inset-y-0 right-0 z-10 flex w-32 items-center justify-end pr-3 sm:pr-4`}
+                    className={`${styles.navigation} absolute inset-y-0 right-0 z-10 flex items-center justify-end pr-3 sm:pr-4`}
                   >
                     <IconButton
                       label={nextPageError && canLoadNext ? t('retry') : t('next')}
                       disabled={!present || (canLoadNext && isFetchingNextPage)}
                       tabIndex={-1}
-                      className="glass transition-opacity duration-150 motion-reduce:transition-none"
+                      className="pointer-events-auto transition-opacity duration-150 motion-reduce:transition-none"
                       onClick={() => navigate(1)}
                     >
-                      <ChevronRight />
+                      <span className="glass flex size-9 items-center justify-center">
+                        <ChevronRight />
+                      </span>
                     </IconButton>
                   </div>
                 )}

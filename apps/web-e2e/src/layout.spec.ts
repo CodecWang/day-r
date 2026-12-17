@@ -45,6 +45,16 @@ test('preserves image ratios, customizes layout, and persists presentation prefe
   expect(square).not.toBeNull();
   expect(square!.width / square!.height).toBeCloseTo(1, 2);
   await expect(tiles.first()).toHaveCSS('border-radius', '48px');
+  await expect(dialog).toHaveCount(0);
+  const select = tiles.first().getByRole('button', { name: '选择 p0000001', exact: true });
+  await tiles.first().hover();
+  await expect(select).toHaveCSS('opacity', '1');
+  // Hit the outer arc of the circle, not its center which survived partial clipping.
+  await select.click({ position: { x: 3, y: 3 } });
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  const preview = tiles.first().getByRole('img').locator('..');
+  await expect(preview).toHaveCSS('scale', '0.86');
+  await expect(preview).toHaveCSS('border-radius', '48px');
   await page.reload();
   await page.getByRole('button', { name: '照片布局', exact: true }).click();
   await expect(dialog.getByRole('button', { name: '方形', exact: true })).toHaveAttribute(
@@ -65,6 +75,8 @@ test('preserves image ratios, customizes layout, and persists presentation prefe
     'true',
   );
   await page.keyboard.press('Escape');
+  await expect(select).toHaveCSS('top', '8px');
+  await expect(select).toHaveCSS('left', '8px');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).focus();
   await page.keyboard.press('Space');
   await expect(page.getByText('已选择：1', { exact: true })).toBeVisible();

@@ -14,6 +14,7 @@ const pageActions = [
   ['global', 'p', 'photos'],
   ['global', 'e', 'explore'],
   ['global', ',', 'settings'],
+  ['global', 'j', 'taskActivity'],
   ['page', 'b', 'back'],
   ['page', 'n', 'createAlbum'],
   ['selection', 'Escape', 'clear'],

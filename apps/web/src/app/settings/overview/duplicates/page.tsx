@@ -16,12 +16,14 @@ import { SectionSkeleton } from '@/components/loading';
 import { PhotoImage } from '@/components/photo-image';
 import { Button } from '@/components/ui/button';
 import { invalidateLibraryQueries } from '@/hooks/use-library';
+import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { api, PAGE_SIZE } from '@/lib/api';
 import { fileLocations } from '@/lib/content-sources';
 import { formatFileSize } from '@/lib/file-size';
 import { storageLabels } from '@day-r/dto';
 
 export default function DuplicatesPage() {
+  const back = useButtonShortcut<HTMLAnchorElement>('page', 'b');
   const t = useTranslations();
   const labels = useTranslations('duplicateFiles');
   const format = useFormatter();
@@ -70,7 +72,7 @@ export default function DuplicatesPage() {
       <header className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <IconButton asChild label={t('overview')} className="hidden sm:inline-flex">
-            <Link href="/settings/overview">
+            <Link href="/settings/overview" {...back}>
               <ArrowLeft />
             </Link>
           </IconButton>

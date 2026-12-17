@@ -13,6 +13,7 @@ removed from tooltips and accessibility hints. Escape and arrows still work.
 | --- | --- | --- |
 | Shell | `/` | Open search or focus the current draft without clearing it. |
 | Shell | `P`, `E`, `,` | Go to Photos, Explore or Settings, respectively. |
+| Shell | `J` | Open task activity when the task bar is available, including during immersive browsing and photo selection. |
 | Album list | `N` | Open New album. |
 | Page or viewer | `?` | Show keyboard shortcuts available in the current context. |
 | Page | `B` | Activate the visible back control, including Exit search. No control means no action. |
