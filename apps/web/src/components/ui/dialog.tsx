@@ -140,7 +140,7 @@ function DialogContent({
     () => reducedMotionMedia?.matches ?? false,
     () => true,
   );
-  const anchorPosition = useMotionValue(0);
+  const anchorPosition = useMotionValue('');
   const frameMaxWidth = useMotionValue('');
   const [positioned, setPositioned] = React.useState(false);
   const followsShell = morphFrom === 'shell' && !!anchor?.getElement;
@@ -164,12 +164,13 @@ function DialogContent({
       const bounds = getElement()?.getBoundingClientRect();
       if (bounds) {
         if (followsShell) {
-          const center = bounds.left + bounds.width / 2;
-          anchorPosition.set(center);
-          frameMaxWidth.set(`calc(${2 * Math.min(center, window.innerWidth - center)}px - 2rem)`);
+          // Keep the frame responsive even between anchor measurements during a resize.
+          const offset = bounds.left + bounds.width / 2 - window.innerWidth / 2;
+          anchorPosition.set(`calc(50% + ${offset}px)`);
+          frameMaxWidth.set(`calc(100% - ${2 * Math.abs(offset)}px - 2rem)`);
         } else {
           const right = Math.max(8, window.innerWidth - bounds.right);
-          anchorPosition.set(right);
+          anchorPosition.set(`${right}px`);
           frameMaxWidth.set(`calc(100% - ${right}px - 0.75rem)`);
         }
         if (!measured) {

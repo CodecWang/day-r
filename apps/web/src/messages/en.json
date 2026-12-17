@@ -640,6 +640,10 @@
   "loadedAlbumCount": "{count, plural, one {# album loaded} other {# albums loaded}}",
   "photoLabel": "Photo {id}",
   "selectPhotoLabel": "Select {id}",
+  "previewPhoto": "Preview photo",
+  "previewPhotoLabel": "Preview photo {id}",
+  "togglePhotoSelection": "Toggle selection for the current photo",
+  "photoSelected": "Selected",
   "photoCount": "{count, plural, one {# photo} other {# photos}}",
   "invalidTitle": "Enter an album title of 1-64 characters."
 }

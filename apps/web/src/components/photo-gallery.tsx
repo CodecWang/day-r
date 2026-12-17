@@ -305,6 +305,7 @@ function PhotoGalleryContent({
       photos.length > 0 &&
       !selecting &&
       !filterOpen &&
+      !state.viewerActive &&
       !viewerId,
   );
   const clearShortcut = useButtonShortcut('selection', 'Escape');
@@ -715,6 +716,8 @@ function PhotoGalleryContent({
             </div>
             <PhotoList
               groups={groups}
+              pagination={query}
+              total={total}
               offsets={offsets}
               selected={selected}
               selecting={selecting}
@@ -777,10 +780,7 @@ function PhotoGalleryContent({
             photos={photos}
             offsets={offsets}
             total={total}
-            hasNextPage={query.hasNextPage}
-            isFetchingNextPage={query.isFetchingNextPage}
-            nextPageError={query.isFetchNextPageError ? query.error : null}
-            onLoadNextPage={() => void query.fetchNextPage({ cancelRefetch: false })}
+            pagination={query}
             origin={openingSource?.thumbnail?.id === viewerId ? openingSource : null}
             getSource={getSource}
             onDisplayChange={setHiddenPhoto}

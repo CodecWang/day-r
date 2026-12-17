@@ -28,6 +28,7 @@ removed from tooltips and accessibility hints. Escape and arrows still work.
 | Selection | `A` | Add the selection to an album. |
 | Selection | `T` | Open the existing tag editor for the selected photos. |
 | Selection | `D` | Confirm moving selected photos to shared trash. Never delete directly. |
+| Selection preview | `Space` | Toggle the displayed photo in the list or picker draft. Viewer navigation, details, fullscreen and zoom still work; editing shortcuts do not. |
 | Viewer | `B` | Close the preview without leaving its gallery. |
 | Viewer | `F` | Toggle native browser fullscreen where supported. Closing the viewer releases fullscreen it opened. |
 | Viewer | `Z` | Toggle between fitting the window and the largest available preview at 1:1. Drag or scroll to pan. |

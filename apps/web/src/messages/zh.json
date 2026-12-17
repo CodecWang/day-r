@@ -640,6 +640,10 @@
   "loadedAlbumCount": "已加载 {count, number} 个相册",
   "photoLabel": "照片 {id}",
   "selectPhotoLabel": "选择 {id}",
+  "previewPhoto": "预览照片",
+  "previewPhotoLabel": "预览照片 {id}",
+  "togglePhotoSelection": "选择或取消选择当前照片",
+  "photoSelected": "已选择",
   "photoCount": "{count, number} 张照片",
   "invalidTitle": "请输入 1-64 个字符的相册名称。"
 }

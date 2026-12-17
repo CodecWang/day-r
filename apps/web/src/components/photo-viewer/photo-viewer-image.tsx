@@ -33,12 +33,15 @@ export function readImageOrigin(tile: HTMLElement, id: string, scroll: boolean):
   if (scroll && (before.top < headerBottom || before.bottom > window.innerHeight)) {
     tile.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
   }
-  const bounds = tile.getBoundingClientRect();
+  const tileBounds = tile.getBoundingClientRect();
   const image = tile.querySelector('img');
+  // Selection scales the image inside the tile, not the tile itself.
+  const bounds = image?.getBoundingClientRect() ?? tileBounds;
+  const scale = tileBounds.width ? bounds.width / tileBounds.width : 1;
   return {
     bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
     fit: image && getComputedStyle(image).objectFit === 'cover' ? 'cover' : 'contain',
-    radius: Number.parseFloat(getComputedStyle(tile).borderTopLeftRadius),
+    radius: Number.parseFloat(getComputedStyle(tile).borderTopLeftRadius) * scale,
     tile,
     thumbnail:
       image?.complete && image.naturalWidth > 0

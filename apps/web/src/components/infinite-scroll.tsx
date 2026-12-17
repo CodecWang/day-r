@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { ErrorNotice } from './feedback';
 import { InlineLoading } from './loading';
 
-type PaginationQuery = Pick<
+export type PaginationQuery = Pick<
   UseInfiniteQueryResult,
   | 'data'
   | 'hasNextPage'

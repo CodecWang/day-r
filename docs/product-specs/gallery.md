@@ -14,6 +14,16 @@ Photos, album, tag and person details, and [search results](search.md) share the
 
 Use [Add to album](album-picker.md#add-to-album) from the gallery or viewer to choose a destination. Inside an [album](albums.md), select one photo to set its cover or use [Add photos](album-picker.md#add-photos) to add and remove members together.
 
+## Selection preview
+
+In selection mode, the photo and top-left control toggle selection. The bottom-right
+preview action opens the same viewer without changing the selection or URL. Browse
+the whole list in order, including unselected photos and subsequent pages. Use
+the selection button or Space to toggle the displayed photo. Clearing the last
+selection does not close the preview. Keep details, zoom and fullscreen available,
+but omit editing, deletion and album actions. Return to the original list position
+and restore focus to the trigger or its photo when the trigger is gone.
+
 ## Photo browsing preferences
 
 Interface & preferences stores three independent switches on this device.
