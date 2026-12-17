@@ -250,6 +250,7 @@ CREATE TABLE `FaceIndex` (
   `active` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `standard` tinyint(1) NOT NULL DEFAULT '0',
   `light` tinyint(1) NOT NULL DEFAULT '0',
+  `buffalo_m` tinyint(1) NOT NULL DEFAULT '0',
   `download` tinyint(1) NOT NULL DEFAULT '0',
   `uninstall` tinyint(1) NOT NULL DEFAULT '0',
   `busy` tinyint(1) NOT NULL DEFAULT '0',

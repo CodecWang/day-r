@@ -4,7 +4,22 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { openFaceEngine, uninstallFaceModels } from './face-engine.ts';
+import { decodeScrfd, openFaceEngine, uninstallFaceModels } from './face-engine.ts';
+
+it('maps paired SCRFD anchors to unpadded coordinates and suppresses duplicates', () => {
+  const outputs = [1, 4, 10].flatMap((size) =>
+    [12800, 3200, 800].map((count) => new Float32Array(count * size)),
+  );
+  const anchor = 2 * (10 * 40 + 20);
+  outputs[1].set([0.7, 0.9], anchor);
+  outputs[4].fill(2, anchor * 4, (anchor + 2) * 4);
+  outputs[7].set([-1, -1], (anchor + 1) * 10);
+  const faces = decodeScrfd(outputs, 640, 320);
+  expect(faces).toHaveLength(1);
+  expect(faces[0].quality).toBeCloseTo(0.9);
+  expect(faces[0]).toMatchObject({ x: 0.45, y: 0.4 });
+  expect(faces[0].landmarks.slice(0, 2)).toEqual([0.475, 0.45]);
+});
 
 describe('face model installation', () => {
   let root: string;
@@ -26,6 +41,7 @@ describe('face model installation', () => {
     const request = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', request);
     await expect(openFaceEngine(root, 'standard', false)).rejects.toThrow('Missing model');
+    await expect(openFaceEngine(root, 'buffalo_m', false)).rejects.toThrow('det_2.5g.onnx');
     await writeFile(join(models, detector), Buffer.alloc(232589));
     await expect(openFaceEngine(root, 'light', false)).rejects.toThrow('Invalid model');
     expect(request).not.toHaveBeenCalled();
@@ -37,6 +53,9 @@ describe('face model installation', () => {
     await writeFile(join(models, 'other.onnx'), '');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('truncated')));
     await expect(openFaceEngine(root, 'light', true)).rejects.toThrow('Invalid download');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('truncated')));
+    await expect(openFaceEngine(root, 'buffalo_m', true)).rejects.toThrow('Invalid download');
+    expect(await readdir(models)).not.toContain('det_2.5g.onnx');
     expect(await readFile(file, 'utf8')).toBe('old');
     await uninstallFaceModels(root);
     expect(await readdir(models)).toEqual(['other.onnx']);

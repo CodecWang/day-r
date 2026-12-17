@@ -3,6 +3,30 @@ import { expect, test } from '@playwright/test';
 import { expectCenteredIllustration } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
+test('Buffalo_M requires an explicit reset even after disabling recognition', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockApi(page, 3);
+  await page.goto('/settings/people');
+  await page.getByRole('button', { name: '校验离线文件并开启' }).click();
+  await page.getByRole('button', { name: '关闭识别' }).click();
+  const profiles = page.getByRole('tabpanel', { name: '人脸识别' }).getByRole('radio');
+  await expect(profiles).toHaveText(['高精度', '标准', '轻量']);
+  await profiles.first().click();
+  await expect(page.getByText(/InsightFace.*Buffalo_M/)).toBeVisible();
+  await expect(page.getByText(/仅限非商业研究/)).toBeVisible();
+  await expect(page.getByText(/请先手动清空人物数据/)).toBeVisible();
+  const download = page.getByRole('button', { name: '下载并开启' });
+  await expect(download).toBeDisabled();
+  await expect(page.getByRole('button', { name: '校验离线文件并开启' })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.getByRole('button', { name: '清空人物数据' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '清空人物数据' }).click();
+  await download.click();
+  await expect(page.getByText(/当前模型：高精度/)).toBeVisible();
+  await page.getByRole('radio', { name: '标准' }).click();
+  await expect(download).toBeDisabled();
+});
+
 test('people: offline activation, person details, suggestion links, viewer names and disable', async ({
   page,
 }) => {

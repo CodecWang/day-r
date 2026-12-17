@@ -151,6 +151,7 @@ export async function mockApi(
         const body = request.postDataJSON();
         const enabled = body.action === 'enable';
         recognition = { ...recognition, enabled };
+        if (body.action === 'clear') recognition.active = null;
         if (enabled) {
           recognition.model = body.model;
           recognition.active = body.model;

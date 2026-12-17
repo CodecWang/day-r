@@ -231,6 +231,7 @@ model FaceIndex {
   active    String?  @db.VarChar(16)
   standard  Boolean  @default(false)
   light     Boolean  @default(false)
+  buffalo_m Boolean  @default(false)
   download  Boolean  @default(false)
   uninstall Boolean  @default(false)
   busy      Boolean  @default(false)

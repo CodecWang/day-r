@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { libraryId, Prisma, type PrismaClient, visiblePhotos } from '@day-r/db';
 import {
   faceModelSchema,
+  requiresFaceReset,
   type FaceAction,
   type FaceSettings,
   type PeopleQuery,
@@ -65,6 +66,11 @@ export function createPeopleService(db: PrismaClient) {
           create: { id },
           update: { revision: { increment: 1 } },
         });
+        if (
+          action.action === 'enable' &&
+          requiresFaceReset(faceModelSchema.nullable().parse(state.active), action.model)
+        )
+          throw new BadRequestError('Clear face data before switching detectors');
         const reset = { error: null, download: false, uninstall: false, busy: false };
         await tx.queueTask.updateMany({
           where: {

@@ -11,7 +11,10 @@ export const peopleQuerySchema = paginationSchema
   .strict();
 export type PeopleQuery = z.infer<typeof peopleQuerySchema>;
 
-export const faceModelSchema = z.enum(['standard', 'light']);
+export const faceModelSchema = z.enum(['standard', 'light', 'buffalo_m']);
+export function requiresFaceReset(active: FaceModel | null, model: FaceModel) {
+  return active !== null && (active === 'buffalo_m') !== (model === 'buffalo_m');
+}
 export const faceSchema = z.strictObject({
   faceId: idSchema,
   photoId: idSchema,

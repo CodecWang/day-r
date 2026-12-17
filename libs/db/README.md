@@ -1,5 +1,12 @@
 # db
 
+## Upgrading for Buffalo_M
+
+For an existing face index, back up MySQL and apply
+[add-buffalo-m.sql](prisma/changes/add-buffalo-m.sql) once before updating
+the API and worker. Regenerate the Prisma client. The new flag tracks verified
+installation per library; upgrading does not delete or reindex any faces.
+
 ## Initializing a new database
 
 [schema.sql](prisma/schema.sql) is the complete initialization snapshot for
