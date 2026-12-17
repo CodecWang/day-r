@@ -61,8 +61,14 @@ test('creates a folder separately from adding a source and handles read-only sto
   });
   await page.route('**/api/v1/storage/directories?**', (route) => {
     const path = new URL(route.request().url()).searchParams.get('path');
-    if (path !== '/photos/旅行') return route.fallback();
-    return route.fulfill({ json: { path, parent: '/photos', writable: true, directories: [] } });
+    return route.fulfill({
+      json: {
+        path,
+        parent: path === '/photos/旅行' ? '/photos' : null,
+        writable: path !== '/family & friends',
+        directories: [],
+      },
+    });
   });
   await page.goto('/settings/sources');
   await page.getByRole('button', { name: '新增内容源', exact: true }).first().click();

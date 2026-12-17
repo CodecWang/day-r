@@ -401,7 +401,7 @@ test('photo attributes: failed inline saves are retryable and phone tag input is
   await details.getByRole('button', { name: '添加标签', exact: true }).click();
   const available = page.getByRole('listbox', { name: '可用标签', exact: true });
   await details.getByRole('combobox', { name: '搜索标签' }).fill('   ');
-  await expect(available.getByRole('alert')).toHaveText('标签名称需为 1–64 个字符，不能只有空白。');
+  await expect(available.getByRole('alert')).toHaveText('标签名称需为 1-64 个字符，不能只有空白。');
   await expect(available.getByRole('option', { name: /创建并选择/ })).toHaveCount(0);
   await details.getByRole('combobox', { name: '搜索标签' }).fill('旅');
   await page.keyboard.press('ArrowRight');
@@ -464,7 +464,7 @@ for (const width of [390, 1280]) {
     await page.getByRole('menuitem', { name: '设置星级', exact: true }).click();
     const editor = page.getByRole('dialog', { name: '设置星级', exact: true });
     const done = editor.getByRole('button', { name: '完成', exact: true });
-    await expect(editor).toHaveAccessibleDescription('选择 1–5 星，为照片评分。');
+    await expect(editor).toHaveAccessibleDescription('选择 1-5 星，为照片评分。');
     await expect(editor.getByRole('radio', { name: '2 星', exact: true })).toBeChecked();
     await expect(editor.getByRole('button', { name: /应用|取消|添加标签/ })).toHaveCount(0);
     await editor.getByRole('radio', { name: '4 星', exact: true }).click();

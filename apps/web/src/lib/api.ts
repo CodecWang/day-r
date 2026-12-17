@@ -40,6 +40,7 @@ import {
   storageRootsDtoSchema,
   storageBrowseDtoSchema,
   storageBrowseQuerySchema,
+  storageLabels,
   type AlbumListQuery,
   type AlbumUpdateBody,
   type PhotoListQuery,
@@ -81,6 +82,23 @@ export type SessionUser = {
 export type Session =
   | { setupRequired: boolean; user: null; expiresAt: null }
   | { setupRequired: false; user: SessionUser; expiresAt: string };
+
+// Older servers omit display labels and folder creation capability.
+const photoResponseSchema = photoDetailDtoSchema.extend({
+  files: photoDetailDtoSchema.shape.files.element
+    .partial({ sourceLabel: true })
+    .transform((file) => {
+      const { fullPath, directory, sourceLabel } = file;
+      if (sourceLabel !== undefined || !fullPath || !directory)
+        return { ...file, sourceLabel: sourceLabel ?? null };
+      const path = fullPath.startsWith('/') ? fullPath : fullPath.replaceAll('\\', '/');
+      const parent = path.slice(0, path.lastIndexOf('/'));
+      const root = directory === '/' ? parent : parent.slice(0, -directory.length);
+      return { ...file, sourceLabel: storageLabels([root || '/'])[0] };
+    })
+    .array(),
+});
+const folderResponseSchema = storageBrowseDtoSchema.partial({ writable: true });
 
 const sessionSchema = {
   parse(value: unknown): Session {
@@ -251,7 +269,7 @@ export const api = {
       signal,
     }),
   photo: (id: string, signal?: AbortSignal) =>
-    request(`/photos/${encodeURIComponent(id)}`, photoDetailDtoSchema, { signal }),
+    request(`/photos/${encodeURIComponent(id)}`, photoResponseSchema, { signal }),
   photoTimeline: (query: PhotoTimelineQuery, albumId?: string, signal?: AbortSignal) =>
     request(
       `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos/timeline?${queryString(query)}`,
@@ -344,7 +362,7 @@ export const api = {
   createDirectory: (path: string, name: string) =>
     request('/storage/directories', storageBrowseQuerySchema, json('POST', { path, name })),
   storageDirectories: (path: string, signal?: AbortSignal) =>
-    request(`/storage/directories?${new URLSearchParams({ path })}`, storageBrowseDtoSchema, {
+    request(`/storage/directories?${new URLSearchParams({ path })}`, folderResponseSchema, {
       signal,
     }),
   scan: (photoDirs?: string[], deep?: boolean) =>
