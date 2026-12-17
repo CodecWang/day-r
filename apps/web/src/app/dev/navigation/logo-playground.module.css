@@ -1,0 +1,88 @@
+@media (prefers-reduced-motion: no-preference) {
+  .ring circle {
+    stroke-dasharray: 80 20;
+    animation: trace 1.6s linear infinite;
+  }
+
+  .star {
+    transform-origin: 18.3px 4.4px;
+  }
+
+  .reflection {
+    transform-origin: 11.5px 9.5px;
+  }
+
+  .orbit .star {
+    animation: twinkle 1.8s ease-in-out infinite;
+  }
+
+  .glint .reflection {
+    animation: sweep 1.65s ease-in-out infinite;
+  }
+
+  .fusion .reflection {
+    animation: focus 2.2s ease-in-out infinite;
+  }
+
+  .fusion .star {
+    animation: bloom 2.2s ease-in-out infinite;
+  }
+
+  .paused :is(.ring circle, .star, .reflection) {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes trace {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    transform: scale(0.65);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.08) rotate(90deg);
+    opacity: 1;
+  }
+}
+
+@keyframes sweep {
+  0%,
+  100% {
+    transform: rotate(-10deg);
+  }
+  50% {
+    transform: rotate(92deg);
+  }
+}
+
+@keyframes focus {
+  0%,
+  100% {
+    transform: rotate(75deg);
+    opacity: 0.3;
+  }
+  40%,
+  62% {
+    transform: rotate(0);
+    opacity: 1;
+  }
+}
+
+@keyframes bloom {
+  0%,
+  28%,
+  100% {
+    transform: scale(0.66);
+    opacity: 0.5;
+  }
+  52% {
+    transform: scale(1.1) rotate(90deg);
+    opacity: 1;
+  }
+}

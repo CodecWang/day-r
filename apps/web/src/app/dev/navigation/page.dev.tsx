@@ -12,9 +12,11 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 
+import { LogoPlayground, RoundLens } from './logo-playground';
+
 const labels = {
   zh: {
-    title: 'DayR 底部导航',
+    title: 'DayR 品牌与导航',
     shadows: '阴影对比',
     none: '深浅色均无阴影',
     both: '深浅色均有阴影',
@@ -45,7 +47,7 @@ const labels = {
     find: '找找',
   },
   en: {
-    title: 'DayR bottom navigation',
+    title: 'DayR brand & navigation',
     shadows: 'Shadow comparison',
     none: 'No shadow',
     both: 'Shadow in both themes',
@@ -140,8 +142,7 @@ function StrongRMark(props: React.ComponentProps<'svg'>) {
 function RoundRealMark(props: React.ComponentProps<'svg'>) {
   return (
     <Mark {...props}>
-      <circle cx="11.5" cy="9.5" r="6.5" />
-      <path d="M5 9.5V21M9 3.5V21M16 14l6 7" />
+      <RoundLens />
     </Mark>
   );
 }
@@ -256,7 +257,7 @@ export default function NavigationPlayground() {
   const [choices, setChoices] = useState({
     photos: 0,
     albums: 0,
-    search: 2,
+    search: centers.findIndex(({ Icon }) => Icon === RoundRealMark),
     explore: 0,
     settings: 0,
   });
@@ -353,6 +354,7 @@ export default function NavigationPlayground() {
           ))}
         </ToggleGroup>
       </header>
+      <LogoPlayground />
       <section aria-labelledby="shadow-comparison" className="flex flex-col gap-2">
         <h2 id="shadow-comparison" className="text-lg font-medium">
           {copy.shadows}
