@@ -17,6 +17,12 @@ The development-only [navigation playground](http://localhost:1224/dev/navigatio
 compares no shadow, shadows in both themes and dark-only shadows on the same
 bar. Theme selection is shared with DayR; preview interactions stay local.
 Compare the original navigation (A) with custom labels and center icons (B).
+The [logo preview](http://localhost:1224/dev/navigation#logo) compares DayR
+marks inspired by photo collections, AI, and the navigation ℝ lens, with wordmarks
+and app icon sizes. The optional backdrop
+only affects the large preview; downloaded SVGs are transparent.
+Compare four [loading animations](http://localhost:1224/dev/navigation#logo-loading)
+or select one to enlarge it. Previews respect reduced motion; SVG exports stay static.
 
 The development-only [task card playground](http://localhost:1224/dev/tasks)
 compares nine scan cards (A–I) with shared progress and playback controls.
