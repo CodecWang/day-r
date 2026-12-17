@@ -44,7 +44,7 @@ const viewerActions = [
   ['viewer', 'd', 'shortcutHelp.delete'],
 ] as const;
 
-type ViewerNavigation = { previous: boolean; next: boolean; details: boolean };
+type ViewerNavigation = { previous: boolean; next: boolean; details: boolean; selecting: boolean };
 
 export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
   const t = useTranslations();
@@ -63,6 +63,7 @@ export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
       return active.length ? [{ keys: active, label: t(label) }] : [];
     });
     if (viewer) {
+      if (viewer.selecting) rows.push({ keys: ['Space'], label: t('togglePhotoSelection') });
       if (viewer.previous) rows.push({ keys: ['←'], label: t('previous') });
       if (viewer.next) rows.push({ keys: ['→'], label: t('next') });
       rows.push({ keys: ['Escape'], label: t(viewer.details ? 'hideDetails' : 'back') });

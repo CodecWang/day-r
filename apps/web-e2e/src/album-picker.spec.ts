@@ -1,7 +1,66 @@
 import { expect, test } from '@playwright/test';
 
+import { touchTest } from './support/fixtures';
 import { sampleSurfaceMorph } from './support/helpers';
 import { mockApi, photo, smallAvif } from './support/mock-api';
+
+test('album picker previews the whole library and keeps selection changes local', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { membership } = await mockApi(page, 35);
+  membership.delete(photo(2).photoId);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({
+        state: { arrangement: 'square', photoSize: 400, photoSpacing: 8, photoRadius: 48 },
+        version: 0,
+      }),
+    );
+  });
+  await page.goto('/albums/album001');
+  await page.getByRole('button', { name: '添加照片', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '添加照片到「Weekend」' });
+  await expect(picker.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+  const tile = picker.locator('[data-photo-id="p0000001"]');
+  await expect(tile).toHaveCSS('border-radius', '48px');
+  const grid = tile.locator('..');
+  await expect(grid).toHaveCSS('gap', '8px');
+  const width = (await grid.boundingBox())!.width;
+  const columns = Math.floor((width + 8) / 168);
+  expect((await tile.boundingBox())!.width).toBeCloseTo((width + 8) / columns - 8, 0);
+  const trigger = tile.getByRole('button', { name: '预览照片 p0000001' });
+  await tile.hover();
+  await expect(trigger).toHaveCSS('opacity', '1');
+  await trigger.hover();
+  await expect(page.getByRole('tooltip', { name: '预览照片', exact: true })).toBeVisible();
+  await trigger.click();
+  const preview = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(preview).toBeFocused();
+  await expect(preview.getByRole('button', { name: '已选择' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.keyboard.press('ArrowRight');
+  await expect(preview.locator('[data-viewer-image="p0000002"]')).toBeVisible();
+  await expect(preview.getByRole('button', { name: '选择', exact: true })).toBeEnabled();
+  await page.keyboard.press('Space');
+  await expect(preview.getByRole('button', { name: '已选择' })).toBeVisible();
+  await page.keyboard.press('i');
+  await expect(preview.getByRole('complementary')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(preview.getByRole('complementary')).toHaveCount(0);
+  await page.keyboard.press('b');
+  await expect(preview).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(page).toHaveURL(/\/albums\/album001$/);
+  await expect(picker.getByRole('status')).toHaveText('将添加 1 张 · 移除 0 张');
+  expect(membership.has(photo(2).photoId)).toBe(false);
+  await picker.getByRole('button', { name: '保存更改' }).click();
+  await expect(picker).toHaveCount(0);
+  expect(membership.has(photo(2).photoId)).toBe(true);
+});
 
 test('album photo picker keeps monthly cross-page edits separate from gallery preferences', async ({
   page,
@@ -63,6 +122,46 @@ test('album photo picker keeps monthly cross-page edits separate from gallery pr
   ).toMatchObject({ timeline: 'day', order: 'asc', arrangement: 'grid', photoSize: 220 });
 });
 
+touchTest(
+  'selection preview crosses picker pages without scrolling the empty album draft',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { membership } = await mockApi(page, 15);
+    membership.clear();
+    await page.goto('/albums/album001');
+    await page
+      .locator('[data-slot="empty-content"]')
+      .getByRole('button', { name: '添加照片' })
+      .tap();
+    const picker = page.getByRole('dialog', { name: '添加照片到「Weekend」' });
+    await expect(picker.getByRole('button', { name: /^照片 p/ })).toHaveCount(10);
+    const previewTrigger = picker.getByRole('button', { name: '预览照片 p0000001', exact: true });
+    await expect(previewTrigger).toHaveCSS('opacity', '1');
+    await previewTrigger.tap();
+    const preview = page.getByRole('dialog', { name: '照片信息', exact: true });
+    await expect(preview).toBeFocused();
+    for (let index = 2; index <= 11; index++) {
+      await page.keyboard.press('ArrowRight');
+      await expect(preview.locator(`[data-viewer-image="${photo(index).photoId}"]`)).toBeAttached();
+    }
+    await expect(preview.locator('[data-slot="viewer-counter"]')).toHaveText('11 / 15');
+    await preview.getByRole('button', { name: '选择', exact: true }).tap();
+    await page.keyboard.press('b');
+    await expect(preview).toHaveCount(0);
+    await expect(picker.locator('[data-slot="photo-picker-scroll"]')).toHaveJSProperty(
+      'scrollTop',
+      0,
+    );
+    await expect(picker.getByRole('button', { name: /^照片 p/ })).toHaveCount(15);
+    await expect(picker.getByRole('button', { name: '选择 p0000011' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(membership.size).toBe(0);
+  },
+);
+
 test('album photo picker toggles loaded groups and confirms bulk removal without editing unseen photos', async ({
   page,
 }) => {
@@ -105,9 +204,19 @@ test('album photo picker toggles loaded groups and confirms bulk removal without
   );
   await expect(picker.getByRole('status')).toHaveText('将添加 0 张 · 移除 8 张');
   const scroll = picker.locator('[data-slot="photo-picker-scroll"]');
-  const position = await scroll.evaluate((element) => element.scrollTop);
-  expect(position).toBeGreaterThan(0);
+  // WebKit can still adjust scroll anchoring as the next page settles.
+  const beforeConfirmation = scroll.evaluate(
+    (element) =>
+      new Promise<number>((resolve) => {
+        document.addEventListener('click', () => resolve(element.scrollTop), {
+          once: true,
+          capture: true,
+        });
+      }),
+  );
   await picker.getByRole('button', { name: '保存更改', exact: true }).click();
+  const position = await beforeConfirmation;
+  expect(position).toBeGreaterThan(0);
   const confirmation = page.getByRole('dialog', { name: '确认从相册移除照片？', exact: true });
   await expect(confirmation).toContainText('已有的 8 张照片');
   await confirmation.getByRole('button', { name: '取消', exact: true }).click();

@@ -2,6 +2,7 @@ import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Aperture,
   ArrowLeft,
+  Check,
   ChevronLeft,
   ChevronRight,
   Info,
@@ -23,6 +24,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import { CaptureTime, DateTime } from '@/components/date-time';
 import { usePhotoAttributesMutation } from '@/hooks/use-library';
@@ -41,6 +43,7 @@ import { AddToAlbumDialog, ConfirmDialog } from '../album-dialogs';
 import { ErrorNotice, MediaError } from '../feedback';
 import { FileLocation } from '../file-location';
 import { IconButton } from '../icon-button';
+import type { PaginationQuery } from '../infinite-scroll';
 import { SectionSkeleton } from '../loading';
 import { PhotoPeople } from '../person-actions';
 import { PhotoAttributes } from '../photo-attributes';
@@ -125,10 +128,8 @@ export function PhotoViewer({
   onDisplayChange,
   offsets,
   total,
-  hasNextPage,
-  isFetchingNextPage,
-  nextPageError,
-  onLoadNextPage,
+  pagination,
+  selection,
 }: {
   id: string;
   ids: string[];
@@ -138,17 +139,22 @@ export function PhotoViewer({
   origin: ImageOrigin | null;
   getSource: (id: string, scroll?: boolean) => ImageOrigin | null;
   onDisplayChange: (id: string | null) => void;
-  offsets: ReadonlyMap<string, number>;
+  offsets?: ReadonlyMap<string, number>;
   total: number | undefined;
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-  nextPageError: Error | null;
-  onLoadNextPage: () => void;
+  pagination: PaginationQuery;
+  selection?: {
+    selectedIds: ReadonlySet<string>;
+    onSelect: (photo: PhotoDto) => void;
+    trigger: HTMLButtonElement;
+  };
 }) {
   const t = useTranslations();
   const format = useFormatter();
   const { user } = useSession();
-  const canEdit = user.role !== 'VIEWER';
+  const canEdit = !selection && user.role !== 'VIEWER';
+  const { hasNextPage, isFetchingNextPage } = pagination;
+  const nextPageError = pagination.isFetchNextPageError ? pagination.error : null;
+  const onLoadNextPage = () => void pagination.fetchNextPage({ cancelRefetch: false });
   const material = useAppStore((state) => state.material);
   const setViewerActive = useAppStore((state) => state.setViewerActive);
   useLayoutEffect(() => {
@@ -257,7 +263,7 @@ export function PhotoViewer({
     queryFn: ({ signal }) => api.photo(displayedId, signal),
     enabled: () => present && trashedRef.current?.id !== displayedId,
   });
-  const photoOffset = offsets.get(displayedId);
+  const photoOffset = offsets ? offsets.get(displayedId) : ids.indexOf(displayedId);
   const requestedIndex = ids.indexOf(id);
   const previous = requestedIndex > 0 ? ids[requestedIndex - 1] : undefined;
   const next = requestedIndex >= 0 ? ids[requestedIndex + 1] : undefined;
@@ -268,6 +274,12 @@ export function PhotoViewer({
       (query.isPending && !showDetails) ||
       (imageQuery.isPending && !metadataQuery.isError));
   const actionsDisabled = !present || displayedId !== id || (!frame && loading);
+  const checked = selection?.selectedIds.has(displayedId);
+  const toggleSelection = () => {
+    if (!selection || actionsDisabled || !listedPhoto || !frame) return;
+    wakeHeader();
+    selection.onSelect(listedPhoto);
+  };
   const close = useCallback(() => {
     if (!present || closeRequestedRef.current) return;
     closeRequestedRef.current = true;
@@ -509,9 +521,9 @@ export function PhotoViewer({
       );
       return true;
     },
-    () => !actionsDisabled && !!photo && !attributesPending,
+    () => !selection && !actionsDisabled && !!photo && !attributesPending,
   );
-  const viewerKeys = [ratingShortcut, fullscreenShortcut, zoomShortcut]
+  const viewerKeys = [fullscreenShortcut, zoomShortcut, ...(selection ? [] : [ratingShortcut])]
     .map((shortcut) => shortcut['aria-keyshortcuts'])
     .filter(Boolean)
     .join(' ');
@@ -523,7 +535,7 @@ export function PhotoViewer({
     photo?.thumbnails.length === 1 &&
     photo.thumbnails[0].type === 'sm' &&
     Math.max(photo.width ?? 0, photo.height ?? 0) > Math.max(candidate.width, candidate.height);
-  return (
+  const content = (
     <PortalScope data-viewer-root="" className="dark text-foreground" data-material={material}>
       <Dialog
         open
@@ -550,6 +562,13 @@ export function PhotoViewer({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
+            if (selection) {
+              const target = selection.trigger.isConnected
+                ? selection.trigger
+                : origin?.tile.querySelector('button');
+              target?.focus({ preventScroll: true });
+              return;
+            }
             getSource(displayedId)?.tile.querySelector('button')?.focus({ preventScroll: true });
           }}
           onKeyDown={(event) => {
@@ -577,6 +596,22 @@ export function PhotoViewer({
               (event.target.matches('input,textarea,select') || event.target.isContentEditable)
             )
               return;
+            if (
+              selection &&
+              event.key === ' ' &&
+              !event.altKey &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.shiftKey &&
+              !event.nativeEvent.isComposing &&
+              (event.target === event.currentTarget ||
+                (event.target instanceof Element &&
+                  event.target.closest('[data-slot="viewer-navigation"]')))
+            ) {
+              event.preventDefault();
+              if (!event.repeat) toggleSelection();
+              return;
+            }
             if (event.key === 'ArrowLeft' && previous) {
               event.preventDefault();
               navigate(-1);
@@ -590,7 +625,12 @@ export function PhotoViewer({
           <DialogTitle className="sr-only">{t('details')}</DialogTitle>
           <DialogDescription className="sr-only">{id}</DialogDescription>
           <ShortcutHelp
-            viewer={{ previous: !!previous, next: !!next || canLoadNext, details: showDetails }}
+            viewer={{
+              previous: !!previous,
+              next: !!next || canLoadNext,
+              details: showDetails,
+              selecting: !!selection,
+            }}
           />
           <m.div
             data-viewer-backdrop=""
@@ -649,6 +689,19 @@ export function PhotoViewer({
                     <ArrowLeft />
                   </IconButton>
                   <ActionToolbar disabled={actionsDisabled}>
+                    {selection && (
+                      <Button
+                        variant={checked ? 'secondary' : 'ghost'}
+                        className="rounded-full"
+                        aria-pressed={checked}
+                        aria-keyshortcuts="Space"
+                        disabled={!listedPhoto || !frame}
+                        onClick={toggleSelection}
+                      >
+                        {checked && <Check data-icon="inline-start" />}
+                        {t(checked ? 'photoSelected' : 'select')}
+                      </Button>
+                    )}
                     {canEdit && (
                       <>
                         <AddToAlbumDialog
@@ -843,16 +896,19 @@ export function PhotoViewer({
               {photo && (
                 <div className="flex flex-col gap-6">
                   <PhotoFiles key={`files-${photo.photoId}`} files={photo.files} />
-                  {user.role === 'OWNER' && user.systemAdmin && photo.files.length > 1 && (
-                    <Suspense fallback={null}>
-                      <DeletionDialog
-                        key={`copies-${photo.photoId}`}
-                        photoId={photo.photoId}
-                        disabled={actionsDisabled}
-                        copies
-                      />
-                    </Suspense>
-                  )}
+                  {canEdit &&
+                    user.role === 'OWNER' &&
+                    user.systemAdmin &&
+                    photo.files.length > 1 && (
+                      <Suspense fallback={null}>
+                        <DeletionDialog
+                          key={`copies-${photo.photoId}`}
+                          photoId={photo.photoId}
+                          disabled={actionsDisabled}
+                          copies
+                        />
+                      </Suspense>
+                    )}
                   <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                     <div>
                       <dt className="mb-1 text-xs text-muted-foreground">{t('fileSize')}</dt>
@@ -972,14 +1028,18 @@ export function PhotoViewer({
                       ))}
                     </div>
                   </dl>
-                  <Separator />
-                  <PhotoAttributes
-                    key={photo.photoId}
-                    photo={photo}
-                    linkSelectedTags
-                    tagTriggerProps={{ ref: setTagTrigger, ...tagShortcut }}
-                  />
-                  {!!photo.people?.length && <PhotoPeople faces={photo.people} />}
+                  {!selection && (
+                    <>
+                      <Separator />
+                      <PhotoAttributes
+                        key={photo.photoId}
+                        photo={photo}
+                        linkSelectedTags
+                        tagTriggerProps={{ ref: setTagTrigger, ...tagShortcut }}
+                      />
+                      {!!photo.people?.length && <PhotoPeople faces={photo.people} />}
+                    </>
+                  )}
                 </div>
               )}
             </ResponsiveSidePanel>
@@ -988,4 +1048,6 @@ export function PhotoViewer({
       </Dialog>
     </PortalScope>
   );
+  // The picker's animated panel clips fixed descendants; keep the preview above it.
+  return selection ? createPortal(content, document.body) : content;
 }

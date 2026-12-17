@@ -159,7 +159,8 @@ function ShellDock({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef(false);
   const previousPathRef = useRef(pathname);
-  const viewingPhoto = params.has('photo');
+  const viewerActive = useAppStore((state) => state.viewerActive);
+  const viewingPhoto = params.has('photo') || viewerActive;
   const searching = searchMode !== 'closed' && !expanded && !viewingPhoto;
 
   const shortcuts = useContext(ShortcutContext);
@@ -176,7 +177,7 @@ function ShellDock({
     return true;
   });
   useEffect(() => {
-    if (expanded || !shortcuts) return;
+    if ((expanded && !viewingPhoto) || !shortcuts) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!viewingPhoto && navigationRef.current?.closest('[inert], [aria-hidden="true"]')) return;
       shortcuts.dispatch(event, viewingPhoto);

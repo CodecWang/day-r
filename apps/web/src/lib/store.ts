@@ -18,6 +18,8 @@ export const galleryDefaults: GalleryPreferences = {
   photoRadius: 0,
 };
 
+export const ALBUM_PICKER_PHOTO_SIZE = 160;
+
 export type SearchCollection = {
   kind: 'tag' | 'album' | 'person';
   id: string;

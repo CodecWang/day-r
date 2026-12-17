@@ -1,6 +1,8 @@
-import { Check, Minus } from 'lucide-react';
+import { Check, Maximize2, Minus } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
+import { useState } from 'react';
 import PhotoAlbum from 'react-photo-album';
 
 import 'react-photo-album/styles.css';
@@ -10,7 +12,11 @@ import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { PhotoDto, PhotoGroupDto } from '@day-r/dto';
 
+import { IconButton } from './icon-button';
+import type { PaginationQuery } from './infinite-scroll';
 import { PhotoImage } from './photo-image';
+import { PhotoViewer } from './photo-viewer/photo-viewer';
+import { readImageOrigin, type ImageOrigin } from './photo-viewer/photo-viewer-image';
 import { Button } from './ui/button';
 
 function PhotoTile({
@@ -19,6 +25,7 @@ function PhotoTile({
   selecting,
   onSelect,
   onOpen,
+  onPreview,
   style,
   hidden,
   disabled,
@@ -29,6 +36,7 @@ function PhotoTile({
   selecting: boolean;
   onSelect: () => void;
   onOpen: () => void;
+  onPreview: (trigger: HTMLButtonElement) => void;
   style?: React.CSSProperties;
   hidden: boolean;
   disabled: boolean;
@@ -40,6 +48,7 @@ function PhotoTile({
   // Keep the button inside the corner arc, capped at the center of narrow tiles.
   const cornerInset = radius * (1 - Math.SQRT1_2);
   const selectionInset = `clamp(0px, max(0.5rem, ${cornerInset}px + 0.25rem), 50% - 0.5rem)`;
+  const previewInset = `clamp(0px, max(0.375rem, ${cornerInset}px), 50% - 1rem)`;
 
   return (
     <div
@@ -95,21 +104,24 @@ function PhotoTile({
       >
         <Check className={cn('size-4', !selected && 'opacity-0')} />
       </button>
+      {selecting && (
+        <IconButton
+          label={t('previewPhoto')}
+          aria-label={t('previewPhotoLabel', { id: photo.photoId })}
+          size="icon-sm"
+          disabled={disabled}
+          style={{ bottom: previewInset, right: previewInset }}
+          className="absolute z-10 bg-black/45 text-white group-hover:opacity-100 hover:bg-black/65 hover:text-white focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0"
+          onClick={(event) => onPreview(event.currentTarget)}
+        >
+          <Maximize2 />
+        </IconButton>
+      )}
     </div>
   );
 }
 
-export function PhotoList({
-  groups,
-  selected,
-  selecting,
-  onSelect,
-  onOpen,
-  onSelectGroup,
-  hiddenPhoto = null,
-  disabled = false,
-  offsets,
-}: {
+type PhotoListProps = {
   groups: PhotoGroupDto[];
   selected: string[];
   selecting: boolean;
@@ -119,11 +131,78 @@ export function PhotoList({
   hiddenPhoto?: string | null;
   disabled?: boolean;
   offsets?: ReadonlyMap<string, number>;
+  photoSize?: number;
+  pagination: PaginationQuery;
+  total: number | undefined;
+};
+
+export function PhotoList({ selected, pagination, total, ...list }: PhotoListProps) {
+  const [preview, setPreview] = useState<{
+    id: string;
+    origin: ImageOrigin;
+    trigger: HTMLButtonElement;
+  } | null>(null);
+  const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
+  const selectedIds = new Set(selected);
+  const photos = preview ? list.groups.flatMap((group) => group.photos) : [];
+  return (
+    <>
+      <PhotoSections
+        {...list}
+        selectedIds={selectedIds}
+        hiddenPhoto={previewPhoto ?? list.hiddenPhoto}
+        onPreview={(id, trigger) => {
+          const tile = trigger.closest<HTMLElement>('[data-photo-id]')!;
+          setPreview({ id, origin: readImageOrigin(tile, id, false), trigger });
+        }}
+      />
+      <AnimatePresence>
+        {preview && (
+          <PhotoViewer
+            key="selection-preview"
+            id={preview.id}
+            ids={photos.map((photo) => photo.photoId)}
+            photos={photos}
+            selection={{ selectedIds, onSelect: list.onSelect, trigger: preview.trigger }}
+            origin={preview.origin}
+            getSource={(id) =>
+              preview.origin.tile.dataset.photoId === id
+                ? readImageOrigin(preview.origin.tile, id, false)
+                : null
+            }
+            onDisplayChange={setPreviewPhoto}
+            onNavigate={(id) => setPreview({ ...preview, id })}
+            onClose={() => setPreview(null)}
+            offsets={list.offsets}
+            total={total}
+            pagination={pagination}
+          />
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+function PhotoSections({
+  groups,
+  selectedIds,
+  selecting,
+  onSelect,
+  onOpen,
+  onPreview,
+  onSelectGroup,
+  hiddenPhoto,
+  disabled = false,
+  offsets,
+  photoSize: sizeOverride,
+}: Omit<PhotoListProps, 'selected' | 'pagination' | 'total'> & {
+  selectedIds: ReadonlySet<string>;
+  onPreview: (id: string, trigger: HTMLButtonElement) => void;
 }) {
   const t = useTranslations();
   const format = useFormatter();
-  const { arrangement, photoSize, photoSpacing } = useAppStore();
-  const selectedIds = new Set(selected);
+  const { arrangement, photoSize: preferredSize, photoSpacing } = useAppStore();
+  const photoSize = sizeOverride ?? preferredSize;
   const tileProps = (photo: PhotoDto) => {
     return {
       photo,
@@ -134,6 +213,7 @@ export function PhotoList({
       disabled,
       onSelect: () => onSelect(photo),
       onOpen: () => onOpen?.(photo),
+      onPreview: (trigger: HTMLButtonElement) => onPreview(photo.photoId, trigger),
     };
   };
 

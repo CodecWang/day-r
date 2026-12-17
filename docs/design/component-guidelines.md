@@ -251,6 +251,9 @@ for document scrolling with manually calculated toolbar transforms.
   Inset the photo selection control as the corner radius grows so the circle
   remains visible and clickable without changing the tile's crop or dimensions.
   Keep the preview's corners rounded as it scales down during selection.
+  In selection mode, place a 32px Maximize2 action at the bottom right,
+  outside the scaling layer and inset for the same corners. Reveal it on
+  hover or keyboard focus and keep it visible on touch devices.
 - The photo viewer intentionally uses a local dark theme, independently of the
   app theme. Keep its nested portals in that scope and do not overwrite the
   user's saved application theme.
@@ -347,10 +350,11 @@ for document scrolling with manually calculated toolbar transforms.
   The toolbar entry uses an icon and the short label "Add" at `sm` and above,
   retaining the full "Add photos" tooltip and accessible name. Narrow screens
   use an accessible icon-only entry, like the library upload action.
-  Reuse the photo list presentation, not the gallery page toolbar,
-  viewer, or global selection. The picker uses monthly groups, newest taken
+  Reuse the photo list and selection preview, not the gallery page toolbar
+  or global selection. The picker uses monthly groups, newest taken
   first, without changing `usePhotos` or saved browsing preferences. Read the
-  existing photo layout, size, spacing, and corner preferences.
+  existing layout, spacing, and corner preferences, but target 160px for both
+  the picker grid and its loading skeleton, independent of the browsing size.
 - Keep the local upload action outside the scrolling photo list. Close the
   picker before opening the native file chooser, then show the shared
   destination-confirmation dialog from the Shell with the current album ID.

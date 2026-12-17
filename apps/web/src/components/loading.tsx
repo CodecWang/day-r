@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { useAppStore } from '@/lib/store';
+import { ALBUM_PICKER_PHOTO_SIZE, useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 import { Button } from './ui/button';
@@ -108,7 +108,7 @@ const tiles = Array.from({ length: 24 }, (_, index) => index);
 
 export function PhotoGridSkeleton({ picker = false }: { picker?: boolean }) {
   const arrangement = useAppStore((state) => state.arrangement);
-  const photoSize = useAppStore((state) => state.photoSize);
+  const photoSize = useAppStore((state) => (picker ? ALBUM_PICKER_PHOTO_SIZE : state.photoSize));
   const photoSpacing = useAppStore((state) => state.photoSpacing);
   const photoRadius = useAppStore((state) => state.photoRadius);
   const timeline = useAppStore((state) => state.timeline);

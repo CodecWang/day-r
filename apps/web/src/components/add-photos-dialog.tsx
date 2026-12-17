@@ -8,6 +8,7 @@ import { flushSync } from 'react-dom';
 
 import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
 import { api, mergePhotoPages, nextPageOffset } from '@/lib/api';
+import { ALBUM_PICKER_PHOTO_SIZE } from '@/lib/store';
 
 import { EmptyState, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
@@ -132,9 +133,8 @@ function AlbumPhotoPicker({
     },
     { invalidateOnSuccess: false },
   );
-  const showConfirmation = (value: 'remove' | 'discard') => {
-    confirmationTriggerRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const showConfirmation = (value: 'remove' | 'discard', trigger = document.activeElement) => {
+    confirmationTriggerRef.current = trigger instanceof HTMLElement ? trigger : null;
     setConfirmation(value);
   };
   const cancelConfirmation = () => {
@@ -147,8 +147,8 @@ function AlbumPhotoPicker({
     else if (changes.size) showConfirmation('discard');
     else setOpen(false);
   };
-  const save = () => {
-    if (removePhotoIds.length) showConfirmation('remove');
+  const save = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (removePhotoIds.length) showConfirmation('remove', event.currentTarget);
     else mutation.mutate(undefined);
   };
   const setPhotoSelection = (photoIds: string[], checked: boolean) => {
@@ -211,6 +211,9 @@ function AlbumPhotoPicker({
             )}
             <PhotoList
               groups={groups}
+              photoSize={ALBUM_PICKER_PHOTO_SIZE}
+              pagination={query}
+              total={query.data?.pages[0].total}
               selected={selected}
               selecting
               disabled={mutation.isPending}

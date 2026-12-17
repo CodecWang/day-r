@@ -14,6 +14,11 @@ Select up to 1,000 photos in the [gallery](gallery.md) or open one in the viewer
 
 Choose **Add photos** from an album toolbar or empty album to edit membership in one window. The picker opens from the toolbar or, for the empty state, the Shell bar. It pages through the library by month, newest first, without changing gallery grouping preferences.
 
+Use the gallery layout, spacing and corners with a separate 160px target size.
+The [selection preview](gallery.md#selection-preview) follows the picker's
+library order and changes only its draft. Closing the preview returns to the
+same scroll position without dismissing the picker or saving changes.
+
 1. Existing members start selected. Click a photo to toggle it. Group selection affects only loaded photos in that group, leaving unloaded members untouched.
 2. Selections persist across pages. The footer counts additions and removals separately. Toggling back to the original state removes that change. Reset restores the opening selection.
 3. Saving is disabled while a save is pending, when nothing changed, or when additions and removals together exceed 1,000. Additions alone save directly. Removals require confirmation and never delete photos from the library.

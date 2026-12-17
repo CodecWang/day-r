@@ -355,6 +355,45 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
   });
 }
 
+test('selection preview keeps browsing after deselecting the last photo and blocks edits', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (['PATCH', 'DELETE'].includes(request.method())) writes.push(request.url());
+  });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '选择 p0000001' }).click();
+  const trigger = page.getByRole('button', { name: '预览照片 p0000001' });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer).toBeFocused();
+  await expect(viewer.getByRole('button', { name: '删除' })).toHaveCount(0);
+  await expect(viewer.getByRole('button', { name: '已选择' })).toBeEnabled();
+  await page.keyboard.press('Space');
+  await expect(viewer.getByRole('button', { name: '选择', exact: true })).toBeVisible();
+  for (const key of ['d', 'a', 't', '5']) await page.keyboard.press(key);
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(viewer.getByRole('complementary')).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(viewer.locator('[data-viewer-image="p0000002"]')).toBeVisible();
+  await viewer.getByRole('button', { name: '选择', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '选择 p0000001' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await expect(page.getByRole('button', { name: '选择 p0000002' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page).toHaveURL(/\/photos$/);
+  expect(writes).toEqual([]);
+});
+
 test('clears photo selection when leaving the gallery and navigating back', async ({ page }) => {
   await mockApi(page);
   await page.goto('/photos');
