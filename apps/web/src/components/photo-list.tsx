@@ -137,7 +137,18 @@ export function PhotoList({
     };
   };
 
-  return groups.map((group) => {
+  const grouped = groups.length > 1;
+  const sections = groups.map((group) => {
+    // Size a group to one natural row. Flex wraps the entire group, not individual dates.
+    const rowWidth = grouped
+      ? Math.ceil(
+          (arrangement === 'rows'
+            ? group.photos.reduce((width, photo) => width + photo.ratio * photoSize, 0)
+            : group.photos.length * photoSize) +
+            (group.photos.length - 1) * photoSpacing,
+        )
+      : undefined;
+    const single = grouped && group.photos.length === 1;
     const [year, month = '01', day = '01'] = group.title.split('-');
     const title = /^\d{4}(?:-\d{2}){0,2}$/.test(group.title)
       ? format.dateTime(new Date(`${year}-${month}-${day}T00:00:00Z`), {
@@ -159,7 +170,16 @@ export function PhotoList({
       </>
     );
     return (
-      <section key={group.title} data-photo-group={group.title} className="scroll-mt-14">
+      <section
+        key={group.title}
+        data-photo-group={group.title}
+        className={cn(
+          'scroll-mt-14',
+          grouped && 'max-w-full min-w-[min(100%,11rem)] flex-none',
+          grouped && group.title.length === 10 && 'min-w-[min(100%,14rem)]',
+        )}
+        style={{ width: rowWidth }}
+      >
         {group.title && (
           <h2 aria-label={title} className="flex h-12 items-center gap-3 px-4 text-sm font-medium">
             {onSelectGroup ? (
@@ -216,7 +236,15 @@ export function PhotoList({
                 }
               : {
                   columns: (width: number) =>
-                    Math.max(2, Math.round((width + photoSpacing) / (photoSize + photoSpacing))),
+                    single
+                      ? 1
+                      : Math.max(
+                          2,
+                          Math.round((width + photoSpacing) / (photoSize + photoSpacing)),
+                        ),
+                  componentsProps: single
+                    ? { container: { style: { maxWidth: photoSize } } }
+                    : undefined,
                 })}
             render={{
               photo: (_, { photo, width, height }) => (
@@ -229,7 +257,9 @@ export function PhotoList({
             className="grid"
             style={{
               gap: photoSpacing,
-              gridTemplateColumns: `repeat(auto-fill, minmax(min(${photoSize}px, calc((100% - ${photoSpacing}px) / 2)), 1fr))`,
+              gridTemplateColumns: single
+                ? `min(100%, ${photoSize}px)`
+                : `repeat(auto-fill, minmax(min(${photoSize}px, calc((100% - ${photoSpacing}px) / 2)), 1fr))`,
             }}
           >
             {group.photos.map((photo) => (
@@ -240,4 +270,12 @@ export function PhotoList({
       </section>
     );
   });
+  return (
+    <div
+      className={grouped ? 'flex flex-wrap items-start' : 'contents'}
+      style={{ columnGap: Math.max(16, photoSpacing) }}
+    >
+      {sections}
+    </div>
+  );
 }

@@ -727,6 +727,8 @@ Keep the ungrouped grid free of year controls.
   not the intervening library. Continue ordinary scrolling in both directions,
   preserving the visible photo when earlier pages are inserted. Do not show
   a separate browsing-start banner or reset action. Keep failures retryable.
+- For [dates sharing a row](../product-specs/gallery.md), briefly highlight the
+  destination date pill without moving it. Skip the fade for reduced motion.
 
 ## Settings Layout
 

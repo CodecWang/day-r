@@ -6,7 +6,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { Slider } from 'radix-ui';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-import { PHOTO_SCROLL_INSET, timelineEntryAtOffset } from '@/lib/photo-timeline';
+import { PHOTO_SCROLL_INSET, sharedRowOffset, timelineEntryAtOffset } from '@/lib/photo-timeline';
 import { cn } from '@/lib/utils';
 import type { PhotoTimelineEntry } from '@day-r/dto';
 
@@ -28,6 +28,7 @@ function useVisiblePhotoOffset(gallery: RefObject<HTMLDivElement | null>, total:
         let first = Infinity;
         let last = 0;
         let top = Infinity;
+        let topTile: HTMLElement | undefined;
         let height = 1;
         let lastPhotoVisible = false;
         for (const tile of visible) {
@@ -41,6 +42,7 @@ function useVisiblePhotoOffset(gallery: RefObject<HTMLDivElement | null>, total:
           const index = Number(tile.dataset.photoOffset);
           if (index === total - 1) lastPhotoVisible = true;
           if (rect.top < top - 1) {
+            topTile = tile;
             first = last = index;
             top = rect.top;
             height = rect.height;
@@ -49,7 +51,12 @@ function useVisiblePhotoOffset(gallery: RefObject<HTMLDivElement | null>, total:
             last = Math.max(last, index);
           }
         }
-        if (first === Infinity) return;
+        if (!topTile) return;
+        const shared = sharedRowOffset(topTile);
+        if (shared !== undefined) {
+          setOffset(shared);
+          return;
+        }
         const progress = Math.max(0, Math.min(1, (PHOTO_SCROLL_INSET - top) / height));
         const atEnd =
           lastPhotoVisible &&

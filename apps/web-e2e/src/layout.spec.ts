@@ -1,6 +1,65 @@
 import { expect, test } from '@playwright/test';
 
-import { mockApi } from './support/mock-api';
+import { mockApi, photo } from './support/mock-api';
+
+for (const arrangement of ['rows', 'columns', 'masonry', 'grid', 'square']) {
+  test(`sparse date groups share a row and select independently in ${arrangement}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mockApi(page, 10);
+    await page.addInitScript((arrangement) => {
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({
+          state: { arrangement, timeline: 'month', photoSize: 220 },
+          version: 0,
+        }),
+      );
+    }, arrangement);
+    await page.route('**/api/v1/photos?**', (route) =>
+      route.fulfill({
+        json: {
+          skip: 0,
+          take: 10,
+          total: 10,
+          groups: [
+            { title: '2026-01', photos: Array.from({ length: 7 }, (_, i) => photo(i + 1, 1.5)) },
+            { title: '2012-12', photos: [photo(8, 0.8)] },
+            { title: '2010-05', photos: [photo(9, 0.44)] },
+            { title: '2009-03', photos: [photo(10, 1.2)] },
+          ],
+        },
+      }),
+    );
+    await page.goto('/photos');
+    const groups = page.locator('[data-photo-group]');
+    const tiles = page.locator('[data-photo-id]');
+    await expect(tiles).toHaveCount(10);
+    const [full, first, second, third] = await groups.evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().toJSON()),
+    );
+    expect(first.top).toBeGreaterThanOrEqual(full.bottom - 1);
+    expect(second.top).toBe(first.top);
+    expect(third.top).toBe(first.top);
+    expect(second.left).toBeGreaterThan(first.right);
+    const portrait = (await tiles.nth(7).boundingBox())!;
+    if (arrangement === 'rows') {
+      expect(portrait.height).toBeCloseTo(220, 0);
+      expect(portrait.width / portrait.height).toBeCloseTo(0.8, 2);
+    } else expect(portrait.width).toBeCloseTo(220, 0);
+    await groups.nth(1).getByRole('checkbox').click();
+    await expect(groups.nth(1).getByRole('checkbox')).toBeChecked();
+    await expect(groups.nth(2).getByRole('checkbox')).not.toBeChecked();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expect
+      .poll(async () => (await groups.nth(2).boundingBox())!.y)
+      .toBeGreaterThan((await groups.nth(1).boundingBox())!.y);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(320);
+  });
+}
 
 test('preserves image ratios, customizes layout, and persists presentation preferences', async ({
   page,

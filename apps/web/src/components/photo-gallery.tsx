@@ -184,8 +184,17 @@ function PhotoGalleryContent({
     conditions,
   ]);
   const entries = timeline.data ?? [];
-  const { gallery, previous, query, offsets, pendingJump, jumpTo, retryPrevious, total } =
-    usePhotoNavigation(albumId, listScope, conditions);
+  const {
+    gallery,
+    previous,
+    query,
+    offsets,
+    pendingJump,
+    targetOffset,
+    jumpTo,
+    retryPrevious,
+    total,
+  } = usePhotoNavigation(albumId, listScope, conditions);
   const groups = mergePhotoPages(query.data?.pages.map((page) => page.groups) ?? []);
   const photos = groups.flatMap((group) => group.photos);
   const scope = search
@@ -754,7 +763,7 @@ function PhotoGalleryContent({
           entries={entries}
           total={total}
           gallery={gallery}
-          pendingOffset={pendingJump}
+          pendingOffset={pendingJump ?? targetOffset}
           orderLabel={t(state.orderBy)}
           onJump={jumpTo}
           sidebarOpen={filterOpen && filterDesktop}

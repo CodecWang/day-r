@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { PAGE_SIZE } from '@/lib/api';
-import { photoScrollTop, PHOTO_SCROLL_INSET } from '@/lib/photo-timeline';
+import { photoScrollTarget, PHOTO_SCROLL_INSET } from '@/lib/photo-timeline';
 import type { PhotoConditions } from '@day-r/dto';
 
 import { usePhotos } from './use-library';
@@ -17,6 +17,7 @@ export function usePhotoNavigation(
   const previousRef = useRef<HTMLDivElement>(null);
   const [windowStart, setWindowStart] = useState({ scope, offset: 0 });
   const [pendingJump, setPendingJump] = useState<number>();
+  const [target, setTarget] = useState<{ offset: number; y: number }>();
   const [total, setTotal] = useState<number>();
   const anchorRef = useRef<{ id: string; top: number; skip: number; scope: string } | null>(null);
   const browsingBackwardRef = useRef(false);
@@ -24,6 +25,7 @@ export function usePhotoNavigation(
   if (windowStart.scope !== scope) {
     setWindowStart({ scope, offset: 0 });
     setPendingJump(undefined);
+    setTarget(undefined);
     setTotal(undefined);
   }
   const query = usePhotos(albumId, windowStart.scope === scope ? windowStart.offset : 0, filters);
@@ -39,15 +41,47 @@ export function usePhotoNavigation(
     ),
   );
 
+  // Several dates can share a scroll position. Keep the chosen date until the user scrolls.
+  useEffect(() => {
+    if (!target) return;
+    const clear = () => setTarget(undefined);
+    const onScroll = () => {
+      if (window.scrollY !== target.y) clear();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', clear);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', clear);
+    };
+  }, [target]);
+
+  const placePhoto = useCallback((gallery: HTMLElement, offset: number) => {
+    const destination = photoScrollTarget(gallery, offset);
+    if (!destination) return false;
+    window.scrollTo({ top: destination.top, behavior: 'instant' });
+    setPendingJump(undefined);
+    const { heading } = destination;
+    setTarget(heading ? { offset, y: window.scrollY } : undefined);
+    if (heading && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      heading
+        .querySelector('button')
+        ?.animate(
+          [
+            { backgroundColor: 'color-mix(in srgb, var(--foreground) 12%, transparent)' },
+            { backgroundColor: 'transparent' },
+          ],
+          { duration: 900, easing: 'ease-out' },
+        );
+    }
+    return true;
+  }, []);
+
   const jumpTo = (offset: number) => {
     anchorRef.current = null;
     browsingBackwardRef.current = false;
-    const top = galleryRef.current && photoScrollTop(galleryRef.current, offset);
-    if (top !== null && top !== undefined) {
-      setPendingJump(undefined);
-      window.scrollTo({ top, behavior: 'instant' });
-      return;
-    }
+    if (galleryRef.current && placePhoto(galleryRef.current, offset)) return;
+    setTarget(undefined);
     setPendingJump(offset);
     setWindowStart({ scope, offset: Math.floor(offset / PAGE_SIZE) * PAGE_SIZE });
   };
@@ -99,10 +133,7 @@ export function usePhotoNavigation(
     const place = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const top = photoScrollTop(element, pendingJump);
-        if (top === undefined) return;
-        window.scrollTo({ top, behavior: 'instant' });
-        setPendingJump(undefined);
+        placePhoto(element, pendingJump);
       });
     };
     const resize = new ResizeObserver(place);
@@ -115,7 +146,7 @@ export function usePhotoNavigation(
       mutations.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [pendingJump, query.data]);
+  }, [pendingJump, query.data, placePhoto]);
 
   const fetchPrevious = useCallback(() => {
     if (!hasPreviousPage || isFetching || pendingJump !== undefined) return;
@@ -201,6 +232,7 @@ export function usePhotoNavigation(
     offsets,
     pendingJump,
     jumpTo,
+    targetOffset: target?.offset,
     total,
     retryPrevious: () => fetchPrevious(),
   };
