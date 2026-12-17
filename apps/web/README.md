@@ -84,7 +84,7 @@ container network. Existing MySQL/Redis connection ports are unchanged.
   Trash never empties automatically. Only owners can purge photos, permanently
   removing their metadata and excluding the content from future scans.
   Removing a photo from an album or deleting an album never trashes photos.
-- Disk deletion is off by default in **Settings → Content sources**. Only
+- Disk deletion is off by default. Use **Settings → Content sources → More → Allow deleting files from disk** for each source. Only
   enable it on trusted storage. Owners who are also system administrators can
   select individual files during purge or delete duplicates from photo details
   while retaining a usable copy. Review results and confirm retries in Trash.
@@ -117,10 +117,14 @@ container network. Existing MySQL/Redis connection ports are unchanged.
   states, and cache invalidation when a task finishes. Task IDs survive reloads;
   failed polling has an explicit retry. Dismiss finished/unavailable tasks.
 - Content-source management with API-backed browsing within deployment storage
-  roots. Add/remove sources with immediate persistence, including removing the
+  roots. System administrators can create a folder in a writable directory
+  while adding a source. The picker opens the new folder; cancelling source
+  selection leaves it on disk. Add/remove sources with immediate persistence, including removing the
   last source. Removing a source keeps indexed photos and files; queued scans
   are not cancelled. Scan one source or all sources with global task progress.
-  Already-covered child directories remain browsable but cannot be added.
+  [Source names](../../docs/product-specs/content-sources.md#storage-locations-and-names)
+  distinguish same-named folders. More shows or copies the full path.
+  Already-included child folders remain browsable but cannot be added.
   Choosing a parent of existing sources requires confirmation, then atomically
   replaces only the listed child sources, preserving unrelated sources and files.
 - Chinese/English UI and light/dark/system themes.

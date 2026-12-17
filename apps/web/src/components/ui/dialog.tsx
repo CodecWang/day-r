@@ -262,7 +262,7 @@ function DialogContent({
                     'fixed z-50 outline-none',
                     morphResize && 'pointer-events-auto',
                     bottomOrigin
-                      ? 'bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 w-[32rem] max-w-[calc(100%-2rem)] -translate-x-1/2'
+                      ? 'bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 w-lg max-w-[calc(100%-2rem)] -translate-x-1/2'
                       : cn(
                           'top-2 w-80 max-w-[calc(100%-1.5rem)]',
                           !alignToolbar && 'right-3 sm:right-4',
@@ -397,7 +397,7 @@ function MorphPanelBody({
       data-slot="toolbar-panel-body"
       layout="position"
       layoutDependency={toolbarPanel ? true : undefined}
-      className="grid min-h-0 [scrollbar-width:thin] content-start gap-[inherit] overflow-y-auto overscroll-contain"
+      className="grid min-h-0 scrollbar-thin content-start gap-[inherit] overflow-y-auto overscroll-contain"
       variants={{
         open: {
           opacity: 1,

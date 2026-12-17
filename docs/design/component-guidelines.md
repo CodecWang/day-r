@@ -828,5 +828,7 @@ Keep the ungrouped grid free of year controls.
 - Photo details pair each file name with its muted, source-relative directory.
   Show a single file as labeled fields. For multiple copies, preserve duplicate
   names and show the first three pairs with a disclosure for additional files.
-  Hover or keyboard focus reveals the full directory. Only the location row
+  Prefix folders with the [source name](../product-specs/content-sources.md#storage-locations-and-names).
+  Hover or keyboard focus shows the full path in a tooltip without reflow;
+  activating the location toggles an inline path. Only the location row
   offers a copy button, which copies the full path including the file name.

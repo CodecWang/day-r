@@ -107,7 +107,7 @@ test('account validates password changes, handles errors and clears private stat
   await next.fill(newPassword);
   await submit.click();
   await expect(confirm).toBeFocused();
-  await expect(confirm).toHaveAccessibleDescription(/don’t match/);
+  await expect(confirm).toHaveAccessibleDescription("The new passwords don't match.");
   await confirm.fill(newPassword);
   for (const message of [/Incorrect current password/, /Invalid request/, /Too many requests/]) {
     await submit.click();

@@ -53,7 +53,7 @@ policy advances the source revision. Preview each copy with its location
 and eligibility. Permissions on the parent directory are advisory; actual
 worker access can differ. Read-only copies never block library-only purge.
 
-For one path, show the path without a selector. Offer separate library-only
+For one path, show the filename and short location without a selector. Offer separate library-only
 and disk deletion actions, omitting disk deletion when blocked. For multiple
 paths use unchecked checkboxes and disable blocked copies. Disk deletion uses
 unlink, not the host desktop trash. Submit file IDs and source revisions, never
@@ -110,9 +110,15 @@ Manage duplicate files shows largest redundant groups first. Filtering by
 source keeps other visible copies of matching photos in view. Selection
 starts empty, is scoped to the current page and clears on navigation.
 Use checkboxes alone to show selection and lock the last unselected copy per
-photo until another is deselected. The batch confirmation summarizes the
-file count, estimated savings and irreversible action without repeating
-the paths. Never preselect or delete every copy of a photo. The same
+photo until another is deselected. In both the dashboard and viewer, show
+[short location](content-sources.md#storage-locations-and-names) › filename
+on one line per duplicate choice. Put blocking reasons below the line.
+Inspecting or copying a path must not change selection. If a source cannot be
+matched, use the shortest distinguishing parent folder. The batch confirmation
+summarizes the file count, estimated savings and irreversible action and lists
+only selected files. In confirmations, purge, history and retries, show short
+locations by default and let users inspect and copy the full path on demand.
+Never preselect or delete every copy of a photo. The same
 worker checks and per-file result history apply as in the viewer.
 
 ## Later work (phase 3)

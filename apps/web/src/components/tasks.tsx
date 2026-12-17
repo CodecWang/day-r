@@ -19,7 +19,7 @@ import { useAppStore } from '@/lib/store';
 import { watchTasks } from '@/lib/task-events';
 import { isTaskActive, taskPercentage } from '@/lib/task-state';
 import { cn } from '@/lib/utils';
-import type { TaskDto } from '@day-r/dto';
+import { storageLabels, type TaskDto } from '@day-r/dto';
 
 import { DateTime, RelativeTime } from './date-time';
 import { EmptyText, ErrorNotice } from './feedback';
@@ -342,8 +342,12 @@ export function UploadProvider({
     queryKey: ['content-sources'],
     queryFn: api.contentSources,
     enabled: open,
-    select: ({ sources }) =>
-      sources.filter((source) => source.enabled).map((source) => source.path),
+    select: ({ sources }) => {
+      const labels = storageLabels(sources.map(({ path }) => path));
+      return sources
+        .map(({ path, enabled }, index) => ({ path, enabled, label: labels[index] }))
+        .filter(({ enabled }) => enabled);
+    },
   });
   const directories = sources.data;
   const finishDialogReturn = () => {
@@ -366,8 +370,8 @@ export function UploadProvider({
   }, []);
   const targetDir =
     (directories?.length === 1
-      ? directories[0]
-      : directories?.find((dir) => dir === selectedDir)) ?? '';
+      ? directories[0].path
+      : directories?.find(({ path }) => path === selectedDir)?.path) ?? '';
   const canUpload = !sources.isFetching && !sources.isError && targetDir !== '' && !exceedsLimit;
   const mutation = useMutation({
     mutationFn: async ({ files, targetDir }: { files: File[]; targetDir: string }) => {
@@ -500,9 +504,9 @@ export function UploadProvider({
               </SelectTrigger>
               <SelectContent position="popper" className="max-w-[calc(100vw-2rem)]">
                 <SelectGroup>
-                  {directories.map((path) => (
+                  {directories.map(({ path, label }) => (
                     <SelectItem key={path} value={path} className="break-all">
-                      {path}
+                      {label}
                     </SelectItem>
                   ))}
                 </SelectGroup>

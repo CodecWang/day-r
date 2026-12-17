@@ -10,6 +10,6 @@ Photos, album, tag and person details, and [search results](search.md) share the
   the removed photo again or show a missing photo alert. Failed moves leave
   the current photo open; genuine errors still surface.
 - **Fullscreen and zoom:** `F` toggles browser fullscreen without changing the fit mode. `Z` displays the largest available preview at one CSS pixel per preview pixel, not the original file. Drag or scroll to pan. Press `Z` again or navigate to another photo to restore fit. See [keyboard shortcuts](keyboard-shortcuts.md).
-- **Details:** Inspect filenames, storage locations, file size, original dimensions, capture metadata and visible [people](people.md). Edit [ratings and tags](ratings-and-tags.md). Each file copy has its own filename and path. Expand the list for more than three copies. Hover to see the full directory; copying includes the filename.
+- **Details:** Inspect filenames, storage locations, file size, original dimensions, capture metadata and visible [people](people.md). Edit [ratings and tags](ratings-and-tags.md). Each file copy has its own filename and [source-relative location](content-sources.md#storage-locations-and-names). Expand the list for more than three copies. Hover, focus or activate a location to see the full path; copying includes the filename.
 
 Use [Add to album](album-picker.md#add-to-album) from the gallery or viewer to choose a destination. Inside an [album](albums.md), select one photo to set its cover or use [Add photos](album-picker.md#add-photos) to add and remove members together.

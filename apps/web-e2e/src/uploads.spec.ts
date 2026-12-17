@@ -69,13 +69,13 @@ test('submits multipart uploads and follows completion', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: '上传照片', exact: true });
   await expect(dialog).toHaveAttribute('data-morph-origin', 'shell');
   await expect(dialog.getByText('上传 1 张照片', { exact: true }).first()).toBeVisible();
-  const destination = dialog.getByRole('combobox', { name: '上传目标目录' });
+  const destination = dialog.getByRole('combobox', { name: '保存位置' });
   const submit = dialog.getByRole('button', { name: '上传 1 张照片' });
-  await expect(destination).toHaveText('请选择目标目录');
+  await expect(destination).toHaveText('选择保存位置');
   await expect(submit).toBeDisabled();
   await destination.click();
   await expect(page.getByRole('option', { name: '/disabled' })).toHaveCount(0);
-  await page.getByRole('option', { name: '/family & friends', exact: true }).click();
+  await page.getByRole('option', { name: 'family & friends', exact: true }).click();
   const upload = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/photos/upload'),
   );
@@ -144,9 +144,7 @@ test('upload selection opens the destination dialog and handles settings failure
   await expect(dialog.getByText(/服务暂时不可用/)).toBeVisible();
   settingsFail = false;
   await dialog.getByRole('button', { name: '重试', exact: true }).click();
-  await expect(
-    dialog.getByText('请先在内容源设置中添加或启用服务器目录，再上传照片。'),
-  ).toBeVisible();
+  await expect(dialog.getByText('请先添加或启用内容源，再上传照片。')).toBeVisible();
   await dialog.getByRole('link', { name: '内容源', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/sources$/);
   expect(uploads).toBe(0);
@@ -265,11 +263,11 @@ for (const appearance of [
     await expect(hint).toHaveCount(0);
     const dialog = page.getByRole('dialog', { name: '上传照片', exact: true });
     await expect(dialog).toHaveAttribute('data-morph-origin', 'shell');
-    const select = dialog.getByRole('combobox', { name: '上传目标目录' });
-    await expect(select).toHaveText('/photos');
+    const select = dialog.getByRole('combobox', { name: '保存位置' });
+    await expect(select).toHaveText('photos');
     await dialog.getByRole('button', { name: '上传 1 张照片' }).click();
     await expect(dialog.getByText(/请求无效/)).toBeVisible();
-    await expect(select).toHaveText('/photos');
+    await expect(select).toHaveText('photos');
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
@@ -309,6 +307,6 @@ test('rejects uploads exceeding the API file count before submission', async ({ 
   );
   const dialog = page.getByRole('dialog', { name: '上传照片', exact: true });
   await expect(dialog.getByRole('button', { name: '上传 11 张照片' })).toBeDisabled();
-  await expect(page.getByRole('alert').filter({ hasText: '1–10' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '1-10' })).toBeVisible();
   await expect(page.getByText(/上传照片 · task0001/)).toHaveCount(0);
 });

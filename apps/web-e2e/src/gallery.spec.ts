@@ -155,7 +155,7 @@ test('empty album list opens creation from the Shell and restores focus', async 
   const title = dialog.getByLabel('相册名称');
   await title.fill('   ');
   await expect(title).toHaveAttribute('aria-invalid', 'true');
-  await expect(title).toHaveAccessibleDescription('请输入 1–64 个字符的相册名称。');
+  await expect(title).toHaveAccessibleDescription('请输入 1-64 个字符的相册名称。');
   await title.fill('Travel');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await dialog.getByRole('button', { name: '取消' }).click();

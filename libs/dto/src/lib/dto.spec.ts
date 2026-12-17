@@ -8,6 +8,7 @@ import {
   photoListQuerySchema,
   photoTimelineQuerySchema,
   contentSourcesUpdateSchema,
+  storageLabels,
   storagePathContains,
   thumbnailQuerySchema,
   photoAttributesBodySchema,
@@ -173,6 +174,22 @@ describe('request DTOs', () => {
   });
 
   describe('normalized host-path relationships', () => {
+    it('uses only enough ancestors to distinguish matching folder names', () => {
+      expect(
+        storageLabels([
+          '/mnt/camera/2026',
+          '/mnt/phone/2026',
+          '/backup/phone/2026',
+          '/photos/a\\b/',
+        ]),
+      ).toEqual(['camera › 2026', 'mnt › phone › 2026', 'backup › phone › 2026', 'a\\b']);
+      expect(storageLabels(['C:\\Photos', 'D:/Photos', '\\\\NAS\\Share\\Photos', '/'])).toEqual([
+        'C: › Photos',
+        'D: › Photos',
+        'Share › Photos',
+        '/',
+      ]);
+    });
     it.each([
       ['/photos', '/photos', true],
       ['/photos/', '/photos/school/', true],

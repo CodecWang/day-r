@@ -1,11 +1,11 @@
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowUp, ChevronRight, Folder, HardDrive, Plus } from 'lucide-react';
+import { ArrowUp, ChevronRight, Ellipsis, Folder, FolderPlus, HardDrive, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { canIgnoreDirectory, relativeDirectory } from '@/lib/content-sources';
-import { storagePathContains } from '@day-r/dto';
+import { directoryNameSchema, storageLabels, storagePathContains } from '@day-r/dto';
 
 import { EmptyState, EmptyText, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
@@ -20,6 +20,15 @@ import {
   DialogTitle,
   DialogTrigger,
 } from './ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
+import { Field, FieldError, FieldGroup, FieldLabel } from './ui/field';
+import { Input } from './ui/input';
 
 interface SourceSelection {
   path: string;
@@ -34,7 +43,7 @@ export function DirectoryPicker({
   disabled,
 }: {
   selectedPaths?: string[];
-  source?: { path: string; exclusions: string[] };
+  source?: { path: string; label: string; exclusions: string[] };
   onClose?: () => void;
   onSelect: (path: string, replacePaths: string[]) => Promise<unknown>;
   disabled: boolean;
@@ -42,19 +51,36 @@ export function DirectoryPicker({
   const t = useTranslations();
   const title = t(source ? 'ignoreDirectory' : 'addSource');
   const [open, setOpen] = useState(!!source);
-  const [path, setPath] = useState<string | null>(source?.path ?? null);
+  const home = source ? [{ path: source.path, name: source.label }] : [];
+  const [trail, setTrail] = useState(home);
+  const current = trail.at(-1);
+  const path = current?.path ?? null;
+  const parent = trail.at(-2);
+  const ancestors = trail.slice(0, -2);
   const [replacement, setReplacement] = useState<SourceSelection | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const newFolderRef = useRef<HTMLButtonElement>(null);
+  const pathRef = useRef<HTMLSpanElement>(null);
+  const wasCreatingRef = useRef(false);
   const selectButtonRef = useRef<HTMLButtonElement>(null);
   const confirmationTitleRef = useRef<HTMLHeadingElement>(null);
   const wasConfirmingRef = useRef(false);
 
   useLayoutEffect(() => {
     if (open) {
-      if (replacement !== null) confirmationTitleRef.current?.focus();
+      if (creating) nameRef.current?.focus();
+      else if (replacement !== null) confirmationTitleRef.current?.focus();
       else if (wasConfirmingRef.current) selectButtonRef.current?.focus();
+      else if (wasCreatingRef.current) {
+        if (newFolderRef.current?.disabled) pathRef.current?.focus();
+        else newFolderRef.current?.focus();
+      }
     }
     wasConfirmingRef.current = open && replacement !== null;
-  }, [open, replacement]);
+    wasCreatingRef.current = open && creating;
+  }, [open, replacement, creating]);
 
   const add = useMutation({
     mutationFn: (selection: SourceSelection) => onSelect(selection.path, selection.replacePaths),
@@ -62,6 +88,27 @@ export function DirectoryPicker({
       setOpen(false);
     },
   });
+
+  const create = useMutation({
+    mutationFn: ({ parent, name }: { parent: string; name: string }) =>
+      api.createDirectory(parent, name),
+    onSuccess: ({ path }, { name }) => {
+      navigate([...trail, { path, name }]);
+      setCreating(false);
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        setNameError(t('folderExists'));
+        nameRef.current?.focus();
+      }
+    },
+  });
+
+  function cancelCreation() {
+    setCreating(false);
+    setNameError(null);
+    create.reset();
+  }
 
   const roots = useQuery({
     queryKey: ['storage', 'roots'],
@@ -71,14 +118,18 @@ export function DirectoryPicker({
 
   const directory = useQuery({
     queryKey: ['storage', 'directories', path],
+    staleTime: 0,
     queryFn: path === null ? skipToken : ({ signal }) => api.storageDirectories(path, signal),
     enabled: open && path !== null,
   });
 
   const query = path === null ? roots : directory;
+  const locations = roots.data?.roots ?? [];
+  const locationLabels = storageLabels(locations.map(({ path }) => path));
+  const sourceLabels = storageLabels(selectedPaths);
   const entries =
     path === null
-      ? roots.data?.roots.map(({ path }) => ({ path, name: path }))
+      ? locations.map(({ path }, index) => ({ path, name: locationLabels[index] }))
       : directory.data?.directories;
   const coveringSource =
     path === null ? undefined : selectedPaths.find((source) => storagePathContains(source, path));
@@ -87,16 +138,10 @@ export function DirectoryPicker({
   const coveredSources =
     path === null ? [] : selectedPaths.filter((source) => storagePathContains(path, source));
   const exceedsLimit = selectedPaths.length - coveredSources.length + 1 > 100;
-  const parent = directory.data?.parent;
-  const canGoUp =
-    !source || (parent && (parent === source.path || relativeDirectory(source.path, parent)));
+  const canGoUp = trail.length > home.length;
   const canIgnore = source && path && canIgnoreDirectory(source.path, path, source.exclusions);
-  const parentPrefixLength = replacement
-    ? replacement.path.replace(replacement.path.startsWith('/') ? /\/+$/ : /[\\/]+$/, '').length + 1
-    : 0;
-
-  function navigate(next: string | null) {
-    setPath(next);
+  function navigate(next: typeof trail) {
+    setTrail(next);
     setReplacement(null);
     add.reset();
   }
@@ -110,12 +155,14 @@ export function DirectoryPicker({
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (add.isPending) return;
-        if (!value && replacement !== null) {
+        if (add.isPending || create.isPending) return;
+        if (!value && creating) {
+          cancelCreation();
+        } else if (!value && replacement !== null) {
           cancelReplacement();
         } else {
           setOpen(value);
-          navigate(source?.path ?? null);
+          navigate(home);
         }
       }}
     >
@@ -128,7 +175,7 @@ export function DirectoryPicker({
         </DialogTrigger>
       )}
       <DialogContent
-        className="grid-cols-1 [&_[data-slot=toolbar-panel-body]]:grid-cols-1"
+        className="grid-cols-1 **:data-[slot=toolbar-panel-body]:grid-cols-1"
         morphFrom="shell"
         morphResize
         onCloseAutoFocus={(event) => {
@@ -138,36 +185,167 @@ export function DirectoryPicker({
         }}
         onMorphExitComplete={() => setReplacement(null)}
       >
-        {replacement === null ? (
+        {creating && current ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>{t('newFolder')}</DialogTitle>
+              <DialogDescription className="wrap-anywhere">
+                {t('createFolderHint', { path: current.name })}
+              </DialogDescription>
+            </DialogHeader>
+            <form
+              className="flex flex-col gap-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const result = directoryNameSchema.safeParse(nameRef.current?.value);
+                if (!result.success) {
+                  setNameError(t('invalidFolderName'));
+                  nameRef.current?.focus();
+                  return;
+                }
+                create.mutate({ parent: current.path, name: result.data });
+              }}
+            >
+              <FieldGroup>
+                <Field data-invalid={!!nameError}>
+                  <FieldLabel htmlFor="folder-name">{t('folderName')}</FieldLabel>
+                  <Input
+                    ref={nameRef}
+                    id="folder-name"
+                    autoComplete="off"
+                    required
+                    readOnly={create.isPending}
+                    aria-invalid={!!nameError}
+                    aria-describedby={nameError ? 'folder-error' : undefined}
+                    onChange={() => {
+                      setNameError(null);
+                      if (create.isError) create.reset();
+                    }}
+                  />
+                  {nameError && <FieldError id="folder-error">{nameError}</FieldError>}
+                </Field>
+              </FieldGroup>
+              {!nameError && <ErrorNotice error={create.error} />}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={create.isPending}
+                  onClick={cancelCreation}
+                >
+                  {t('cancel')}
+                </Button>
+                <ActionButton type="submit" className="rounded-full" busy={create.isPending}>
+                  {t('createFolder')}
+                </ActionButton>
+              </DialogFooter>
+            </form>
+          </>
+        ) : replacement === null ? (
           <>
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
               <DialogDescription className="wrap-anywhere">
-                {source ? t('ignoreDirectoryHint', { path: source.path }) : t('chooseSourceHint')}
+                {source ? t('ignoreDirectoryHint', { path: source.label }) : t('chooseSourceHint')}
               </DialogDescription>
             </DialogHeader>
-            <div className="flex items-center justify-between gap-2">
-              <Button
-                variant="ghost"
-                className="rounded-full"
-                onClick={() => navigate(source?.path ?? null)}
-                disabled={add.isPending}
+            <div className="grid min-w-0 grid-cols-[auto_1fr_auto_auto] items-center gap-1 sm:flex">
+              <nav
+                aria-label={t('folderTrail')}
+                className="contents text-sm sm:flex sm:min-w-0 sm:flex-1 sm:items-center sm:gap-1"
               >
-                <HardDrive data-icon="inline-start" />
-                {t(source ? 'sourceRoot' : 'storageRoots')}
-              </Button>
+                {current ? (
+                  <IconButton
+                    className="size-10"
+                    label={t(source ? 'sourceRoot' : 'storageRoots')}
+                    onClick={() => navigate(home)}
+                    disabled={add.isPending}
+                  >
+                    <HardDrive />
+                  </IconButton>
+                ) : (
+                  <span className="col-span-2 flex items-center gap-2 px-3 font-medium">
+                    <HardDrive aria-hidden className="size-4" />
+                    {t('storageRoots')}
+                  </span>
+                )}
+                {ancestors.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <IconButton label={t('moreFolders')} size="icon-sm" disabled={add.isPending}>
+                        <Ellipsis />
+                      </IconButton>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="max-w-[calc(100vw-2rem)]">
+                      <DropdownMenuGroup>
+                        {ancestors.map((entry, index) => (
+                          <DropdownMenuItem
+                            key={entry.path}
+                            className="wrap-anywhere"
+                            onSelect={() => navigate(trail.slice(0, index + 1))}
+                          >
+                            {entry.name}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+                {current && (
+                  <div className="col-span-full row-start-2 flex min-w-0 flex-1 items-center gap-1 px-3 sm:px-0">
+                    {parent && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="max-w-1/3 min-w-0 shrink rounded-full px-1"
+                        disabled={add.isPending}
+                        onClick={() => navigate(trail.slice(0, -1))}
+                      >
+                        <span className="truncate" title={parent.name}>
+                          {parent.name}
+                        </span>
+                      </Button>
+                    )}
+                    <ChevronRight
+                      aria-hidden
+                      className="hidden size-3 shrink-0 text-muted-foreground not-first:block sm:block"
+                    />
+                    <span
+                      ref={pathRef}
+                      tabIndex={-1}
+                      aria-current="location"
+                      aria-live="polite"
+                      title={current.name}
+                      className="min-w-0 flex-1 truncate font-medium"
+                    >
+                      {current.name}
+                    </span>
+                  </div>
+                )}
+              </nav>
+              {!source && path !== null && (
+                <IconButton
+                  className="col-start-3 row-start-1"
+                  ref={newFolderRef}
+                  label={t('newFolder')}
+                  disabled={add.isPending || !directory.isSuccess || !directory.data.writable}
+                  onClick={() => setCreating(true)}
+                >
+                  <FolderPlus />
+                </IconButton>
+              )}
               <IconButton
+                className="col-start-4 row-start-1"
                 label={t('parentDirectory')}
-                disabled={!canGoUp || path === null || add.isPending || directory.isPending}
-                onClick={() => navigate(directory.data?.parent ?? null)}
+                disabled={!canGoUp || add.isPending}
+                onClick={() => navigate(trail.slice(0, -1))}
               >
                 <ArrowUp />
               </IconButton>
             </div>
-            {path !== null && (
-              <p className="min-w-0 px-3 font-mono text-sm wrap-anywhere" aria-live="polite">
-                {path}
-              </p>
+            {!source && directory.data?.writable === false && (
+              <p className="px-3 text-sm text-muted-foreground">{t('folderReadOnly')}</p>
             )}
             <div
               className="flex max-h-64 min-h-48 min-w-0 flex-col overflow-y-auto"
@@ -194,7 +372,7 @@ export function DirectoryPicker({
                         disabled={
                           add.isPending || (!!source && !relativeDirectory(source.path, entry.path))
                         }
-                        onClick={() => navigate(entry.path)}
+                        onClick={() => navigate([...trail, entry])}
                       >
                         <Folder data-icon="inline-start" />
                         <span className="min-w-0 flex-1 text-left wrap-anywhere">{entry.name}</span>
@@ -206,8 +384,10 @@ export function DirectoryPicker({
               )}
             </div>
             {coveringSource !== undefined && !alreadyAdded && (
-              <output className="text-sm break-all text-muted-foreground">
-                {t('sourceCoveredBy', { path: coveringSource })}
+              <output className="px-3 text-sm wrap-anywhere text-muted-foreground">
+                {t('sourceCoveredBy', {
+                  path: sourceLabels[selectedPaths.indexOf(coveringSource)],
+                })}
               </output>
             )}
             {path !== null && exceedsLimit && (
@@ -271,7 +451,8 @@ export function DirectoryPicker({
                 {t('replaceCoveredSources')}
               </DialogTitle>
               <DialogDescription className="break-all">
-                {t('replaceCoveredSourcesHint', { path: replacement.path })}
+                {t('replaceCoveredSourcesHint', { path: current?.name ?? replacement.path })}
+                <code className="mt-2 block select-text">{replacement.path}</code>
               </DialogDescription>
             </DialogHeader>
             <ul
@@ -279,11 +460,9 @@ export function DirectoryPicker({
               className="flex max-h-48 flex-col gap-2 overflow-y-auto"
             >
               {replacement.replacePaths.map((source) => (
-                <li key={source} className="font-mono text-sm break-all">
-                  <span className="text-muted-foreground">
-                    {source.slice(0, parentPrefixLength)}
-                  </span>
-                  {source.slice(parentPrefixLength)}
+                <li key={source} className="text-sm wrap-anywhere">
+                  {sourceLabels[selectedPaths.indexOf(source)]}
+                  <code className="block text-muted-foreground select-text">{source}</code>
                 </li>
               ))}
             </ul>

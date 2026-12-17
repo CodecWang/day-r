@@ -40,12 +40,12 @@ test('photo attributes: searches and creates tags in the settings dropdown, then
   await expect(available).toHaveCount(0);
   await expect(search).toBeFocused();
   await search.fill('   ');
-  await expect(available.getByRole('alert')).toHaveText('标签名称需为 1–64 个字符，不能只有空白。');
+  await expect(available.getByRole('alert')).toHaveText('标签名称需为 1-64 个字符，不能只有空白。');
   await expect(search).toHaveAttribute('aria-invalid', 'true');
   await expect(available.getByRole('option', { name: /创建标签/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(available).toHaveCount(0);
-  await expect(settings.getByRole('alert')).toHaveText('标签名称需为 1–64 个字符，不能只有空白。');
+  await expect(settings.getByRole('alert')).toHaveText('标签名称需为 1-64 个字符，不能只有空白。');
   await search.fill('旅');
   await expect(search).toHaveAttribute('aria-invalid', 'false');
   await expect(available.getByRole('option', { name: '风景', exact: true })).toHaveCount(0);
@@ -84,7 +84,7 @@ test('photo attributes: searches and creates tags in the settings dropdown, then
   await page.getByRole('button', { name: '重命名标签「家庭」' }).click();
   const rename = page.getByRole('dialog', { name: '重命名标签', exact: true });
   await rename.getByRole('textbox').fill('   ');
-  await expect(rename.getByRole('alert')).toHaveText('标签名称需为 1–64 个字符，不能只有空白。');
+  await expect(rename.getByRole('alert')).toHaveText('标签名称需为 1-64 个字符，不能只有空白。');
   await expect(rename.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
   await rename.getByRole('textbox').fill(' 风景 ');
   await rename.getByRole('button', { name: '保存', exact: true }).click();

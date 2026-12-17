@@ -1,6 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import {
+  createDirectorySchema,
   storageBrowseDtoSchema,
   storageBrowseQuerySchema,
   storageRootsDtoSchema,
@@ -29,5 +30,22 @@ export const storageRoutes: FastifyPluginAsyncZod<{ service: StorageService }> =
       },
     },
     (request) => service.browse(request.query.path),
+  );
+  api.post(
+    '/directories',
+    {
+      schema: {
+        body: createDirectorySchema,
+        response: { 201: storageBrowseQuerySchema, ...errorResponses },
+      },
+    },
+    async (request, reply) => {
+      const created = await service.createDirectory(request.body.path, request.body.name);
+      if (!created)
+        return reply.code(409).send({
+          error: { code: 'CONFLICT', message: 'A file or directory with this name already exists' },
+        });
+      return reply.code(201).send(created);
+    },
   );
 };

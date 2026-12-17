@@ -1,6 +1,7 @@
 import { basename, dirname, isAbsolute, normalize, relative, sep } from 'node:path';
 
 import { fileScope } from '@day-r/db';
+import { storageLabels } from '@day-r/dto';
 import type {
   BatchResult,
   PhotoDetailDto,
@@ -169,6 +170,7 @@ export function createPhotoService(database: Database) {
         throw new NotFoundError('Photo');
       }
 
+      const labels = storageLabels(sources.map((source) => source.path));
       const files = [...photo.PhotoFile]
         .sort((a, b) => a.id - b.id)
         .map(({ fileName, filePath, sourceId }) => {
@@ -182,6 +184,7 @@ export function createPhotoService(database: Database) {
             directory:
               index < 0 ? null : '/' + relative(sources[index].path, parent).split(sep).join('/'),
             sourceNumber: index >= 0 && sources.length > 1 ? index + 1 : null,
+            sourceLabel: index < 0 ? null : labels[index],
             fullPath: index < 0 ? null : normalize(filePath),
           };
         });

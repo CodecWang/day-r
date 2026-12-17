@@ -58,7 +58,7 @@ test('dashboard filters duplicate groups and confirms only chosen copies across 
 }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await mockApi(page, 2, undefined, ['/photos', '/archive']);
+  await mockApi(page, 2, undefined, ['/mnt/camera/photos', '/mnt/phone/photos']);
   const items = [1, 2].map((index) => ({
     photo: photo(index),
     bytes: index * 1000000,
@@ -68,13 +68,13 @@ test('dashboard filters duplicate groups and confirms only chosen copies across 
         photoId: photo(index).photoId,
         sourceId: 1,
         id: index,
-        path: `/photos/${index}.jpg`,
+        path: `/mnt/camera/photos/2026/${index}.jpg`,
       },
       {
         ...file,
         photoId: photo(index).photoId,
         id: index + 2,
-        path: `/archive/${index}.jpg`,
+        path: `/mnt/phone/photos/${index}.jpg`,
         reason: index === 1 ? 'Read only' : null,
       },
     ],
@@ -123,10 +123,19 @@ test('dashboard filters duplicate groups and confirms only chosen copies across 
       request.url().includes('/storage/duplicates?') &&
       new URL(request.url()).searchParams.get('sourceId') === '1',
   );
-  await page.getByRole('option', { name: '/photos' }).click();
+  await page.getByRole('option', { name: 'camera › photos', exact: true }).click();
   await filtered;
   const choices = page.getByRole('checkbox');
   await expect(choices).toHaveCount(4);
+  await expect(choices.first()).toHaveAccessibleName('camera › photos › 2026 › 1.jpg');
+  await expect(page.locator('main')).not.toContainText('/mnt/');
+  const location = page.getByText('camera › photos › 2026', { exact: true }).first();
+  const fileName = page.getByText('1.jpg', { exact: true }).first();
+  expect((await fileName.boundingBox())!.y).toBeCloseTo((await location.boundingBox())!.y, 0);
+  await location.click();
+  await expect(page.getByText('/mnt/camera/photos/2026/1.jpg', { exact: true })).toBeVisible();
+  await expect(choices.first()).not.toBeChecked();
+  await location.click();
   await expect(choices.nth(1)).toBeDisabled();
   await choices.nth(0).press('Space');
   await choices.nth(2).click();
@@ -144,11 +153,19 @@ test('dashboard filters duplicate groups and confirms only chosen copies across 
   const dialog = page.getByRole('dialog', { name: '删除所选文件' });
   await expect(dialog).toContainText('已选择 2 个文件，预计可释放 3 MB');
   await expect(dialog).toContainText('无法撤销');
-  await expect(dialog).not.toContainText('/photos/');
-  await expect(dialog).not.toContainText('/archive/');
+  await expect(dialog).not.toContainText('/mnt/');
+  await expect(dialog).not.toContainText('phone › photos');
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  await dialog
+    .getByRole('button', { name: '查看完整路径: camera › photos › 2026' })
+    .first()
+    .click();
+  await expect(dialog.locator('code')).toHaveText(items[0].files[0].path);
   expect(deleted).toBe(false);
   await dialog.getByRole('button', { name: '删除所选文件' }).click();
   await expect(page.getByText('已从磁盘删除')).toHaveCount(2);
+  await expect(page.locator('main')).not.toContainText('/mnt/');
+  await expect(page.getByText('camera › photos › 2026', { exact: true })).toHaveCount(2);
   await page.getByRole('button', { name: '刷新并返回重复文件列表' }).click();
   await expect(page.getByText('没有重复文件')).toBeVisible();
 });
@@ -303,7 +320,10 @@ for (const action of ['仅从图库删除', '同时删除磁盘文件', '只读�
     await page.goto('/trash');
     await page.getByRole('button', { name: '彻底删除照片' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText(file.path);
+    await expect(dialog).not.toContainText(file.path);
+    await expect(dialog.getByText('one.jpg', { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: '查看完整路径: photos' }).click();
+    await expect(dialog.locator('code')).toHaveText(file.path);
     await expect(dialog).not.toContainText('逐个选择');
     await expect(dialog.getByRole('switch').or(dialog.getByRole('checkbox'))).toHaveCount(0);
     if (blocked)
@@ -356,6 +376,8 @@ test('purge defaults to keeping files, polls selected files and reconfirms retri
   await page.getByRole('button', { name: '彻底删除照片' }).click();
   const dialog = page.getByRole('dialog');
   const choice = dialog.getByRole('checkbox').first();
+  await expect(dialog).not.toContainText(file.path);
+  await expect(dialog.getByRole('button', { name: '查看完整路径: archive' })).toBeEnabled();
   await expect(choice).not.toBeChecked();
   await expect(dialog.getByRole('checkbox').last()).toBeDisabled();
   await choice.press('Space');
@@ -364,7 +386,9 @@ test('purge defaults to keeping files, polls selected files and reconfirms retri
   await expect(page.getByText('回收站为空')).toBeVisible();
   await expect(page.getByText('等待删除')).toBeVisible();
   await page.getByRole('button', { name: '重试删除' }).click();
-  await expect(dialog).toContainText(file.path);
+  await expect(dialog).not.toContainText(file.path);
+  await dialog.getByRole('button', { name: '查看完整路径: photos' }).click();
+  await expect(dialog.locator('code')).toHaveText(file.path);
   expect(retried).toBe(false);
   await dialog.getByRole('button', { name: '重试删除' }).click();
   await expect(page.getByText('已从磁盘删除')).toBeVisible();
@@ -389,6 +413,7 @@ test('viewer deletes copies separately and keeps at least one file', async ({ pa
           name: path.slice(8),
           directory: '/',
           sourceNumber: null,
+          sourceLabel: 'photos',
           fullPath: path,
         })),
       },
@@ -414,7 +439,15 @@ test('viewer deletes copies separately and keeps at least one file', async ({ pa
   await page.getByRole('button', { name: '删除重复文件' }).click();
   const dialog = page.getByRole('dialog', { name: '删除重复文件' });
   const choices = dialog.getByRole('checkbox');
-  await choices.first().click();
+  await expect(choices.first()).toHaveAccessibleName('photos › one.jpg');
+  const name = dialog.getByText('one.jpg', { exact: true });
+  const path = dialog.getByRole('button', { name: '查看完整路径: photos › one.jpg' });
+  expect((await name.boundingBox())!.y).toBeCloseTo((await path.boundingBox())!.y, 0);
+  await expect(dialog).not.toContainText(file.path);
+  await path.click();
+  await expect(dialog.locator('code')).toHaveText(file.path);
+  await expect(choices.first()).not.toBeChecked();
+  await name.click();
   await expect(choices.last()).toBeDisabled();
   await choices.first().click();
   await expect(choices.last()).toBeEnabled();

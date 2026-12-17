@@ -1146,12 +1146,18 @@ describe('API', () => {
     expect(response.json()).toEqual({
       path: rootPath,
       parent: null,
+      writable: true,
       directories: [{ name: 'school', path: schoolPath }],
     });
     const child = await server.inject(
       `/api/v1/storage/directories?path=${encodeURIComponent(schoolPath)}`,
     );
-    expect(child.json()).toEqual({ path: schoolPath, parent: rootPath, directories: [] });
+    expect(child.json()).toEqual({
+      path: schoolPath,
+      parent: rootPath,
+      writable: true,
+      directories: [],
+    });
     for (const [path, status] of [
       [`${storageDirectory}-other`, 400],
       [photoPath('..', 'etc'), 400],
@@ -1166,6 +1172,51 @@ describe('API', () => {
       expect(response.statusCode).toBe(status);
     }
   });
+
+  it('creates a single new child only inside an allowed storage directory', async () => {
+    const create = (name: string, path = photoPath()) =>
+      server.inject({
+        method: 'POST',
+        url: '/api/v1/storage/directories',
+        payload: { path, name },
+      });
+    for (const name of ['..', ' ', 'a/b', 'a\\b', '.day-r', 'a\0b', 'x'.repeat(256)]) {
+      expect((await create(name)).statusCode).toBe(400);
+    }
+    await mkdir(photoPath('school'));
+    await symlink(photoPath('school'), photoPath('alias'));
+    expect((await create('trip', photoPath('alias'))).statusCode).toBe(400);
+    expect((await create('trip', photoPath('..'))).statusCode).toBe(400);
+    const response = await create(' 旅行 2026 ', photoPath('school'));
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toEqual({ path: photoPath('school', '旅行 2026') });
+    expect(await readdir(photoPath('school'))).toEqual(['旅行 2026']);
+    expect((await create('旅行 2026', photoPath('school'))).statusCode).toBe(409);
+  });
+
+  it.skipIf(process.getuid?.() === 0)(
+    'allows browsing but not creation in read-only directories',
+    async () => {
+      const path = photoPath('readonly');
+      await mkdir(path);
+      await chmod(path, 0o555);
+      try {
+        const browse = await server.inject(
+          `/api/v1/storage/directories?path=${encodeURIComponent(path)}`,
+        );
+        expect(browse.json()).toMatchObject({ writable: false });
+        const create = await server.inject({
+          method: 'POST',
+          url: '/api/v1/storage/directories',
+          payload: { path, name: 'trip' },
+        });
+        expect(create.statusCode).toBe(503);
+        expect(await readdir(path)).toEqual([]);
+      } finally {
+        await chmod(path, 0o755);
+      }
+    },
+  );
 
   it.each([null, 'invalid', [123], ['/etc'], ['other-root'], ['relative'], ['missing-root']])(
     'rejects invalid sources before replacing the list: %j',
@@ -1629,14 +1680,21 @@ describe('API', () => {
     });
     const response = await server.inject('/api/v1/photos/photo001');
     expect(photoDetailDtoSchema.parse(response.json()).files).toEqual([
-      { name: 'image.jpg', directory: '/', sourceNumber: 1, fullPath: '/private/photos/image.jpg' },
+      {
+        name: 'image.jpg',
+        directory: '/',
+        sourceNumber: 1,
+        sourceLabel: 'photos',
+        fullPath: '/private/photos/image.jpg',
+      },
       {
         name: 'image.jpg',
         directory: '/2025',
         sourceNumber: 2,
+        sourceLabel: 'backup',
         fullPath: '/private/backup/2025/image.jpg',
       },
-      { name: 'image.jpg', directory: null, sourceNumber: null, fullPath: null },
+      { name: 'image.jpg', directory: null, sourceNumber: null, sourceLabel: null, fullPath: null },
     ]);
     expect(response.body).not.toContain('/private/photos-old');
   });

@@ -9,6 +9,7 @@ import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/album-dialogs';
 import { DeletionResults, FileChoices } from '@/components/deletion-dialog';
 import { EmptyState, ErrorNotice } from '@/components/feedback';
+import { FileWithLocation } from '@/components/file-location';
 import { SelectField } from '@/components/form-controls';
 import { IconButton } from '@/components/icon-button';
 import { SectionSkeleton } from '@/components/loading';
@@ -16,7 +17,9 @@ import { PhotoImage } from '@/components/photo-image';
 import { Button } from '@/components/ui/button';
 import { invalidateLibraryQueries } from '@/hooks/use-library';
 import { api, PAGE_SIZE } from '@/lib/api';
+import { fileLocations } from '@/lib/content-sources';
 import { formatFileSize } from '@/lib/file-size';
+import { storageLabels } from '@day-r/dto';
 
 export default function DuplicatesPage() {
   const t = useTranslations();
@@ -29,6 +32,7 @@ export default function DuplicatesPage() {
   const [taskId, setTaskId] = useState<string | null>(null);
   const submittedRef = useRef<string | null>(null);
   const sources = useQuery({ queryKey: ['content-sources'], queryFn: api.contentSources });
+  const sourceLabels = storageLabels(sources.data?.sources.map(({ path }) => path) ?? []);
   const query = useQuery({
     queryKey: ['photos', 'duplicates', source, skip],
     queryFn: ({ signal }) =>
@@ -41,6 +45,10 @@ export default function DuplicatesPage() {
     refetchOnWindowFocus: false,
   });
   const items = query.data?.items ?? [];
+  const locations = fileLocations(
+    items.flatMap(({ files }) => files),
+    sources.data?.sources ?? [],
+  );
   const chosen = items.flatMap(({ files }) =>
     files.filter((file) => file.reason === null && selected.includes(file.id)),
   );
@@ -95,9 +103,9 @@ export default function DuplicatesPage() {
             className="max-w-2/3 min-w-0"
             options={[
               { value: 'all', label: labels('all') },
-              ...(sources.data?.sources ?? [])
-                .filter((row) => row.enabled)
-                .map((row) => ({ value: String(row.id), label: row.path })),
+              ...(sources.data?.sources ?? []).flatMap((row, index) =>
+                row.enabled ? [{ value: String(row.id), label: sourceLabels[index] }] : [],
+              ),
             ]}
             onValueChange={(value) => {
               setSource(value);
@@ -122,6 +130,7 @@ export default function DuplicatesPage() {
                   <div className="min-w-0 flex-1">
                     <FileChoices
                       files={files}
+                      locations={locations}
                       keepOne
                       selected={selected}
                       disabled={query.isFetching || query.isError}
@@ -154,6 +163,15 @@ export default function DuplicatesPage() {
                   query.isError
                 }
                 description={`${summary} ${labels('permanent')}`}
+                details={
+                  <ul className="flex max-h-[35dvh] min-w-0 flex-col gap-2 overflow-y-auto">
+                    {chosen.map((file) => (
+                      <li key={file.id}>
+                        <FileWithLocation file={locations.get(file.path)!} />
+                      </li>
+                    ))}
+                  </ul>
+                }
                 action={async () => {
                   const result = await api.deletePermanently(
                     [...new Set(chosen.map((file) => file.photoId))],

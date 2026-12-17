@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ellipsis, Folder, FolderPlus, ScanLine, Trash2, X } from 'lucide-react';
+import { Copy, Ellipsis, Eye, EyeOff, Folder, FolderPlus, ScanLine, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
@@ -16,29 +16,39 @@ import { useTaskActivity } from '@/components/tasks';
 import { Alert } from '@/components/ui/alert';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Field, FieldLabel } from '@/components/ui/field';
 import { useNotify } from '@/components/ui/sonner';
 import { Switch } from '@/components/ui/switch';
 import { api, ApiError } from '@/lib/api';
 import { sourceUpdate } from '@/lib/content-sources';
 import { errorKey } from '@/lib/error-message';
-import type { ContentSourceDto } from '@day-r/dto';
+import { storageLabels, type ContentSourceDto } from '@day-r/dto';
 
 function SourceMenu({
   source,
+  label,
+  showingPath,
+  onTogglePath,
+  onCopy,
   disabled,
   onIgnore,
+  onDeletionChange,
   onRemove,
 }: {
   source: ContentSourceDto;
+  label: string;
+  showingPath: boolean;
+  onTogglePath: () => void;
+  onCopy: () => void;
   disabled: boolean;
   onIgnore: (directory: string) => Promise<unknown>;
+  onDeletionChange: (allowed: boolean) => void;
   onRemove: (trigger: HTMLButtonElement | null) => void;
 }) {
   const t = useTranslations();
@@ -52,7 +62,7 @@ function SourceMenu({
           <IconButton
             ref={triggerRef}
             label={t('more')}
-            aria-label={t('sourceActions', { path: source.path })}
+            aria-label={t('sourceActions', { path: label })}
             disabled={disabled}
           >
             <Ellipsis />
@@ -66,6 +76,17 @@ function SourceMenu({
           }}
         >
           <DropdownMenuGroup>
+            <DropdownMenuItem onSelect={onTogglePath}>
+              {showingPath ? <EyeOff /> : <Eye />}
+              {t(showingPath ? 'hideFullPath' : 'showFullPath')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onCopy}>
+              <Copy />
+              {t('copyFullPath')}
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
             <DropdownMenuItem
               disabled={disabled}
               onSelect={() => {
@@ -76,6 +97,14 @@ function SourceMenu({
               <FolderPlus />
               {t('ignoreDirectory')}
             </DropdownMenuItem>
+            <DropdownMenuCheckboxItem
+              checked={source.allowFileDeletion ?? false}
+              disabled={disabled}
+              onSelect={(event) => event.preventDefault()}
+              onCheckedChange={onDeletionChange}
+            >
+              {t('trash.allow')}
+            </DropdownMenuCheckboxItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
@@ -93,7 +122,7 @@ function SourceMenu({
       </DropdownMenu>
       {picking && (
         <DirectoryPicker
-          source={source}
+          source={{ ...source, label }}
           disabled={disabled}
           onSelect={onIgnore}
           onClose={() => {
@@ -112,9 +141,22 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
   const client = useQueryClient();
   const activity = useTaskActivity();
   const paths = sources.map(({ path }) => path);
+  const labels = storageLabels(paths);
+  const [shownPath, setShownPath] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState<string | null>(null);
+  async function copyPath(path: string) {
+    setCopyFailed(null);
+    try {
+      await navigator.clipboard.writeText(path);
+      notify.success('source-path', t('pathCopied'));
+    } catch {
+      setShownPath(path);
+      setCopyFailed(path);
+    }
+  }
   const hasEnabled = sources.some(({ enabled }) => enabled);
   const [editError, setEditError] = useState<Error | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<{ path: string; label: string } | null>(null);
   const [cleanupPending, setCleanupPending] = useState(0);
   const [cleanupError, setCleanupError] = useState<Error | null>(null);
   const sourcesHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -208,15 +250,16 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
         <EmptyState icon={Folder} title={t('emptySources')} description={t('emptySourcesHint')} />
       ) : (
         <ul aria-label={t('configuredSources')} className="flex flex-col divide-y">
-          {sources.map((source) => {
+          {sources.map((source, index) => {
             const { path, enabled, exclusions, lastScannedAt } = source;
+            const label = labels[index];
             return (
               <li key={source.id} className="flex min-w-0 flex-col gap-2 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex min-w-0 flex-[1_1_12rem] items-start gap-3">
                     <Folder aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
                     <div className="flex min-w-0 flex-col gap-1">
-                      <span className="font-mono text-sm wrap-anywhere">{path}</span>
+                      <span className="text-sm font-medium wrap-anywhere">{label}</span>
                       <p className="text-xs text-muted-foreground">
                         {lastScannedAt
                           ? t.rich('lastScanned', {
@@ -229,7 +272,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                   <div className="ml-auto flex shrink-0 items-center gap-1">
                     <Switch
                       className="mr-2"
-                      aria-label={t('enableSource', { path })}
+                      aria-label={t('enableSource', { path: label })}
                       checked={enabled}
                       disabled={busy}
                       onCheckedChange={(enabled) =>
@@ -237,7 +280,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                       }
                     />
                     <IconButton
-                      label={t('scanSourceLabel', { path })}
+                      label={t('scanSourceLabel', { path: label })}
                       aria-busy={scan.isPending && scan.variables?.[0] === path}
                       disabled={busy || scanning || !enabled}
                       onClick={() => scan.mutate([path])}
@@ -249,36 +292,40 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                     </IconButton>
                     <SourceMenu
                       source={source}
+                      label={label}
+                      showingPath={shownPath === path}
+                      onTogglePath={() => {
+                        setCopyFailed(null);
+                        setShownPath(shownPath === path ? null : path);
+                      }}
+                      onCopy={() => void copyPath(path)}
                       disabled={busy}
                       onIgnore={(directory) =>
                         update(source, { exclusions: [...exclusions, directory] })
                       }
+                      onDeletionChange={(allowFileDeletion) =>
+                        void update(source, { allowFileDeletion }).catch(setEditError)
+                      }
                       onRemove={(trigger) => {
                         removeTriggerRef.current = trigger;
-                        setRemoving(path);
+                        setRemoving({ path, label });
                       }}
                     />
                   </div>
                 </div>
-                <Field orientation="horizontal">
-                  <Switch
-                    id={`delete-source-${source.id}`}
-                    checked={source.allowFileDeletion ?? false}
-                    disabled={busy}
-                    aria-label={t('trash.allowPath', { path })}
-                    onCheckedChange={(allowFileDeletion) =>
-                      void update(source, { allowFileDeletion }).catch(setEditError)
-                    }
-                  />
-                  <FieldLabel htmlFor={`delete-source-${source.id}`}>{t('trash.allow')}</FieldLabel>
-                </Field>
+                {shownPath === path && (
+                  <div className="flex min-w-0 flex-col gap-1 sm:ml-8">
+                    {copyFailed === path && <Alert variant="error">{t('pathCopyFailed')}</Alert>}
+                    <code className="text-sm wrap-anywhere select-all">{path}</code>
+                  </div>
+                )}
                 {exclusions.length > 0 && (
                   <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-8">
                     {exclusions.map((directory) => (
                       <TagChip
                         key={directory}
                         actionCount={1}
-                        labelClassName="font-mono wrap-anywhere line-through"
+                        labelClassName="wrap-anywhere line-through"
                         actions={
                           <IconButton
                             label={t('stopIgnoring', { directory })}
@@ -348,7 +395,10 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
         <ConfirmDialog
           label={t('removeSource')}
           description={
-            <span className="break-all">{t('removeSourceHint', { path: removing })}</span>
+            <span className="wrap-anywhere">
+              {t('removeSourceHint', { path: removing.label })}
+              <code className="mt-2 block select-text">{removing.path}</code>
+            </span>
           }
           defaultOpen
           hideTrigger
@@ -357,7 +407,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
             save.mutateAsync(
               sourceUpdate(
                 sources,
-                sources.filter(({ path }) => path !== removing),
+                sources.filter(({ path }) => path !== removing.path),
               ),
             )
           }

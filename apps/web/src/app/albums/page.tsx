@@ -250,7 +250,7 @@ export default function AlbumsPage() {
                       className="text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-90 motion-reduce:transition-none"
                     />
                     <span className="text-base tabular-nums">{group.title}</span>
-                    <span className="ml-1 text-sm text-muted-foreground">
+                    <span className="ml-1 text-xs text-muted-foreground">
                       {t(
                         query.hasNextPage && index === groups.length - 1
                           ? 'loadedAlbumCount'

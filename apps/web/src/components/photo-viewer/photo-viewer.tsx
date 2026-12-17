@@ -2,10 +2,8 @@ import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Aperture,
   ArrowLeft,
-  Check,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Info,
   Star,
   Sun,
@@ -41,6 +39,7 @@ import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
 
 import { AddToAlbumDialog, ConfirmDialog } from '../album-dialogs';
 import { ErrorNotice, MediaError } from '../feedback';
+import { FileLocation } from '../file-location';
 import { IconButton } from '../icon-button';
 import { SectionSkeleton } from '../loading';
 import { PhotoPeople } from '../person-actions';
@@ -49,7 +48,6 @@ import { ResponsiveSidePanel, useSidePanelDesktop } from '../responsive-side-pan
 import { useSession } from '../session';
 import { ShortcutHelp } from '../shortcut-help';
 import { ActionToolbar } from '../ui/action-toolbar';
-import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { PortalScope } from '../ui/portal-scope';
@@ -68,61 +66,6 @@ const DeletionDialog = lazy(() =>
   import('../deletion-dialog').then(({ DeletionDialog }) => ({ default: DeletionDialog })),
 );
 
-function FileLocation({ file }: { file: PhotoDetailDto['files'][number] }) {
-  const t = useTranslations();
-  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
-  useEffect(() => {
-    if (status !== 'copied') return;
-    const timer = setTimeout(() => setStatus('idle'), 1800);
-    return () => clearTimeout(timer);
-  }, [status]);
-
-  const { directory, fullPath, sourceNumber } = file;
-  if (!directory || !fullPath) return <span className="text-muted-foreground">—</span>;
-
-  const separator = fullPath.lastIndexOf(fullPath.startsWith('/') ? '/' : '\\');
-  const fullDirectory =
-    fullPath.slice(0, separator === 2 && fullPath[1] === ':' ? 3 : separator) || '/';
-  return (
-    <div className="group/location text-muted-foreground">
-      <div className="flex items-start justify-between gap-1">
-        <span className="min-w-0 self-center wrap-anywhere">
-          <span className="group-hover/location:hidden group-has-focus-visible/location:hidden">
-            {sourceNumber ? t('fileSource', { number: sourceNumber, directory }) : directory}
-          </span>
-          <span className="hidden select-text group-hover/location:inline group-has-focus-visible/location:inline">
-            {fullDirectory}
-          </span>
-        </span>
-        <IconButton
-          size="icon-xs"
-          label={t(status === 'copied' ? 'filePathCopied' : 'copyFilePath')}
-          className={
-            status === 'idle'
-              ? 'group-hover/location:opacity-100 focus-visible:opacity-100 pointer-fine:opacity-0'
-              : undefined
-          }
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(fullPath);
-              setStatus('copied');
-            } catch {
-              setStatus('failed');
-            }
-          }}
-        >
-          {status === 'copied' ? <Check /> : <Copy />}
-        </IconButton>
-      </div>
-      {status === 'failed' && (
-        <Alert>
-          {t('filePathCopyFailed')} <span className="select-all">{fullPath}</span>
-        </Alert>
-      )}
-    </div>
-  );
-}
-
 function PhotoFiles({ files }: Pick<PhotoDetailDto, 'files'>) {
   const t = useTranslations();
   const [expanded, setExpanded] = useState(false);
@@ -137,7 +80,7 @@ function PhotoFiles({ files }: Pick<PhotoDetailDto, 'files'>) {
         </div>
         <div>
           <dt className="mb-1 text-xs text-muted-foreground">{t('fileLocation')}</dt>
-          <dd>{files[0] ? <FileLocation file={files[0]} /> : '—'}</dd>
+          <dd>{files[0] ? <FileLocation key={files[0].fullPath} file={files[0]} /> : '—'}</dd>
         </div>
       </dl>
     );
@@ -662,7 +605,7 @@ export function PhotoViewer({
               <div
                 ref={setStage}
                 data-slot="viewer-stage"
-                className="[container-type:size] absolute inset-0"
+                className="@container-size absolute inset-0"
               >
                 <AnimatePresence
                   initial={!!origin}
