@@ -13,11 +13,39 @@ export function timelineEntryAtOffset(entries: PhotoTimelineEntry[], offset: num
   return entries[Math.max(0, low - 1)];
 }
 
-export function photoScrollTop(gallery: HTMLElement, offset: number) {
+export function sharedRowOffset(tile: HTMLElement) {
+  const group = tile.closest<HTMLElement>('[data-photo-group]');
+  if (!group?.dataset.photoGroup) return;
+  const top = group.offsetTop;
+  let first = group;
+  while (
+    first.previousElementSibling instanceof HTMLElement &&
+    first.previousElementSibling.offsetTop === top
+  ) {
+    first = first.previousElementSibling;
+  }
+  if (
+    first === group &&
+    !(group.nextElementSibling instanceof HTMLElement && group.nextElementSibling.offsetTop === top)
+  )
+    return;
+  const offset = first.querySelector<HTMLElement>('[data-photo-offset]')?.dataset.photoOffset;
+  return offset === undefined ? undefined : Number(offset);
+}
+
+export function photoScrollTarget(gallery: HTMLElement, offset: number) {
   const tile = gallery.querySelector<HTMLElement>(`[data-photo-offset="${Math.floor(offset)}"]`);
-  if (!tile || tile.getBoundingClientRect().height === 0) return undefined;
+  if (!tile) return;
 
   const rect = tile.getBoundingClientRect();
+  if (!rect.height) return;
+  const heading = tile.closest('[data-photo-group]')?.querySelector('h2');
+  if (heading) {
+    const bounds = heading.getBoundingClientRect();
+    if (Math.abs(rect.top - bounds.bottom) < 1) {
+      return { top: bounds.top + window.scrollY - PHOTO_SCROLL_INSET, heading };
+    }
+  }
   let first = Math.floor(offset);
   let last = first;
   let nextTop = rect.bottom;
@@ -34,5 +62,5 @@ export function photoScrollTop(gallery: HTMLElement, offset: number) {
   }
 
   const progress = (offset - first) / (last - first + 1);
-  return rect.top + window.scrollY - PHOTO_SCROLL_INSET + progress * (nextTop - rect.top);
+  return { top: rect.top + window.scrollY - PHOTO_SCROLL_INSET + progress * (nextTop - rect.top) };
 }

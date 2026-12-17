@@ -12,6 +12,61 @@ test('stops automatic pagination when the total exactly fills the first page', a
   await expect(page.getByRole('slider', { name: /照片时间轴/ })).toHaveCount(0);
 });
 
+test('timeline targets dates sharing a row and follows its first group after scrolling', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 440 });
+  await mockApi(page, 10);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({
+        state: { timeline: 'month', arrangement: 'grid', photoSize: 220 },
+        version: 0,
+      }),
+    );
+  });
+  const months = [
+    { month: '2026-01', offset: 0 },
+    { month: '2012-12', offset: 3 },
+    { month: '2010-05', offset: 4 },
+    { month: '2009-03', offset: 5 },
+    { month: '2008-01', offset: 6 },
+  ];
+  await page.route('**/api/v1/photos/timeline?**', (route) => route.fulfill({ json: months }));
+  await page.route('**/api/v1/photos?**', (route) =>
+    route.fulfill({
+      json: {
+        skip: 0,
+        take: 10,
+        total: 10,
+        groups: months.map(({ month, offset }, index) => ({
+          title: month,
+          photos: Array.from({ length: (months[index + 1]?.offset ?? 10) - offset }, (_, i) =>
+            photo(offset + i + 1),
+          ),
+        })),
+      },
+    }),
+  );
+  await page.goto('/photos');
+  const rail = page.locator('[data-slot="photo-timeline"]');
+  const slider = rail.getByRole('slider');
+  await expect(slider).toHaveAttribute('aria-valuetext', '2026年1月');
+  const bounds = (await rail.boundingBox())!;
+  await page.mouse.click(bounds.x + 4, bounds.y + bounds.height / 2);
+  const middle = page.getByRole('heading', { name: '2010年5月' });
+  await expect.poll(async () => (await middle.boundingBox())!.y).toBeCloseTo(56, 0);
+  await page.mouse.move(400, 200);
+  await expect(slider).toHaveAttribute('aria-valuetext', '2010年5月');
+  const position = await page.evaluate(() => window.scrollY);
+  await slider.press('ArrowDown');
+  await expect(slider).toHaveAttribute('aria-valuetext', '2009年3月');
+  expect(await page.evaluate(() => window.scrollY)).toBe(position);
+  await page.evaluate(() => window.scrollBy(0, 170));
+  await expect(slider).toHaveAttribute('aria-valuetext', '2012年12月');
+});
+
 async function mockTimeline(page: Page) {
   await mockApi(page);
   const months = [
