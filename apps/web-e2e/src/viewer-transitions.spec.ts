@@ -264,8 +264,10 @@ test('handles direct-link decode failures, missing close targets and narrow view
     .getByRole('dialog', { name: '删除', exact: true })
     .getByRole('button', { name: '移入回收站', exact: true })
     .click();
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog.locator('[data-viewer-image="p0000001"]')).toBeVisible();
   await expect(page.locator('[data-photo-id="p0000002"]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/photos?photo=p0000001');
