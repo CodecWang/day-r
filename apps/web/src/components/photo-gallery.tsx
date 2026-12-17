@@ -610,7 +610,7 @@ function PhotoGalleryContent({
             className={cn(
               'empty-fill min-w-0 flex-1 px-1 [overflow-anchor:none] sm:px-0',
               query.isPending && 'min-h-0 overflow-clip',
-              showTimeline && '[&_[data-slot=alert]]:pr-20',
+              showTimeline && '**:data-[slot=alert]:pr-20',
             )}
           >
             <div className="empty-fill px-4">

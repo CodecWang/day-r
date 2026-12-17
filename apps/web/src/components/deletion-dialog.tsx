@@ -8,10 +8,17 @@ import { useRef, useState } from 'react';
 
 import { invalidateLibraryQueries } from '@/hooks/use-library';
 import { api, ApiError } from '@/lib/api';
+import { fileLocations } from '@/lib/content-sources';
 import type { DeletionPreview } from '@day-r/dto';
 
 import { ConfirmDialog } from './album-dialogs';
 import { EmptyText, ErrorNotice } from './feedback';
+import {
+  FileLocation,
+  fileLocationLabel,
+  FileWithLocation,
+  type LocatedFile,
+} from './file-location';
 import { ActionButton, InlineLoading } from './loading';
 import { useSession } from './session';
 import { Button } from './ui/button';
@@ -24,7 +31,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from './ui/dialog';
-import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from './ui/field';
+import { Field, FieldContent, FieldGroup, FieldLabel, FieldLegend, FieldSet } from './ui/field';
 
 export function DeletionResults({ taskId }: { taskId?: string }) {
   const t = useTranslations();
@@ -40,19 +47,29 @@ export function DeletionResults({ taskId }: { taskId?: string }) {
         : false,
   });
   const tasks = query.data?.items.filter((task) => showHistory || task.taskId === taskId);
+  const sources = useQuery({
+    queryKey: ['content-sources'],
+    queryFn: api.contentSources,
+    enabled: !!tasks?.length,
+  });
+  const locations = fileLocations(
+    tasks?.flatMap(({ files }) => files) ?? [],
+    sources.data?.sources ?? [],
+  );
   return (
     <section className="flex min-w-0 flex-col gap-3">
       <h3 className="font-medium">{t('trash.results')}</h3>
       <p className="text-sm text-muted-foreground">{t('trash.resultsHint')}</p>
       {query.isPending && <InlineLoading />}
       <ErrorNotice error={query.error} retry={query.refetch} busy={query.isFetching} />
+      <ErrorNotice error={sources.error} retry={sources.refetch} busy={sources.isFetching} />
       {tasks?.length === 0 && <EmptyText>{t('trash.noResults')}</EmptyText>}
       {tasks?.map((task) => (
         <ul key={task.taskId} className="flex flex-col divide-y rounded-2xl border px-4">
           {task.files.map((file) => (
             <li key={file.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1 text-sm wrap-anywhere">
-                <span className="font-mono">{file.path}</span>
+                <FileWithLocation file={locations.get(file.path)!} />
                 <output>{t(`trash.${file.status}`)}</output>
                 {file.error && <p className="text-destructive">{file.error}</p>}
               </div>
@@ -60,11 +77,8 @@ export function DeletionResults({ taskId }: { taskId?: string }) {
                 <ConfirmDialog
                   morphFrom="shell"
                   label={t('trash.retry')}
-                  description={
-                    <span className="wrap-anywhere">
-                      {t('trash.retryHint', { path: file.path })}
-                    </span>
-                  }
+                  description={t('trash.retryHint')}
+                  details={<FileWithLocation file={locations.get(file.path)!} />}
                   action={async () => {
                     await api.retryDeletion(task.taskId, file.id);
                     await client.invalidateQueries({ queryKey: ['deletions'] });
@@ -211,6 +225,7 @@ export function EmptyTrashDialog({ disabled }: { disabled: boolean }) {
 
 export function FileChoices({
   files,
+  locations,
   keepOne = false,
   selected,
   onChange,
@@ -218,6 +233,7 @@ export function FileChoices({
   legend,
 }: {
   files: DeletionPreview['files'];
+  locations: ReadonlyMap<string, LocatedFile>;
   keepOne?: boolean;
   selected: number[];
   onChange: (id: number, checked: boolean) => void;
@@ -231,32 +247,57 @@ export function FileChoices({
     <FieldSet className="min-w-0">
       <FieldLegend variant="label">{legend}</FieldLegend>
       <FieldGroup className="max-h-[35dvh] gap-4 overflow-y-auto p-1">
-        {files.map((file) => (
-          <Field
-            key={file.id}
-            orientation="horizontal"
-            data-disabled={file.reason !== null || retainedId === file.id}
-          >
-            <DeletionCheckbox
-              id={`file-${file.id}`}
-              checked={selected.includes(file.id)}
-              disabled={
-                disabled ||
-                retainedId === file.id ||
-                file.reason !== null ||
-                (selected.length >= 1000 && !selected.includes(file.id))
-              }
-              onCheckedChange={(checked) => onChange(file.id, checked === true)}
-            />
-            <FieldLabel
-              className="min-w-0 flex-col items-start wrap-anywhere"
-              htmlFor={`file-${file.id}`}
+        {files.map((file) => {
+          const copy = locations.get(file.path)!;
+          return (
+            <Field
+              key={file.id}
+              orientation="horizontal"
+              data-disabled={file.reason !== null || retainedId === file.id}
             >
-              <span className="font-mono">{file.path}</span>
-              {file.reason !== null && <span>{t('trash.blocked', { reason: file.reason })}</span>}
-            </FieldLabel>
-          </Field>
-        ))}
+              <DeletionCheckbox
+                id={`file-${file.id}`}
+                aria-describedby={file.reason !== null ? `reason-${file.id}` : undefined}
+                checked={selected.includes(file.id)}
+                disabled={
+                  disabled ||
+                  retainedId === file.id ||
+                  file.reason !== null ||
+                  (selected.length >= 1000 && !selected.includes(file.id))
+                }
+                onCheckedChange={(checked) => onChange(file.id, checked === true)}
+              />
+              <FieldContent className="min-w-0 text-sm wrap-anywhere">
+                {keepOne ? (
+                  <FileLocation file={copy}>
+                    <FieldLabel
+                      className="min-w-0 flex-1 self-center text-foreground"
+                      htmlFor={`file-${file.id}`}
+                    >
+                      <span className="sr-only">{fileLocationLabel(copy)} › </span>
+                      <span className="truncate">{copy.name}</span>
+                    </FieldLabel>
+                  </FileLocation>
+                ) : (
+                  <>
+                    <FieldLabel className="min-w-0" htmlFor={`file-${file.id}`}>
+                      <span>
+                        {copy.name}
+                        <span className="sr-only"> · {fileLocationLabel(copy)}</span>
+                      </span>
+                    </FieldLabel>
+                    <FileLocation file={copy} />
+                  </>
+                )}
+                {file.reason !== null && (
+                  <span className="text-muted-foreground" id={`reason-${file.id}`}>
+                    {t('trash.blocked', { reason: file.reason })}
+                  </span>
+                )}
+              </FieldContent>
+            </Field>
+          );
+        })}
       </FieldGroup>
     </FieldSet>
   );
@@ -287,6 +328,12 @@ export function DeletionDialog({
     gcTime: 0,
   });
   const files = preview.data?.files ?? [];
+  const sources = useQuery({
+    queryKey: ['content-sources'],
+    queryFn: api.contentSources,
+    enabled: open && user.systemAdmin && files.length > 0,
+  });
+  const locations = fileLocations(files, sources.data?.sources ?? []);
   const single = files.length === 1 ? files[0] : undefined;
   const singleTarget = !copies && single?.reason === null ? single : undefined;
   const chosen =
@@ -347,13 +394,18 @@ export function DeletionDialog({
               <>
                 {preview.isPending && <InlineLoading />}
                 <ErrorNotice
+                  error={sources.error}
+                  retry={sources.refetch}
+                  busy={sources.isFetching}
+                />
+                <ErrorNotice
                   error={preview.error}
                   retry={preview.refetch}
                   busy={preview.isFetching}
                 />
                 {single && (
                   <div className="flex flex-col gap-2 text-sm wrap-anywhere">
-                    <span className="font-mono">{single.path}</span>
+                    <FileWithLocation file={locations.get(single.path)!} />
                     {single.reason !== null ? (
                       <span>{t('trash.blocked', { reason: single.reason })}</span>
                     ) : (
@@ -364,6 +416,7 @@ export function DeletionDialog({
                 {files.length > 1 && (
                   <FileChoices
                     files={files}
+                    locations={locations}
                     keepOne={copies}
                     selected={selected}
                     disabled={mutation.isPending}

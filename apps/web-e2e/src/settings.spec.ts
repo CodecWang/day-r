@@ -69,7 +69,7 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
   await expect(sources).toHaveAttribute('aria-current', 'page');
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   await expect(
-    page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true }),
+    page.getByRole('list', { name: '已配置的内容源' }).getByText('photos', { exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('settings-collapsed.png'),
@@ -115,11 +115,11 @@ for (const width of [375, 320]) {
     await expect(page).toHaveURL(/\/settings\/sources$/);
     await expect(navigation).toHaveCount(0);
     await expect(
-      page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true }),
+      page.getByRole('list', { name: '已配置的内容源' }).getByText('photos', { exact: true }),
     ).toBeVisible();
     await page.reload();
     await expect(
-      page.getByRole('list', { name: '已配置的内容源' }).getByText('/photos', { exact: true }),
+      page.getByRole('list', { name: '已配置的内容源' }).getByText('photos', { exact: true }),
     ).toBeVisible();
     await expect(navigation).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

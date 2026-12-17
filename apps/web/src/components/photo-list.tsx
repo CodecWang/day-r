@@ -1,5 +1,3 @@
-'use client';
-
 import { Check, Minus } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
@@ -76,7 +74,7 @@ function PhotoTile({
       />
       <div
         className={cn(
-          'pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/25 to-transparent opacity-0 transition-opacity group-hover:opacity-100',
+          'pointer-events-none absolute inset-x-0 top-0 h-16 bg-linear-to-b from-black/25 to-transparent opacity-0 transition-opacity group-hover:opacity-100',
           selected && 'opacity-100',
         )}
       />

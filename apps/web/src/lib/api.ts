@@ -39,6 +39,7 @@ import {
   type TaskListQuery,
   storageRootsDtoSchema,
   storageBrowseDtoSchema,
+  storageBrowseQuerySchema,
   type AlbumListQuery,
   type AlbumUpdateBody,
   type PhotoListQuery,
@@ -340,6 +341,8 @@ export const api = {
     request('/content-sources', contentSourcesSaveResultSchema, json('PUT', body)),
   storageRoots: (signal?: AbortSignal) =>
     request('/storage/roots', storageRootsDtoSchema, { signal }),
+  createDirectory: (path: string, name: string) =>
+    request('/storage/directories', storageBrowseQuerySchema, json('POST', { path, name })),
   storageDirectories: (path: string, signal?: AbortSignal) =>
     request(`/storage/directories?${new URLSearchParams({ path })}`, storageBrowseDtoSchema, {
       signal,

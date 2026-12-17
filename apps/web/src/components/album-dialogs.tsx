@@ -295,6 +295,7 @@ export function ConfirmDialog({
   label,
   confirmLabel = label,
   description,
+  details,
   action,
   onDone,
   disabled = false,
@@ -311,6 +312,7 @@ export function ConfirmDialog({
   label: string;
   confirmLabel?: string;
   description: React.ReactNode;
+  details?: React.ReactNode;
   action: () => Promise<unknown>;
   onDone?: () => void;
   disabled?: boolean;
@@ -389,6 +391,7 @@ export function ConfirmDialog({
           <DialogTitle>{label}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {details}
         <ErrorNotice error={mutation.error} />
         <div className="flex justify-end gap-2">
           <Button

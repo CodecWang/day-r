@@ -142,7 +142,8 @@ All resource endpoints are under `/api/v1`.
 | GET    | `/content-sources`                    | Read the configured sources and revisions                 |
 | PUT    | `/content-sources`                    | Atomically replace the source list                        |
 | GET    | `/storage/roots`                      | List deployment-allowed host storage roots                |
-| GET    | `/storage/directories?path=...`       | Browse immediate child directories within one root        |
+| GET    | `/storage/directories?path=...`       | Browse child directories and check parent writability     |
+| POST   | `/storage/directories`                | Create one child folder (`{path, name}`) as system admin  |
 
 Photo queries support:
 
@@ -204,8 +205,9 @@ page-aligned requests, the current page is `floor(skip / take) + 1`; offsets
 remain authoritative because arbitrary nonnegative `skip` values are supported.
 An overview can request `take=1` from each list and use `total` without loading
 the entire library.
-Photo details include the full file path for viewing and copying only when
-the file is under a configured content source. Unmatched paths are null.
+Photo details include `sourceLabel`, the shortest distinguishing folder name,
+and the full file path for viewing and copying only when the file is under
+an enabled content source. Unmatched labels and paths are null.
 Internal numeric IDs, content hash fields and thumbnail paths are not returned.
 EXIF details include nullable `exposureTime` (seconds) and `fNumber`.
 `POST /photos/preview` and `POST /photos/metadata-refresh` accept `{"force":true}`

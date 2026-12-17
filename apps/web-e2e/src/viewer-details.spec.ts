@@ -221,7 +221,7 @@ test('resizes the viewer with its details sidebar and dismisses only the active 
   await expect(panel.getByText('存储位置', { exact: true })).toBeVisible();
   await expect(panel.getByText('IMG_p0000002.jpg', { exact: true })).toBeVisible();
   await expect(panel.getByText('IMG_p0000001.jpg', { exact: true })).toHaveCount(0);
-  await expect(panel.getByText('/旅行', { exact: true })).toBeVisible();
+  await expect(panel.getByText('photos › 旅行', { exact: true })).toBeVisible();
   await expect(panel.getByText('1/125 s', { exact: true })).toBeAttached();
   await expect(panel.getByText(/^2026-01-02 12:04:05/)).toBeAttached();
   await expect(panel.getByText('f/2.8', { exact: true })).toBeAttached();
@@ -262,22 +262,31 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
           {
             name: 'IMG_1001.jpg',
             directory: '/旅行/东京',
+            sourceLabel: 'photos',
             sourceNumber: 1,
             fullPath: '/photos/旅行/东京/IMG_1001.jpg',
           },
           {
             name: 'IMG_1001.jpg',
             directory: '/备份',
+            sourceLabel: 'archive',
             sourceNumber: 2,
             fullPath: '/archive/备份/IMG_1001.jpg',
           },
           {
             name: 'Vacation.jpg',
             directory: '/精选',
+            sourceLabel: 'photos',
             sourceNumber: 1,
             fullPath: '/photos/精选/Vacation.jpg',
           },
-          { name: 'Copy.jpg', directory: '/', sourceNumber: 2, fullPath: '/archive/Copy.jpg' },
+          {
+            name: 'Copy.jpg',
+            directory: '/',
+            sourceNumber: 2,
+            sourceLabel: 'archive',
+            fullPath: '/archive/Copy.jpg',
+          },
         ],
         fileSize: 4250000,
         width: 6000,
@@ -329,8 +338,13 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
     }
     const copies = panel.getByRole('listitem').filter({ hasText: 'IMG_1001.jpg' });
     await expect(copies).toHaveCount(2);
-    await expect(copies.first()).toContainText('内容源 1 · /旅行/东京');
-    await expect(copies.last()).toContainText('内容源 2 · /备份');
+    await expect(copies.first()).toContainText('photos › 旅行 › 东京');
+    const location = copies.last().getByText('archive › 备份', { exact: true });
+    await expect(location).toBeVisible();
+    await location.click();
+    await expect(copies.last().locator('code')).toHaveText('/archive/备份/IMG_1001.jpg');
+    await location.click();
+    await expect(copies.last().locator('code')).toHaveCount(0);
     if (width === 1280) {
       await page.evaluate(() => {
         Object.defineProperty(navigator, 'clipboard', {
@@ -339,11 +353,9 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
       });
       const row = copies.last();
       await page.mouse.move(0, 0);
-      await row
-        .getByText('内容源 2 · /备份', { exact: true })
-        .locator('..')
-        .hover({ timeout: 4000 });
-      await expect(row.getByText('/archive/备份', { exact: true })).toBeVisible();
+      await location.hover({ timeout: 4000 });
+      await expect(page.getByRole('tooltip', { name: '/archive/备份/IMG_1001.jpg' })).toBeVisible();
+      await expect(location).toBeVisible();
       const copy = row.getByRole('button', { name: '复制文件路径', exact: true });
       await expect(copy).toHaveCSS('opacity', '1');
       await copy.click({ timeout: 4000 });
@@ -352,7 +364,7 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
         '/archive/备份/IMG_1001.jpg',
       );
       await page.mouse.move(0, 0);
-      await expect(row.getByText('内容源 2 · /备份', { exact: true })).toBeVisible();
+      await expect(location).toBeVisible();
     }
     await expect(panel.getByText('Copy.jpg')).toHaveCount(0);
     await panel.getByRole('button', { name: '显示全部', exact: true }).click();

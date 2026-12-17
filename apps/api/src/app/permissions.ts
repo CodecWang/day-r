@@ -63,6 +63,7 @@ export function permitted(
     case 'POST /api/v1/photos/delete-copies':
     case 'POST /api/v1/deletions/retry':
       return owner && member.systemAdmin;
+    case 'POST /api/v1/storage/directories':
     case 'PUT /api/v1/content-sources':
       return member.systemAdmin;
     case 'POST /api/v1/photos/scan':

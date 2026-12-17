@@ -26,7 +26,7 @@ import {
   request,
   sessionExpiredEvent,
 } from '../src/lib/api';
-import { canIgnoreDirectory, relativeDirectory } from '../src/lib/content-sources';
+import { canIgnoreDirectory, fileLocations, relativeDirectory } from '../src/lib/content-sources';
 import { elapsedTime, timestampFormatter } from '../src/lib/date-time';
 import { formatExposureTime } from '../src/lib/exposure';
 import { selectPreview } from '../src/lib/photo-previews';
@@ -109,6 +109,22 @@ it('limits exclusions to distinct subtrees and stores relative slash paths', () 
   expect(relativeDirectory('/', '/a/b')).toBe('a/b');
   expect(relativeDirectory('D:\\Photos', 'd:\\photos\\a\\b')).toBe('a/b');
   expect(canIgnoreDirectory('D:\\Photos', 'D:\\Photos\\A\\b', ['a'])).toBe(false);
+});
+
+it('distinguishes historical folders and keeps original Windows paths for copying', () => {
+  const paths = ['/old/phone/2026/x.jpg', '/old/camera/2026/x.jpg', 'd:/Photos/trip/image.jpg'];
+  const locations = fileLocations(
+    paths.map((path) => ({ path })),
+    [{ path: 'D:\\Photos' }],
+  );
+  expect(locations.get(paths[0])?.sourceLabel).toBe('phone › 2026');
+  expect(locations.get(paths[1])?.sourceLabel).toBe('camera › 2026');
+  expect(locations.get(paths[2])).toEqual({
+    name: 'image.jpg',
+    directory: '/trip',
+    sourceLabel: 'Photos',
+    fullPath: paths[2],
+  });
 });
 
 it('falls back once to the small thumbnail when the medium tier was deduplicated', () => {
@@ -937,6 +953,7 @@ describe('API contracts', () => {
         JSON.stringify({
           path: '/volume1/family & friends',
           parent: '/volume1',
+          writable: true,
           directories: [{ name: '2025', path: '/volume1/family & friends/2025' }],
         }),
       ),

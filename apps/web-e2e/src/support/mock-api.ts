@@ -416,6 +416,7 @@ export async function mockApi(
         return respond({ error: { code: 'NOT_FOUND', message: 'Directory not found' } }, 404);
       return respond({
         path: directory,
+        writable: directory !== '/family & friends',
         parent: ['/photos', '/family & friends'].includes(directory)
           ? null
           : directory.slice(0, directory.lastIndexOf('/')),
@@ -593,6 +594,7 @@ export async function mockApi(
                 name: `IMG_${item.photoId}.jpg`,
                 directory: '/旅行',
                 sourceNumber: null,
+                sourceLabel: 'photos',
                 fullPath: `/photos/旅行/IMG_${item.photoId}.jpg`,
               },
             ],

@@ -195,6 +195,7 @@ export const photoDetailDtoSchema = photoDtoSchema.extend({
       name: z.string().min(1),
       directory: z.string().nullable(),
       sourceNumber: z.number().int().positive().nullable(),
+      sourceLabel: z.string().nullable(),
       fullPath: z.string().min(1).nullable(),
     }),
   ),

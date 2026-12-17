@@ -484,14 +484,14 @@ for (const appearance of [
     const retryChooser = page.waitForEvent('filechooser');
     await uploadButton.click();
     await (await retryChooser).setFiles(file);
-    await expect(upload.getByRole('combobox', { name: '上传目标目录' })).toHaveText('/photos');
+    await expect(upload.getByRole('combobox', { name: '保存位置' })).toHaveText('photos');
     const moreChooser = page.waitForEvent('filechooser');
     await upload.getByRole('button', { name: '更改照片', exact: true }).click();
     await (await moreChooser).setFiles(file);
     await expect(upload).toBeVisible();
     await upload.getByRole('button', { name: '上传 1 张照片', exact: true }).click();
     await expect(upload.getByRole('alert')).toContainText('请求无效');
-    await expect(upload.getByRole('combobox', { name: '上传目标目录' })).toHaveText('/photos');
+    await expect(upload.getByRole('combobox', { name: '保存位置' })).toHaveText('photos');
     const submitted = page.waitForRequest(
       (request) => request.method() === 'POST' && request.url().endsWith('/photos/upload'),
     );

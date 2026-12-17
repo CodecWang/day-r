@@ -6,9 +6,40 @@ the source. Ignored subdirectories appear as removable chips with struck-through
 paths and no separate heading or count. Long paths wrap within the chips and directory picker, keeping actions
 reachable. New roots are enabled and picked up by the worker unless automatic scanning is disabled.
 Saving any configuration change refreshes affected views without queuing work.
-The administrator's **Allow file deletion** switch defaults off and is
+The administrator's **Allow deleting files from disk** checkbox in More defaults off and is
 independent of uploads and mount permissions. Changing it invalidates
 previously confirmed source versions. It does not itself delete anything.
+
+## Storage locations and names
+
+- A **storage location** (存储位置) is a deployment-allowed root. A **content
+  source** (内容源) is a folder added to the library. Use **folder** (文件夹)
+  for filesystem navigation, **save location** (保存位置) for uploads and
+  **scan location** (扫描位置) for scans. Reserve technical terms for diagnostics.
+- Use the last folder name in normal text. For namesakes add just enough
+  ancestors to distinguish them, e.g. `camera › 2026` and `phone › 2026`.
+  Compare storage locations with other locations and sources with all sources
+  in the library, including disabled ones. Support POSIX, drive and UNC paths.
+  These labels are not identifiers: never submit them in place of paths or IDs.
+- Use these source names in settings, inclusion hints, uploads, duplicate
+  filters and photo details. More can show/hide the full path inline or copy
+  it. Ignored folders stay relative. Show both name and full path for removal
+  and replacement. Duplicate selection, [batch confirmation](deletion.md),
+  trash purge, deletion results and retry use the same short locations as
+  photo details. Expand or copy the exact path on demand. For an unavailable
+  source, distinguish the parent folders of the files being shown.
+- In the picker, navigate back to locations (or the source for exclusions),
+  any ancestor or the parent. Keep the current and parent names visible,
+  folding older ancestors into an accessible menu on deep paths. Long names
+  must not push controls off narrow screens.
+- System administrators can create one child in a writable folder when
+  adding a source. Open it immediately without saving the source. Cancelling
+  leaves the folder on disk. Read-only folders stay selectable; explain why
+  creation is disabled. Never offer creation while choosing exclusions.
+- Pair each photo file name with the source name and relative folders, not a
+  source number. Hover/focus shows the exact path without replacing text.
+  Tap or click to expand it; copy includes the file name. Never reveal paths
+  for unavailable or unauthorized locations.
 
 ## Scope
 

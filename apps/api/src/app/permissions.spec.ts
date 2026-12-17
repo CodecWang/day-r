@@ -81,6 +81,8 @@ describe('library permissions', () => {
   });
 
   it('reserves source allocation for system administrators', () => {
+    expect(permitted(owner, 'POST', '/api/v1/storage/directories', {})).toBe(false);
+    expect(permitted(admin, 'POST', '/api/v1/storage/directories', {})).toBe(true);
     expect(permitted(owner, 'PUT', '/api/v1/content-sources', {})).toBe(false);
     expect(permitted(admin, 'PUT', '/api/v1/content-sources/', {})).toBe(true);
   });
