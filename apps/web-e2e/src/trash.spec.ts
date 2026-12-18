@@ -492,8 +492,10 @@ test('missing originals allow record cleanup without file movement warnings', as
   await page.goto('/trash');
   await page.getByRole('button', { name: '选择已加载照片' }).click();
   await page.getByRole('button', { name: '删除磁盘原文件' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('永久删除图库记录及相关信息');
+  const dialog = page.getByRole('dialog', { name: '删除图库记录' });
+  await expect(dialog).toHaveAccessibleDescription(
+    /未找到.*原始文件.*删除图库记录及相关信息.*无法撤销/,
+  );
   await expect(dialog).not.toContainText(/只读|移动文件|跳过/);
   await expect(dialog.getByRole('button', { name: '删除图库记录' })).toBeEnabled();
 });
