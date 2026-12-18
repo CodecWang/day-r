@@ -18,3 +18,41 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       regression: true
+
+  publish:
+    name: Publish DayR to GHCR
+    needs: regression
+    if: github.event_name == 'push' && github.repository == 'CodecWang/day-r'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Select stable version tags
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.version.outputs.tag
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v4
+        if: steps.version.outputs.tag
+      - uses: docker/setup-buildx-action@v4
+        if: steps.version.outputs.tag
+      - uses: docker/login-action@v4
+        if: steps.version.outputs.tag
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        if: steps.version.outputs.tag
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/codecwang/day-r:${{ steps.version.outputs.tag }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
