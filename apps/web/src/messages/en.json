@@ -8,7 +8,7 @@
     "no": "No",
     "changeUsername": "Change username",
     "newUsername": "New username",
-    "usernameChangeHint": "Use your new username next time you sign in. All devices will stay signed in.",
+    "usernameChangeHint": "Use your new username next time you sign in.",
     "differentUsername": "Choose a different username.",
     "usernameTaken": "This username is already taken. Try another one.",
     "usernameChanged": "Username changed.",

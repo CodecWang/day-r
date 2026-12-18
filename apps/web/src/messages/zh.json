@@ -8,7 +8,7 @@
     "no": "否",
     "changeUsername": "修改用户名",
     "newUsername": "新用户名",
-    "usernameChangeHint": "下次登录时请使用新用户名，已登录的设备不会退出。",
+    "usernameChangeHint": "下次登录时请使用新用户名。",
     "differentUsername": "新用户名不能与当前用户名相同。",
     "usernameTaken": "该用户名已被使用，请换一个。",
     "usernameChanged": "用户名已修改。",
