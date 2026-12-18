@@ -220,6 +220,7 @@ function createTestDatabase() {
             id: index + 1,
             revision: 1,
             lastScannedAt: null,
+            lastScannedRevision: null,
           })),
         );
       }),
@@ -249,6 +250,7 @@ describe('API', () => {
     id,
     revision: 1,
     lastScannedAt: null,
+    lastScannedRevision: null,
   });
 
   beforeEach(async () => {
@@ -519,6 +521,8 @@ describe('API', () => {
       id: 1,
       taskId: 'task0001',
       type: 'scan',
+      scanTrigger: null,
+      autoScanKey: null,
       status: 'pending',
       total: 0,
       processed: 0,
@@ -718,9 +722,15 @@ describe('API', () => {
 
     it('exposes discovery and scan counters without exposing internal task fields', async () => {
       const stats = { phase: 'discovering', unchanged: 15, updated: 2, duplicates: 3, removed: 1 };
-      vi.mocked(options.daos.queueTask.findByTaskId).mockResolvedValueOnce({ ...task, ...stats });
+      vi.mocked(options.daos.queueTask.findByTaskId).mockResolvedValueOnce({
+        ...task,
+        ...stats,
+        scanTrigger: 'watch',
+        autoScanKey: 'scan0001',
+      });
       const response = await server.inject('/api/v1/photos/tasks/task0001');
-      expect(response.json()).toMatchObject(stats);
+      expect(response.json()).toMatchObject({ ...stats, scanTrigger: 'watch' });
+      expect(response.json()).not.toHaveProperty('autoScanKey');
     });
 
     it.each(['metadata-refresh', 'preview'])(
@@ -849,6 +859,11 @@ describe('API', () => {
         payload: { photoDirs: [photoPath()], deep: true },
       });
       expect(response.statusCode).toBe(202);
+      expect(options.daos.queueTask.create).toHaveBeenCalledWith({
+        type: 'scan',
+        taskId: response.json().taskId,
+        scanTrigger: 'manual',
+      });
       expect(options.queue.add).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'scan',
@@ -2248,13 +2263,14 @@ describe('API', () => {
       payload: { sources: [newSource(photoPath())], sourceVersions: [] },
     });
     expect(update.statusCode).toBe(200);
+    const publicSource = { ...newSource(photoPath()), id: 1, revision: 1, lastScannedAt: null };
     expect(update.json()).toEqual({
-      sources: [source(photoPath())],
+      sources: [publicSource],
       cleanupPending: 0,
     });
     const read = await server.inject('/api/v1/content-sources');
     expect(read.statusCode).toBe(200);
-    expect(read.json()).toEqual({ sources: [source(photoPath())] });
+    expect(read.json()).toEqual({ sources: [publicSource] });
   });
 
   it('no longer exposes generic settings', async () => {

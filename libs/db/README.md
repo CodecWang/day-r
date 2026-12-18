@@ -81,6 +81,14 @@ on case-sensitive filesystems.
 
 ## Building
 
+The current snapshot includes `ContentSource.lastScannedRevision` and
+`QueueTask.scanTrigger` / `autoScanKey`, with an index on
+`(libraryId, autoScanKey, id)`. Existing installations need these nullable
+fields and index before running the updated API and worker. Missing trigger
+values remain unlabeled. A previously scanned source at its original revision
+keeps its deadline; older sources with later revisions and no recorded scan
+revision are checked once to avoid missing offline edits.
+
 To show task failure details on an existing installation, back up the database
 and apply [add-task-errors.sql](prisma/changes/add-task-errors.sql) once before
 regenerating Prisma and deploying API and worker. This is separate from the

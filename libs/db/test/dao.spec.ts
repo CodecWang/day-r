@@ -58,6 +58,7 @@ beforeEach(() => {
     allowFileDeletion: false,
     revision: 1,
     lastScannedAt: null,
+    lastScannedRevision: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     Exclusions: [],

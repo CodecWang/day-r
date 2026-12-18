@@ -110,6 +110,7 @@ CREATE TABLE `ContentSource` (
   `enabled` tinyint(1) NOT NULL DEFAULT '1',
   `revision` int NOT NULL DEFAULT '1',
   `lastScannedAt` datetime(3) DEFAULT NULL,
+  `lastScannedRevision` int DEFAULT NULL,
   `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updatedAt` datetime(3) NOT NULL,
   PRIMARY KEY (`id`),
@@ -312,6 +313,8 @@ CREATE TABLE `FaceScan` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `QueueTask` (
+  `scanTrigger` varchar(24) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `autoScanKey` char(8) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `libraryId` int NOT NULL DEFAULT 1,
   CONSTRAINT `QueueTask_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   `id` int NOT NULL AUTO_INCREMENT,
@@ -333,7 +336,8 @@ CREATE TABLE `QueueTask` (
   `errorCode` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `errorItem` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `taskId` (`taskId`)
+  UNIQUE KEY `taskId` (`taskId`),
+  KEY `QueueTask_libraryId_autoScanKey_id_idx` (`libraryId`,`autoScanKey`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `AdminSetup` (

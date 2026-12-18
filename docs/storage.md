@@ -200,8 +200,12 @@ source or changing exclusions invalidates old work without pruning its index.
 Index deletion and file reclamation run in the scan/source-removal operation
 itself, with no separate cleanup queue.
 
-The worker checks enabled sources on startup and every six hours by default
-(`AUTO_SCAN_ENABLED`, `AUTO_SCAN_INTERVAL_MS=21600000`). Opt in to recursive
+The worker checks enabled sources on startup, but a restart does not reset
+the scan clock. New or revised sources are due immediately. Otherwise the next
+scan is due six hours after the last successful reconciliation by default
+(`AUTO_SCAN_ENABLED`, `AUTO_SCAN_INTERVAL_MS=21600000`). An unsuccessful
+automatic attempt waits one interval from its latest result before retrying,
+even across restarts. Manual scans do not wait for this cooldown. Opt in to recursive
 watching with `AUTO_SCAN_WATCH=true` where supported; a quiet window
 (`AUTO_SCAN_DEBOUNCE_MS=5000`) coalesces changes into a source-level scan.
 The periodic fallback remains active. `AUTOMATION_POLL_MS=5000` controls

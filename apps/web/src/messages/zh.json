@@ -612,6 +612,15 @@
   "taskStatusUnavailable": "任务状态暂不可用",
   "viewTaskCenter": "查看任务中心",
   "taskHistory": "任务记录",
+  "scanTrigger": "触发来源",
+  "scanTriggers": {
+    "manual": "手动扫描",
+    "startup": "启动补扫",
+    "scheduled": "定时扫描",
+    "source-change": "内容源变更",
+    "watch": "文件变更",
+    "retry": "自动重试"
+  },
   "taskPreparing": "等待确定进度…",
   "taskProgressUnavailable": "无进度数据",
   "taskProgress": "已处理 {processed, number} / {total, number}",

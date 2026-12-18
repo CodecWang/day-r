@@ -612,6 +612,15 @@
   "taskStatusUnavailable": "Task status unavailable",
   "viewTaskCenter": "View task center",
   "taskHistory": "Task history",
+  "scanTrigger": "Triggered by",
+  "scanTriggers": {
+    "manual": "Manual scan",
+    "startup": "Startup catch-up",
+    "scheduled": "Scheduled scan",
+    "source-change": "Source change",
+    "watch": "File change",
+    "retry": "Automatic retry"
+  },
   "taskPreparing": "Waiting for progress…",
   "taskProgressUnavailable": "Progress unavailable",
   "taskProgress": "{processed, number} / {total, number} processed",

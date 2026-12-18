@@ -224,10 +224,13 @@ export function createLibrary(client: PrismaClient) {
             await tx.photoFile.deleteMany({
               where: { ...fileScope(selected), filePath: { in: paths.slice(index, index + 200) } },
             });
-          await tx.contentSource.updateMany({
-            where: { id: { in: selected.map((row) => row.id) } },
-            data: { lastScannedAt: new Date() },
-          });
+          const lastScannedAt = new Date();
+          for (const { id, revision } of selected) {
+            await tx.contentSource.update({
+              where: { id, libraryId: libraryId(), revision },
+              data: { lastScannedAt, lastScannedRevision: revision },
+            });
+          }
           // Replacements may have detached photos that moved elsewhere in this scan.
           return (await pruneOrphanPhotos(tx)).thumbnails;
         },

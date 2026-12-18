@@ -39,6 +39,7 @@ export function createIngestionService(
     return taskDtoSchema.parse({
       taskId: task.taskId,
       type: task.type,
+      ...(task.scanTrigger && { scanTrigger: task.scanTrigger }),
       status: task.status,
       ...(task.errorCode && { errorCode: task.errorCode }),
       ...(task.errorItem && { errorItem: task.errorItem }),
@@ -138,7 +139,7 @@ export function createIngestionService(
       const configured = await scope(selectedDirs);
       await storage.validatePhotoDirs(configured.photoDirs, false);
       const taskId = randomBytes(6).toString('base64url');
-      await tasks.create({ taskId, type: 'scan' });
+      await tasks.create({ taskId, type: 'scan', scanTrigger: 'manual' });
       return enqueue({ type: 'scan', taskId, ...configured, confirmEmpty, deep });
     },
 

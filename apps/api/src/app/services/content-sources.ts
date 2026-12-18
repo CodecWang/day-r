@@ -26,10 +26,17 @@ export function createContentSourceService(
   warn: (error: unknown, message: string) => void,
 ) {
   async function list() {
-    const sources = (await database.library.sources()).map(({ lastScannedAt, ...source }) => ({
-      ...source,
-      lastScannedAt: lastScannedAt?.toISOString() ?? null,
-    }));
+    const sources = (await database.library.sources()).map(
+      ({ lastScannedAt, id, path, revision, enabled, allowFileDeletion, exclusions }) => ({
+        id,
+        path,
+        revision,
+        enabled,
+        allowFileDeletion,
+        exclusions,
+        lastScannedAt: lastScannedAt?.toISOString() ?? null,
+      }),
+    );
     return { sources };
   }
 
