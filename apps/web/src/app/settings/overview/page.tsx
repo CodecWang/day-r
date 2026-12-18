@@ -31,7 +31,7 @@ function StorageSummary() {
   const stats = query.data;
   const hasDuplicates = !!stats && stats.duplicateFiles > 0;
   const metrics = hasDuplicates
-    ? (['files', 'bytes', 'duplicateFiles', 'duplicateBytes', 'reclaimableBytes'] as const)
+    ? (['files', 'bytes', 'duplicateFiles', 'duplicateBytes', 'movableBytes'] as const)
     : (['files', 'bytes'] as const);
   return (
     <Card aria-labelledby="storage-title">
@@ -39,10 +39,7 @@ function StorageSummary() {
         <CardTitle>
           <h3 id="storage-title">{t('storage')}</h3>
         </CardTitle>
-        <CardDescription>
-          {t('scope')}
-          {hasDuplicates && ` ${t('estimate')}`}
-        </CardDescription>
+        <CardDescription>{t('scope')}</CardDescription>
       </CardHeader>
       <CardContent className="@container">
         {query.isPending && <SectionSkeleton variant="count" />}

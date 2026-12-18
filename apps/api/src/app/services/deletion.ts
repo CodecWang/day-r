@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { access, constants, lstat } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, relative, sep } from 'node:path';
 
 import {
   currentMember,
@@ -18,6 +18,13 @@ import type {
   DuplicatesQuery,
   EmptyTrashRequest,
 } from '@day-r/dto';
+import {
+  containsPath,
+  isTrashPath,
+  resolveStorageDirectory,
+  StorageAccessError,
+  type StorageConfig,
+} from '@day-r/queue';
 
 import { BadRequestError, NotFoundError } from '../http-errors.ts';
 import { photoPreview } from './photo-preview.ts';
@@ -33,9 +40,10 @@ const fileSelect = {
   indexedMtimeNs: true,
   Source: {
     select: {
+      libraryId: true,
+      path: true,
       revision: true,
       enabled: true,
-      allowFileDeletion: true,
       Exclusions: { select: { relativePath: true } },
     },
   },
@@ -43,36 +51,78 @@ const fileSelect = {
 } satisfies Prisma.PhotoFileSelect;
 type Copy = Prisma.PhotoFileGetPayload<{ select: typeof fileSelect }>;
 
-function blocked(file: Copy) {
+function excluded(file: Copy) {
   const source = file.Source;
-  if (
+  return (
     !source.enabled ||
+    isTrashPath(file.filePath) ||
     source.Exclusions.some(({ relativePath }) => file.relativePath.startsWith(`${relativePath}/`))
-  )
-    return 'Source paused or path excluded';
-  if (!source.allowFileDeletion) return 'Deletion disabled for this source';
+  );
+}
+
+function blocked(file: Copy) {
+  if (excluded(file)) return 'Source paused or path excluded';
   if (file.missingSince || file.indexedSize === null || file.indexedMtimeNs === null)
     return 'File unavailable or not verified; rescan first';
   return null;
 }
 
-async function previewReason(file: Copy) {
-  const reason = blocked(file);
-  if (reason) return reason;
+async function directoryIdentity(file: Copy, storage: StorageConfig) {
+  const root = file.Source.path;
+  const parent = dirname(file.filePath);
+  if (
+    !containsPath(root, file.filePath) ||
+    relative(root, file.filePath).split(sep).join('/') !== file.relativePath
+  )
+    return;
   try {
-    const stat = await lstat(file.filePath, { bigint: true });
+    if ((await resolveStorageDirectory(storage, parent)) !== parent) return;
+    await access(root, constants.R_OK | constants.X_OK);
+    const source = await lstat(root, { bigint: true });
+    const directory = parent === root ? source : await lstat(parent, { bigint: true });
+    if (!source.isDirectory() || !directory.isDirectory() || source.dev !== directory.dev) return;
+    return `${source.dev}:${source.ino}:${directory.ino}`;
+  } catch (error) {
+    if (!(error instanceof StorageAccessError || (error instanceof Error && 'code' in error)))
+      throw error;
+    // An inaccessible directory is not proof that the original was removed.
+    return undefined;
+  }
+}
+
+async function inspectCopy(
+  file: Copy,
+  storage?: StorageConfig,
+): Promise<{ reason: string | null; missing?: string }> {
+  if (excluded(file)) return { reason: 'Source paused or path excluded' };
+  let stat;
+  try {
+    stat = await lstat(file.filePath, { bigint: true });
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error)) throw error;
+    const missing =
+      storage && error.code === 'ENOENT' ? await directoryIdentity(file, storage) : undefined;
+    return { reason: `File or parent directory unavailable (${error.code})`, missing };
+  }
+  const reason = blocked(file);
+  if (reason) return { reason };
+  try {
     if (
       !stat.isFile() ||
       stat.nlink !== 1n ||
       stat.size !== file.indexedSize ||
       stat.mtimeNs !== file.indexedMtimeNs
     )
-      return 'Linked or changed file; rescan first';
+      return { reason: 'Linked or changed file; rescan first' };
     await access(dirname(file.filePath), constants.W_OK | constants.X_OK);
-    return null;
+    const root = await lstat(file.Source.path, { bigint: true });
+    if (!root.isDirectory() || root.dev !== stat.dev)
+      return { reason: 'File is on a different mount' };
+    await access(file.Source.path, constants.W_OK | constants.X_OK);
+    return { reason: null };
   } catch (error) {
     if (!(error instanceof Error && 'code' in error)) throw error;
-    return `File or parent directory unavailable (${error.code})`;
+    return { reason: `File or parent directory unavailable (${error.code})` };
   }
 }
 
@@ -83,11 +133,10 @@ async function previewCopy(file: Copy) {
     path: file.filePath,
     sourceId: file.sourceId,
     revision: file.Source.revision,
-    reason: await previewReason(file),
+    reason: (await inspectCopy(file)).reason,
   };
 }
 
-// Group before filtering by source: the copy to keep may be in another directory.
 function indexedGroups() {
   const id = libraryId();
   return Prisma.sql`
@@ -135,15 +184,8 @@ function deletionJob(file: Copy, taskId: string, purge: boolean) {
   };
 }
 
-async function purgePhotos(
-  tx: Prisma.TransactionClient,
-  photos: { photoId: string; hash: string }[],
-) {
-  const { libraryId, userId } = currentMember();
-  const photoIds = photos.map((photo) => photo.photoId);
-  await tx.photoExclusion.createMany({
-    data: photos.map(({ hash }) => ({ libraryId, hash, createdById: userId })),
-  });
+async function purgeOrphans(tx: Prisma.TransactionClient, photoIds: string[]) {
+  const libraryId = currentMember().libraryId;
   const previews = await tx.thumbnail.findMany({
     where: { photoId: { in: photoIds } },
     select: { filePath: true },
@@ -153,71 +195,127 @@ async function purgePhotos(
     data: { coverId: null },
   });
   const removed = await tx.photo.deleteMany({
-    where: { libraryId, photoId: { in: photoIds }, trashedAt: { not: null } },
+    where: {
+      libraryId,
+      photoId: { in: photoIds },
+      trashedAt: { not: null },
+      PhotoFile: { none: {} },
+    },
   });
-  if (removed.count !== photos.length) throw new SourceChangedError('Trash changed; confirm again');
+  if (removed.count !== photoIds.length)
+    throw new SourceChangedError('Trash changed; confirm again');
   return previews.map((row) => row.filePath);
 }
 
-async function emptyPlan(db: Prisma.TransactionClient, deleteFiles: boolean, lock: boolean) {
+async function assertIdle(db: Prisma.TransactionClient, photoIds?: string[]) {
+  const pending = await db.fileDeletion.findFirst({
+    where: {
+      libraryId: libraryId(),
+      status: 'pending',
+      purge: true,
+      ...(photoIds && { photoId: { in: photoIds } }),
+    },
+    select: { id: true },
+  });
+  if (pending) throw new SourceChangedError('A file move is still pending');
+}
+
+async function purgePlan(
+  db: Prisma.TransactionClient,
+  storage: StorageConfig,
+  ids?: string[],
+  lock = false,
+) {
   const photos = await db.$queryRaw<{ photoId: string; hash: string; trashedAt: Date }[]>`
     SELECT photoId, hash, trashedAt FROM Photo
     WHERE libraryId=${libraryId()} AND trashedAt IS NOT NULL
+    ${ids ? Prisma.sql`AND photoId IN (${Prisma.join(ids)})` : Prisma.empty}
     ORDER BY photoId ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`;
-  const digest = createHash('sha256').update(JSON.stringify([libraryId(), deleteFiles, photos]));
+  if (ids && (photos.length !== ids.length || photos.some((row) => !ids.includes(row.photoId))))
+    throw new SourceChangedError('Trash changed; confirm again');
+  await assertIdle(db, ids);
+  const digest = createHash('sha256').update(
+    JSON.stringify([libraryId(), ids ? 'selected' : 'all', photos]),
+  );
   const eligible: Copy[] = [];
+  const missing: number[] = [];
+  const orphaned = new Set(photos.map((row) => row.photoId));
   let skipped = 0;
-  if (deleteFiles) {
-    for (let i = 0; i < photos.length; i += 500) {
-      const files = await db.photoFile.findMany({
-        where: {
-          photoId: { in: photos.slice(i, i + 500).map((photo) => photo.photoId) },
-          Source: { libraryId: libraryId() },
-        },
-        select: fileSelect,
-        orderBy: { id: 'asc' },
-      });
-      // Limit concurrent filesystem probes on network mounts.
-      for (let j = 0; j < files.length; j += 16) {
-        const batch = files.slice(j, j + 16);
-        const reasons = await Promise.all(batch.map(previewReason));
-        for (const [index, file] of batch.entries()) {
-          const allowed = reasons[index] === null;
-          digest.update(
-            JSON.stringify([
-              file.id,
-              file.photoId,
-              file.filePath,
-              file.sourceId,
-              file.Source.revision,
-              file.indexedSize?.toString(),
-              file.indexedMtimeNs?.toString(),
-              allowed,
-            ]),
-          );
-          if (allowed) eligible.push(file);
-          else skipped++;
+  for (let i = 0; i < photos.length; i += 500) {
+    const files = await db.photoFile.findMany({
+      where: {
+        photoId: { in: photos.slice(i, i + 500).map((photo) => photo.photoId) },
+        Photo: { libraryId: libraryId(), trashedAt: { not: null } },
+      },
+      select: fileSelect,
+      orderBy: { id: 'asc' },
+    });
+    // Limit concurrent filesystem probes on network mounts.
+    for (let j = 0; j < files.length; j += 16) {
+      const batch = files.slice(j, j + 16);
+      if (batch.some((file) => file.Source.libraryId !== libraryId()))
+        throw new SourceChangedError('Photo source is outside this library');
+      const checks = await Promise.all(batch.map((file) => inspectCopy(file, storage)));
+      for (const [index, file] of batch.entries()) {
+        const check = checks[index];
+        const allowed = check.reason === null;
+        digest.update(
+          JSON.stringify([
+            file.id,
+            file.photoId,
+            file.filePath,
+            file.sourceId,
+            file.Source.revision,
+            file.indexedSize?.toString(),
+            file.indexedMtimeNs?.toString(),
+            check.missing ?? allowed,
+          ]),
+        );
+        if (check.missing) {
+          missing.push(file.id);
+          continue;
         }
+        orphaned.delete(file.photoId);
+        if (allowed) eligible.push(file);
+        else skipped++;
       }
     }
   }
-  return { photos, eligible, skipped, snapshot: digest.digest('hex') };
+  return {
+    count: photos.length,
+    missing,
+    eligible,
+    skipped,
+    orphaned: [...orphaned],
+    snapshot: digest.digest('hex'),
+  };
 }
 
-export function createDeletionService(db: PrismaClient, library: Library) {
+export function createDeletionService(db: PrismaClient, library: Library, storage: StorageConfig) {
   return {
-    async emptyPreview(deleteFiles: boolean) {
-      const { photos, eligible, skipped, snapshot } = await emptyPlan(db, deleteFiles, false);
-      return { deleteFiles, count: photos.length, eligible: eligible.length, skipped, snapshot };
+    async purgePreview(ids?: string[]) {
+      const { count, eligible, skipped, orphaned, snapshot } = await purgePlan(db, storage, ids);
+      return { count, eligible: eligible.length, skipped, orphaned: orphaned.length, snapshot };
     },
 
-    async emptyTrash({ deleteFiles, snapshot }: EmptyTrashRequest, cleanup: () => Promise<number>) {
+    async purge({ snapshot }: EmptyTrashRequest, cleanup: () => Promise<number>, ids?: string[]) {
       return library.exclusive(async () => {
         const { thumbnails, count, taskId } = await db.$transaction(
           async (tx) => {
-            const plan = await emptyPlan(tx, deleteFiles, true);
-            if (plan.snapshot !== snapshot || !plan.photos.length)
+            const plan = await purgePlan(tx, storage, ids, true);
+            if (plan.snapshot !== snapshot || (!plan.eligible.length && !plan.orphaned.length))
               throw new SourceChangedError('Trash or eligible files changed; confirm again');
+            for (let i = 0; i < plan.missing.length; i += 500) {
+              const batch = plan.missing.slice(i, i + 500);
+              const removed = await tx.photoFile.deleteMany({
+                where: {
+                  id: { in: batch },
+                  Photo: { libraryId: libraryId(), trashedAt: { not: null } },
+                },
+              });
+              if (removed.count !== batch.length)
+                throw new SourceChangedError('Trash changed; confirm again');
+            }
             const taskId = plan.eligible.length ? randomUUID() : null;
             if (taskId) {
               for (let i = 0; i < plan.eligible.length; i += 500) {
@@ -229,9 +327,12 @@ export function createDeletionService(db: PrismaClient, library: Library) {
               }
             }
             const thumbnails: string[] = [];
-            for (let i = 0; i < plan.photos.length; i += 500)
-              thumbnails.push(...(await purgePhotos(tx, plan.photos.slice(i, i + 500))));
-            return { thumbnails, count: plan.photos.length, taskId };
+            // Photos with any indexed copy stay in trash until the worker moves the last one.
+            for (let i = 0; i < plan.orphaned.length; i += 500)
+              thumbnails.push(...(await purgeOrphans(tx, plan.orphaned.slice(i, i + 500))));
+            const count =
+              plan.orphaned.length + new Set(plan.eligible.map((file) => file.photoId)).size;
+            return { thumbnails, count, taskId };
           },
           { timeout: 60_000 },
         );
@@ -246,7 +347,7 @@ export function createDeletionService(db: PrismaClient, library: Library) {
     async storageSummary() {
       const writable: number[] = [];
       for (const source of await library.sources()) {
-        if (!source.enabled || !source.allowFileDeletion) continue;
+        if (!source.enabled) continue;
         try {
           await access(source.path, constants.W_OK | constants.X_OK);
           writable.push(source.id);
@@ -270,16 +371,16 @@ export function createDeletionService(db: PrismaClient, library: Library) {
           bytes: Prisma.Decimal | null;
           duplicates: Prisma.Decimal | null;
           redundant: Prisma.Decimal | null;
-          reclaimable: Prisma.Decimal | null;
+          movable: Prisma.Decimal | null;
         }[]
       >`
         SELECT SUM(n) files, SUM(n * sizeBytes) bytes, SUM(n - 1) duplicates,
           SUM((n - 1) * sizeBytes) redundant,
-          SUM(LEAST(eligible, GREATEST(verified - 1, 0)) * sizeBytes) reclaimable
+          SUM(LEAST(eligible, GREATEST(verified - 1, 0)) * sizeBytes) movable
         FROM (
           SELECT COUNT(*) n, COALESCE(MAX(p.fileSize), MAX(f.indexedSize), 0) sizeBytes,
             SUM(f.indexedSize IS NOT NULL AND f.indexedMtimeNs IS NOT NULL) verified,
-            SUM(s.allowFileDeletion AND ${writableSource}
+            SUM(${writableSource}
               AND f.indexedSize IS NOT NULL AND f.indexedMtimeNs IS NOT NULL) eligible
           ${indexedGroups()}
         ) grouped`;
@@ -288,15 +389,15 @@ export function createDeletionService(db: PrismaClient, library: Library) {
         bytes: Number(row.bytes),
         duplicateFiles: Number(row.duplicates),
         duplicateBytes: Number(row.redundant),
-        reclaimableBytes: Number(row.reclaimable),
+        movableBytes: Number(row.movable),
       };
     },
 
-    async duplicates({ skip, take, sourceId }: DuplicatesQuery) {
+    async duplicates({ skip, take }: DuplicatesQuery) {
       const { rows, photos } = await db.$transaction(async (tx) => {
         const rows = await tx.$queryRaw<{ photoId: string }[]>`
           SELECT f.photoId ${indexedGroups()}
-          HAVING COUNT(*) > 1 ${sourceId ? Prisma.sql`AND MAX(f.sourceId=${sourceId})=1` : Prisma.empty}
+          HAVING COUNT(*) > 1
           ORDER BY (COUNT(*) - 1) * COALESCE(MAX(p.fileSize), MAX(f.indexedSize), 0) DESC, f.photoId
           LIMIT ${take + 1} OFFSET ${skip}`;
         const photos = await tx.photo.findMany({
@@ -352,6 +453,14 @@ export function createDeletionService(db: PrismaClient, library: Library) {
     },
 
     async list() {
+      const pending = new Set(
+        (
+          await db.fileDeletion.findMany({
+            where: { libraryId: libraryId(), purge: true, status: 'pending' },
+            select: { photoId: true },
+          })
+        ).map((row) => row.photoId),
+      );
       const rows = await db.photo.findMany({
         where: { libraryId: libraryId(), trashedAt: { not: null } },
         orderBy: [{ trashedAt: 'desc' }, { photoId: 'asc' }],
@@ -376,6 +485,7 @@ export function createDeletionService(db: PrismaClient, library: Library) {
           trashedAt: row.trashedAt!.toISOString(),
           fileName: row.PhotoFile[0]?.fileName || row.photoId,
           available: row.PhotoFile.length > 0,
+          pending: pending.has(row.photoId),
           photo: photoPreview(row.PhotoFile.length ? row : { ...row, blurHash: '', Thumbnail: [] }),
         })),
       };
@@ -384,6 +494,7 @@ export function createDeletionService(db: PrismaClient, library: Library) {
     async restore(ids: string[]) {
       return db.$transaction(async (tx) => {
         await lockPhotos(tx, ids, true);
+        await assertIdle(tx, ids);
         const rows = await tx.photo.findMany({
           where: { libraryId: libraryId(), photoId: { in: ids } },
           select: {
@@ -436,59 +547,58 @@ export function createDeletionService(db: PrismaClient, library: Library) {
       return { files: await Promise.all(files.map(previewCopy)) };
     },
 
-    async submit(
-      { photoIds, deleteFileIds, sourceVersions }: DeletionRequest,
-      purge: boolean,
-      cleanup?: () => Promise<number>,
-    ) {
+    async moveCopies({ photoIds, deleteFileIds, sourceVersions }: DeletionRequest) {
       const { libraryId } = currentMember();
-      if (!purge && !deleteFileIds.length) throw new BadRequestError('Select copies to delete');
-      const taskId = deleteFileIds.length ? randomUUID() : null;
+      if (!deleteFileIds.length) throw new BadRequestError('Select copies to move');
+      const taskId = randomUUID();
       return library.exclusive(async () => {
-        const thumbnails = await db.$transaction(async (tx) => {
-          const photos = await lockPhotos(tx, photoIds, purge);
-          if (taskId) {
-            const files = await tx.photoFile.findMany({
-              where: {
-                id: { in: deleteFileIds },
-                photoId: { in: photoIds },
-                Source: { libraryId },
-              },
-              select: fileSelect,
-            });
-            if (files.length !== deleteFileIds.length) throw new NotFoundError('Selected file');
-            if (!purge) {
-              const retained = await tx.photoFile.findMany({
-                where: {
-                  ...(await visibleFiles(tx)),
-                  photoId: { in: photoIds },
-                  missingSince: null,
-                  id: { notIn: deleteFileIds },
-                },
-                select: { photoId: true },
-              });
-              if (new Set(retained.map((file) => file.photoId)).size !== photoIds.length)
-                throw new SourceChangedError('Keep a usable copy or move the photo to trash');
-            }
-            const data = files.map((file) => {
-              if (
-                !sourceVersions.some(
-                  (v) => v.id === file.sourceId && v.revision === file.Source.revision,
-                )
+        await db.$transaction(async (tx) => {
+          await lockPhotos(tx, photoIds, false);
+          const files = await tx.photoFile.findMany({
+            where: {
+              id: { in: deleteFileIds },
+              photoId: { in: photoIds },
+              Source: { libraryId },
+            },
+            select: fileSelect,
+          });
+          if (files.length !== deleteFileIds.length) throw new NotFoundError('Selected file');
+          const retained = await tx.photoFile.findMany({
+            where: {
+              ...(await visibleFiles(tx)),
+              photoId: { in: photoIds },
+              missingSince: null,
+              id: { notIn: deleteFileIds },
+            },
+            select: { photoId: true },
+          });
+          if (new Set(retained.map((file) => file.photoId)).size !== photoIds.length)
+            throw new SourceChangedError('Keep a usable copy or move the photo to trash');
+          const data = files.map((file) => {
+            if (
+              !sourceVersions.some(
+                (v) => v.id === file.sourceId && v.revision === file.Source.revision,
               )
-                throw new SourceChangedError('File or source changed; preview the selection again');
-              return deletionJob(file, taskId, purge);
-            });
-            await tx.fileDeletion.createMany({ data });
-          }
-          return purge ? purgePhotos(tx, photos) : [];
+            )
+              throw new SourceChangedError('File or source changed; preview the selection again');
+            return deletionJob(file, taskId, false);
+          });
+          await tx.fileDeletion.createMany({ data });
         });
-        if (thumbnails.length) {
-          await library.rememberThumbnails(thumbnails);
-          await cleanup?.();
-        }
-        return { count: purge ? photoIds.length : deleteFileIds.length, taskId };
+        return { count: deleteFileIds.length, taskId };
       });
+    },
+
+    async progress(taskId: string) {
+      const groups = await db.fileDeletion.groupBy({
+        by: ['status'],
+        where: { libraryId: libraryId(), taskId },
+        _count: { _all: true },
+      });
+      if (!groups.length) throw new NotFoundError('File operation');
+      const count = (status: string) =>
+        groups.find((group) => group.status === status)?._count._all ?? 0;
+      return { pending: count('pending'), failed: count('failed') };
     },
 
     async history(): Promise<DeletionHistory> {
@@ -499,7 +609,12 @@ export function createDeletionService(db: PrismaClient, library: Library) {
       });
       const groups = new Map<string, DeletionHistory['items'][number]>();
       for (const { taskId, id, filePath, status, error } of rows) {
-        if (status !== 'pending' && status !== 'deleted' && status !== 'failed')
+        if (
+          status !== 'pending' &&
+          status !== 'moved' &&
+          status !== 'deleted' &&
+          status !== 'failed'
+        )
           throw new Error('Unexpected deletion status');
         const item = groups.get(taskId) ?? { taskId, files: [] };
         item.files.push({ id, path: filePath, status, error });
@@ -511,40 +626,63 @@ export function createDeletionService(db: PrismaClient, library: Library) {
     async retry(taskId: string, fileIds: number[]) {
       const { libraryId, userId } = currentMember();
       return library.exclusive(async () => {
-        const failed = await db.fileDeletion.findMany({
-          where: { libraryId, taskId, id: { in: fileIds }, status: 'failed' },
+        return db.$transaction(async (tx) => {
+          const failed = await tx.fileDeletion.findMany({
+            where: { libraryId, taskId, id: { in: fileIds }, status: 'failed' },
+          });
+          if (failed.length !== fileIds.length) throw new NotFoundError('Failed deletion');
+          const purges = failed.filter((row) => row.purge);
+          if (purges.length) {
+            const ids = [...new Set(purges.map((row) => row.photoId))];
+            await lockPhotos(tx, ids, true);
+            await assertIdle(tx, ids);
+            const current = await tx.photoFile.findMany({
+              where: { id: { in: purges.map((row) => row.fileId) }, Photo: { libraryId } },
+              select: { id: true, photoId: true, Photo: { select: { trashedAt: true } } },
+            });
+            const byId = new Map(current.map((file) => [file.id, file]));
+            for (const row of purges) {
+              const file = byId.get(row.fileId);
+              if (
+                !file?.Photo.trashedAt ||
+                file.photoId !== row.photoId ||
+                file.Photo.trashedAt > row.createdAt
+              )
+                throw new SourceChangedError('Trash changed; confirm again');
+            }
+          }
+          const next = randomUUID();
+          const data = failed.map(
+            ({
+              photoId,
+              hash,
+              sourceId,
+              revision,
+              fileId,
+              filePath,
+              relativePath,
+              indexedSize,
+              indexedMtimeNs,
+              purge,
+            }) => ({
+              taskId: next,
+              libraryId,
+              userId,
+              photoId,
+              hash,
+              sourceId,
+              revision,
+              fileId,
+              filePath,
+              relativePath,
+              indexedSize,
+              indexedMtimeNs,
+              purge,
+            }),
+          );
+          const { count } = await tx.fileDeletion.createMany({ data });
+          return { count, taskId: next };
         });
-        if (failed.length !== fileIds.length) throw new NotFoundError('Failed deletion');
-        const next = randomUUID();
-        const data = failed.map(
-          ({
-            photoId,
-            hash,
-            sourceId,
-            revision,
-            fileId,
-            filePath,
-            relativePath,
-            indexedSize,
-            indexedMtimeNs,
-            purge,
-          }) => ({
-            taskId: next,
-            libraryId,
-            userId,
-            photoId,
-            hash,
-            sourceId,
-            revision,
-            fileId,
-            filePath,
-            relativePath,
-            indexedSize,
-            indexedMtimeNs,
-            purge,
-          }),
-        );
-        return db.fileDeletion.createMany({ data });
       });
     },
   };

@@ -396,7 +396,7 @@ export async function mockApi(
         bytes: 12000000,
         duplicateFiles: 2,
         duplicateBytes: 2000000,
-        reclaimableBytes: 1000000,
+        movableBytes: 1000000,
       });
     }
     if (path === '/storage/roots') {

@@ -44,14 +44,22 @@ MySQL and Redis persistence remain separate deployment concerns.
 Scanning never writes into or deletes source photos.
 
 Moving a photo to trash also leaves originals alone. For optional
-[disk deletion](product-specs/deletion.md), mount **only** intended
-directories read-write on the worker and enable `allowFileDeletion` per
-content source (off by default). Keep archive and backup mounts read-only.
+[file moves](product-specs/deletion.md), mount **only** intended
+directories read-write on the API and worker. A writable upload destination
+may also permit moves. Keep archive and backup mounts read-only.
 Use identical absolute paths on API and worker. The API checks parent
 directory access for the preview; the worker's permissions at execution
-are decisive. Do not opt in shared aliases, overlapping bind mounts or
+are decisive. Avoid writable shared aliases, overlapping bind mounts or
 directories subject to concurrent untrusted changes. Purging without
 selecting any files works with read-only sources.
+
+DayR moves selected files into `<source>/.dayr-trash/<UTC date>/<task ID>/<job ID>/`
+with their original relative paths. This requires the same filesystem and
+write access to the source root and original parent. Scan and directory
+selection skip this reserved tree. Enable hidden files in the host file
+manager to recover an original: move it back to a regular directory and
+rescan. DayR never empties this tree. It still consumes space; only manual
+cleanup outside DayR can release it. This is not a backup.
 
 ## Manual deployment
 
@@ -256,7 +264,7 @@ detaching missing paths. A loss of at least ten paths representing at least
 25% of a source stops automatic reconciliation for manual review.
 
 Reconciliation removes a non-trashed photo only when it has no `PhotoFile`
-references left. Trashed photos and permanent exclusions survive even
+references left. Trashed photos survive even
 complete source removal. For ordinary orphan photos the
 transaction clears album covers pointing at the removed photo and deletes the
 photo; database cascades remove EXIF, thumbnail metadata, and album membership.

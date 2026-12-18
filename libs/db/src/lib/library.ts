@@ -14,8 +14,7 @@ import {
   type SourceVersion,
 } from './visibility.js';
 
-type SourceInput = Pick<SourceRecord, 'path' | 'enabled' | 'exclusions' | 'allowFileDeletion'> &
-  Partial<SourceVersion>;
+type SourceInput = Pick<SourceRecord, 'path' | 'enabled' | 'exclusions'> & Partial<SourceVersion>;
 export class SourceChangedError extends Error {}
 
 function childPrefix(parent: string, path: string) {
@@ -34,7 +33,7 @@ async function replaceSources(tx: Prisma.TransactionClient, inputs: SourceInput[
       throw new SourceChangedError('Directory overlaps an existing content source');
   }
   const previous = await readSources(tx);
-  for (const { path, enabled, exclusions, id, revision, allowFileDeletion } of inputs) {
+  for (const { path, enabled, exclusions, id, revision } of inputs) {
     const current = previous.find((source) => source.path === path);
     if (current?.id !== id || current?.revision !== revision)
       throw new SourceChangedError('Content source changed; reload settings');
@@ -45,7 +44,6 @@ async function replaceSources(tx: Prisma.TransactionClient, inputs: SourceInput[
           libraryId: libraryId(),
           path,
           enabled,
-          allowFileDeletion: allowFileDeletion ?? false,
           Exclusions: { create },
         },
       });
@@ -53,14 +51,11 @@ async function replaceSources(tx: Prisma.TransactionClient, inputs: SourceInput[
       const changed =
         exclusions.length !== current.exclusions.length ||
         exclusions.some((path, index) => current.exclusions[index] !== path);
-      const deletion = allowFileDeletion ?? current.allowFileDeletion ?? false;
-      if (!changed && enabled === current.enabled && deletion === current.allowFileDeletion)
-        continue;
+      if (!changed && enabled === current.enabled) continue;
       await tx.contentSource.update({
         where: { id: current.id },
         data: {
           enabled,
-          allowFileDeletion: deletion,
           revision: { increment: 1 },
           ...(changed && { Exclusions: { deleteMany: {}, create } }),
         },

@@ -16,7 +16,6 @@ import { useTaskActivity } from '@/components/tasks';
 import { Alert } from '@/components/ui/alert';
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -38,7 +37,6 @@ function SourceMenu({
   onCopy,
   disabled,
   onIgnore,
-  onDeletionChange,
   onRemove,
 }: {
   source: ContentSourceDto;
@@ -48,7 +46,6 @@ function SourceMenu({
   onCopy: () => void;
   disabled: boolean;
   onIgnore: (directory: string) => Promise<unknown>;
-  onDeletionChange: (allowed: boolean) => void;
   onRemove: (trigger: HTMLButtonElement | null) => void;
 }) {
   const t = useTranslations();
@@ -97,14 +94,6 @@ function SourceMenu({
               <FolderPlus />
               {t('ignoreDirectory')}
             </DropdownMenuItem>
-            <DropdownMenuCheckboxItem
-              checked={source.allowFileDeletion ?? false}
-              disabled={disabled}
-              onSelect={(event) => event.preventDefault()}
-              onCheckedChange={onDeletionChange}
-            >
-              {t('trash.allow')}
-            </DropdownMenuCheckboxItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
@@ -197,7 +186,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
   });
   function update(
     source: ContentSourceDto,
-    changes: Partial<Pick<ContentSourceDto, 'enabled' | 'exclusions' | 'allowFileDeletion'>>,
+    changes: Partial<Pick<ContentSourceDto, 'enabled' | 'exclusions'>>,
   ) {
     return save.mutateAsync(
       sourceUpdate(
@@ -302,9 +291,6 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                       disabled={busy}
                       onIgnore={(directory) =>
                         update(source, { exclusions: [...exclusions, directory] })
-                      }
-                      onDeletionChange={(allowFileDeletion) =>
-                        void update(source, { allowFileDeletion }).catch(setEditError)
                       }
                       onRemove={(trigger) => {
                         removeTriggerRef.current = trigger;

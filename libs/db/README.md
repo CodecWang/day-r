@@ -26,6 +26,17 @@ existing installations. The changes below for older installations predate
 upgrade a single-user database to this schema. Use a new database and
 reselect sources to rescan originals. This does not recover old metadata.
 
+## Source-local trash upgrade
+
+For an existing `PhotoExclusion` table, back up MySQL and stop the API and
+worker. Run [move-first-trash.sql](prisma/changes/move-first-trash.sql)
+**once**, skipping the `ADD COLUMN` statement if `FileDeletion.movedPath`
+already exists. This drops the obsolete exclusion table. Previously ignored
+originals may reappear on the next scan. Old pending disk operations are
+stopped rather than replayed.
+Keep existing `deleted` history. Regenerate Prisma Client and rebuild API,
+worker and web together. Do not run this script on a fresh installation.
+
 ## Phase 2 upgrade
 
 For a Phase 1 database with the default administrator and library, stop
@@ -208,8 +219,9 @@ album membership. IDs, timestamps, and database constraints retain their
 schema-defined behavior.
 
 `photo.deleteByPhotoIds` is a low-level hard delete, not the user deletion
-workflow. Trash keeps cover references. Purge records exclusions and any
-file jobs, clears matching covers and removes trashed rows atomically.
+workflow. Trash keeps cover references. Purge queues file moves and keeps
+the photo until its last indexed copy is gone. Final cleanup clears matching
+covers and removes the trashed row in the same transaction.
 
 ## Testing
 

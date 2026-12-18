@@ -26,6 +26,14 @@
   },
   "nx": {
     "name": "db",
+    "targets": {
+      "build": {
+        "inputs": ["...", "{projectRoot}/prisma/schema.prisma"]
+      },
+      "typecheck": {
+        "inputs": ["...", "{projectRoot}/prisma/schema.prisma"]
+      }
+    },
     "tags": [
       "platform:server",
       "type:lib"

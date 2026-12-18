@@ -126,10 +126,6 @@ export async function scanFiles(
       const commit = async () => {
         const publish: Array<() => Promise<void>> = [];
         const state = await repo.photoState(hash);
-        if (state === 'excluded' && !old) {
-          counts.skipped++;
-          return;
-        }
         const image =
           state !== 'new'
             ? { hash }
@@ -147,7 +143,6 @@ export async function scanFiles(
           return repo.saveImage(image, [], { ...location, filePath: file, fingerprint });
         });
         if (!result) {
-          if (old) stats.removed++;
           counts.skipped++;
           return;
         }

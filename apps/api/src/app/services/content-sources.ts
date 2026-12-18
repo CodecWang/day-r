@@ -27,12 +27,11 @@ export function createContentSourceService(
 ) {
   async function list() {
     const sources = (await database.library.sources()).map(
-      ({ lastScannedAt, id, path, revision, enabled, allowFileDeletion, exclusions }) => ({
+      ({ lastScannedAt, id, path, revision, enabled, exclusions }) => ({
         id,
         path,
         revision,
         enabled,
-        allowFileDeletion,
         exclusions,
         lastScannedAt: lastScannedAt?.toISOString() ?? null,
       }),

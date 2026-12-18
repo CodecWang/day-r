@@ -24,6 +24,7 @@ export function permitted(
     if (path === '/api/v1/trash/photos' || path === '/api/v1/trash/photos/count') return editor;
     if (
       path === '/api/v1/deletions' ||
+      path === '/api/v1/deletions/:taskId' ||
       path === '/api/v1/storage/duplicates' ||
       path === '/api/v1/storage/summary'
     )
@@ -40,28 +41,8 @@ export function permitted(
       return editor;
     case 'POST /api/v1/trash/photos/empty-preview':
     case 'POST /api/v1/trash/photos/empty':
-      return (
-        owner &&
-        (member.systemAdmin ||
-          !!(
-            body &&
-            typeof body === 'object' &&
-            'deleteFiles' in body &&
-            body.deleteFiles === false
-          ))
-      );
+    case 'POST /api/v1/trash/photos/purge-preview':
     case 'POST /api/v1/trash/photos/purge':
-      return (
-        owner &&
-        (member.systemAdmin ||
-          !!(
-            body &&
-            typeof body === 'object' &&
-            'deleteFileIds' in body &&
-            Array.isArray(body.deleteFileIds) &&
-            body.deleteFileIds.length === 0
-          ))
-      );
     case 'POST /api/v1/trash/photos/deletion-preview':
     case 'POST /api/v1/photos/delete-copies':
     case 'POST /api/v1/deletions/retry':

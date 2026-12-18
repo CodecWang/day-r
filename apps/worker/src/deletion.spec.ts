@@ -10,13 +10,18 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { PrismaClient } from '@day-r/db';
+import { createLibrary, libraryId, type PrismaClient } from '@day-r/db';
 
 import { startDeletions } from './deletion.ts';
+
+vi.mock(import('node:fs/promises'), async (original) => {
+  const fs = await original();
+  return { ...fs, rename: vi.fn<typeof rename>(fs.rename) };
+});
 
 let root: string;
 beforeEach(async () => {
@@ -25,12 +30,14 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.mocked(rename).mockReset();
   await rm(root, { recursive: true, force: true });
 });
 
 async function setup() {
   const directory = join(root, 'photos');
-  await mkdir(directory);
+  await mkdir(join(directory, 'album'), { recursive: true });
   async function indexed(id: number, relativePath: string) {
     const filePath = join(directory, relativePath);
     await writeFile(filePath, 'photo');
@@ -44,11 +51,13 @@ async function setup() {
       indexedMtimeNs: stat.mtimeNs,
     };
   }
-  const target = await indexed(9, 'original.jpg');
+  const target = await indexed(9, 'album/original.jpg');
   const copy = await indexed(10, 'copy.jpg');
   const job = {
     ...target,
     id: 1,
+    taskId: String(randomUUID()),
+    createdAt: new Date('2026-07-01T23:59:59Z'),
     fileId: target.id,
     photoId: 'photo001',
     libraryId: 2,
@@ -58,35 +67,44 @@ async function setup() {
     purge: true,
     status: 'pending',
   };
+  const trash = join(directory, '.dayr-trash');
+  const movedPath = join(trash, '2026-07-01', job.taskId, String(job.id), job.relativePath);
   const source = {
     id: 3,
     path: directory,
     libraryId: 2,
     enabled: true,
     revision: 4,
-    allowFileDeletion: true,
     Exclusions: [] as { relativePath: string }[],
   };
   const owner = { role: 'OWNER', User: { systemAdmin: true } };
+  const photo = { photoId: job.photoId, trashedAt: new Date() as Date | null };
+  const commit = vi.fn<() => Promise<void>>();
   const db = {
-    $transaction: async (work: (tx: unknown) => Promise<void>) => work(db),
-    $queryRaw: vi
-      .fn<() => Promise<{ photoId: string }[]>>()
-      .mockResolvedValue([{ photoId: job.photoId }]),
+    $transaction: async <T>(work: (tx: unknown) => Promise<T>) => {
+      const result = await work(db);
+      await commit();
+      return result;
+    },
+    $queryRaw: vi.fn<() => Promise<(typeof photo)[]>>().mockResolvedValue([photo]),
     libraryMember: { findUnique: async () => owner },
     contentSource: {
       findMany: vi.fn<() => Promise<(typeof source)[]>>().mockResolvedValue([source]),
     },
-    photoExclusion: {
-      findUnique: vi
-        .fn<() => Promise<{ hash: string } | null>>()
-        .mockResolvedValue({ hash: job.hash }),
+    album: { updateMany: vi.fn<() => void>() },
+    photo: {
+      delete: vi.fn<() => Promise<{ Thumbnail: { filePath: string }[] }>>().mockResolvedValue({
+        Thumbnail: [{ filePath: 'removed.jpg' }, { filePath: 'shared.jpg' }],
+      }),
     },
-    photo: { findUnique: async () => null },
+    thumbnail: {
+      count: async ({ where }: { where: { filePath: string } }) =>
+        where.filePath === 'shared.jpg' ? 1 : 0,
+    },
     photoFile: {
-      findUnique: vi.fn<() => Promise<{ id: number } | null>>().mockResolvedValue(null),
       findMany: async () => [target, copy],
       delete: vi.fn<() => void>(),
+      count: vi.fn<() => Promise<number>>().mockResolvedValue(1),
     },
     fileDeletion: {
       findMany: vi.fn<() => Promise<{ id: number }[]>>().mockResolvedValue([{ id: job.id }]),
@@ -96,50 +114,151 @@ async function setup() {
     },
   };
   const storage = { storageDirs: [root], appDataRoot: join(root, 'data') };
+  const previews = join(storage.appDataRoot, 'thumbnails');
+  await mkdir(previews, { recursive: true });
+  const library = createLibrary(db as unknown as PrismaClient);
+  const remember = vi.spyOn(library, 'rememberThumbnails');
   async function run() {
     let finish!: () => void;
     const done = new Promise<void>((resolve) => {
       finish = resolve;
     });
+    let locked = false;
+    library.exclusive = async (work) => {
+      if (locked) return work();
+      locked = true;
+      try {
+        return await work();
+      } finally {
+        locked = false;
+        finish();
+      }
+    };
     const worker = startDeletions(
       db as unknown as PrismaClient,
-      {
-        exclusive: (work) => work().finally(finish),
-      },
+      library,
       storage,
       vi.fn<(error: unknown) => void>(),
     );
     await done;
     await worker.close();
   }
-  return { run, db, storage, source, owner, job, copy };
+  return {
+    run,
+    db,
+    storage,
+    source,
+    owner,
+    job,
+    copy,
+    target,
+    trash,
+    movedPath,
+    photo,
+    commit,
+    library,
+    remember,
+    previews,
+  };
 }
 
 describe('disk deletion outbox', () => {
-  it('purges only an excluded unreferenced original and records the outcome', async () => {
-    const { run, job, db } = await setup();
+  it('detaches only the moved path and preserves metadata while references remain', async () => {
+    const { run, job, db, movedPath, remember } = await setup();
+    const original = await lstat(job.filePath);
     await run();
     await expect(lstat(job.filePath)).rejects.toMatchObject({ code: 'ENOENT' });
-    expect(db.photoFile.delete).not.toHaveBeenCalled();
+    expect(await lstat(movedPath)).toMatchObject({ ino: original.ino, dev: original.dev });
+    expect(await readFile(movedPath, 'utf8')).toBe('photo');
+    expect(db.photoFile.delete).toHaveBeenCalledExactlyOnceWith({ where: { id: job.fileId } });
+    expect(rename).toHaveBeenCalledBefore(db.photoFile.delete);
+    expect(db.photoFile.count).toHaveBeenCalledWith({ where: { photoId: job.photoId } });
+    expect(db.album.updateMany).not.toHaveBeenCalled();
+    expect(db.photo.delete).not.toHaveBeenCalled();
+    expect(remember).not.toHaveBeenCalled();
     expect(db.fileDeletion.update).toHaveBeenCalledWith({
       where: { id: job.id },
-      data: { status: 'deleted', error: null },
+      data: { status: 'moved', movedPath, error: null },
     });
   });
 
+  it('clears covers and cleans only unreferenced thumbnails after the final move commits', async () => {
+    const { run, job, db, previews, commit, remember, library } = await setup();
+    db.photoFile.count.mockResolvedValue(0);
+    for (const file of ['removed.jpg', 'shared.jpg', 'other.jpg'])
+      await writeFile(join(previews, file), 'preview');
+    const pending = library.pending;
+    library.pending = async () => {
+      expect(libraryId()).toBe(job.libraryId);
+      return pending();
+    };
+    await run();
+    expect(db.photoFile.delete).toHaveBeenCalledBefore(db.album.updateMany);
+    expect(db.album.updateMany).toHaveBeenCalledWith({
+      where: { libraryId: job.libraryId, coverId: job.photoId },
+      data: { coverId: null },
+    });
+    expect(db.album.updateMany).toHaveBeenCalledBefore(db.photo.delete);
+    expect(commit).toHaveBeenCalledBefore(remember);
+    await expect(lstat(join(previews, 'removed.jpg'))).rejects.toMatchObject({ code: 'ENOENT' });
+    for (const file of ['shared.jpg', 'other.jpg'])
+      expect(await readFile(join(previews, file), 'utf8')).toBe('preview');
+  });
+
   it('deletes only the selected index row after verifying a separate copy', async () => {
-    const { run, job, db, copy } = await setup();
+    const { run, job, db, copy, movedPath, photo } = await setup();
     job.purge = false;
+    photo.trashedAt = null;
     await run();
     await expect(lstat(job.filePath)).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await readFile(copy.filePath, 'utf8')).toBe('photo');
+    expect(await readFile(movedPath, 'utf8')).toBe('photo');
+    expect(db.photo.delete).not.toHaveBeenCalled();
     expect(db.photoFile.delete).toHaveBeenCalledExactlyOnceWith({ where: { id: job.fileId } });
+  });
+
+  it('reconciles a verified move if the transaction failed to commit', async () => {
+    const { run, db, job, movedPath, commit, remember } = await setup();
+    db.photoFile.count.mockResolvedValue(0);
+    commit.mockRejectedValueOnce(new Error('commit failed'));
+    await run();
+    expect(remember).not.toHaveBeenCalled();
+    expect(db.fileDeletion.updateMany).not.toHaveBeenCalled();
+    expect(await readFile(movedPath, 'utf8')).toBe('photo');
+    db.fileDeletion.update.mockClear();
+    await run();
+    expect(remember).toHaveBeenCalledOnce();
+    expect(rename).toHaveBeenCalledOnce();
+    expect(db.fileDeletion.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: job.id },
+      data: { status: 'moved', movedPath, error: null },
+    });
+    expect(db.fileDeletion.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not reconcile a changed file at the expected destination', async () => {
+    const { run, db, job, movedPath } = await setup();
+    await mkdir(dirname(movedPath), { recursive: true });
+    await rename(job.filePath, movedPath);
+    job.hash = '0'.repeat(32);
+    await run();
+    expect(db.fileDeletion.updateMany).toHaveBeenCalledOnce();
+    expect(db.photoFile.delete).not.toHaveBeenCalled();
+  });
+
+  it('never overwrites a destination that appears during verification', async () => {
+    const { run, db, job, movedPath } = await setup();
+    db.fileDeletion.update.mockImplementation(() => writeFile(movedPath, 'existing'));
+    await run();
+    expect(await readFile(job.filePath, 'utf8')).toBe('photo');
+    expect(await readFile(movedPath, 'utf8')).toBe('existing');
+    expect(db.fileDeletion.updateMany).toHaveBeenCalledOnce();
   });
 
   it.each<[string, (fixture: Awaited<ReturnType<typeof setup>>) => unknown]>([
     ['lost admin', ({ owner }) => (owner.User.systemAdmin = false)],
     ['lost ownership', ({ owner }) => (owner.role = 'EDITOR')],
-    ['revoked source', ({ source }) => (source.allowFileDeletion = false)],
+    ['paused source', ({ source }) => (source.enabled = false)],
     ['changed source', ({ source }) => source.revision++],
     [
       'excluded path',
@@ -155,8 +274,31 @@ describe('disk deletion outbox', () => {
           { ...source, id: 4, libraryId: 4, path: root },
         ]),
     ],
-    ['revoked exclusion', ({ db }) => db.photoExclusion.findUnique.mockResolvedValue(null)],
-    ['new reference', ({ db }) => db.photoFile.findUnique.mockResolvedValue({ id: 100 })],
+    ['missing photo or changed hash', ({ db }) => db.$queryRaw.mockResolvedValue([])],
+    ['restored photo', ({ photo }) => (photo.trashedAt = null)],
+    ['changed path', ({ target, copy }) => (target.filePath = copy.filePath)],
+    ['invalid task id', ({ job }) => (job.taskId = '../escape')],
+    ['redirected trash', ({ trash }) => symlink(root, trash)],
+    [
+      'redirected date',
+      async ({ trash }) => {
+        await mkdir(trash);
+        await symlink(root, join(trash, '2026-07-01'));
+      },
+    ],
+    ['existing job directory', ({ movedPath }) => mkdir(dirname(movedPath), { recursive: true })],
+    [
+      'cross-device move',
+      () => vi.mocked(rename).mockRejectedValueOnce(Object.assign(new Error(), { code: 'EXDEV' })),
+    ],
+    [
+      'expired transaction',
+      ({ db }) =>
+        db.fileDeletion.update.mockImplementation(async () => {
+          vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 60_001);
+        }),
+    ],
+    ['new reference', ({ target }) => (target.id = 100)],
     ['changed stamp', ({ job }) => job.indexedMtimeNs++],
     ['wrong content', ({ job }) => (job.hash = '0'.repeat(32))],
     ['hardlink', ({ job }) => link(job.filePath, join(root, 'linked.jpg'))],
@@ -169,15 +311,15 @@ describe('disk deletion outbox', () => {
     ],
     [
       'trashed photo',
-      ({ job, db }) => {
+      ({ job }) => {
         job.purge = false;
-        db.$queryRaw.mockResolvedValue([]);
       },
     ],
     [
       'unavailable remaining copy',
-      async ({ job, copy }) => {
+      async ({ job, copy, photo }) => {
         job.purge = false;
+        photo.trashedAt = null;
         await rm(copy.filePath);
       },
     ],
@@ -194,22 +336,25 @@ describe('disk deletion outbox', () => {
     await change(fixture);
     await fixture.run();
     expect(await readFile(fixture.job.filePath, 'utf8')).toBe('photo');
+    expect(fixture.db.photoFile.delete).not.toHaveBeenCalled();
+    expect(fixture.db.album.updateMany).not.toHaveBeenCalled();
+    expect(fixture.db.photo.delete).not.toHaveBeenCalled();
     expect(fixture.db.fileDeletion.updateMany).toHaveBeenCalledWith({
       where: { id: fixture.job.id, status: 'pending' },
       data: { status: 'failed', error: expect.any(String) },
     });
   });
 
-  it('does not retry a failure already processed by another worker', async () => {
+  it.each(['failed', 'deleted', 'moved'])('does not retry an already %s job', async (status) => {
     const { run, db, job } = await setup();
-    job.status = 'failed';
+    job.status = status;
     await run();
     expect(await readFile(job.filePath, 'utf8')).toBe('photo');
     expect(db.fileDeletion.updateMany).not.toHaveBeenCalled();
   });
 
   it('never overlaps polls and waits for a pending query on shutdown', async () => {
-    const { db, storage } = await setup();
+    const { db, storage, library } = await setup();
     vi.useFakeTimers();
     let release!: () => void;
     db.fileDeletion.findMany.mockReturnValue(
@@ -219,7 +364,7 @@ describe('disk deletion outbox', () => {
     );
     const worker = startDeletions(
       db as unknown as PrismaClient,
-      { exclusive: (work) => work() },
+      library,
       storage,
       vi.fn<(error: unknown) => void>(),
     );

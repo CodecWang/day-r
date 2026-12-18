@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { photoDirectoriesSchema } from '@day-r/dto';
 import {
   containsPath,
+  isTrashPath,
   resolveDataDirectory,
   resolveStorageDirectory,
   resolveUploadDirectory,
@@ -43,6 +44,7 @@ export function createStorageService(config: StorageConfig) {
       const parent = await resolveStorageDirectory(config, inputPath, true);
       const path = join(resolve(inputPath), name);
       const target = join(parent, name);
+      if (isTrashPath(target)) throw new BadRequestError('Trash directory is reserved');
       if (
         containsPath(config.appDataRoot, path) ||
         containsPath(await resolveDataDirectory(config), target)
@@ -70,6 +72,7 @@ export function createStorageService(config: StorageConfig) {
         .filter(
           (entry) =>
             entry.isDirectory() &&
+            !isTrashPath(entry.name) &&
             !containsPath(config.appDataRoot, join(path, entry.name)) &&
             !containsPath(dataPath, join(resolvedPath, entry.name)),
         )

@@ -47,7 +47,7 @@ Alternatively, create `.env` manually with `PHOTOS_DIR`, `MYSQL_PASSWORD` and `M
 | --- | --- | --- |
 | `DAYR_IMAGE` | `ghcr.io/codecwang/day-r:latest` | Override with a [fixed version](#pin-a-version) or a [local build](docs/development.md#build-a-local-image). |
 | `DATA_DIR` | `./data` | Host data directory relative to `compose.yaml`, or an absolute path such as `/volume1/docker/dayr/data`. Keep it separate from `PHOTOS_DIR`. |
-| `PHOTOS_READ_ONLY` | `true` | For uploads, set `false` and grant UID/GID 1000 write access to the destination. Disk deletion requires a separate opt-in per source. |
+| `PHOTOS_READ_ONLY` | `true` | For uploads or moving originals to `.dayr-trash`, set `false` and grant UID/GID 1000 write access to the intended directories. Keep archives read-only. |
 | `WEB_PORT` | `1224` | Host port, bound only to `127.0.0.1`. |
 | `LIBRARY_TIME_ZONE` | `Asia/Shanghai` | Set the library's IANA time zone. |
 | `BETTER_AUTH_URL` | Unset | For remote access, use the exact public HTTPS origin, e.g. `https://photos.example.org`. |

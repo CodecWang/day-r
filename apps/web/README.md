@@ -92,13 +92,21 @@ container network. Existing MySQL/Redis connection ports are unchanged.
 - Paginated photo timelines with date grouping, ordering, layout controls, selection,
   batch moves to trash, album membership management, and large-thumbnail viewing.
 - **Photos → More actions → Trash** lets editors and owners restore photos.
-  Trash never empties automatically. Only owners can purge photos, permanently
-  removing their metadata and excluding the content from future scans.
+  Trash never empties automatically. Only owners who are also system administrators
+  can purge a selection or empty trash. One confirmation covers all eligible
+  files. Photos and metadata are permanently removed only once no copies remain,
+  including photos a scan has confirmed have no file locations. Read-only,
+  paused, unavailable or failed copies stay in trash. Restore brings back only
+  remaining copies. Wait for pending moves before restoring or purging again.
   Removing a photo from an album or deleting an album never trashes photos.
-- Disk deletion is off by default. Use **Settings → Content sources → More → Allow deleting files from disk** for each source. Only
-  enable it on trusted storage. Owners who are also system administrators can
-  select individual files during purge or delete duplicates from photo details
-  while retaining a usable copy. Review results and confirm retries in Trash.
+- Mount protected storage read-only. Owners who are also system administrators can
+  delete selected duplicates from photo details or the dashboard while
+  retaining a usable copy. Confirmations wait for the operation, refresh
+  the current view on success and show failures inline. Files move to `.dayr-trash`
+  under each source, not the system trash. This does not free disk space.
+  Use a file manager to recover files manually; this does not restore purged
+  metadata. Review results and confirm retries under **Trash → More actions →
+  File operation history**, including when trash is empty.
 - Viewer URLs use `?photo=PHOTO_ID`, support reload/direct links, Escape and
   left/right arrows. Navigation covers currently loaded photos. The API exposes
   thumbnails, not original downloads.

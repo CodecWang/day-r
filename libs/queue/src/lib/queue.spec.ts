@@ -10,6 +10,7 @@ import {
   getAppDataPaths,
   resolveDataDirectory,
   resolveStorageDirectory,
+  resolveUploadDirectory,
   resolveWithin,
   storageEnvSchema,
 } from '../index.js';
@@ -115,12 +116,29 @@ describe('job and storage contracts', () => {
         APP_DATA_ROOT: data,
         STORAGE_DIRS: JSON.stringify([{ path: temporary }]),
       });
+
       expect(await resolveDataDirectory(config)).toBe(data);
       await mkdir(data);
       expect(await resolveDataDirectory(config)).toBe(data);
       await expect(resolveStorageDirectory(config, data)).rejects.toMatchObject({
         kind: 'invalid',
       });
+    });
+
+    it('reserves the trash subtree at any depth without hiding similarly named folders', async () => {
+      temporary = await realpath(await mkdtemp(join(tmpdir(), 'day-r-trash-')));
+      const config = { appDataRoot: join(temporary, 'data'), storageDirs: [temporary] };
+      const hidden = join(temporary, 'family', '.dayr-trash', '2026');
+      const ordinary = join(temporary, 'family', '.dayr-trash-backup');
+      await mkdir(hidden, { recursive: true });
+      await mkdir(ordinary);
+      await expect(resolveStorageDirectory(config, hidden)).rejects.toMatchObject({
+        kind: 'invalid',
+      });
+      await expect(resolveUploadDirectory(config, hidden, [temporary])).rejects.toMatchObject({
+        kind: 'invalid',
+      });
+      expect(await resolveStorageDirectory(config, ordinary)).toBe(ordinary);
     });
 
     it('rejects invalid paths and overlapping deployment roots', () => {

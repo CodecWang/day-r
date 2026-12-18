@@ -14,6 +14,7 @@ export const trashListSchema = z.strictObject({
       fileName: z.string(),
       trashedAt: z.iso.datetime(),
       available: z.boolean(),
+      pending: z.boolean().optional(),
       photo: photoDtoSchema,
     }),
   ),
@@ -35,14 +36,16 @@ export const deletionRequestSchema = photoDeleteBodySchema.extend({
   sourceVersions: sourceVersionsSchema,
 });
 const count = z.int().nonnegative();
-export const emptyTrashOptionsSchema = z.strictObject({ deleteFiles: z.boolean() });
-export const emptyTrashRequestSchema = emptyTrashOptionsSchema.extend({
+export const emptyTrashOptionsSchema = z.strictObject({});
+export const emptyTrashRequestSchema = z.strictObject({
   snapshot: z.string().regex(/^[a-f0-9]{64}$/),
 });
+export const purgeTrashRequestSchema = photoDeleteBodySchema.extend(emptyTrashRequestSchema.shape);
 export const emptyTrashPreviewSchema = emptyTrashRequestSchema.extend({
   count,
   eligible: count,
   skipped: count,
+  orphaned: count,
 });
 export type EmptyTrashRequest = z.infer<typeof emptyTrashRequestSchema>;
 export const storageSummarySchema = z.strictObject({
@@ -50,11 +53,9 @@ export const storageSummarySchema = z.strictObject({
   bytes: count,
   duplicateFiles: count,
   duplicateBytes: count,
-  reclaimableBytes: count,
+  movableBytes: count,
 });
-export const duplicatesQuerySchema = paginationSchema.extend({
-  sourceId: z.coerce.number().int().positive().optional(),
-});
+export const duplicatesQuerySchema = paginationSchema;
 export type DuplicatesQuery = z.infer<typeof duplicatesQuerySchema>;
 export const duplicatesPageSchema = z.strictObject({
   hasMore: z.boolean(),
@@ -67,6 +68,8 @@ export const duplicatesPageSchema = z.strictObject({
   ),
 });
 export const deletionResultSchema = batchResultSchema.extend({ taskId: z.uuid().nullable() });
+export const deletionTaskParamsSchema = z.strictObject({ taskId: z.uuid() });
+export const deletionProgressSchema = z.strictObject({ pending: count, failed: count });
 export const deletionRetrySchema = z.strictObject({ taskId: z.uuid(), fileIds: fileIds.min(1) });
 export const deletionHistorySchema = z.strictObject({
   items: z.array(
@@ -76,7 +79,7 @@ export const deletionHistorySchema = z.strictObject({
         z.strictObject({
           id: fileId,
           path: z.string(),
-          status: z.enum(['pending', 'deleted', 'failed']),
+          status: z.enum(['pending', 'moved', 'deleted', 'failed']),
           error: z.string().nullable(),
         }),
       ),

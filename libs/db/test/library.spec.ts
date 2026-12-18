@@ -46,7 +46,6 @@ function stored(path: string, id = 1) {
     libraryId: 1,
     path,
     enabled: true,
-    allowFileDeletion: false,
     revision: 1,
     lastScannedAt: null,
     lastScannedRevision: null,

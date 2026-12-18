@@ -322,7 +322,6 @@ model PhotoTag {
 }
 
 model ContentSource {
-  allowFileDeletion   Boolean                  @default(false)
   libraryId           Int                      @default(1)
   Library             Library                  @relation(fields: [libraryId], references: [id])
   id                  Int                      @id @default(autoincrement())
@@ -366,15 +365,6 @@ model PhotoFile {
   @@index([photoId], map: "photoId")
 }
 
-model PhotoExclusion {
-  libraryId   Int
-  hash        String   @db.Char(32)
-  createdById Int
-  createdAt   DateTime @default(now())
-
-  @@id([libraryId, hash])
-}
-
 model FileDeletion {
   id             Int      @id @default(autoincrement())
   taskId         String   @db.Char(36)
@@ -386,6 +376,7 @@ model FileDeletion {
   revision       Int
   fileId         Int
   filePath       String   @db.VarChar(255)
+  movedPath      String?  @db.Text
   relativePath   String   @db.VarChar(255)
   indexedSize    BigInt
   indexedMtimeNs BigInt
@@ -396,6 +387,7 @@ model FileDeletion {
   updatedAt      DateTime @updatedAt
 
   @@index([status, id])
+  @@index([libraryId, status, photoId])
   @@index([libraryId, taskId])
 }
 
