@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check } from 'lucide-react';
+import { Check, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
 import { useRef, useState } from 'react';
@@ -19,6 +19,7 @@ import {
   FileWithLocation,
   type LocatedFile,
 } from './file-location';
+import { IconButton } from './icon-button';
 import { ActionButton, InlineLoading } from './loading';
 import { useSession } from './session';
 import { Button } from './ui/button';
@@ -146,12 +147,12 @@ export function EmptyTrashDialog({ disabled }: { disabled: boolean }) {
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="rounded-full" disabled={disabled}>
+        <Button size="sm" variant="ghost" className="rounded-full" disabled={disabled}>
           {t('trash.emptyAction')}
         </Button>
       </DialogTrigger>
       <DialogContent
-        morphFrom="shell"
+        morphFrom="toolbar"
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
         showCloseButton={false}
       >
@@ -304,15 +305,17 @@ export function FileChoices({
 }
 
 export function DeletionDialog({
-  photoId,
+  photoIds,
   fileName,
   copies = false,
   disabled = false,
+  onDone,
 }: {
-  photoId: string;
+  photoIds: string[];
   fileName?: string;
   copies?: boolean;
   disabled?: boolean;
+  onDone?: () => void;
 }) {
   const t = useTranslations();
   const { user } = useSession();
@@ -321,8 +324,8 @@ export function DeletionDialog({
   const completedRef = useRef(false);
   const [selected, setSelected] = useState<number[]>([]);
   const preview = useQuery({
-    queryKey: ['deletion-preview', photoId],
-    queryFn: ({ signal }) => api.deletionPreview(photoId, signal),
+    queryKey: ['deletion-preview', photoIds],
+    queryFn: ({ signal }) => api.deletionPreview(photoIds, signal),
     enabled: open && user.systemAdmin,
     staleTime: Infinity,
     gcTime: 0,
@@ -334,14 +337,13 @@ export function DeletionDialog({
     enabled: open && user.systemAdmin && files.length > 0,
   });
   const locations = fileLocations(files, sources.data?.sources ?? []);
-  const single = files.length === 1 ? files[0] : undefined;
+  const single = photoIds.length === 1 && files.length === 1 ? files[0] : undefined;
   const singleTarget = !copies && single?.reason === null ? single : undefined;
-  const chosen =
-    files.length > 1
-      ? files.filter((file) => selected.includes(file.id) && file.reason === null)
-      : [];
+  const chosen = !single
+    ? files.filter((file) => selected.includes(file.id) && file.reason === null)
+    : [];
   const mutation = useMutation({
-    mutationFn: (targets: typeof files) => api.deletePermanently([photoId], copies, targets),
+    mutationFn: (targets: typeof files) => api.deletePermanently(photoIds, copies, targets),
     onSuccess: ({ taskId }) => {
       completedRef.current = true;
       if (taskId) void client.invalidateQueries({ queryKey: ['deletions'] });
@@ -359,23 +361,30 @@ export function DeletionDialog({
         if (value) {
           setSelected([]);
           mutation.reset();
-          void client.resetQueries({ queryKey: ['deletion-preview', photoId] });
+          void client.resetQueries({ queryKey: ['deletion-preview', photoIds] });
         }
         setOpen(value);
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="rounded-full" disabled={disabled}>
-          {title}
-        </Button>
+        {copies ? (
+          <Button variant="outline" size="sm" className="rounded-full" disabled={disabled}>
+            {title}
+          </Button>
+        ) : (
+          <IconButton label={title} disabled={disabled}>
+            <Trash2 />
+          </IconButton>
+        )}
       </DialogTrigger>
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-        morphFrom={copies ? undefined : 'shell'}
+        morphFrom={copies ? undefined : 'toolbar'}
         showCloseButton={false}
         onCloseAutoFocus={() => {
           if (completedRef.current) {
             completedRef.current = false;
+            onDone?.();
             void invalidateLibraryQueries(client);
           }
         }}
@@ -383,7 +392,11 @@ export function DeletionDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="wrap-anywhere">
-            {copies ? t('trash.copiesHint') : t('trash.purgeHint', { name: fileName ?? photoId })}
+            {copies
+              ? t('trash.copiesHint')
+              : photoIds.length > 1
+                ? t('trash.purgeBatchHint', { count: photoIds.length })
+                : t('trash.purgeHint', { name: fileName ?? photoIds[0] })}
           </DialogDescription>
         </DialogHeader>
         {result ? (
@@ -413,7 +426,7 @@ export function DeletionDialog({
                     )}
                   </div>
                 )}
-                {files.length > 1 && (
+                {!single && files.length > 0 && (
                   <FileChoices
                     files={files}
                     locations={locations}
@@ -467,7 +480,7 @@ export function DeletionDialog({
                 stale ||
                 mutation.isPending ||
                 (copies && (!chosen.length || chosen.length >= files.length)) ||
-                (!copies && user.systemAdmin && preview.isPending)
+                (!copies && user.systemAdmin && (preview.isPending || preview.isError))
               }
               onClick={() => mutation.mutate(singleTarget ? [singleTarget] : chosen)}
             >

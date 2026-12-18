@@ -106,16 +106,24 @@ function Group({ children, className }: { children: ReactNode; className?: strin
 
 const tiles = Array.from({ length: 24 }, (_, index) => index);
 
-export function PhotoGridSkeleton({ picker = false }: { picker?: boolean }) {
-  const arrangement = useAppStore((state) => state.arrangement);
-  const photoSize = useAppStore((state) => (picker ? ALBUM_PICKER_PHOTO_SIZE : state.photoSize));
+export function PhotoGridSkeleton({
+  picker = false,
+  fixedSquareSize,
+}: {
+  picker?: boolean;
+  fixedSquareSize?: number;
+}) {
+  const arrangement = useAppStore((state) => (fixedSquareSize ? 'square' : state.arrangement));
+  const photoSize = useAppStore(
+    (state) => fixedSquareSize ?? (picker ? ALBUM_PICKER_PHOTO_SIZE : state.photoSize),
+  );
   const photoSpacing = useAppStore((state) => state.photoSpacing);
   const photoRadius = useAppStore((state) => state.photoRadius);
   const timeline = useAppStore((state) => state.timeline);
   const square = arrangement === 'square' || arrangement === 'grid';
   return (
     <Group className="@container">
-      {(picker || timeline !== 'none') && (
+      {!fixedSquareSize && (picker || timeline !== 'none') && (
         <div className="flex h-12 items-center px-4">
           <Skeleton className="h-4 w-28" />
         </div>

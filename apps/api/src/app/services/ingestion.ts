@@ -184,8 +184,11 @@ export function createIngestionService(
       return serializeTask(task);
     },
 
-    async thumbnail(photoId: string, type: string, ifNoneMatch?: string) {
-      const thumbnail = await options.daos.thumbnail.findByPhotoIdAndType(photoId, type);
+    async thumbnail(photoId: string, type: string | { trash: string }, ifNoneMatch?: string) {
+      const thumbnail =
+        typeof type === 'string'
+          ? await options.daos.thumbnail.findByPhotoIdAndType(photoId, type)
+          : await options.daos.thumbnail.findTrashPreview(photoId, type.trash);
       if (thumbnail?.format !== 'avif') throw new NotFoundError('Thumbnail');
       try {
         const root = await realpath(paths.thumbnails);

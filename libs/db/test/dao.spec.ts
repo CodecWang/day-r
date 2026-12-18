@@ -137,6 +137,22 @@ describe('DAO', () => {
     });
   });
 
+  it('limits trash previews to trashed photos with visible sources in this library', async () => {
+    const findFirst = vi.spyOn(client.thumbnail, 'findFirst').mockResolvedValue(null);
+    const dao = createDaos(client).thumbnail;
+    await dao.findTrashPreview('photo001', 'lg');
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          photoId: 'photo001',
+          type: 'lg',
+          format: 'avif',
+          Photo: { ...visible, trashedAt: { not: null } },
+        },
+      }),
+    );
+  });
+
   it('rechecks visibility for previews after a configuration change', async () => {
     const findFirst = vi.spyOn(client.thumbnail, 'findFirst').mockResolvedValue(null);
     const dao = createDaos(client);

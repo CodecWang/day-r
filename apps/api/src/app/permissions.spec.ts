@@ -21,6 +21,11 @@ describe('library permissions', () => {
       }
       expect(permitted(member, 'HEAD', '/api/v1/trash/photos', undefined)).toBe(edit);
       expect(permitted(member, 'GET', '/api/v1/trash/photos/count', undefined)).toBe(edit);
+      for (const method of ['GET', 'HEAD']) {
+        expect(
+          permitted(member, method, '/api/v1/photos/:photoId/thumbnails/trash', undefined),
+        ).toBe(edit);
+      }
       expect(permitted(member, 'POST', '/api/v1/trash/photos/restore', {})).toBe(edit);
       expect(permitted(member, 'POST', '/api/v1/trash/photos/purge', { deleteFileIds: [] })).toBe(
         own,

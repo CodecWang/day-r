@@ -199,11 +199,17 @@ const queryString = (query: object) =>
 
 export const PAGE_SIZE = 10;
 
-export const thumbnailUrl = (id: string, thumbnail: Pick<ThumbnailDto, 'type' | 'version'>) =>
-  `/api/v1/photos/${encodeURIComponent(id)}/thumbnails?${new URLSearchParams({
-    type: thumbnail.type,
-    v: thumbnail.version,
-  })}`;
+export const thumbnailUrl = (
+  id: string,
+  thumbnail: Pick<ThumbnailDto, 'type' | 'version'>,
+  trash = false,
+) =>
+  `/api/v1/photos/${encodeURIComponent(id)}/thumbnails${trash ? '/trash' : ''}?${new URLSearchParams(
+    {
+      type: thumbnail.type,
+      v: thumbnail.version,
+    },
+  )}`;
 
 export const api = {
   session: (signal?: AbortSignal) =>
@@ -288,11 +294,11 @@ export const api = {
     request('/trash/photos/empty', deletionResultSchema, json('POST', body)),
   trashCount: (signal: AbortSignal) =>
     request('/trash/photos/count', batchResultSchema, { signal }),
-  restore: (photoId: string) =>
-    request('/trash/photos/restore', batchResultSchema, json('POST', { photoIds: [photoId] })),
-  deletionPreview: (photoId: string, signal: AbortSignal) =>
+  restore: (photoIds: string[]) =>
+    request('/trash/photos/restore', batchResultSchema, json('POST', { photoIds })),
+  deletionPreview: (photoIds: string[], signal: AbortSignal) =>
     request('/trash/photos/deletion-preview', deletionPreviewSchema, {
-      ...json('POST', { photoIds: [photoId] }),
+      ...json('POST', { photoIds }),
       signal,
     }),
   storageSummary: (signal: AbortSignal) =>

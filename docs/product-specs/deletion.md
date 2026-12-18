@@ -24,6 +24,17 @@ counts, face and preview work exclude trash. Covers fall back to a visible
 photo without overwriting the saved choice. Purge clears cover references.
 Deleting an album while a photo is trashed must not recreate it on restore.
 
+Trash uses the album picker's selection mode in a compact, ungrouped square grid,
+newest trashed first. Keep the grid free of captions and omit photo details in the viewer.
+The preview button opens the selection-mode viewer with navigation, zoom and
+selection, but no library edits. Select-all and clear selection stay together
+in the toolbar. Selection replaces empty trash with restore and purge (up to 1,000 photos). Purge and
+empty are owner-only. A selection with missing originals cannot be restored.
+Only editors and owners can read `/photos/:photoId/thumbnails/trash`,
+which uses an existing AVIF preview for a trashed photo with a visible source
+in the current library. Unavailable originals show a placeholder and cannot
+be restored. A preview failure alone must not prevent restoration.
+
 `DELETE /photos` moves to trash, never unlinks. Keep the actor and timestamp.
 Scans can refresh locations but cannot clear trash. Missing-file cleanup
 and removing a source must retain trashed records even with zero files.

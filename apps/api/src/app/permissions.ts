@@ -20,6 +20,7 @@ export function permitted(
   const path = route.replace(/\/$/, '');
 
   if (method === 'GET' || method === 'HEAD') {
+    if (path === '/api/v1/photos/:photoId/thumbnails/trash') return editor;
     if (path === '/api/v1/trash/photos' || path === '/api/v1/trash/photos/count') return editor;
     if (
       path === '/api/v1/deletions' ||

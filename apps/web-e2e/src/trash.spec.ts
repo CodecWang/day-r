@@ -3,7 +3,13 @@ import { expect, test, type Page } from '@playwright/test';
 import { date, mockApi, photo } from './support/mock-api';
 
 const photoId = 'p0000001';
-const item = { photoId, fileName: 'one.jpg', trashedAt: date, available: true };
+const item = { photoId, fileName: 'one.jpg', trashedAt: date, available: true, photo: photo(1) };
+const second = { ...item, photoId: 'p0000002', fileName: 'two.jpg', photo: photo(2) };
+const missing = {
+  ...second,
+  available: false,
+  photo: { ...photo(2), thumbnails: [], blurHash: '' },
+};
 const file = { photoId, id: 1, sourceId: 2, revision: 4, path: '/photos/one.jpg', reason: null };
 const taskId = 'a538864a-babb-4dda-baf4-4dd696d42511';
 const expected = {
@@ -180,6 +186,57 @@ test('dashboard filters duplicate groups and confirms only chosen copies across 
   await expect(page.getByText('没有重复文件')).toBeVisible();
 });
 
+test('trash fits three square previews across a phone without captions', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 650 });
+  await role(page, 'EDITOR');
+  const items = Array.from({ length: 12 }, (_, index) => {
+    const image = photo(index + 1);
+    return { ...item, photoId: image.photoId, photo: image, fileName: `photo-${index}.jpg` };
+  });
+  await page.route('**/api/v1/trash/photos', (route) => route.fulfill({ json: { items } }));
+  await page.goto('/trash');
+  const tiles = page.locator('[data-photo-id]');
+  await expect(tiles).toHaveCount(12);
+  const tile = tiles.first();
+  await expect(tile.locator('img')).toHaveCSS('object-fit', 'cover');
+  const bounds = (await tile.boundingBox())!;
+  expect(bounds.width).toBeCloseTo(bounds.height, 0);
+  expect((await tiles.nth(2).boundingBox())!.y).toBeCloseTo(bounds.y, 0);
+  await expect(page.getByText('photo-11.jpg')).toHaveCount(0);
+  await expect(page.locator('figcaption')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '取消选择' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '选择已加载照片' })).toBeEnabled();
+});
+
+test('trash viewer skips unavailable photos and only loads trash media', async ({ page }) => {
+  await role(page, 'EDITOR');
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/v1/photos/p')) requests.push(path);
+  });
+  await page.route('**/api/v1/trash/photos', (route) =>
+    route.fulfill({
+      json: { items: [item, missing, { ...item, photoId: 'p0000003', photo: photo(3) }] },
+    }),
+  );
+  await page.goto('/trash');
+  const trigger = page.getByRole('button', { name: '预览照片 p0000001' });
+  await trigger.click();
+  const viewer = page.getByRole('dialog', { name: '照片信息' });
+  await expect(viewer.locator('[data-viewer-image="p0000001"]')).toBeVisible();
+  await page.keyboard.press('i');
+  await expect(viewer.getByRole('complementary')).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(viewer.locator('[data-viewer-image="p0000003"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  expect([...new Set(requests)].sort()).toEqual([
+    '/api/v1/photos/p0000001/thumbnails/trash',
+    '/api/v1/photos/p0000003/thumbnails/trash',
+  ]);
+});
+
 test('editors can restore available photos but cannot purge', async ({ page }) => {
   await role(page, 'EDITOR');
   let restored = false;
@@ -188,7 +245,7 @@ test('editors can restore available photos but cannot purge', async ({ page }) =
   );
   await page.route('**/api/v1/trash/photos', (route) =>
     route.fulfill({
-      json: { items: restored ? [] : [item, { ...item, photoId: 'p0000002', available: false }] },
+      json: { items: restored ? [] : [item, missing] },
     }),
   );
   await page.route('**/api/v1/trash/photos/restore', (route) => {
@@ -209,15 +266,118 @@ test('editors can restore available photos but cannot purge', async ({ page }) =
     'page',
   );
   const restore = page.getByRole('button', { name: '恢复' });
-  await expect(restore.last()).toBeDisabled();
+  const trash = page.getByRole('region', { name: '回收站' });
+  await expect(page.getByText('2 张照片', { exact: true })).toBeVisible();
+  const preview = trash.getByRole('img', { name: '照片 p0000001' });
+  await expect(preview).toHaveAttribute(
+    'src',
+    new RegExp(`/api/v1/photos/${photoId}/thumbnails/trash\\?type=`),
+  );
+  await expect
+    .poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  await expect(restore).toHaveCount(0);
+  await expect(trash.getByRole('button', { name: '预览照片 p0000002' })).toHaveCount(0);
+  const view = trash.getByRole('button', { name: '预览照片 p0000001' });
+  await view.press('Enter');
+  const viewer = page.getByRole('dialog', { name: '照片信息' });
+  await expect(viewer.locator('[data-viewer-image="p0000001"]')).toBeVisible();
+  await expect(viewer.getByRole('button', { name: /删除|照片信息|下一张/ })).toHaveCount(0);
+  await viewer.getByRole('button', { name: '选择', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(view).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await expect(trash.getByText('one.jpg')).toHaveCount(0);
+  const unavailable = trash.getByRole('button', { name: '照片 p0000002', exact: true });
+  await unavailable.click();
+  await expect(trash.locator('p').filter({ hasText: /原始文件不可用/ })).toBeVisible();
+  await expect(restore).toBeDisabled();
+  await unavailable.click();
   await expect(page.getByRole('button', { name: '清空回收站' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '彻底删除照片' })).toHaveCount(0);
-  await restore.first().click();
+  await restore.click();
   await expect(page.getByText('回收站为空')).toBeVisible();
   await page.getByRole('link', { name: '返回', exact: true }).click();
   await expect(page).toHaveURL(/\/photos$/);
   await more.click();
   await expect(link).toHaveText('回收站');
+});
+
+for (const action of ['restore', 'purge'] as const) {
+  test(`trash selection supports batch ${action}`, async ({ page }) => {
+    await role(page, 'OWNER');
+    await page.setViewportSize({ width: 320, height: 640 });
+    let done = false;
+    await page.route('**/api/v1/trash/photos', (route) =>
+      route.fulfill({ json: { items: done ? [] : [item, second] } }),
+    );
+    await page.route(`**/api/v1/trash/photos/${action}`, (route) => {
+      const photoIds = [photoId, second.photoId];
+      expect(route.request().postDataJSON()).toEqual(
+        action === 'restore' ? { photoIds } : { photoIds, deleteFileIds: [], sourceVersions: [] },
+      );
+      done = true;
+      return route.fulfill({
+        json: action === 'restore' ? { count: 2 } : { count: 2, taskId: null },
+      });
+    });
+    await page.goto('/trash');
+    const all = page.getByRole('button', { name: '选择已加载照片' });
+    const clear = page.getByRole('button', { name: '取消选择' });
+    await expect(clear).toBeDisabled();
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    await expect(clear).toBeEnabled();
+    await expect(all).toBeEnabled();
+    await all.click();
+    await expect(all).toBeDisabled();
+    await expect(page.getByRole('button', { name: '清空回收站' })).toHaveCount(0);
+    await expect(page.getByText('已选择：2').filter({ visible: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+    await page.getByRole('button', { name: '取消选择' }).click();
+    await all.click();
+    if (action === 'restore') await page.getByRole('button', { name: '恢复' }).click();
+    else {
+      await page.getByRole('button', { name: '彻底删除照片' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText('所选的 2 张照片');
+      expect(done).toBe(false);
+      await dialog.getByRole('button', { name: '彻底删除照片' }).click();
+    }
+    await expect(page.getByText('回收站为空')).toBeVisible();
+  });
+}
+
+test('batch purge keeps disk files opt-in even when only one path exists', async ({ page }) => {
+  await mockApi(page);
+  let purged = false;
+  const photoIds = [item.photoId, missing.photoId];
+  await page.route('**/api/v1/trash/photos', (route) =>
+    route.fulfill({ json: { items: purged ? [] : [item, missing] } }),
+  );
+  await page.route('**/api/v1/deletions', (route) => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/v1/trash/photos/deletion-preview', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ photoIds });
+    return route.fulfill({ json: { files: [file] } });
+  });
+  await page.route('**/api/v1/trash/photos/purge', (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      photoIds,
+      deleteFileIds: [],
+      sourceVersions: [],
+    });
+    purged = true;
+    return route.fulfill({ json: { count: 2, taskId: null } });
+  });
+  await page.goto('/trash');
+  await page.getByRole('button', { name: '选择已加载照片' }).click();
+  await page.getByRole('button', { name: '彻底删除照片' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox')).not.toBeChecked();
+  await dialog.getByRole('button', { name: '彻底删除照片' }).click();
+  await expect(page.getByText('回收站为空')).toBeVisible();
 });
 
 for (const mode of ['owner', 'keep', 'delete'] as const) {
@@ -227,7 +387,7 @@ for (const mode of ['owner', 'keep', 'delete'] as const) {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     let emptied = false;
-    const items = [item, { ...item, photoId: 'p0000002', available: false }];
+    const items = [item, missing];
     await page.route('**/api/v1/trash/photos', (route) =>
       route.fulfill({ json: { items: emptied ? [] : items } }),
     );
@@ -300,6 +460,7 @@ test('non-admin owner can purge without requesting disk details', async ({ page 
   });
   await page.goto('/settings/trash');
   await expect(page).toHaveURL('/trash');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await page.getByRole('button', { name: '彻底删除照片' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '彻底删除照片' }).click();
   await expect(page.getByText('回收站为空')).toBeVisible();
@@ -328,6 +489,7 @@ for (const action of ['仅从图库删除', '同时删除磁盘文件', '只读�
       return route.fulfill({ json: { count: 1, taskId: null } });
     });
     await page.goto('/trash');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
     await page.getByRole('button', { name: '彻底删除照片' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).not.toContainText(file.path);
@@ -383,6 +545,7 @@ test('purge defaults to keeping files, polls selected files and reconfirms retri
     return route.fulfill({ json: { count: 1 } });
   });
   await page.goto('/trash');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await page.getByRole('button', { name: '彻底删除照片' }).click();
   const dialog = page.getByRole('dialog');
   const choice = dialog.getByRole('checkbox').first();
@@ -452,7 +615,12 @@ test('viewer deletes copies separately and keeps at least one file', async ({ pa
   await expect(choices.first()).toHaveAccessibleName('photos › one.jpg');
   const name = dialog.getByText('one.jpg', { exact: true });
   const path = dialog.getByRole('button', { name: '查看完整路径: photos › one.jpg' });
-  expect((await name.boundingBox())!.y).toBeCloseTo((await path.boundingBox())!.y, 0);
+  await expect(name).toBeVisible();
+  await expect(path).toBeVisible();
+  const [firstY, secondY] = await name
+    .or(path)
+    .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().y));
+  expect(firstY).toBeCloseTo(secondY, 0);
   await expect(dialog).not.toContainText(file.path);
   await path.click();
   await expect(dialog.locator('code')).toHaveText(file.path);

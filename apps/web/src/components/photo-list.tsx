@@ -1,4 +1,4 @@
-import { Check, Maximize2, Minus } from 'lucide-react';
+import { Check, ImageOff, Maximize2, Minus } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
@@ -19,8 +19,36 @@ import { PhotoViewer } from './photo-viewer/photo-viewer';
 import { readImageOrigin, type ImageOrigin } from './photo-viewer/photo-viewer-image';
 import { Button } from './ui/button';
 
+function PhotoPreviewButton({
+  id,
+  inset,
+  disabled,
+  onPreview,
+}: {
+  id: string;
+  inset: string;
+  disabled?: boolean;
+  onPreview: (trigger: HTMLButtonElement) => void;
+}) {
+  const t = useTranslations();
+  return (
+    <IconButton
+      label={t('previewPhoto')}
+      aria-label={t('previewPhotoLabel', { id })}
+      size="icon-sm"
+      disabled={disabled}
+      style={{ bottom: inset, right: inset }}
+      className="absolute z-10 bg-black/45 text-white group-hover:opacity-100 hover:bg-black/65 hover:text-white focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0"
+      onClick={(event) => onPreview(event.currentTarget)}
+    >
+      <Maximize2 />
+    </IconButton>
+  );
+}
+
 function PhotoTile({
   photo,
+  trash,
   selected,
   selecting,
   onSelect,
@@ -32,6 +60,7 @@ function PhotoTile({
   offset,
 }: {
   photo: PhotoDto;
+  trash?: ReadonlySet<string>;
   selected: boolean;
   selecting: boolean;
   onSelect: () => void;
@@ -44,6 +73,7 @@ function PhotoTile({
 }) {
   const t = useTranslations();
   const arrangement = useAppStore((state) => state.arrangement);
+  const unavailable = trash?.has(photo.photoId);
   const radius = useAppStore((state) => state.photoRadius);
   // Keep the button inside the corner arc, capped at the center of narrow tiles.
   const cornerInset = radius * (1 - Math.SQRT1_2);
@@ -61,18 +91,29 @@ function PhotoTile({
       )}
       style={{ ...style, borderRadius: radius }}
     >
-      <PhotoImage
-        id={photo.photoId}
-        hash={photo.blurHash}
-        thumbnails={photo.thumbnails}
-        fit={arrangement === 'square' ? 'cover' : 'contain'}
-        className={cn(
-          'rounded-[inherit] transition-transform duration-200 motion-reduce:transition-none',
-          selected && 'scale-[0.86]',
-        )}
-      />
+      {unavailable ? (
+        <div className="flex size-full items-center justify-center text-warning">
+          <ImageOff aria-hidden />
+          <span id={`missing-${photo.photoId}`} className="sr-only">
+            {t('trash.missing')}
+          </span>
+        </div>
+      ) : (
+        <PhotoImage
+          id={photo.photoId}
+          trash={!!trash}
+          hash={photo.blurHash}
+          thumbnails={photo.thumbnails}
+          fit={trash || arrangement === 'square' ? 'cover' : 'contain'}
+          className={cn(
+            'rounded-[inherit] transition-transform duration-200 motion-reduce:transition-none',
+            selected && 'scale-[0.86]',
+          )}
+        />
+      )}
       <button
         aria-label={t('photoLabel', { id: photo.photoId })}
+        aria-describedby={unavailable ? `missing-${photo.photoId}` : undefined}
         aria-pressed={selecting ? selected : undefined}
         disabled={disabled}
         className="absolute inset-0 h-full w-full"
@@ -104,18 +145,13 @@ function PhotoTile({
       >
         <Check className={cn('size-4', !selected && 'opacity-0')} />
       </button>
-      {selecting && (
-        <IconButton
-          label={t('previewPhoto')}
-          aria-label={t('previewPhotoLabel', { id: photo.photoId })}
-          size="icon-sm"
+      {selecting && !unavailable && (
+        <PhotoPreviewButton
+          id={photo.photoId}
+          inset={previewInset}
           disabled={disabled}
-          style={{ bottom: previewInset, right: previewInset }}
-          className="absolute z-10 bg-black/45 text-white group-hover:opacity-100 hover:bg-black/65 hover:text-white focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0"
-          onClick={(event) => onPreview(event.currentTarget)}
-        >
-          <Maximize2 />
-        </IconButton>
+          onPreview={onPreview}
+        />
       )}
     </div>
   );
@@ -132,7 +168,8 @@ type PhotoListProps = {
   disabled?: boolean;
   offsets?: ReadonlyMap<string, number>;
   photoSize?: number;
-  pagination: PaginationQuery;
+  pagination?: PaginationQuery;
+  trash?: ReadonlySet<string>;
   total: number | undefined;
 };
 
@@ -144,7 +181,11 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
   } | null>(null);
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
   const selectedIds = new Set(selected);
-  const photos = preview ? list.groups.flatMap((group) => group.photos) : [];
+  const photos = preview
+    ? list.groups
+        .flatMap((group) => group.photos)
+        .filter((photo) => !list.trash?.has(photo.photoId))
+    : [];
   return (
     <>
       <PhotoSections
@@ -157,13 +198,18 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
         }}
       />
       <AnimatePresence>
-        {preview && (
+        {preview && photos.some((photo) => photo.photoId === preview.id) && (
           <PhotoViewer
             key="selection-preview"
             id={preview.id}
             ids={photos.map((photo) => photo.photoId)}
             photos={photos}
-            selection={{ selectedIds, onSelect: list.onSelect, trigger: preview.trigger }}
+            selection={{
+              selectedIds,
+              onSelect: list.onSelect,
+              trash: !!list.trash,
+              trigger: preview.trigger,
+            }}
             origin={preview.origin}
             getSource={(id) =>
               preview.origin.tile.dataset.photoId === id
@@ -174,7 +220,7 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
             onNavigate={(id) => setPreview({ ...preview, id })}
             onClose={() => setPreview(null)}
             offsets={list.offsets}
-            total={total}
+            total={list.trash ? photos.length : total}
             pagination={pagination}
           />
         )}
@@ -185,6 +231,7 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
 
 function PhotoSections({
   groups,
+  trash,
   selectedIds,
   selecting,
   onSelect,
@@ -201,11 +248,13 @@ function PhotoSections({
 }) {
   const t = useTranslations();
   const format = useFormatter();
-  const { arrangement, photoSize: preferredSize, photoSpacing } = useAppStore();
+  const { arrangement: preferredLayout, photoSize: preferredSize, photoSpacing } = useAppStore();
+  const arrangement = trash ? 'square' : preferredLayout;
   const photoSize = sizeOverride ?? preferredSize;
   const tileProps = (photo: PhotoDto) => {
     return {
       photo,
+      trash,
       offset: offsets?.get(photo.photoId),
       selected: selectedIds.has(photo.photoId),
       selecting,
