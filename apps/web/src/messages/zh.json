@@ -261,7 +261,7 @@
     "day": "{count} 天前",
     "inferred": "时区按内容库设置推算"
   },
-  "neverScanned": "尚未扫描",
+  "noSuccessfulScan": "尚未成功扫描",
   "ignoreDirectory": "忽略文件夹",
   "sourceActions": "「{path}」的更多操作",
   "sourceRoot": "返回内容源",
@@ -315,7 +315,7 @@
   "showPhotoTimeline": "显示时间轴",
   "showPhotoTimelineHint": "快速滚动或靠近右侧边缘时显示时间轴，方便跳转到指定日期。",
   "showDateGrouping": "显示日期分组栏",
-  "showDateGroupingHint": "在宽屏顶部快速切换全部、日、月、年视图。隐藏后仍可在「排序和分组」中调整。",
+  "showDateGroupingHint": "在宽屏顶部快速切换全部、日、月、年视图。",
   "keyboard": "键盘",
   "fullscreenError": "无法切换全屏，请检查浏览器的全屏权限。",
   "shortcutHelp": {
@@ -401,7 +401,7 @@
   "close": "关闭",
   "delete": "删除",
   "confirmDelete": "确认删除？",
-  "deletePhotosHint": "所选照片将从图库和所有相册中隐藏，原始文件不会被删除。可在「照片 → 更多操作 → 回收站」中恢复。",
+  "deletePhotosHint": "所选照片将从图库和所有相册中移除，可在回收站恢复。",
   "deleteAlbumHint": "删除相册后无法恢复，相册中的照片仍会保留在图库中。",
   "trash": {
     "countUnavailable": "数量暂不可用",
@@ -601,6 +601,7 @@
     "image": "无法读取或解码图片，请检查文件是否完整、格式是否受支持。",
     "metadata": "无法读取原图的拍摄信息。请核对原图是否已变更，必要时重新扫描。",
     "preview": "无法从原图生成预览，请检查文件是否完整或已被替换。",
+    "animationLimit": "部分动图超出预览限制，仅生成静态预览。",
     "faces": "照片读取或人脸分析失败，请检查原图后重试失败项。",
     "faceEngine": "人脸识别任务中断，请检查识别模型和存储状态。",
     "pathLength": "照片路径超过 255 个字符，请缩短目录或文件名。",

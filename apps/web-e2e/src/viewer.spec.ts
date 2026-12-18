@@ -347,20 +347,25 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await expect(next).toHaveCSS('opacity', '1');
   await page.keyboard.press('i');
   await expect(details).toHaveCount(0);
+  await viewer.getByRole('button', { name: '移入回收站', exact: true }).hover();
+  await expect(page.getByRole('tooltip', { name: '移入回收站', exact: true })).toBeVisible();
   await page.mouse.move(640, 400);
   await expect(header).toHaveCSS('opacity', '0');
   await page.keyboard.press('d');
-  const confirmation = page.getByRole('dialog', { name: '删除', exact: true });
+  const confirmation = page.getByRole('dialog', { name: '移入回收站', exact: true });
   await expect(confirmation).toBeVisible();
+  await expect(confirmation).toHaveAccessibleDescription(
+    '所选照片将从图库和所有相册中移除，可在回收站恢复。',
+  );
   await expect(header).toHaveCSS('opacity', '1');
   expect(deletions).toEqual([]);
   await page.keyboard.press('i');
   await page.keyboard.press('d');
-  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(1);
+  await expect(confirmation).toHaveCount(1);
   expect(deletions).toEqual([]);
   await confirmation.getByRole('button', { name: '取消', exact: true }).click();
   await expect(confirmation).toHaveCount(0);
-  await expect(viewer.getByRole('button', { name: '删除', exact: true })).toBeFocused();
+  await expect(viewer.getByRole('button', { name: '移入回收站', exact: true })).toBeFocused();
   await page.keyboard.press('d');
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button', { name: '移入回收站', exact: true }).click();
@@ -380,7 +385,7 @@ test('trashing photos advances in order, falls back at the end and closes only w
   for (const id of ['p0000002', 'p0000003', 'p0000001']) {
     await expect(page).toHaveURL(new RegExp(`photo=${id}`));
     await expect(viewer.locator(`[data-viewer-image="${id}"]`)).toBeVisible();
-    await viewer.getByRole('button', { name: '删除', exact: true }).click();
+    await viewer.getByRole('button', { name: '移入回收站', exact: true }).click();
     await page.getByRole('button', { name: '移入回收站', exact: true }).click();
   }
   await expect(viewer).toHaveCount(0);
@@ -399,7 +404,7 @@ test('trashing the last loaded photo advances across the page boundary', async (
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer.locator(`[data-viewer-image="${current}"]`)).toBeVisible();
   await expect(page.locator(`[data-photo-id="${following}"]`)).toHaveCount(0);
-  await viewer.getByRole('button', { name: '删除', exact: true }).click();
+  await viewer.getByRole('button', { name: '移入回收站', exact: true }).click();
   await page.getByRole('button', { name: '移入回收站', exact: true }).click();
   await expect(viewer.locator(`[data-viewer-image="${following}"]`)).toBeVisible();
 });
@@ -422,7 +427,7 @@ test('viewer action shortcuts ignore modified keys, composition and text editing
     }
   }
   await expect(viewer.getByRole('complementary')).toHaveCount(0);
-  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(0);
   await page.keyboard.press('i');
   const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
   await details.getByRole('button', { name: '添加标签', exact: true }).click();
@@ -430,7 +435,7 @@ test('viewer action shortcuts ignore modified keys, composition and text editing
   await input.pressSequentially('id');
   await expect(input).toHaveValue('id');
   await expect(details).toBeVisible();
-  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(0);
 });
 
 test('viewer controls stay visible for toolbar dialogs and return to the photo', async ({

@@ -68,6 +68,7 @@ function TaskCounts({ task }: { task: TaskDto }) {
   if (isTaskActive(task) && task.phase === 'reconciling') return t('taskReconciling');
   if (task.status === 'completed') return t('taskFilesProcessed', { count: task.processed });
   if (task.status === 'partial') {
+    if (task.errorCode === 'animationLimit') return t('taskErrors.animationLimit');
     if (task.failed === 0) return t('taskCleanupIncomplete', { count: task.processed });
     return t('taskPartialResult', {
       success: task.success,

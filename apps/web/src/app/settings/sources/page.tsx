@@ -265,7 +265,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                           ? t.rich('lastScanned', {
                               date: () => <RelativeTime value={lastScannedAt} />,
                             })
-                          : t('neverScanned')}
+                          : t('noSuccessfulScan')}
                       </p>
                     </div>
                   </div>

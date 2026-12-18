@@ -261,7 +261,7 @@
     "day": "{count, plural, one {# day ago} other {# days ago}}",
     "inferred": "Time zone inferred from library settings"
   },
-  "neverScanned": "Never scanned",
+  "noSuccessfulScan": "No successful scan yet",
   "ignoreDirectory": "Ignore folder",
   "sourceActions": "More actions for 「{path}」",
   "sourceRoot": "Back to source",
@@ -315,7 +315,7 @@
   "showPhotoTimeline": "Show timeline",
   "showPhotoTimelineHint": "Scroll quickly or move to the right edge to reveal the timeline and jump to a date.",
   "showDateGrouping": "Show date grouping bar",
-  "showDateGroupingHint": "On wide screens, switch between all photos, day, month and year at the top. Sort and group remains available when the bar is hidden.",
+  "showDateGroupingHint": "On wide screens, switch between all photos, day, month and year at the top.",
   "keyboard": "Keyboard",
   "fullscreenError": "Could not toggle fullscreen. Check browser fullscreen permissions.",
   "shortcutHelp": {
@@ -401,7 +401,7 @@
   "close": "Close",
   "delete": "Delete",
   "confirmDelete": "Confirm deletion?",
-  "deletePhotosHint": "These photos will be hidden from the library and all albums. Originals stay on disk. Restore photos in Photos → More actions → Trash.",
+  "deletePhotosHint": "The selected photos will be removed from the library and all albums. You can restore them from Trash.",
   "deleteAlbumHint": "Deleting an album is permanent. Photos in the album will remain in Library.",
   "trash": {
     "countUnavailable": "Count unavailable",
@@ -601,6 +601,7 @@
     "image": "Could not read or decode the image. Check file integrity and format support.",
     "metadata": "Could not extract capture information. Check for changed originals and rescan if needed.",
     "preview": "Could not generate a preview. Check for damaged or replaced originals.",
+    "animationLimit": "Some animations exceeded preview limits. Only still previews were generated.",
     "faces": "Photo access or face analysis failed. Check originals and retry failed photos.",
     "faceEngine": "Recognition stopped. Check the current model and storage.",
     "pathLength": "The photo path exceeds 255 characters. Shorten the folder or file name.",

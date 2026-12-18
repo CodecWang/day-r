@@ -666,6 +666,27 @@ describe('API', () => {
       }
     });
 
+    it('keeps preview history readable when an animation exceeded the preview limit', async () => {
+      const preview = { ...task, type: 'preview', status: 'completed' };
+      vi.mocked(options.daos.queueTask.list).mockResolvedValue([
+        {
+          ...preview,
+          taskId: 'warn0001',
+          status: 'partial',
+          errorCode: 'animationLimit',
+          errorItem: 'photo001',
+        },
+        preview,
+      ]);
+      vi.mocked(options.daos.queueTask.count).mockResolvedValue(2);
+      const response = await server.inject('/api/v1/photos/tasks?type=preview&skip=0&take=20');
+      expect(response.statusCode).toBe(200);
+      expect(response.json().tasks).toMatchObject([
+        { status: 'partial', failed: 0, errorCode: 'animationLimit', errorItem: 'photo001' },
+        { status: 'completed' },
+      ]);
+    });
+
     it('discovers active tasks and establishes a completion cursor without replaying history', async () => {
       const completed = { ...task, taskId: 'done0001', status: 'partial' };
       vi.mocked(options.daos.queueTask.list)

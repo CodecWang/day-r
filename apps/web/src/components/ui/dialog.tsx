@@ -398,7 +398,7 @@ function MorphPanelBody({
       data-slot="toolbar-panel-body"
       layout="position"
       layoutDependency={toolbarPanel ? true : undefined}
-      className="grid min-h-0 scrollbar-thin content-start gap-[inherit] overflow-y-auto overscroll-contain"
+      className="-m-1 grid min-h-0 scroll-p-1 scrollbar-thin content-start gap-[inherit] overflow-y-auto overscroll-contain p-1"
       variants={{
         open: {
           opacity: 1,

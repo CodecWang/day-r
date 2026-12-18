@@ -298,6 +298,41 @@ touchTest(
   },
 );
 
+test('album editor keeps keyboard focus rings inside the scrolling panel', async ({
+  page,
+  browserName,
+}) => {
+  await mockApi(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/albums');
+  await page.getByRole('button', { name: '新建相册', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const title = dialog.getByLabel('相册名称');
+  await title.fill('Weekend trip');
+  const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+  for (const control of [
+    title,
+    dialog.getByRole('button', { name: /^日期范围/ }),
+    dialog.getByRole('button', { name: '取消', exact: true }),
+    dialog.getByRole('button', { name: '保存', exact: true }),
+  ]) {
+    if (control !== title) await page.keyboard.press(tab);
+    await expect(control).toBeFocused();
+    const clearance = await control.evaluate((element) => {
+      const body = element.closest('[data-slot="toolbar-panel-body"]')!;
+      const bounds = body.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      return Math.min(
+        box.left - bounds.left,
+        bounds.right - box.right,
+        box.top - bounds.top,
+        bounds.bottom - box.bottom,
+      );
+    });
+    expect(clearance).toBeGreaterThanOrEqual(3);
+  }
+});
+
 test('album editor preserves duplicate drafts, validates ranges and fills capture dates on request', async ({
   page,
 }) => {

@@ -283,7 +283,9 @@ export function TaskDetails({ task }: { task: TaskDto }) {
         <p className="text-xs text-muted-foreground">{t('scanCountsHint')}</p>
       )}
       {task.status === 'partial' && task.failed === 0 && (
-        <Alert variant="warning">{t('cleanupIncomplete')}</Alert>
+        <Alert variant="warning">
+          {task.errorCode ? t(`taskErrors.${task.errorCode}`) : t('cleanupIncomplete')}
+        </Alert>
       )}
       {(task.status === 'failed' || (task.status === 'partial' && task.failed > 0)) && (
         <Alert variant={task.status === 'partial' ? 'warning' : 'error'}>

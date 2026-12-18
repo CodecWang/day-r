@@ -165,7 +165,7 @@ test('retains the current image on slow or failed navigation and ignores stale d
       'p0000001',
     );
     await expect(dialog.getByText('加载中…')).toBeVisible();
-    await expect(dialog.getByRole('button', { name: '删除', exact: true })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: '移入回收站', exact: true })).toBeDisabled();
     releaseNext();
     const error = dialog.getByRole('alert').filter({ hasText: '图片加载失败' });
     await expect(error).toBeVisible();
@@ -232,15 +232,15 @@ test('viewer actions wait for the first frame without blocking back navigation',
     // The intercepted image can block load until the assertions below release it.
     await page.goto('/photos?photo=p0000001', { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('[data-slot="viewer-loading"]')).toBeVisible();
-    await expect(toolbar.getByRole('button', { name: '删除', exact: true })).toBeDisabled();
+    await expect(toolbar.getByRole('button', { name: '移入回收站', exact: true })).toBeDisabled();
     await expect(toolbar.locator('button:enabled')).toHaveCount(0);
     await expect(viewer.getByRole('button', { name: '返回' })).toBeEnabled();
     await viewer.press('d');
-    await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(0);
   } finally {
     release();
   }
-  await expect(toolbar.getByRole('button', { name: '删除', exact: true })).toBeEnabled();
+  await expect(toolbar.getByRole('button', { name: '移入回收站', exact: true })).toBeEnabled();
 });
 
 test('handles direct-link decode failures, missing close targets and narrow viewports', async ({
@@ -261,9 +261,9 @@ test('handles direct-link decode failures, missing close targets and narrow view
 
   await page.getByRole('button', { name: '照片 p0000002', exact: true }).click();
   await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
-  await dialog.getByRole('button', { name: '删除', exact: true }).click();
+  await dialog.getByRole('button', { name: '移入回收站', exact: true }).click();
   await page
-    .getByRole('dialog', { name: '删除', exact: true })
+    .getByRole('dialog', { name: '移入回收站', exact: true })
     .getByRole('button', { name: '移入回收站', exact: true })
     .click();
   await expect(dialog.locator('[data-viewer-image="p0000001"]')).toBeVisible();

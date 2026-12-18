@@ -249,7 +249,7 @@ test('content source edits use canonical revisions, bounded exclusions and manua
       writes.push(request.postDataJSON());
   });
   await page.goto('/settings/sources');
-  await expect(page.getByText('尚未扫描')).toBeVisible();
+  await expect(page.getByText('尚未成功扫描')).toBeVisible();
   const toggle = page.getByRole('switch', { name: '启用内容源「photos」' });
   await toggle.click();
   await expect(toggle).not.toBeChecked();
