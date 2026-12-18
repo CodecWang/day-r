@@ -6,6 +6,7 @@
 !tsconfig*.json
 !.oxlintrc.json
 !vitest.config.mts
+!tools/docker/runtime.mjs
 !apps/
 !apps/**
 !libs/
