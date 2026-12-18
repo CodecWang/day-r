@@ -47,6 +47,7 @@ const viewerActions = [
   ['viewer', DOWNLOAD_SHORTCUT, 'downloads.original'],
   ['viewer', 't', 'shortcutHelp.tags'],
   ['viewer', '1 2 3 4 5', 'shortcutHelp.rating'],
+  ['viewer', '0', 'photoAttributes.clearRating'],
   ['viewer', 'd', 'shortcutHelp.delete'],
 ] as const;
 

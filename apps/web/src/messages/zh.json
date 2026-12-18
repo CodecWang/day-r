@@ -339,7 +339,7 @@
     "month": "按月分组",
     "day": "按日分组",
     "tags": "编辑标签",
-    "rating": "设置或取消星级",
+    "rating": "设置星级",
     "delete": "打开移入回收站确认"
   },
   "singleKeyShortcuts": "单字符快捷键",

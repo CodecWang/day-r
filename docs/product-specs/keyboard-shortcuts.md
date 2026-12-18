@@ -38,7 +38,8 @@ removed from tooltips and accessibility hints. Escape and arrows still work.
 | Viewer | `I` | Toggle photo details. |
 | Viewer | `Shift+D` | [Download the displayed original](downloads.md) without closing the viewer. Not available in selection previews or trash. |
 | Viewer | `D` | Confirm moving the current photo to shared trash. Never delete directly. |
-| Viewer | `1`–`5` | Set the displayed photo's rating. Press its current rating to clear it. |
+| Viewer | `1`–`5` | Set the displayed photo's rating. Repeating a key keeps that rating. |
+| Viewer | `0` | Clear the displayed photo's rating. |
 
 ## Availability
 

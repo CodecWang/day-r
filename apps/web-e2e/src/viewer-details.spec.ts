@@ -259,6 +259,37 @@ test('resizes the viewer with its details sidebar and dismisses only the active 
   await expect(page.getByRole('button', { name: '照片 p0000002', exact: true })).toBeFocused();
 });
 
+test('keeps gallery filters behind the viewer across panel breakpoints', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  const filters = page.locator('[data-slot="photo-filter-panel"]');
+  await expect(filters).toBeVisible();
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer).toBeVisible();
+  const sheet = page.locator('[data-slot="sheet-content"]');
+
+  await page.setViewportSize({ width: 1023, height: 800 });
+  await expect(filters).toHaveCount(0);
+  await expect(sheet).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await expect(filters).toBeAttached();
+  await viewer.locator('button[aria-pressed][aria-expanded]').click();
+  await expect(viewer.getByRole('complementary', { name: '照片信息' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(sheet).toHaveCount(1);
+  await expect(sheet.getByRole('heading', { name: '照片信息' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet.getByRole('heading', { name: '筛选照片' })).toBeVisible();
+});
+
 test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally dark', async ({
   page,
 }, testInfo) => {

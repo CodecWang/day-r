@@ -83,15 +83,19 @@ export function useAlbums(
   });
 }
 
-export function useFeaturedAlbums(groupBy: AlbumListQuery['groupBy'], enabled: boolean) {
+export function useScopedAlbums(
+  scope: NonNullable<AlbumListQuery['scope']>,
+  groupBy: AlbumListQuery['groupBy'],
+  enabled: boolean,
+) {
   return useQuery({
-    queryKey: ['albums', 'featured', groupBy],
+    queryKey: ['albums', scope, groupBy],
     enabled,
     queryFn: async ({ signal }) => {
       const pages: AlbumGroupDto[][] = [];
       let skip: number | undefined = 0;
       while (skip !== undefined) {
-        const page = await api.albums({ groupBy, scope: 'featured', skip, take: 100 }, signal);
+        const page = await api.albums({ groupBy, scope, skip, take: 100 }, signal);
         pages.push(page.groups);
         skip = nextPageOffset(page);
       }

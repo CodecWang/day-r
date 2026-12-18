@@ -339,7 +339,7 @@
     "month": "Group by month",
     "day": "Group by day",
     "tags": "Edit tags",
-    "rating": "Set or clear rating",
+    "rating": "Set rating",
     "delete": "Open move to trash confirmation"
   },
   "singleKeyShortcuts": "Single-character shortcuts",

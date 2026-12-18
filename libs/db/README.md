@@ -26,6 +26,14 @@ existing installations. The changes below for older installations predate
 upgrade a single-user database to this schema. Use a new database and
 reselect sources to rescan originals. This does not recover old metadata.
 
+## Album pin order upgrade
+
+For an existing library with `AlbumPin` but no `pinnedAt`, back up MySQL,
+stop the API and apply [add-album-pin-time.sql](prisma/changes/add-album-pin-time.sql)
+once before deploying the updated API. Regenerate Prisma Client and rebuild as
+above. Existing pins retain a null timestamp; new pins use database time.
+Fresh snapshot installations do not need this upgrade.
+
 ## Phase 2 upgrade
 
 For a Phase 1 database with the default administrator and library, stop

@@ -2052,6 +2052,13 @@ describe('API', () => {
     });
   });
 
+  it('scopes the shortcut row and its total to personal pins', async () => {
+    const response = await server.inject('/api/v1/albums?scope=pinned&skip=1&take=2');
+    expect(response.statusCode).toBe(200);
+    expect(database.daos.album.listByDate).toHaveBeenCalledWith(1, 2, 'pinned');
+    expect(database.daos.album.count).toHaveBeenCalledWith({ pinned: true });
+  });
+
   it('maps album counts and library creation years to DTOs', async () => {
     const response = await server.inject('/api/v1/albums?groupBy=year');
 
@@ -2085,7 +2092,7 @@ describe('API', () => {
       },
     ]);
     const response = await server.inject('/api/v1/albums?groupBy=year&skip=10&take=5');
-    expect(database.daos.album.listByDate).toHaveBeenCalledWith(10, 5, false);
+    expect(database.daos.album.listByDate).toHaveBeenCalledWith(10, 5, undefined);
     expect(response.json().groups).toMatchObject([
       {
         title: '2019',
@@ -2108,7 +2115,7 @@ describe('API', () => {
       '/api/v1/albums?scope=featured&groupBy=year&skip=1&take=1',
     );
     expect(response.json()).toEqual({ groups: [], total: 1, skip: 1, take: 1 });
-    expect(database.daos.album.listByDate).toHaveBeenCalledWith(1, 1, true);
+    expect(database.daos.album.listByDate).toHaveBeenCalledWith(1, 1, 'featured');
     expect(database.daos.album.count).toHaveBeenCalledWith({ featured: true });
   });
 

@@ -332,6 +332,12 @@ test('empty album list opens creation from the Shell and restores focus', async 
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await dialog.getByRole('button', { name: '取消' }).click();
   await expect(trigger).toBeFocused();
+  await page.unroute('**/api/v1/albums?**');
+  await trigger.click();
+  await title.fill('Travel');
+  await dialog.getByRole('button', { name: '保存' }).click();
+  await expect(page).toHaveURL(/\/albums\/album002$/);
+  await expect(page.getByRole('heading', { name: 'Travel', exact: true })).toBeVisible();
 });
 
 for (const path of ['/photos', '/albums/album001', '/search?q=img']) {

@@ -127,10 +127,11 @@ model PhotoRating {
 }
 
 model AlbumPin {
-  userId  Int
-  albumId String @db.Char(8)
-  User    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  Album   Album  @relation(fields: [albumId], references: [albumId], onDelete: Cascade)
+  userId   Int
+  albumId  String    @db.Char(8)
+  pinnedAt DateTime? @default(now()) @db.DateTime(3)
+  User     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Album    Album     @relation(fields: [albumId], references: [albumId], onDelete: Cascade)
 
   @@id([userId, albumId])
 }

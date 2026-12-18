@@ -3,6 +3,7 @@ import type { Prisma } from '../../../generated/prisma/client.js';
 export type DaoClient = Pick<
   Prisma.TransactionClient,
   | 'album'
+  | 'albumPin'
   | 'albumPhoto'
   | 'contentSource'
   | 'exif'

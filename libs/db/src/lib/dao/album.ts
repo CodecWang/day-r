@@ -28,7 +28,10 @@ function withPin<T extends { Pins: { userId: number }[] }>({ Pins, ...fields }: 
 }
 
 export function createAlbumDao(
-  client: Pick<DaoClient, 'album' | 'albumPhoto' | 'photo' | 'contentSource' | '$queryRaw'>,
+  client: Pick<
+    DaoClient,
+    'album' | 'albumPin' | 'albumPhoto' | 'photo' | 'contentSource' | '$queryRaw'
+  >,
 ) {
   const albumPhoto = createAlbumPhotoDao(client);
 
@@ -50,14 +53,25 @@ export function createAlbumDao(
     const first = orders[0];
     const pinnedFirst = first && 'pinned' in first ? first.pinned === 'desc' : undefined;
     const order = orders.filter((item): item is AlbumOrder => !('pinned' in item));
-    const page = (filter: AlbumWhere | undefined, offset: number, limit?: number) =>
-      client.album.findMany({
+    const page = async (filter: AlbumWhere | undefined, offset: number, limit?: number) => {
+      if (pinnedFirst !== undefined && filter?.pinned) {
+        const pins = await client.albumPin.findMany({
+          where: { userId: userId(), Album: scope({ ...filter, pinned: undefined }) },
+          orderBy: [{ pinnedAt: 'desc' }, ...order.map((Album) => ({ Album }))],
+          skip: offset,
+          take: limit,
+          select: { Album: { select } },
+        });
+        return pins.map(({ Album }) => Album);
+      }
+      return client.album.findMany({
         where: scope(filter),
         orderBy: order,
         skip: offset,
         take: limit,
         select,
       });
+    };
 
     // Prisma cannot sort by a filtered relation count. Page across the two pin groups.
     let albums;
@@ -119,13 +133,16 @@ export function createAlbumDao(
 
     list,
 
-    async listByDate(skip: number, take: number, featuredOnly = false) {
+    async listByDate(skip: number, take: number, scope?: 'featured' | 'pinned') {
+      const pinned = scope === 'pinned';
       const ids = await client.$queryRaw<{ albumId: string }[]>`
-        SELECT albumId FROM Album
+        SELECT Album.albumId FROM Album
+        ${pinned ? Prisma.sql`JOIN AlbumPin p ON p.albumId = Album.albumId AND p.userId = ${userId()}` : Prisma.empty}
         WHERE libraryId = ${libraryId()}
-        ${featuredOnly ? Prisma.sql`AND featured = TRUE` : Prisma.empty}
-        ORDER BY COALESCE(startDate, createdDay) DESC,
-                 createdAt DESC, albumId DESC
+        ${scope === 'featured' ? Prisma.sql`AND featured = TRUE` : Prisma.empty}
+        ORDER BY ${pinned ? Prisma.sql`p.pinnedAt DESC,` : Prisma.empty}
+                 COALESCE(startDate, createdDay) DESC,
+                 createdAt DESC, Album.albumId DESC
         LIMIT ${take} OFFSET ${skip}`;
       const albums = await list({
         where: { albumId: { in: ids.map(({ albumId }) => albumId) } },
