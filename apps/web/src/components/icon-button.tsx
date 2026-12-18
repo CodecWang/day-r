@@ -2,6 +2,7 @@
 
 import { isValidElement } from 'react';
 
+import { shortcutLabel } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
 
 import { Button } from './ui/button';
@@ -32,7 +33,7 @@ export function IconButton({
         {label}
         {shortcut && (
           <kbd aria-hidden="true" className="ms-2 text-muted-foreground">
-            {shortcut === 'Escape' ? 'Esc' : shortcut.toUpperCase()}
+            {shortcutLabel(shortcut)}
           </kbd>
         )}
       </TooltipContent>

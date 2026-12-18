@@ -34,6 +34,8 @@ export function permitted(
   }
 
   switch (`${method} ${path}`) {
+    case 'POST /api/v1/downloads':
+      return true;
     case 'POST /api/v1/trash/photos/restore':
       return editor;
     case 'POST /api/v1/trash/photos/empty-preview':

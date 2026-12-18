@@ -1,7 +1,8 @@
 # Keyboard shortcuts
 
-Type letters in lowercase without modifiers. Shift is allowed for `?` on
-keyboards that need it. Hover over a shortcut-enabled icon button to see
+Type letters in lowercase without modifiers, except for `Shift+D` in the
+regular viewer. Shift is also allowed for `?` on keyboards that need it.
+Hover over a shortcut-enabled icon button to see
 its key in the tooltip.
 
 **Settings → Interface & preferences → Keyboard** lets you turn off all
@@ -35,6 +36,7 @@ removed from tooltips and accessibility hints. Escape and arrows still work.
 | Viewer | `A` | Open Add to album for the displayed photo. |
 | Viewer | `T` | Open details if needed and focus tag search. |
 | Viewer | `I` | Toggle photo details. |
+| Viewer | `Shift+D` | [Download the displayed original](downloads.md) without closing the viewer. Not available in selection previews or trash. |
 | Viewer | `D` | Confirm moving the current photo to shared trash. Never delete directly. |
 | Viewer | `1`–`5` | Set the displayed photo's rating. Press its current rating to clear it. |
 

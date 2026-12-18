@@ -11,6 +11,7 @@ import { permitted } from './permissions.ts';
 import { albumRoutes } from './routes/album.ts';
 import { contentSourceRoutes } from './routes/content-sources.ts';
 import { deletionRoutes } from './routes/deletion.ts';
+import { downloadRoutes } from './routes/downloads.ts';
 import { ingestionRoutes } from './routes/ingestion.ts';
 import { peopleRoutes } from './routes/people.ts';
 import { photoRoutes } from './routes/photo.ts';
@@ -57,6 +58,11 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
     if (!route || route === '/health') return;
     if (!permitted(currentMember(), request.method, route, request.body))
       return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Permission denied' } });
+  });
+  await fastify.register(downloadRoutes, {
+    prefix: '/api/v1',
+    daos: options.database.daos,
+    storage: options.storage,
   });
   await fastify.register(deletionRoutes, {
     prefix: '/api/v1',

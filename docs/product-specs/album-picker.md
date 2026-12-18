@@ -4,7 +4,7 @@
 
 ## Add to album
 
-Select up to 1,000 photos in the [gallery](gallery.md) or open one in the viewer. Inside an album, use **More → Add to album** for a selection. Elsewhere use **Add to album** directly on the toolbar. Both open the same chooser with the selected count.
+Select up to 1,000 photos in the [gallery](gallery.md) or open one in the viewer. Inside an album, use **More → Add to album** for a selection. Elsewhere use **Add to album** directly on the toolbar. `A` opens the same chooser with the selected count in either case.
 
 - Choose a destination from a scrolling grid of two or three columns. Each tile shows a square cover or placeholder, title and photo count. Pinned albums come first, newest created first within each set. Load more as the grid scrolls. There are no year sections or featured showcases here.
 - **New album** stays above the grid. It opens the [creation form](albums.md#create-and-edit) as a second step in the same dialog, with focus on the title. Cancel or `Esc` returns to the grid. Saving returns to the refreshed grid. Both restore focus to **New album** and preserve the photo selection. Creating an album does not add the photos yet.

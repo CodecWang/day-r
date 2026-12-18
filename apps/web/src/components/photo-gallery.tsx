@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Ellipsis,
   FolderPlus,
   ImageIcon,
   ImageMinus,
@@ -58,6 +57,7 @@ import { PageHeader } from './page-header';
 import { SelectedPeople } from './person-picker';
 import { BulkPhotoAttributesDialog } from './photo-attributes';
 import { PhotoLayoutDialog, PhotoSortDialog, TimelineToggle } from './photo-controls';
+import { PhotoSelectionMenu } from './photo-download';
 import { PhotoFilterPanel } from './photo-filter-panel';
 import { PhotoList } from './photo-list';
 import { PhotoTimeline, useGalleryOverflow } from './photo-timeline';
@@ -68,13 +68,7 @@ import { useSession } from './session';
 import { UploadButton, UploadProvider, useUploadController } from './tasks';
 import { ActionToolbar } from './ui/action-toolbar';
 import { Button } from './ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from './ui/dropdown-menu';
+import { DropdownMenuGroup, DropdownMenuItem } from './ui/dropdown-menu';
 import { useNotify } from './ui/sonner';
 
 const EMPTY_TAG_IDS: string[] = [];
@@ -489,83 +483,74 @@ function PhotoGalleryContent({
                     </IconButton>
                   </>
                 )}
-                <DropdownMenu
-                  modal={false}
-                  onOpenChange={(open) => {
+                <PhotoSelectionMenu
+                  triggerRef={selectionMenuTriggerRef}
+                  photoIds={selected}
+                  albumId={albumId}
+                  dialogOpen={!!selectionDialog}
+                  onOpen={() => {
                     // The portalled menu cannot query the header container.
-                    if (open) setCompactMenu(!selectAllRef.current?.getClientRects().length);
+                    setCompactMenu(!selectAllRef.current?.getClientRects().length);
                   }}
                 >
-                  <DropdownMenuTrigger asChild>
-                    <IconButton ref={selectionMenuTriggerRef} label={t('more')}>
-                      <Ellipsis />
-                    </IconButton>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="end"
-                    onCloseAutoFocus={(event) => {
-                      if (selectionDialog) event.preventDefault();
-                    }}
-                  >
-                    <DropdownMenuGroup>
-                      {canEdit && albumId && (
-                        <DropdownMenuItem
-                          {...albumShortcut}
-                          disabled={selected.length > 1000}
-                          onSelect={() => setSelectionDialog('album')}
-                        >
-                          <FolderPlus />
-                          {t('addToAlbum')}
-                        </DropdownMenuItem>
-                      )}
+                  <DropdownMenuGroup>
+                    {canEdit && albumId && (
+                      <DropdownMenuItem
+                        {...albumShortcut}
+                        disabled={selected.length > 1000}
+                        onSelect={() => setSelectionDialog('album')}
+                      >
+                        <FolderPlus />
+                        {t('addToAlbum')}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      disabled={selected.length > 1000}
+                      onSelect={() => setSelectionDialog('rating')}
+                    >
+                      <Star />
+                      {t('photoAttributes.setRating')}
+                    </DropdownMenuItem>
+                    {canEdit && (
                       <DropdownMenuItem
                         disabled={selected.length > 1000}
-                        onSelect={() => setSelectionDialog('rating')}
+                        {...tagsShortcut}
+                        onSelect={() => setSelectionDialog('tags')}
                       >
-                        <Star />
-                        {t('photoAttributes.setRating')}
+                        <Tags />
+                        {t('photoAttributes.editTags')}
                       </DropdownMenuItem>
+                    )}
+                  </DropdownMenuGroup>
+                  {compactMenu && (
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem disabled={photos.length > 1000} onSelect={selectAll}>
+                        <SquareDashedMousePointer />
+                        {t('selectAll')}
+                      </DropdownMenuItem>
+                      {canEdit && albumId && selected.length === 1 && (
+                        <DropdownMenuItem
+                          disabled={cover.isPending}
+                          onSelect={() => setCover(albumId)}
+                        >
+                          <ImageIcon />
+                          {t('cover')}
+                        </DropdownMenuItem>
+                      )}
                       {canEdit && (
                         <DropdownMenuItem
+                          variant="destructive"
+                          {...deleteShortcut}
                           disabled={selected.length > 1000}
-                          {...tagsShortcut}
-                          onSelect={() => setSelectionDialog('tags')}
+                          onSelect={() => setSelectionDialog('delete')}
                         >
-                          <Tags />
-                          {t('photoAttributes.editTags')}
+                          <Trash2 />
+                          {t('trash.move')}
                         </DropdownMenuItem>
                       )}
                     </DropdownMenuGroup>
-                    {compactMenu && (
-                      <DropdownMenuGroup>
-                        <DropdownMenuItem disabled={photos.length > 1000} onSelect={selectAll}>
-                          <SquareDashedMousePointer />
-                          {t('selectAll')}
-                        </DropdownMenuItem>
-                        {canEdit && albumId && selected.length === 1 && (
-                          <DropdownMenuItem
-                            disabled={cover.isPending}
-                            onSelect={() => setCover(albumId)}
-                          >
-                            <ImageIcon />
-                            {t('cover')}
-                          </DropdownMenuItem>
-                        )}
-                        {canEdit && (
-                          <DropdownMenuItem
-                            variant="destructive"
-                            {...deleteShortcut}
-                            disabled={selected.length > 1000}
-                            onSelect={() => setSelectionDialog('delete')}
-                          >
-                            <Trash2 />
-                            {t('trash.move')}
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuGroup>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                  )}
+                </PhotoSelectionMenu>
                 {(selectionDialog === 'rating' || selectionDialog === 'tags') && (
                   <BulkPhotoAttributesDialog
                     kind={selectionDialog}

@@ -119,8 +119,10 @@ rows above the photo list. In albums, show "Set as cover" only for a single
 selected photo. When space is tight, keep clear selection, the count and the
 contextual action visible: add to album in galleries, remove from album in
 albums, restore in trash. Collect select-all, cover and destructive actions
-in More. Inside albums keep Add to album in More at every width. Rating and tag editing are in
-More on every screen size, in both library and album selection toolbars.
+in More. Inside albums keep Add to album in More at every width. Download,
+rating and tag editing are in More on every screen size in both library and
+album selection toolbars. Confirm partial downloads from the same toolbar,
+preserving selection and scroll.
 
 ### Collapsible Sections
 
@@ -295,10 +297,11 @@ for document scrolling with manually calculated toolbar transforms.
   or its toolbar dialog is expanded. Initially focus the viewer itself so
   autofocus does not pin the header. Hidden controls remain keyboard reachable
   and reveal on focus.
-- In the viewer, `I` toggles photo details and `D` opens the “Move to trash”
+- In the viewer, `I` toggles photo details, `Shift+D` downloads the displayed
+  original outside selection previews and trash, and `D` opens the “Move to trash”
   confirmation, matching the gallery action. These actions wake the header and
   restart its idle timer. Ignore shortcuts while editing text, composing input,
-  holding a modifier, repeating a held key, or waiting for the requested photo
+  holding an unassigned modifier, repeating a held key, or waiting for the requested photo
   to become the displayed photo. Nested dialogs retain their own keyboard scope.
   Handle viewer Escape once: dismiss details first, then leave the preview on
   the next press. Holding Escape must not dismiss both layers.

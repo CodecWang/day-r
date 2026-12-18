@@ -120,7 +120,7 @@ test('compact album selection lets viewers select all and rate without edit acti
   const toolbar = page.locator('[data-slot="action-toolbar"]');
   await expect(toolbar.getByRole('button', { name: '移出相册' })).toHaveCount(0);
   await toolbar.getByRole('button', { name: '更多操作' }).click();
-  await expect(page.getByRole('menuitem')).toHaveText(['设置星级', '选择已加载照片']);
+  await expect(page.getByRole('menuitem')).toHaveText(['下载', '设置星级', '选择已加载照片']);
   await page.getByRole('menuitem', { name: '选择已加载照片' }).click();
   await expect(toolbar.getByText('已选择：2')).toBeVisible();
 });
@@ -161,6 +161,7 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await select.click();
   await page.keyboard.press('?');
   await expect(help.getByText('取消选择')).toBeVisible();
+  await expect(help.getByText('Shift+D')).toHaveCount(0);
   await expect.poll(columnCount).toBe(1);
   await expect(help.getByText('设置星级')).toHaveCount(0);
   await expect(help.getByText('照片布局')).toHaveCount(0);
@@ -394,8 +395,12 @@ for (const path of ['/photos', '/albums/album001']) {
           name: inMenu ? '更多操作' : label,
           exact: true,
         });
-        await trigger.click();
-        if (inMenu) await page.getByRole('menuitem', { name: label, exact: true }).click();
+        if (inMenu && !filtersOpen) {
+          await page.keyboard.press('a');
+        } else {
+          await trigger.click();
+          if (inMenu) await page.getByRole('menuitem', { name: label, exact: true }).click();
+        }
         const dialog = page.getByRole('dialog', { name: label, exact: true });
         await expect(dialog).toHaveAttribute('data-morph-origin', 'toolbar');
         await expect(dialog.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');

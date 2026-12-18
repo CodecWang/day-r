@@ -1,11 +1,24 @@
-import { chmod, mkdtemp, mkdir, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import {
+  chmod,
+  mkdtemp,
+  mkdir,
+  open,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import Fastify, { type FastifyInstance } from 'fastify';
+import { unzipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Prisma, type Library } from '@day-r/db';
+import { Prisma, withMember, type Library } from '@day-r/db';
 import {
   albumDtoSchema,
   albumListDtoSchema,
@@ -18,6 +31,7 @@ import {
 
 import { app } from './app.ts';
 import type { ApiDaos, Database } from './database.ts';
+import { createDownloads, streamArchive } from './services/downloads.ts';
 import type { IngestionOptions } from './services/ingestion.ts';
 
 const album = {
@@ -89,6 +103,7 @@ function createTestDatabase() {
         .mockResolvedValue([{ photoId: photo.photoId }]),
     },
     photo: {
+      findOriginals: vi.fn<ApiDaos['photo']['findOriginals']>(),
       lockByPhotoIds: vi
         .fn<ApiDaos['photo']['lockByPhotoIds']>()
         .mockImplementation(async (ids) => ids.map((photoId) => ({ photoId }))),
@@ -263,6 +278,158 @@ describe('API', () => {
         appDataRoot: join(storageDirectory, '.day-r'),
         storageDirs: [storageDirectory],
       },
+    });
+  });
+
+  describe('original downloads', () => {
+    const url = '/api/v1/photos/photo001/download';
+    const timestamp = '20261218-175022';
+    async function original(relativePath: string, bytes: Buffer) {
+      const filePath = photoPath(relativePath);
+      await writeFile(filePath, bytes);
+      const { mtimeNs, size } = await stat(filePath, { bigint: true });
+      return {
+        hash: createHash('md5').update(bytes).digest('hex'),
+        PhotoFile: [
+          {
+            filePath,
+            relativePath,
+            indexedSize: size,
+            indexedMtimeNs: mtimeNs,
+            Source: { path: storageDirectory },
+          },
+        ],
+      };
+    }
+
+    it('keeps the original filename and bytes and resumes a single range', async () => {
+      const bytes = Buffer.from([0xff, 0xd8, 0, 1, 2, 0xff, 0xd9]);
+      vi.mocked(database.daos.photo.findOriginals).mockResolvedValue(
+        await original('照片.JPG', bytes),
+      );
+      const head = await server.inject({ method: 'HEAD', url });
+      expect(head.statusCode).toBe(200);
+      expect(head.headers['content-length']).toBe('7');
+      expect(head.rawPayload.length).toBe(0);
+      const result = await server.inject(url);
+      expect(result.headers['content-disposition']).toContain(encodeURIComponent('照片.JPG'));
+      expect(result.rawPayload).toEqual(bytes);
+      const part = await server.inject({ url, headers: { range: 'bytes=-3' } });
+      expect(part.statusCode).toBe(206);
+      expect(part.headers['content-range']).toBe('bytes 4-6/7');
+      expect(part.rawPayload).toEqual(bytes.subarray(4));
+      expect((await server.inject({ url, headers: { range: 'bytes=7-' } })).statusCode).toBe(416);
+    });
+
+    it('streams flat, distinct ZIP entries for viewers and binds tickets to membership', async () => {
+      const member = { userId: 1, libraryId: 1, role: 'VIEWER' as const, systemAdmin: false };
+      const membership = vi.spyOn(database, 'membership').mockResolvedValue(member);
+      await mkdir(photoPath('nested'));
+      const bytes = Buffer.alloc(200000, 123);
+      const a = await original('旅行.JPG', bytes);
+      const b = await original('nested/旅行.jpg', Buffer.from('second'));
+      vi.mocked(database.daos.photo.findOriginals).mockImplementation(async (id) =>
+        id === 'photo001' ? a : b,
+      );
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/v1/downloads',
+        payload: { photoIds: ['photo001', 'photo002'], timestamp, albumId: 'album001' },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        available: 2,
+        unavailable: 0,
+        filename: `DayR-Travel-${timestamp}.zip`,
+      });
+      const file = `/api/v1/downloads/${response.json().downloadId}/file`;
+      membership.mockResolvedValueOnce({ ...member, userId: 2 });
+      expect((await server.inject(file)).statusCode).toBe(404);
+      membership.mockResolvedValueOnce({ ...member, libraryId: 2 });
+      expect((await server.inject(file)).statusCode).toBe(404);
+      const result = await server.inject(file);
+      expect(result.statusCode).toBe(200);
+      const entries = unzipSync(new Uint8Array(result.rawPayload));
+      expect(Object.keys(entries)).toEqual(['旅行.JPG', '旅行 (2).jpg']);
+      expect(Buffer.from(entries['旅行.JPG']).equals(bytes)).toBe(true);
+      expect(Buffer.from(entries['旅行 (2).jpg']).toString()).toBe('second');
+      const now = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 301000);
+      try {
+        expect((await server.inject(file)).statusCode).toBe(404);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it('stops opening originals when a ZIP reader cancels and rejects truncated files', async () => {
+      const fixture = photoPath('first.jpg');
+      const size = 256 * 1024;
+      await writeFile(fixture, Buffer.alloc(size));
+      const entry = { filename: 'first.jpg', hash: 'first', size, photoId: 'photo001' };
+      const first = await open(fixture);
+      const resolve = vi
+        .fn<Parameters<typeof streamArchive>[0]>()
+        .mockResolvedValue({ ...entry, handle: first });
+      const stream = streamArchive(resolve, [entry, { ...entry, photoId: 'photo002' }]);
+      for await (const chunk of stream) {
+        expect(chunk.length).toBeGreaterThan(0);
+        break;
+      }
+      await vi.waitFor(() => expect(first.fd).toBe(-1));
+      expect(resolve).toHaveBeenCalledTimes(1);
+      await writeFile(fixture, 'short');
+      resolve.mockResolvedValue({ ...entry, handle: await open(fixture) });
+      await expect(streamArchive(resolve, [entry]).toArray()).rejects.toThrow(
+        'Incomplete original',
+      );
+    });
+
+    it('accepts exactly 100 photos totaling 1 GiB but not one byte more', async () => {
+      const downloads = createDownloads(database.daos);
+      const photoIds = Array.from({ length: 100 }, (_, i) => String(i).padStart(8, '0'));
+      const last = photoIds[99];
+      const fixture = photoPath('image.jpg');
+      await writeFile(fixture, 'a');
+      const prepare = (extra: number) =>
+        withMember({ userId: 1, libraryId: 1, role: 'VIEWER', systemAdmin: false }, () =>
+          downloads.prepare({ photoIds, timestamp }, async (id) => ({
+            handle: await open(fixture),
+            filename: `${id}.jpg`,
+            hash: id,
+            size: id === last ? 1024 ** 3 - 99 + extra : 1,
+          })),
+        );
+      expect(await prepare(0)).toMatchObject({
+        available: 100,
+        totalBytes: 1024 ** 3,
+        filename: `DayR-Photos-${timestamp}.zip`,
+      });
+      expect(await prepare(1)).toBe('limit');
+    });
+
+    it('reports missing copies, rechecks visibility and rejects oversized batches before opening files', async () => {
+      const find = vi.mocked(database.daos.photo.findOriginals);
+      const prepare = (photoIds: string[]) =>
+        server.inject({
+          method: 'POST',
+          url: '/api/v1/downloads',
+          payload: { photoIds, timestamp },
+        });
+      expect(
+        (await prepare(Array.from({ length: 101 }, (_, i) => String(i).padStart(8, '0'))))
+          .statusCode,
+      ).toBe(413);
+      expect(find).not.toHaveBeenCalled();
+      find
+        .mockResolvedValueOnce(await original('one.png', Buffer.from('abc')))
+        .mockResolvedValueOnce({ hash: 'missing', PhotoFile: [] })
+        .mockResolvedValue(null);
+      const result = await prepare(['photo001', 'photo002']);
+      expect(result.json()).toMatchObject({ filename: 'one.png', available: 1, unavailable: 1 });
+      expect(
+        (await server.inject(`/api/v1/downloads/${result.json().downloadId}/file`)).statusCode,
+      ).toBe(404);
     });
   });
 
