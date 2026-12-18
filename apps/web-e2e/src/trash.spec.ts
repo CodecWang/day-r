@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { expectGlassControlContrast } from './support/helpers';
 import { date, mockApi, photo } from './support/mock-api';
 
 const photoId = 'p0000001';
@@ -385,7 +386,10 @@ for (const mode of ['owner', 'keep', 'delete'] as const) {
     if (mode === 'owner') await role(page, 'OWNER');
     else await mockApi(page);
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.emulateMedia({
+      colorScheme: mode === 'keep' ? 'light' : 'dark',
+      reducedMotion: 'reduce',
+    });
     let emptied = false;
     const items = [item, missing];
     await page.route('**/api/v1/trash/photos', (route) =>
@@ -422,6 +426,7 @@ for (const mode of ['owner', 'keep', 'delete'] as const) {
     if (mode === 'owner') await expect(disk).toHaveCount(0);
     else {
       await expect(disk).not.toBeChecked();
+      if (mode === 'keep') await expectGlassControlContrast(disk);
       await disk.check();
       await expect(dialog).toContainText('可删除 1 个文件，跳过 1 个');
       await dialog.getByRole('button', { name: '取消' }).click();

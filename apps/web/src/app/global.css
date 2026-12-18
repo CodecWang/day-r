@@ -154,6 +154,14 @@
     backdrop-filter: var(--material-backdrop);
   }
 
+  /* Fixed light grays can match the composited glass. Blend inner edges with
+     the actual backdrop, keeping the material's own border independent. */
+  :is(.glass, .material-surface):not(.dark *, [data-material='solid'] *) {
+    --input: rgb(0 0 0 / 47%);
+    --ring: rgb(0 0 0 / 56%);
+    --border: rgb(0 0 0 / 14%);
+  }
+
   /* Floating controls add pill geometry to the shared panel material. */
   .glass {
     @apply rounded-full border p-1;

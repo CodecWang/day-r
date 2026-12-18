@@ -1,4 +1,27 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+
+export async function expectGlassControlContrast(control: Locator) {
+  await expect(control).toHaveCSS('border-top-width', '1px');
+  const ratios = await control.evaluate((element) => {
+    const surface = element.closest('.material-surface')!;
+    const panel = getComputedStyle(surface).backgroundColor;
+    const edge = getComputedStyle(element).borderTopColor;
+    // Composite the actual browser colors over both extremes and a dimmed white page.
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const paint = (color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const channel = ctx.getImageData(0, 0, 1, 1).data[0] / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    };
+    return ['black', '#b3b3b3', 'white'].map((backdrop) => {
+      paint(backdrop);
+      const background = paint(panel);
+      return (background + 0.05) / (paint(edge) + 0.05);
+    });
+  });
+  expect(Math.min(...ratios)).toBeGreaterThanOrEqual(3);
+}
 
 export async function loadAllPhotoPages(page: Page, count: number) {
   const photos = page.getByRole('button', { name: /^照片 p/ });

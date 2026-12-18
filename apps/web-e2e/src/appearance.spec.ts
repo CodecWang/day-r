@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 
-import { loadAllPhotoPages } from './support/helpers';
+import { expectGlassControlContrast, loadAllPhotoPages } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
 test('photo browsing preferences persist without disabling date grouping shortcuts', async ({
@@ -221,6 +221,33 @@ test('previews and persists unified bar materials while keeping the header immer
   await page.screenshot({ path: testInfo.outputPath('glass-bars.png') });
 });
 
+test('light glass keeps account, album and date fields distinct from the panel', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await mockApi(page);
+  await page.goto('/settings/account');
+  const dialog = page.getByRole('dialog');
+  for (const name of ['修改用户名', '修改密码']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(dialog).toBeVisible();
+    const password = dialog.getByLabel('当前密码', { exact: true });
+    await dialog.getByRole('button', { name: '取消', exact: true }).focus();
+    await expectGlassControlContrast(password);
+    const idle = await password.evaluate((el) => getComputedStyle(el).borderColor);
+    await password.focus();
+    await expect(password).not.toHaveCSS('border-color', idle);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+  await page.goto('/albums');
+  await page.getByRole('button', { name: '新建相册' }).click();
+  await dialog.getByRole('button', { name: /^日期范围/ }).click();
+  for (const name of ['相册名称', '开始日期', '结束日期']) {
+    await expectGlassControlContrast(dialog.getByLabel(name, { exact: true }));
+  }
+});
+
 test('applies the selected material to layout dialog and filter sidebar', async ({ page }) => {
   await mockApi(page);
   for (const [material, backdrop] of [
@@ -242,6 +269,18 @@ test('applies the selected material to layout dialog and filter sidebar', async 
       await expect(surface).toHaveCSS('backdrop-filter', backdrop);
       await expect(surface).toHaveCSS('background-color', expectedSurface.background);
       await expect(surface).toHaveCSS('border-color', expectedSurface.border);
+      if (label === '排序和分组') {
+        const select = dialog.getByRole('combobox').last();
+        if (material === '磨砂玻璃') await expectGlassControlContrast(select);
+        else {
+          const pageInput = await page
+            .locator('html')
+            .evaluate((el) => getComputedStyle(el).getPropertyValue('--input'));
+          expect(
+            await select.evaluate((el) => getComputedStyle(el).getPropertyValue('--input')),
+          ).toBe(pageInput);
+        }
+      }
       if (label === '筛选照片') {
         await expect(surface).toHaveCSS('box-shadow', 'none');
       } else {

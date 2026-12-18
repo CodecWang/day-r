@@ -44,6 +44,12 @@ reimplementing transparency or blur. Keep browser hint colors aligned with
 the corresponding theme backgrounds if the palette changes; they cannot simply
 reference the active background when the viewer and app themes differ.
 
+Inside light glass surfaces, `--input`, `--ring` and `--border` use translucent
+edges instead of the page's fixed grays. Form boundaries must maintain at least
+3:1 contrast against the composited surface, with stronger focus indicators
+and quieter dividers. Keep `--material-border` separate. Solid surfaces and
+dark scopes, including the local viewer theme, retain their normal tokens.
+
 ## Purpose-Specific Colors
 
 Photo scrims and decorative material previews may use literal colors for their
