@@ -69,8 +69,18 @@ test('pinned album shortcuts remain visible when individual album years collapse
     createdAt: index === 2 ? '2025-05-01T00:00:00.000Z' : date,
     photosCount: index === 0 ? 12 : 0,
   }));
-  await page.route('**/api/v1/albums?**', (route) =>
-    route.fulfill({
+  await page.route('**/api/v1/albums?**', (route) => {
+    if (new URL(route.request().url()).searchParams.get('scope') === 'pinned') {
+      return route.fulfill({
+        json: {
+          total: 2,
+          skip: 0,
+          take: 100,
+          groups: [{ title: '', albums: [albums[1], albums[0]] }],
+        },
+      });
+    }
+    return route.fulfill({
       json: {
         total: 3,
         skip: 0,
@@ -80,10 +90,11 @@ test('pinned album shortcuts remain visible when individual album years collapse
           { title: '2025', albums: albums.slice(2) },
         ],
       },
-    }),
-  );
+    });
+  });
   await page.goto('/albums');
   const pinned = page.getByRole('region', { name: '已置顶' });
+  await expect(pinned.getByRole('link').first()).toHaveAccessibleName(/旅行/);
   await expect(pinned.getByRole('heading')).toHaveCount(0);
   await expect(pinned.getByText('Weekend')).toBeVisible();
   await expect(pinned.getByText('12 张照片')).toBeVisible();
@@ -119,7 +130,18 @@ test('pinned album shortcuts remain visible when individual album years collapse
   await year.click();
   await expect(content).toBeHidden();
   await expect(content).toHaveCSS('animation-name', 'none');
-  await pinned.getByRole('link').last().scrollIntoViewIfNeeded();
+  const lastPin = pinned.getByRole('link').last();
+  await lastPin.scrollIntoViewIfNeeded();
+  await expect(lastPin).toBeInViewport({ ratio: 1 });
+  const clearance = await lastPin.evaluate((link) => {
+    const scroller = link.closest('.overflow-x-auto')!;
+    return (
+      scroller.getBoundingClientRect().top +
+      scroller.clientHeight -
+      link.getBoundingClientRect().bottom
+    );
+  });
+  expect(clearance).toBeCloseTo(20, 0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
@@ -140,7 +162,7 @@ test('album lead covers alternate across full years without shifting on collapse
       cover: null,
     })),
   }));
-  await page.route('**/api/v1/albums?**', (route) =>
+  await page.route('**/api/v1/albums?**groupBy=year**', (route) =>
     route.fulfill({
       json: { groups, total: 10, skip: 0, take: 10 },
     }),
@@ -185,7 +207,7 @@ test('one manual showcase switches albums without moving any normal cards', asyn
     startDate: '2020-02-01',
     endDate: '2020-02-09',
   }));
-  await page.route('**/api/v1/albums?**', (route) =>
+  await page.route('**/api/v1/albums?**groupBy=year**', (route) =>
     route.fulfill({
       json: {
         total: 6,
@@ -265,6 +287,7 @@ touchTest(
     }));
     await page.route('**/api/v1/albums?**', (route) => {
       const params = new URL(route.request().url()).searchParams;
+      if (params.get('scope') === 'pinned') return route.fallback();
       const items =
         params.get('scope') === 'featured' ? albums.filter((item) => item.featured) : albums;
       const skip = Number(params.get('skip'));
@@ -470,7 +493,7 @@ test('paginates albums using the response total and merges boundary groups', asy
     const url = new URL(route.request().url());
     const skip = Number(url.searchParams.get('skip'));
     const take = Number(url.searchParams.get('take'));
-    if (url.searchParams.get('scope') === 'featured')
+    if (url.searchParams.has('scope'))
       return route.fulfill({ json: { total: 0, skip, take, groups: [] } });
     if (!albums.length) albums = createAlbums(take + 1);
     return route.fulfill({
@@ -718,7 +741,10 @@ test('creates an album and manages membership and covers', async ({ page }) => {
   await page.getByRole('button', { name: '新建相册', exact: true }).click();
   await page.getByLabel('相册名称', { exact: true }).fill('Trip');
   await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page).toHaveURL(/\/albums\/album002$/);
   await expect(page.getByRole('heading', { name: 'Trip', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/albums$/);
   await page.getByRole('link', { name: /Weekend/ }).click();
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
   await page.getByRole('button', { name: '设为封面', exact: true }).click();
@@ -756,7 +782,9 @@ test('creates an album and manages membership and covers', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Journey', exact: true })).toHaveCount(0);
 });
 
-test('creates an album in the same picker and returns to the refreshed list', async ({ page }) => {
+test('creates an album in the same picker and focuses it for adding selected photos', async ({
+  page,
+}) => {
   await mockApi(page);
   await page.goto('/photos');
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
@@ -769,8 +797,14 @@ test('creates an album in the same picker and returns to the refreshed list', as
   await expect(create).toHaveId(pickerId);
   await create.getByLabel('相册名称').fill('Holidays');
   await create.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(picker.getByRole('button', { name: /Holidays/ })).toBeVisible();
-  await expect(trigger).toBeFocused();
+  await expect(picker.getByRole('button', { name: /Holidays/ })).toBeFocused();
+  await expect(page).toHaveURL(/\/photos$/);
+  const add = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/albums/album002/photos'),
+  );
+  await page.keyboard.press('Enter');
+  expect((await add).postDataJSON()).toEqual({ photoIds: ['p0000001'] });
+  await expect(picker).toHaveCount(0);
 });
 
 test('morphs album-list rename and delete dialogs from the shell', async ({ page }) => {

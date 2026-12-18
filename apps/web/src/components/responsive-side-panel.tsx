@@ -148,7 +148,7 @@ export function ResponsiveSidePanel({
     );
   return (
     <Sheet
-      open={open}
+      open={open && !inactive}
       onOpenChange={(value) => {
         if (!value) onClose();
       }}

@@ -44,7 +44,7 @@ export function AlbumPreview({
   album,
   variant = 'regular',
 }: {
-  album: AlbumSummaryDto;
+  album: Omit<AlbumSummaryDto, 'createdAt'>;
   variant?: 'regular' | 'lead' | 'featured' | 'picker';
 }) {
   const t = useTranslations();

@@ -3,9 +3,7 @@ import { expect, test } from '@playwright/test';
 import { dispatchModifiedKey, installMotionClock } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
-test('viewer ratings support all five keys, toggling off and details synchronization', async ({
-  page,
-}) => {
+test('viewer ratings keep repeated stars and clear only with zero', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   await page.goto('/photos');
@@ -34,6 +32,9 @@ test('viewer ratings support all five keys, toggling off and details synchroniza
       'true',
     );
     await page.keyboard.press(String(value));
+    await expect(feedback).toHaveAttribute('data-rating', String(value));
+    await expect(feedback).toHaveAttribute('aria-busy', 'false');
+    await page.keyboard.press('0');
     await expect(feedback).toHaveAttribute('data-rating', '0');
     await expect(feedback).toHaveAttribute('aria-busy', 'false');
     await expect(feedback).toContainText('未评分');
@@ -47,9 +48,9 @@ test('viewer ratings support all five keys, toggling off and details synchroniza
   );
   await expect(feedback).toHaveCount(0);
   await details.getByRole('button', { name: '添加标签', exact: true }).click();
-  await details.getByPlaceholder('搜索标签').pressSequentially('12345');
+  await details.getByPlaceholder('搜索标签').pressSequentially('012345');
   await expect(feedback).toHaveCount(0);
-  await expect(details.getByPlaceholder('搜索标签')).toHaveValue('12345');
+  await expect(details.getByPlaceholder('搜索标签')).toHaveValue('012345');
   await details.getByPlaceholder('搜索标签').press('Escape');
   await expect(details.getByRole('radio', { name: '3 星', exact: true })).toHaveAttribute(
     'aria-checked',
@@ -239,7 +240,7 @@ for (const initialRating of [null, 4]) {
       const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
       await expect(details).toBeVisible();
       await viewer.focus();
-      await page.keyboard.press('4');
+      await page.keyboard.press(initialRating === null ? '4' : '0');
       const feedback = viewer.locator('[data-slot="viewer-rating"]');
       const rating = details.getByRole('radio', { name: '4 星', exact: true });
       await expect(feedback).toHaveAttribute('aria-busy', 'true');

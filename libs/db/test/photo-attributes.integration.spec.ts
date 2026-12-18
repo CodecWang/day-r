@@ -97,6 +97,37 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
     }
   });
 
+  it('orders personal pins before pagination without reordering the album grid', async () => {
+    const { album } = createDaos(client);
+    const albumIds = ['pin00001', 'pin00002', 'pin00003'];
+    const [first, second, third] = albumIds;
+    const shortcuts = async () => (await album.listByDate(0, 10, 'pinned')).map((a) => a.albumId);
+    const picker = async (skip: number) =>
+      (
+        await album.list({
+          orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }, { albumId: 'desc' }],
+          skip,
+          take: 2,
+        })
+      ).map((a) => a.albumId);
+    try {
+      for (const albumId of albumIds) await album.create({ albumId, title: albumId });
+      await album.update(second, { pinned: true });
+      await album.update(first, { pinned: true });
+      await album.update(second, { pinned: true, startDate: new Date('2030-01-01') });
+      expect(await shortcuts()).toEqual([first, second]);
+      expect(await picker(0)).toEqual([first, second]);
+      expect(await picker(1)).toEqual([second, third]);
+      expect((await album.listByDate(0, 1))[0].albumId).toBe(second);
+      await album.update(second, { pinned: false });
+      await album.update(second, { pinned: true });
+      expect(await shortcuts()).toEqual([second, first]);
+      expect(await picker(0)).toEqual([second, first]);
+    } finally {
+      await client.album.deleteMany({ where: { albumId: { in: albumIds } } });
+    }
+  });
+
   it('isolates duplicate hashes, titles, tags, tasks and reserved paths between libraries', async () => {
     const library = await client.library.create({ data: { name: 'Other' } });
     const libraryId = library.id;

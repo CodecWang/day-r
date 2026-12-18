@@ -178,8 +178,11 @@ pagination, independently of pinning.
 The server resolves the [signed-in membership](../../docs/product-specs/libraries.md)
 on each application request. Ratings and pins belong to that user.
 
-The album picker uses `sort=pinned` to put pinned albums first before pagination,
-newest created first within each section. Otherwise albums sort descending by
+`scope=pinned` limits results and total to the current user's pins, most
+recent first. The album picker uses `sort=pinned` to put those pins first
+before pagination, followed by unpinned albums in descending creation order.
+Pins without timestamps follow timed pins in their previous order.
+Otherwise albums sort descending by
 start date, falling back to creation time, before pagination. Year grouping
 uses the same start or creation date; cross-year albums appear only once.
 `startDate` and `endDate` are nullable `YYYY-MM-DD` calendar dates; timestamps
