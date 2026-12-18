@@ -679,6 +679,9 @@ test('keeps album selection actions reachable at 320px and disables cover while 
   } finally {
     releaseCover?.();
   }
+  const saved = page.locator('[data-sonner-toast]').filter({ hasText: '已设为相册封面' });
+  await saved.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(saved).toHaveCount(0);
   await expect(toolbar.getByText(/^已选择/)).toHaveCount(0);
   await expect(toolbar.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
