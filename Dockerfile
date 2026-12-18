@@ -1,4 +1,5 @@
-FROM node:26-trixie-slim AS deps
+# Run Prisma and Nx natively, even when building a foreign runtime image.
+FROM --platform=$BUILDPLATFORM node:26-trixie-slim AS deps
 WORKDIR /app
 ARG npm_config_registry=https://registry.npmjs.org/
 ARG pnpm_config_registry=${npm_config_registry}
@@ -21,7 +22,12 @@ COPY . .
 RUN pnpm --filter @day-r/db exec prisma generate && \
     pnpm nx run-many -t build -p api worker web --parallel=1
 
-FROM deps AS production
+FROM node:26-trixie-slim AS production
+WORKDIR /app
+ARG npm_config_registry=https://registry.npmjs.org/
+ARG pnpm_config_registry=${npm_config_registry}
+COPY --from=deps /app/ ./
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 RUN pnpm install --prod --frozen-lockfile
 
 FROM node:26-trixie-slim
