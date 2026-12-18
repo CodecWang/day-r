@@ -20,12 +20,15 @@ jobs:
       regression: true
 
   publish:
-    name: Publish DayR to GHCR
+    name: Publish DayR image and release
     needs: regression
     if: github.event_name == 'push' && github.repository == 'CodecWang/day-r'
     runs-on: ubuntu-24.04
+    concurrency:
+      group: dayr-stable-release
+      cancel-in-progress: false
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - name: Select stable version tags
@@ -50,9 +53,42 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v7
         if: steps.version.outputs.tag
+        id: image
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ghcr.io/codecwang/day-r:${{ steps.version.outputs.tag }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - name: Attach Compose and promote the newest stable version
+        if: steps.version.outputs.tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        shell: bash
+        run: |
+          releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq 'add // []')
+          current=$(jq -c --arg tag "$TAG" '.[] | select(.tag_name == $tag)' <<< "$releases")
+          if [[ -z "$current" ]]; then
+            gh release create "$TAG" compose.yaml --verify-tag --generate-notes --latest=false
+          else
+            if ! jq -e 'any(.assets[]; .name == "compose.yaml" and .state == "uploaded")' <<< "$current" >/dev/null; then
+              gh release upload "$TAG" compose.yaml --clobber
+            fi
+            if jq -e '.draft' <<< "$current" >/dev/null; then
+              gh release edit "$TAG" --draft=false --latest=false
+            fi
+          fi
+
+          # A rerun or a late-finishing older tag must not roll back either latest pointer.
+          newest=$(jq -r --arg tag "$TAG" '
+            [$tag, (.[] | select(.draft == false and .prerelease == false)
+              | .tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))]
+            | max_by(ltrimstr("v") | split(".") | map(tonumber))
+          ' <<< "$releases")
+          if [[ "$TAG" == "$newest" ]]; then
+            image=ghcr.io/codecwang/day-r
+            docker buildx imagetools create --tag "$image:latest" "$image@$DIGEST"
+            gh release edit "$TAG" --latest
+          fi

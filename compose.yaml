@@ -1,4 +1,4 @@
-x-image: &image ${DAYR_IMAGE:?Set DAYR_IMAGE to a published DayR image with its version tag}
+x-image: &image ${DAYR_IMAGE:-ghcr.io/codecwang/day-r:latest}
 
 x-app: &app
   image: *image

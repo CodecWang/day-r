@@ -58,7 +58,7 @@ cp compose.yaml ../dayr-local/
 cd ../dayr-local
 ```
 
-Follow [the Compose configuration steps](../README.md#1-choose-your-photos-and-generate-passwords) with `version=local` in the same shell. Before starting, replace the entire `DAYR_IMAGE` line in `.env` with `DAYR_IMAGE=dayr:local`. Skip `docker compose pull` and run `docker compose up -d --wait`. MySQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
+Follow [the Compose configuration steps](../README.md#1-choose-your-photos-and-generate-passwords). Before starting, set `DAYR_IMAGE=dayr:local` in `.env`. Skip `docker compose pull` and run `docker compose up -d --wait`. MySQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
 
 For a trusted npm mirror, add `--build-arg npm_config_registry=https://registry.example.org/` to `docker build`, substituting a credential-free URL. Never pass tokens in build arguments.
 
@@ -66,4 +66,6 @@ For a trusted npm mirror, add `--build-arg npm_config_registry=https://registry.
 
 Pushing a stable `vMAJOR.MINOR.PATCH` tag to `CodecWang/day-r` runs full regression first. On success, the publish job builds a Linux `amd64`/`arm64` manifest and pushes `ghcr.io/codecwang/day-r:<tag>` with the workflow token. Prisma generation and Nx builds run on the builder's native architecture; production dependencies are installed separately for each target architecture. Scheduled runs, manual runs and prerelease tags do not publish. Nothing deploys to a running server.
 
-For the first release, ensure Actions can write packages, then make the GHCR package public and verify an anonymous pull. The tagged `compose.yaml` must also be publicly downloadable. Use a new tag for each release. The app image includes the SQL snapshot, so users need only the matching Compose file and their own `.env`, not the repository.
+The publish job creates a GitHub Release with generated notes and the tagged `compose.yaml` as an asset. Only the highest published stable version updates both `ghcr.io/codecwang/day-r:latest` and the [latest Compose download](https://github.com/CodecWang/day-r/releases/latest/download/compose.yaml). The image alias reuses the multi-platform digest without rebuilding. Publishing is serialized so older runs cannot race a newer release. A rerun can finish an interrupted release without replacing a successfully uploaded asset.
+
+Actions needs package and repository contents write access. Ensure the GHCR package is public and verify an anonymous pull. Use a new tag for each release. The app image includes the SQL snapshot, so users need only the matching Compose file and their own `.env`, not the repository.
