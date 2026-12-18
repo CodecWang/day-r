@@ -292,8 +292,8 @@ for (const [width, theme, material] of [
     const heading = settings.getByRole('heading', { name: '标签管理', exact: true });
     const listBounds = (await settings.getByRole('list').boundingBox())!;
     const chipPositions = () =>
-      chips.evaluateAll((elements) =>
-        elements.map((element) => {
+      settings.evaluate((region) =>
+        Array.from(region.querySelectorAll('li'), (element) => {
           const { x, y, width, height } = element.getBoundingClientRect();
           return { x, y, width, height };
         }),
@@ -368,7 +368,8 @@ for (const [width, theme, material] of [
     await heading.hover();
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
-    await page.keyboard.press('Tab');
+    // Tab from the document can open the search combobox and hide the tag list.
+    await page.keyboard.press('ArrowRight');
     await trigger.focus();
     await expect(actions).toHaveCSS('opacity', '1');
     await expect(actions).toHaveCSS('transition-duration', '0s');

@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
-import { sampleSurfaceMorph } from './support/helpers';
+import { installMotionClock, sampleSurfaceMorph } from './support/helpers';
 import { mockApi, photo, smallAvif } from './support/mock-api';
 
 test('album picker previews the whole library and keeps selection changes local', async ({
@@ -149,10 +149,8 @@ touchTest(
     await preview.getByRole('button', { name: '选择', exact: true }).tap();
     await page.keyboard.press('b');
     await expect(preview).toHaveCount(0);
-    await expect(picker.locator('[data-slot="photo-picker-scroll"]')).toHaveJSProperty(
-      'scrollTop',
-      0,
-    );
+    const scroll = picker.locator('[data-slot="photo-picker-scroll"]');
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(0);
     await expect(picker.getByRole('button', { name: /^照片 p/ })).toHaveCount(15);
     await expect(picker.getByRole('button', { name: '选择 p0000011' })).toHaveAttribute(
       'aria-pressed',
@@ -220,7 +218,7 @@ test('album photo picker toggles loaded groups and confirms bulk removal without
   const confirmation = page.getByRole('dialog', { name: '确认从相册移除照片？', exact: true });
   await expect(confirmation).toContainText('已有的 8 张照片');
   await confirmation.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(scroll).toHaveJSProperty('scrollTop', position);
+  await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(position);
   await picker.getByRole('button', { name: '保存更改', exact: true }).click();
   expect(payload).toBeUndefined();
   await confirmation.getByRole('button', { name: '确认并保存', exact: true }).click();
@@ -356,6 +354,7 @@ for (const [width, theme, material, reducedMotion] of [
   test(`album photo picker supports empty albums and discard at ${width}px ${theme} ${material}`, async ({
     page,
   }, testInfo) => {
+    await installMotionClock(page);
     const { membership } = await mockApi(page, 3);
     membership.clear();
     await page.setViewportSize({ width, height: 812 });
@@ -403,7 +402,11 @@ for (const [width, theme, material, reducedMotion] of [
       ),
     ).toEqual([]);
     await picker.getByRole('button', { name: '照片 p0000001', exact: true }).click();
-    await expect(picker.getByRole('button', { name: '保存更改', exact: true })).toBeInViewport();
+    const save = picker.getByRole('button', { name: '保存更改', exact: true });
+    await expect(save).toBeEnabled();
+    await expect(save).toBeInViewport();
+    await save.focus();
+    await expect(save).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
@@ -414,7 +417,7 @@ for (const [width, theme, material, reducedMotion] of [
       path: testInfo.outputPath('album-photo-picker.png'),
       animations: 'disabled',
     });
-    await page.keyboard.press('Escape');
+    await save.press('Escape');
     const discard = page.getByRole('dialog', { name: '放弃更改', exact: true });
     await expect(discard).toHaveAttribute('data-morph-origin', 'shell');
     await expect(page.locator('[data-slot="dialog-content"]')).toHaveCount(1);
@@ -567,19 +570,35 @@ for (const appearance of [
     await expect(picker.getByRole('status')).toHaveText('将添加 1 张 · 移除 0 张');
     await expect(picker.getByRole('button', { name: '重置更改', exact: true })).toBeVisible();
     const uploadButton = picker.getByRole('button', { name: '上传照片', exact: true });
-    const cancelledChooser = page.waitForEvent('filechooser');
-    await uploadButton.click();
+    // Control the native picker handoff: Firefox may send cancel as soon as
+    // Playwright intercepts a chooser, before the pending state can be observed.
+    const input = page.locator('input[type="file"]');
+    const openChooser = async (button: Locator) => {
+      await input.evaluate((element) => {
+        element.removeAttribute('data-chooser-open');
+        element.addEventListener(
+          'click',
+          (event) => {
+            event.preventDefault();
+            element.setAttribute('data-chooser-open', 'true');
+          },
+          { once: true },
+        );
+      });
+      await button.click();
+      await expect(input).toHaveAttribute('data-chooser-open', 'true');
+    };
+    await openChooser(uploadButton);
     await expect(picker).toHaveCount(0);
-    await (await cancelledChooser).setFiles([]);
+    await input.dispatchEvent('cancel');
     await expect(picker).toBeVisible();
     await expect(
       picker.getByRole('button', { name: '选择 p0000002', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
     const file = { name: 'test.avif', mimeType: 'image/avif', buffer: smallAvif };
-    const chooser = page.waitForEvent('filechooser');
-    await uploadButton.click();
+    await openChooser(uploadButton);
     await expect(picker).toHaveCount(0);
-    await (await chooser).setFiles(file);
+    await input.setInputFiles(file);
     const upload = page.getByRole('dialog', { name: '上传照片', exact: true });
     await expect(upload).toHaveAttribute('data-morph-origin', 'shell');
     await expect(page.locator('[data-slot="shell-bar"]')).toHaveAttribute('data-expanded', 'true');
@@ -590,13 +609,11 @@ for (const appearance of [
     await expect(
       picker.getByRole('button', { name: '选择 p0000002', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
-    const retryChooser = page.waitForEvent('filechooser');
-    await uploadButton.click();
-    await (await retryChooser).setFiles(file);
+    await openChooser(uploadButton);
+    await input.setInputFiles(file);
     await expect(upload.getByRole('combobox', { name: '保存位置' })).toHaveText('photos');
-    const moreChooser = page.waitForEvent('filechooser');
-    await upload.getByRole('button', { name: '更改照片', exact: true }).click();
-    await (await moreChooser).setFiles(file);
+    await openChooser(upload.getByRole('button', { name: '更改照片', exact: true }));
+    await input.setInputFiles(file);
     await expect(upload).toBeVisible();
     await upload.getByRole('button', { name: '上传 1 张照片', exact: true }).click();
     await expect(upload.getByRole('alert')).toContainText('请求无效');

@@ -154,6 +154,7 @@ test('immersive browsing reveals new issues once without moving reduced-motion c
 });
 
 test('the header scrim stays hidden on short galleries', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 1000 });
   await mockApi(page, 1);
   await page.goto('/photos');
   await expect(page.locator('[data-photo-id]')).toHaveCount(1);

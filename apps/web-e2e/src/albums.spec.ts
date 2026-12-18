@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
-import { loadAllPhotoPages, sampleSurfaceMorph } from './support/helpers';
+import { installMotionClock, loadAllPhotoPages, sampleSurfaceMorph } from './support/helpers';
 import { albumDefaults, date, mockApi, photo } from './support/mock-api';
 
 test('first pin and last unpin move the year smoothly without resizing the cover', async ({
@@ -509,12 +509,12 @@ test('paginates albums using the response total and merges boundary groups', asy
     await expect(picker.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
     await expect
       .poll(() =>
-        choices.evaluateAll(
-          (items) =>
-            items.filter(
-              (item) => item.getBoundingClientRect().top === items[0].getBoundingClientRect().top,
-            ).length,
-        ),
+        picker.evaluate((dialog) => {
+          const items = Array.from(dialog.querySelectorAll('button[title^="Album "]'));
+          return items.filter(
+            (item) => item.getBoundingClientRect().top === items[0].getBoundingClientRect().top,
+          ).length;
+        }),
       )
       .toBe(columns);
     await expect(create).toBeInViewport();
@@ -722,6 +722,7 @@ test('creates an album in the same picker and returns to the refreshed list', as
 });
 
 test('morphs album-list rename and delete dialogs from the shell', async ({ page }) => {
+  await installMotionClock(page);
   await mockApi(page);
   await page.goto('/albums');
   const shell = page.locator('[data-slot="shell-bar"]');

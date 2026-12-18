@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 
+import { installMotionClock, sampleMotion } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
 for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
   test(`filter motion: dock follows both directions and reversals in ${path}`, async ({ page }) => {
+    await installMotionClock(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await mockApi(page);
@@ -21,7 +23,6 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
           return rect.left + rect.width / 2;
         };
         const positions = [center()];
-        button.click();
         for (let i = 0; i < 45; i++) {
           await new Promise(requestAnimationFrame);
           positions.push(center());
@@ -34,7 +35,11 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
       [false, 640],
       [true, 640],
     ] as const) {
-      const positions = await sample(reverse);
+      const positions = await sampleMotion(
+        page,
+        () => sample(reverse),
+        () => trigger.click(),
+      );
       expect(positions.at(-1)).toBeCloseTo(end, 0);
       expect(positions.filter((x) => x > 482 && x < 638).length).toBeGreaterThan(3);
       const steps = positions.slice(1).map((x, i) => Math.abs(x - positions[i]));
@@ -109,8 +114,8 @@ for (const appearance of [
       .locator('output.text-muted-foreground')
       .first()
       .evaluate((element) => getComputedStyle(element).color);
-    const groupLayouts = await groups.evaluateAll((elements) =>
-      elements.map((group) => {
+    const groupLayouts = await panel.evaluate((element) =>
+      Array.from(element.querySelectorAll('[data-slot="collapsible"]'), (group) => {
         const trigger = group.querySelector('button[aria-expanded]')!;
         const title = trigger.querySelector('span')!;
         const content = group.querySelector('[data-slot="collapsible-content"]')!;
@@ -164,8 +169,8 @@ for (const appearance of [
     }
     await expect(panel.getByRole('button', { name: '时间', exact: true })).toBeVisible();
     await expect(panel.locator('input[type="date"]')).toHaveCount(2);
-    const dates = await panel.locator('input[type="date"]').evaluateAll((inputs) =>
-      inputs.map((input) => ({
+    const dates = await panel.evaluate((element) =>
+      Array.from(element.querySelectorAll('input[type="date"]'), (input) => ({
         y: input.getBoundingClientRect().y,
         right: input.getBoundingClientRect().right,
       })),
@@ -498,6 +503,7 @@ test('photo filter camera options use the album scope and recover from loading e
 test('photo filter sidebar moves the header and gallery together without scaling controls', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page, 30, [1.5, 0.75, 1]);
   await page.goto('/photos');
@@ -505,28 +511,28 @@ test('photo filter sidebar moves the header and gallery together without scaling
   const trigger = toolbar.getByRole('button', { name: /^筛选照片/ });
   await expect(page.locator('[data-photo-id]').first()).toBeVisible();
   const before = (await toolbar.boundingBox())!;
-  const sample = page.evaluate(async () => {
-    const frames: { headerRight: number; galleryRight: number; buttonWidth: number }[] = [];
-    const start = performance.now();
-    while (performance.now() - start < 1000) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      const header = document.querySelector('main header')!.getBoundingClientRect();
-      const gallery = document
-        .querySelector('[data-slot="photo-gallery"]')!
-        .getBoundingClientRect();
-      const button = document
-        .querySelector('[data-slot="action-toolbar"] button')!
-        .getBoundingClientRect();
-      frames.push({
-        headerRight: header.right,
-        galleryRight: gallery.right,
-        buttonWidth: button.width,
-      });
-    }
-    return frames;
-  });
-  await trigger.click();
-  const frames = await sample;
+  const sample = () =>
+    page.evaluate(async () => {
+      const frames: { headerRight: number; galleryRight: number; buttonWidth: number }[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 1000) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const header = document.querySelector('main header')!.getBoundingClientRect();
+        const gallery = document
+          .querySelector('[data-slot="photo-gallery"]')!
+          .getBoundingClientRect();
+        const button = document
+          .querySelector('[data-slot="action-toolbar"] button')!
+          .getBoundingClientRect();
+        frames.push({
+          headerRight: header.right,
+          galleryRight: gallery.right,
+          buttonWidth: button.width,
+        });
+      }
+      return frames;
+    });
+  const frames = await sampleMotion(page, sample, () => trigger.click());
   const panel = page.getByRole('complementary', { name: '筛选照片' });
   const after = (await toolbar.boundingBox())!;
   const bounds = (await panel.boundingBox())!;

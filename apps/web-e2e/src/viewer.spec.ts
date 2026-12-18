@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
+import { dispatchModifiedKey } from './support/helpers';
 import { date, mockApi, photo } from './support/mock-api';
 
 test.describe('preview zoom', () => {
@@ -416,7 +417,7 @@ test('viewer action shortcuts ignore modified keys, composition and text editing
   await expect(header).toHaveCSS('opacity', '0');
   for (const key of ['i', 'd']) {
     for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'repeat']) {
-      await viewer.dispatchEvent('keydown', { key, [modifier]: true });
+      await dispatchModifiedKey(viewer, key, modifier);
       await expect(header).toHaveAttribute('data-idle', 'true');
     }
   }
@@ -448,6 +449,7 @@ test('viewer controls stay visible for toolbar dialogs and return to the photo',
   await expect(header).toHaveCSS('opacity', '1');
   await page.keyboard.press('Escape');
   await expect(picker).toHaveCount(0);
+  await page.mouse.move(100, 20);
   await viewer.getByRole('button', { name: '返回', exact: true }).click();
   await expect(viewer).toHaveCount(0);
   await expect(page).not.toHaveURL(/photo=/);

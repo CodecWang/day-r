@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { sampleSurfaceMorph } from './support/helpers';
+import { installMotionClock, sampleSurfaceMorph } from './support/helpers';
 import { date, mockApi, newSource, photo, savedSource, version } from './support/mock-api';
 
 function textLeft(locator: Locator) {
@@ -718,6 +718,8 @@ for (const [width, theme, material, reducedMotion] of [
     const content = page.locator('[data-slot="shell-content"]');
     const source = page.locator('[data-slot="shell-surface"]');
     const selectors = {
+      // Directory responses resize the panel during the morph.
+      realtime: true,
       surfaceSelector: '[data-slot="shell-surface"]',
       panelSelector: '[data-shell-panel]',
       contentSelector: '[data-slot="shell-content"]',
@@ -849,6 +851,7 @@ for (const [width, theme, material, reducedMotion] of [
 test('anchors source removal to the shell after scrolling and restores the row trigger', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await mockApi(
     page,
     2,

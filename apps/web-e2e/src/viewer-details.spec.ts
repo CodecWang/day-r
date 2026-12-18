@@ -86,6 +86,8 @@ test('keeps the photo fitted to the preview throughout the details sidebar trans
 test('viewer sidebar motion leaves no thumbnail bleed or photo trails in the gutters', async ({
   page,
 }) => {
+  // Install before Motion captures requestAnimationFrame so the PNG and DOM share a frame.
+  await page.clock.install();
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page, 1, [0.74]);
   await page.route('**/thumbnails?*', (route) => {
@@ -101,7 +103,7 @@ test('viewer sidebar motion leaves no thumbnail bleed or photo trails in the gut
   const image = viewer.locator('[data-viewer-image]');
   await expect(image).toHaveAttribute('data-fitted', 'true');
   await expect(image.locator('img[src*="type=lg"]').locator('..')).toHaveCSS('opacity', '1');
-  await page.clock.install();
+  await expect(image.locator('img')).toHaveCount(1);
   await page.clock.pauseAt(new Date(Date.now() + 1000));
 
   for (const width of [960, 1280]) {
@@ -109,6 +111,17 @@ test('viewer sidebar motion leaves no thumbnail bleed or photo trails in the gut
     await page.keyboard.press('i');
     for (const elapsed of [64, 128, 800]) {
       await page.clock.runFor(elapsed);
+      // Wait for the browser to commit the layout requested by the last virtual frame.
+      await image.evaluate(
+        (element) =>
+          new Promise<void>((resolve) => {
+            const observer = new ResizeObserver(() => {
+              observer.disconnect();
+              resolve();
+            });
+            observer.observe(element);
+          }),
+      );
       const screenshot = await page.screenshot();
       const artifacts = await image.evaluate(async (element, png) => {
         const screenshot = new Image();
