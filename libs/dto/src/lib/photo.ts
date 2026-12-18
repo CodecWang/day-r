@@ -174,6 +174,11 @@ export const thumbnailDtoSchema = z.strictObject({
   version: z.string().regex(/^[a-f0-9]{16}$/),
 });
 
+export const animationDtoSchema = thumbnailDtoSchema.extend({
+  type: z.literal('an'),
+  format: z.enum(['gif', 'webp']),
+});
+
 export const photoDtoSchema = z.strictObject({
   photoId: idSchema,
   ratio: z.number().positive(),
@@ -181,6 +186,7 @@ export const photoDtoSchema = z.strictObject({
   timelineAt: z.iso.datetime(),
   createdAt: z.iso.datetime().optional(),
   thumbnails: z.array(thumbnailDtoSchema),
+  animation: animationDtoSchema.optional(),
 });
 export const photoGroupDtoSchema = z.strictObject({
   title: z.string(),
@@ -222,6 +228,7 @@ export const photoDetailDtoSchema = photoDtoSchema.extend({
 });
 
 export type ThumbnailDto = z.infer<typeof thumbnailDtoSchema>;
+export type AnimationDto = z.infer<typeof animationDtoSchema>;
 export type PhotoFilters = z.infer<typeof photoFiltersSchema>;
 export type PhotoSearchQuery = z.infer<typeof photoSearchQuerySchema>;
 export type PhotoSuggestionsDto = z.infer<typeof photoSuggestionsDtoSchema>;

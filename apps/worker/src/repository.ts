@@ -13,6 +13,22 @@ import {
 } from '@day-r/db';
 import type { IngestionResult, TaskErrorCode } from '@day-r/queue';
 
+export const PREVIEW_VERSION = 3;
+
+// Version 1 already has all static tiers. Only potential animations need another pass.
+export const outdatedPreviews = {
+  OR: [
+    { previewVersion: { lt: 1 } },
+    { previewVersion: 2, Thumbnail: { some: { type: 'an' } } },
+    {
+      previewVersion: 1,
+      PhotoFile: {
+        some: { OR: [{ fileName: { endsWith: '.gif' } }, { fileName: { endsWith: '.webp' } }] },
+      },
+    },
+  ],
+} satisfies Prisma.PhotoWhereInput;
+
 export interface ImageMetadata {
   fileSize: bigint;
   width: number;
@@ -21,6 +37,8 @@ export interface ImageMetadata {
 }
 
 export interface ImportedImage extends ImageMetadata {
+  previewVersion: number;
+  animationLimited?: boolean;
   fingerprint?: Fingerprint;
   photoId: string;
   hash: string;
@@ -264,7 +282,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           libraryId: libraryId(),
           trashedAt: null,
           PhotoFile: { some: files },
-          ...(!force && { previewVersion: { lt: 1 } }),
+          ...(!force && outdatedPreviews),
         },
         orderBy: { id: 'asc' },
         select: {
@@ -284,7 +302,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
         await tx.photo.update({
           where: { libraryId: libraryId(), trashedAt: null, photoId },
           data: {
-            previewVersion: 1,
+            previewVersion: image.previewVersion,
             previewRequestedAt: null,
             blurHash: image.blurHash,
             Thumbnail: { deleteMany: {}, createMany: { data: image.thumbnails } },
@@ -371,6 +389,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
                 hash,
                 filePath: _file,
                 fingerprint: _fingerprint,
+                animationLimited: _animationLimited,
                 exif,
                 thumbnails,
                 ...metadata
@@ -379,8 +398,6 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
                 photoId,
                 hash,
                 ...metadata,
-                previewVersion:
-                  Math.max(metadata.width, metadata.height) <= 320 || thumbnails.length > 1 ? 1 : 0,
                 Exif: { create: exif },
                 Thumbnail: { createMany: { data: thumbnails } },
               });

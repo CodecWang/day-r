@@ -27,15 +27,24 @@ import type { JobContext } from '@day-r/queue';
 
 import { collectImages } from './files.ts';
 import {
+  animationPlan,
   captureTime,
   createImageProcessor,
   hashFile,
   readImageMetadata,
   type WorkerLogger,
 } from './image.ts';
+import { openStill } from './media.ts';
 import { createProcessor } from './processor.ts';
 import { createWorkerRepository, type WorkerRepository } from './repository.ts';
 import { fileStamp } from './scan.ts';
+import { taskErrorCode } from './task-error.ts';
+
+// A 96x64 solid red HEVC still, generated locally with macOS ImageIO.
+const heic = Buffer.from(
+  'AAAAJGZ0eXBoZWljAAAAAG1pZjFNaVBybWlhZk1pSEJoZWljAAABhW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAADnBpdG0AAAAAAAEAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAOVpcHJwAAAAxGlwY28AAAATY29scm5jbHgAAgACAAaAAAAADGNsbGkAywBAAAAAFGlzcGUAAAAAAAAAYAAAAEAAAAAJaXJvdAAAAAAQcGl4aQAAAAADCAgIAAAAcGh2Y0MBA3AAAACwAAAAAAAe8AD8/fj4AAALA6AAAQAXQAEMAf//A3AAAAMAsAAAAwAAAwAecCShAAEAIkIBAQNwAAADALAAAAMAAAMAHqAUIEHBD4h7kWVTcCAgYAiiAAEACUQBwGFyyERTZAAAABlpcG1hAAAAAAAAAAEAAQaBAgMFhoQAAAAeaWxvYwAAAABEAAABAAEAAAABAAABuQAAADAAAAABbWRhdAAAAAAAAABAAAAALCgBr6L6RoF8//3az//25fsv0ApPsW/MZRPkTI++Jff/6ZMj/T5txgg1N1n+',
+  'base64',
+);
 
 describe('image ingestion', () => {
   aroundEach((run) => withLibrary(1, run));
@@ -57,6 +66,7 @@ describe('image ingestion', () => {
     };
   });
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await rm(directory, { recursive: true, force: true });
     vi.clearAllMocks();
   });
@@ -289,6 +299,168 @@ describe('image ingestion', () => {
     expect(repo.invalidatePreviews).not.toHaveBeenCalled();
     expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
     expect(await hashFile(filePath)).toBe(hash);
+  });
+
+  it('reports unavailable FFmpeg for HEIC without affecting regular image imports', async () => {
+    vi.stubEnv('FFMPEG_PATH', join(directory, 'missing-ffmpeg'));
+    const file = join(directory, 'photo.heic');
+    await writeFile(file, heic);
+    const prepare = createImageProcessor(join(directory, 'media'), logger);
+    await expect(prepare(file).catch((error: unknown) => taskErrorCode(error))).resolves.toBe(
+      'heicDecoder',
+    );
+    expect((await prepare(await image())).thumbnails[0].format).toBe('avif');
+  });
+
+  it.skipIf(!process.env['FFMPEG_PATH'])(
+    'uses the same oriented HEIC pixels for posters and face input',
+    async () => {
+      const file = join(directory, 'staged upload');
+      const rotated = Buffer.from(heic);
+      rotated[rotated.indexOf('irot') + 4] = 1;
+      await writeFile(file, rotated);
+      const result = await createImageProcessor(join(directory, 'media'), logger)(file);
+      expect(result).toMatchObject({
+        width: 64,
+        height: 96,
+        thumbnails: [{ width: 64, height: 96, format: 'avif' }],
+      });
+      const raw = await (
+        await openStill(file)
+      )
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      expect(raw.info).toMatchObject({ width: 64, height: 96, channels: 3 });
+      expect(raw.data[0]).toBeGreaterThan(220);
+      expect(await readFile(file)).toEqual(rotated);
+    },
+  );
+
+  it('uses byte size first, checks frame budgets and includes the exact boundaries', () => {
+    const mib = 1024 ** 2;
+    const small = {
+      format: 'gif',
+      width: 800,
+      height: 400,
+      pages: 100,
+      delay: Array(100).fill(100),
+    } as const;
+    expect(animationPlan(small, mib)).toBe('copy');
+    expect(animationPlan(small, mib + 1)).toBe('encode');
+    expect(animationPlan({ ...small, width: 801 }, 100)).toBe('encode');
+    expect(animationPlan({ ...small, pages: 101, delay: Array(101).fill(50) }, 100)).toBe('encode');
+    expect(animationPlan({ ...small, delay: Array(100).fill(101) }, 100)).toBe('encode');
+    expect(animationPlan({ ...small, pages: 300, delay: Array(300).fill(100) }, 50 * mib)).toBe(
+      'encode',
+    );
+    expect(animationPlan(small, 50 * mib + 1)).toBe('limited');
+    expect(animationPlan({ ...small, pages: 301, delay: Array(301).fill(50) }, 100)).toBe(
+      'limited',
+    );
+    expect(animationPlan({ ...small, width: 1000, height: 1001 }, 100)).toBe('limited');
+    expect(animationPlan({ ...small, delay: Array(100).fill(301) }, 100)).toBe('limited');
+  });
+
+  it.each(['gif', 'webp'] as const)(
+    'keeps a static poster and backfills a small animated %s',
+    async (format) => {
+      const media = join(directory, 'media');
+      const pixels = Buffer.alloc(8 * 8 * 3 * 2, 255);
+      pixels.fill(0, 0, pixels.length / 2);
+      const file = join(directory, `motion.${format}`);
+      const frames = sharp(pixels, { raw: { width: 8, height: 16, channels: 3, pageHeight: 8 } });
+      await frames[format]({ delay: [120, 230], loop: 2 }).toFile(file);
+      const prepare = createImageProcessor(media, logger);
+      const basic = await prepare(file, undefined, { basic: true });
+      expect(basic.previewVersion).toBe(0);
+      expect(basic.thumbnails.map((entry) => entry.type)).toEqual(['sm']);
+      const poster = await sharp(
+        join(media, 'thumbnails', basic.thumbnails[0].filePath),
+      ).metadata();
+      expect(poster).toMatchObject({ compression: 'av1', width: 8, height: 8 });
+      expect(poster.pages ?? 1).toBe(1);
+
+      const complete = await prepare(file);
+      const [still, animation] = complete.thumbnails;
+      expect(still).toEqual(basic.thumbnails[0]);
+      expect(animation).toMatchObject({ type: 'an', format, width: 8, height: 8 });
+      expect(await readFile(join(media, 'thumbnails', animation.filePath))).toEqual(
+        await readFile(file),
+      );
+      const decoded = sharp(join(media, 'thumbnails', animation.filePath), { animated: true });
+      expect(await decoded.metadata()).toMatchObject({
+        format,
+        pages: 2,
+        delay: [120, 230],
+        loop: 2,
+      });
+      const raw = await decoded.removeAlpha().raw().toBuffer();
+      expect(raw[0]).toBeLessThan(10);
+      expect(raw[8 * 8 * 3]).toBeGreaterThan(245);
+    },
+  );
+
+  it('encodes wider animated GIFs once as bounded WebP and preserves timing', async () => {
+    const file = join(directory, 'wide.gif');
+    const pixels = Buffer.alloc(1600 * 16 * 3, 255);
+    pixels.fill(0, 0, pixels.length / 2);
+    await sharp(pixels, { raw: { width: 1600, height: 16, channels: 3, pageHeight: 8 } })
+      .gif({ delay: [100, 200], loop: 3 })
+      .toFile(file);
+    const media = join(directory, 'media');
+    const result = await createImageProcessor(media, logger)(file);
+    const animations = result.thumbnails.filter((tier) => tier.type === 'an');
+    expect(animations).toHaveLength(1);
+    expect(animations[0]).toMatchObject({ width: 1280, height: 6, format: 'webp' });
+    expect(await sharp(join(media, 'thumbnails', animations[0].filePath)).metadata()).toMatchObject(
+      {
+        format: 'webp',
+        pages: 2,
+        delay: [100, 200],
+        loop: 3,
+      },
+    );
+  });
+
+  it('publishes only the poster and reports a partial task for overlong animations', async () => {
+    const file = join(directory, 'long.gif');
+    const pixels = Buffer.alloc(8 * 16 * 3, 255);
+    pixels.fill(0, 0, pixels.length / 2);
+    await sharp(pixels, { raw: { width: 8, height: 16, channels: 3, pageHeight: 8 } })
+      .gif({ delay: [20000, 20000] })
+      .toFile(file);
+    const repo = repository();
+    vi.mocked(repo.previewCandidates).mockResolvedValue([
+      { photoId: 'photo001', hash: await hashFile(file), PhotoFile: [{ filePath: file }] },
+    ]);
+    const run = createProcessor(
+      repo,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    );
+    await run(
+      { ...jobScope, taskId: 'task0001', type: 'preview', photoDirs: [directory] },
+      { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
+    );
+    const saved = vi.mocked(repo.savePreviews).mock.calls[0][1];
+    expect(saved.thumbnails.map((tier) => tier.type)).toEqual(['sm']);
+    expect(saved.previewVersion).toBeGreaterThan(1);
+    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', {
+      status: 'partial',
+      errorCode: 'animationLimit',
+      errorItem: 'photo001',
+    });
+  });
+
+  it('does not mark a single-frame GIF for animation maintenance', async () => {
+    const file = join(directory, 'still.gif');
+    await sharp(await image())
+      .gif()
+      .toFile(file);
+    const prepare = createImageProcessor(join(directory, 'media'), logger);
+    expect((await prepare(file, undefined, { basic: true })).previewVersion).toBeGreaterThan(0);
+    expect((await prepare(file)).thumbnails.map((entry) => entry.type)).toEqual(['sm']);
   });
 
   it('publishes only the basic tier on import and fills larger previews separately', async () => {

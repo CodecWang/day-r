@@ -250,6 +250,29 @@ for (const width of [390, 1280]) {
   });
 }
 
+test('reports an animation budget warning separately from cleanup failures', async ({ page }) => {
+  await mockApi(page);
+  const task = {
+    taskId: 'anim0001',
+    type: 'preview',
+    status: 'partial',
+    total: 1,
+    processed: 1,
+    success: 1,
+    failed: 0,
+    skipped: 0,
+    errorCode: 'animationLimit',
+    errorItem: 'photo001',
+    createdAt: date,
+    updatedAt: date,
+  };
+  await page.route('**/api/v1/photos/tasks/anim0001', (route) => route.fulfill({ json: task }));
+  await page.goto('/settings/tasks/anim0001');
+  const alert = page.getByRole('alert').filter({ hasText: '仅生成静态预览' });
+  await expect(alert).toContainText('photo001');
+  await expect(page.getByText(/部分资源未能回收/)).toHaveCount(0);
+});
+
 test('task center discovers server history, expands details and recovers pagination errors', async ({
   page,
 }, testInfo) => {

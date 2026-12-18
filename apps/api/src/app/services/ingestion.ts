@@ -190,15 +190,19 @@ export function createIngestionService(
         typeof type === 'string'
           ? await options.daos.thumbnail.findByPhotoIdAndType(photoId, type)
           : await options.daos.thumbnail.findTrashPreview(photoId, type.trash);
-      if (thumbnail?.format !== 'avif') throw new NotFoundError('Thumbnail');
+      const tier = typeof type === 'string' ? type : type.trash;
+      const format = thumbnail?.format;
+      if (!thumbnail || (tier === 'an' ? format !== 'webp' && format !== 'gif' : format !== 'avif'))
+        throw new NotFoundError('Thumbnail');
       try {
         const root = await realpath(paths.thumbnails);
         const file = await realpath(resolveWithin(root, thumbnail.filePath));
         resolveWithin(root, file);
         const version = previewVersion(thumbnail.filePath);
-        const immutable = /^[a-f0-9]{32}\/(sm|md|lg|xl)-[a-f0-9]{16}\.avif$/.test(
-          thumbnail.filePath,
-        );
+        const immutable =
+          /^[a-f0-9]{32}\/(?:(?:sm|md|lg|xl)-[a-f0-9]{16}\.avif|an-[a-f0-9]{16}\.(?:webp|gif))$/.test(
+            thumbnail.filePath,
+          );
         // Only worker-generated content-addressed names guarantee immutable bytes.
         let tag = `"${version}"`;
         if (!immutable) {
@@ -206,7 +210,7 @@ export function createIngestionService(
           tag = `"${version}-${info.size}-${info.mtimeNs}-${info.ctimeNs}"`;
         }
         const etag = immutable ? tag : `W/${tag}`;
-        const cache = { etag };
+        const cache = { etag, contentType: `image/${format}` };
         if (
           ifNoneMatch?.trim() === '*' ||
           ifNoneMatch?.split(',').some((candidate) => candidate.trim().replace(/^W\//, '') === tag)

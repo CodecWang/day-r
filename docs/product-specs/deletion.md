@@ -31,7 +31,7 @@ selection, but no library edits. Select-all and clear selection stay together
 in the toolbar. Selection replaces empty trash with restore and purge (up to 1,000 photos). Purge and
 empty are owner-only. A selection with missing originals cannot be restored.
 Only editors and owners can read `/photos/:photoId/thumbnails/trash`,
-which uses an existing AVIF preview for a trashed photo with a visible source
+which uses an existing AVIF poster or GIF/WebP animation for a trashed photo with a visible source
 in the current library. Unavailable originals show a placeholder and cannot
 be restored. A preview failure alone must not prevent restoration.
 
