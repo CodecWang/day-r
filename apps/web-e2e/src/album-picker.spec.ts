@@ -402,7 +402,11 @@ for (const [width, theme, material, reducedMotion] of [
       ),
     ).toEqual([]);
     await picker.getByRole('button', { name: '照片 p0000001', exact: true }).click();
-    await expect(picker.getByRole('button', { name: '保存更改', exact: true })).toBeInViewport();
+    const save = picker.getByRole('button', { name: '保存更改', exact: true });
+    await expect(save).toBeEnabled();
+    await expect(save).toBeInViewport();
+    await save.focus();
+    await expect(save).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
@@ -413,7 +417,7 @@ for (const [width, theme, material, reducedMotion] of [
       path: testInfo.outputPath('album-photo-picker.png'),
       animations: 'disabled',
     });
-    await page.keyboard.press('Escape');
+    await save.press('Escape');
     const discard = page.getByRole('dialog', { name: '放弃更改', exact: true });
     await expect(discard).toHaveAttribute('data-morph-origin', 'shell');
     await expect(page.locator('[data-slot="dialog-content"]')).toHaveCount(1);

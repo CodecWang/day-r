@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { dispatchModifiedKey } from './support/helpers';
+import { dispatchModifiedKey, installMotionClock } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
 test('viewer ratings support all five keys, toggling off and details synchronization', async ({
@@ -135,6 +135,7 @@ test('viewer ratings expire after 1.5 seconds without motion or waking the heade
 test('viewer ratings fade quickly in and slowly out before restoring the counter', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await mockApi(page);
   await page.goto('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
@@ -144,6 +145,7 @@ test('viewer ratings fade quickly in and slowly out before restoring the counter
     'lg',
   );
   await viewer.focus();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)));
   const samples = viewer.evaluate(
     (element) =>
       new Promise<{ elapsed: number; opacity: number; visible: boolean; counter: boolean }[]>(
@@ -180,6 +182,7 @@ test('viewer ratings fade quickly in and slowly out before restoring the counter
   );
   await expect(viewer).toHaveAttribute('data-rating-sampling', 'ready');
   await page.keyboard.press('3');
+  await page.clock.runFor(2300);
   const frames = await samples;
   expect(frames.some((frame) => frame.visible && frame.opacity > 0 && frame.opacity < 1)).toBe(
     true,
