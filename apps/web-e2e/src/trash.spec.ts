@@ -622,10 +622,8 @@ test('viewer deletes copies separately and keeps at least one file', async ({ pa
   const path = dialog.getByRole('button', { name: '查看完整路径: photos › one.jpg' });
   await expect(name).toBeVisible();
   await expect(path).toBeVisible();
-  const [firstY, secondY] = await name
-    .or(path)
-    .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().y));
-  expect(firstY).toBeCloseTo(secondY, 0);
+  const [nameBox, pathBox] = await Promise.all([name.boundingBox(), path.boundingBox()]);
+  expect(nameBox!.y).toBeCloseTo(pathBox!.y, 0);
   await expect(dialog).not.toContainText(file.path);
   await path.click();
   await expect(dialog.locator('code')).toHaveText(file.path);

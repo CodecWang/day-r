@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { loadAllPhotoPages, sampleSurfaceMorph } from './support/helpers';
+import {
+  installMotionClock,
+  loadAllPhotoPages,
+  sampleMotion,
+  sampleSurfaceMorph,
+} from './support/helpers';
 import { mockApi } from './support/mock-api';
 
 test('navigation shortcuts and album creation respect typing and dialogs', async ({ page }) => {
@@ -65,11 +70,12 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await expect(layout).toBeEnabled();
   const help = page.getByRole('dialog', { name: '键盘快捷键' });
   const columnCount = () =>
-    help
-      .locator('dt')
-      .evaluateAll(
-        (labels) => new Set(labels.map((label) => label.getBoundingClientRect().left)).size,
-      );
+    help.evaluate(
+      (dialog) =>
+        new Set(
+          Array.from(dialog.querySelectorAll('dt'), (label) => label.getBoundingClientRect().left),
+        ).size,
+    );
   await layout.focus();
   await page.keyboard.press('Shift+?');
   await expect(help.getByText('切换方形布局')).toBeVisible();
@@ -254,7 +260,9 @@ test('sorts from the independent toolbar dialog and selects an entire timeline g
   const indicator = checkbox.locator('[data-slot="group-indicator"]');
   const title = heading.getByText('2026年1月', { exact: true });
   await expect(indicator).toHaveCSS('opacity', '0');
+  await page.keyboard.press('Tab');
   await checkbox.focus();
+  await expect(checkbox).toBeFocused();
   await expect(indicator).toHaveCSS('opacity', '1');
   await page.mouse.move(0, 0);
   await page.getByRole('heading', { name: '照片', exact: true }).click();
@@ -346,6 +354,7 @@ for (const path of ['/photos', '/albums/album001']) {
 test('person filter morph follows the shifted Shell bar on opening and closing', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page, 30);
   await page.goto('/settings/people');
@@ -509,6 +518,7 @@ test('uses matching top-right icon close buttons in photo control panels', async
 test('keeps toolbar panel close buttons anchored throughout opening and scrolling', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await mockApi(page);
   for (const [width, height, reducedMotion] of [
     [1280, 800, 'no-preference'],
@@ -521,29 +531,29 @@ test('keeps toolbar panel close buttons anchored throughout opening and scrollin
     for (const label of ['照片布局', '排序和分组']) {
       const trigger = page.getByRole('button', { name: label, exact: true });
       await expect(page.locator('[data-slot="toolbar-surface"]')).toHaveCSS('transform', 'none');
-      const samples = page.evaluate(async () => {
-        const frames: { right: number; top: number; scale: number; height: number }[] = [];
-        const start = performance.now();
-        while (performance.now() - start < 1000) {
-          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-          const panel = document.querySelector<HTMLElement>('[data-toolbar-panel]');
-          const close = panel
-            ?.closest('[role="dialog"]')
-            ?.querySelector<HTMLElement>('[data-slot="dialog-close"]');
-          if (!panel || !close) continue;
-          const panelBox = panel.getBoundingClientRect();
-          const closeBox = close.getBoundingClientRect();
-          frames.push({
-            right: panelBox.right - closeBox.right,
-            top: closeBox.top - panelBox.top,
-            scale: closeBox.width / close.offsetWidth,
-            height: panelBox.height,
-          });
-        }
-        return frames;
-      });
-      await trigger.click();
-      const frames = await samples;
+      const sample = () =>
+        page.evaluate(async () => {
+          const frames: { right: number; top: number; scale: number; height: number }[] = [];
+          const start = performance.now();
+          while (performance.now() - start < 1000) {
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            const panel = document.querySelector<HTMLElement>('[data-toolbar-panel]');
+            const close = panel
+              ?.closest('[role="dialog"]')
+              ?.querySelector<HTMLElement>('[data-slot="dialog-close"]');
+            if (!panel || !close) continue;
+            const panelBox = panel.getBoundingClientRect();
+            const closeBox = close.getBoundingClientRect();
+            frames.push({
+              right: panelBox.right - closeBox.right,
+              top: closeBox.top - panelBox.top,
+              scale: closeBox.width / close.offsetWidth,
+              height: panelBox.height,
+            });
+          }
+          return frames;
+        });
+      const frames = await sampleMotion(page, sample, () => trigger.click());
       expect(frames.length).toBeGreaterThan(5);
       const resting = frames.at(-1)!;
       if (reducedMotion === 'no-preference') {
@@ -763,6 +773,7 @@ test('keeps shell dialog controls usable in a short viewport', async ({ page }) 
 test('morphs the scrolled top-right toolbar into a panel and back without moving navigation', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await mockApi(page, 60);
   await page.goto('/photos');
   await loadAllPhotoPages(page, 60);
@@ -820,6 +831,7 @@ test('morphs the scrolled top-right toolbar into a panel and back without moving
 });
 
 test('morphs viewer album and delete dialogs from its own action toolbar', async ({ page }) => {
+  await installMotionClock(page);
   await mockApi(page);
   await page.goto('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();

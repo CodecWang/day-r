@@ -1,48 +1,49 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { singleDensityTest } from './support/fixtures';
-import { loadAllPhotoPages } from './support/helpers';
+import { installMotionClock, loadAllPhotoPages, sampleMotion } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
 async function sampleViewer(page: Page, action: () => Promise<unknown>) {
-  const samples = page.evaluate(async () => {
-    const frames: {
-      id: string;
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      clip: string;
-      layers: number;
-    }[] = [];
-    const start = performance.now();
-    while (performance.now() - start < 750) {
-      const layers = document.querySelectorAll('[data-viewer-image]');
-      const layer = layers.item(layers.length - 1);
-      const image = layer?.querySelector('img');
-      if (image) {
-        const bounds = image.getBoundingClientRect();
-        frames.push({
-          id: layer.getAttribute('data-viewer-image') ?? '',
-          x: bounds.x,
-          y: bounds.y,
-          width: bounds.width,
-          height: bounds.height,
-          clip: getComputedStyle(layer).clipPath,
-          layers: layers.length,
-        });
+  const sample = () =>
+    page.evaluate(async () => {
+      const frames: {
+        id: string;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        clip: string;
+        layers: number;
+      }[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 750) {
+        const layers = document.querySelectorAll('[data-viewer-image]');
+        const layer = layers.item(layers.length - 1);
+        const image = layer?.querySelector('img');
+        if (image) {
+          const bounds = image.getBoundingClientRect();
+          frames.push({
+            id: layer.getAttribute('data-viewer-image') ?? '',
+            x: bounds.x,
+            y: bounds.y,
+            width: bounds.width,
+            height: bounds.height,
+            clip: getComputedStyle(layer).clipPath,
+            layers: layers.length,
+          });
+        }
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       }
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    }
-    return frames;
-  });
-  await action();
-  return samples;
+      return frames;
+    });
+  return sampleMotion(page, sample, action);
 }
 
 singleDensityTest(
   'morphs from a decoded thumbnail, upgrades resolution and closes to the current photo',
   async ({ page }, testInfo) => {
+    await installMotionClock(page);
     await mockApi(page, 12, [2, 0.6, 1.5]);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -125,6 +126,7 @@ singleDensityTest(
 test('retains the current image on slow or failed navigation and ignores stale decodes', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await mockApi(page, 6);
   let releaseNext!: () => void;
   let releaseStale!: () => void;
@@ -329,6 +331,7 @@ test('preserves image proportions across all layouts and handles offscreen and r
   page,
 }) => {
   test.setTimeout(60_000);
+  await installMotionClock(page);
   await mockApi(page, 60, [2, 0.6, 1]);
   await page.goto('/photos');
   for (const layout of ['适应', '方形', '等高', '分栏', '瀑布流']) {

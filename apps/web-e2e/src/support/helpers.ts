@@ -55,6 +55,40 @@ export async function expectCenteredIllustration(
     .toBeLessThanOrEqual(12);
 }
 
+export async function dispatchModifiedKey(target: Locator, key: string, modifier: string) {
+  await target.evaluate(
+    (element, init) => {
+      element.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+      );
+    },
+    { key, [modifier]: true },
+  );
+}
+
+export async function installMotionClock(page: Page) {
+  // Native Web Animations don't follow Playwright's clock. Use Motion's RAF driver
+  // only in tests that step through individual frames.
+  await page.addInitScript(() => Reflect.deleteProperty(Element.prototype, 'animate'));
+  await page.clock.install();
+}
+
+export async function sampleMotion<T>(
+  page: Page,
+  sample: () => Promise<T>,
+  action: () => Promise<unknown>,
+) {
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)));
+  try {
+    const result = sample();
+    await action();
+    await page.clock.runFor(1100);
+    return await result;
+  } finally {
+    await page.clock.resume();
+  }
+}
+
 export async function sampleSurfaceMorph(
   page: Page,
   action: () => Promise<unknown>,
@@ -62,58 +96,63 @@ export async function sampleSurfaceMorph(
     surfaceSelector = '[data-slot="toolbar-surface"]',
     panelSelector = '[data-toolbar-panel]',
     contentSelector = '[data-slot="toolbar-content"]',
+    realtime = false,
   } = {},
 ) {
-  const samples = page.evaluate(
-    async ({ surfaceSelector, panelSelector, contentSelector }) => {
-      const frames: {
-        sourceHeight: number;
-        panelHeight: number;
-        panelY: number;
-        panelBottom: number;
-        panelRight: number;
-        panelCenterX: number;
-        textScale: number;
-        sourceOpacity: number;
-        sourceScale: number;
-        closeOutside: boolean;
-        closeScale: number;
-      }[] = [];
-      const start = performance.now();
-      while (performance.now() - start < 1000) {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        const source = document.querySelector(surfaceSelector);
-        const panel = document.querySelector(panelSelector);
-        const heading = panel?.querySelector('h2');
-        const sourceContent = source?.parentElement?.querySelector<HTMLElement>(contentSelector);
-        const close = panel
-          ?.closest('[role="dialog"]')
-          ?.querySelector<HTMLElement>('[data-slot="dialog-close"]');
-        if (source && panel && heading && sourceContent) {
-          const sourceBox = source.getBoundingClientRect();
-          const panelBox = panel.getBoundingClientRect();
-          frames.push({
-            sourceHeight: sourceBox.height,
-            panelHeight: panelBox.height,
-            panelY: panelBox.y,
-            panelBottom: panelBox.bottom,
-            panelRight: panelBox.right,
-            panelCenterX: panelBox.x + panelBox.width / 2,
-            textScale: heading.getBoundingClientRect().height / heading.offsetHeight,
-            sourceOpacity: Number(getComputedStyle(sourceContent).opacity),
-            sourceScale: sourceContent.getBoundingClientRect().height / sourceContent.offsetHeight,
-            closeOutside:
-              !!close &&
-              Number(getComputedStyle(close.parentElement!).opacity) > 0.1 &&
-              close.getBoundingClientRect().top < panelBox.top - 1,
-            closeScale: close ? close.getBoundingClientRect().width / close.offsetWidth : 1,
-          });
+  const sample = () =>
+    page.evaluate(
+      async ({ surfaceSelector, panelSelector, contentSelector }) => {
+        const frames: {
+          sourceHeight: number;
+          panelHeight: number;
+          panelY: number;
+          panelBottom: number;
+          panelRight: number;
+          panelCenterX: number;
+          textScale: number;
+          sourceOpacity: number;
+          sourceScale: number;
+          closeOutside: boolean;
+          closeScale: number;
+        }[] = [];
+        const start = performance.now();
+        while (performance.now() - start < 1000) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          const source = document.querySelector(surfaceSelector);
+          const panel = document.querySelector(panelSelector);
+          const heading = panel?.querySelector('h2');
+          const sourceContent = source?.parentElement?.querySelector<HTMLElement>(contentSelector);
+          const close = panel
+            ?.closest('[role="dialog"]')
+            ?.querySelector<HTMLElement>('[data-slot="dialog-close"]');
+          if (source && panel && heading && sourceContent) {
+            const sourceBox = source.getBoundingClientRect();
+            const panelBox = panel.getBoundingClientRect();
+            frames.push({
+              sourceHeight: sourceBox.height,
+              panelHeight: panelBox.height,
+              panelY: panelBox.y,
+              panelBottom: panelBox.bottom,
+              panelRight: panelBox.right,
+              panelCenterX: panelBox.x + panelBox.width / 2,
+              textScale: heading.getBoundingClientRect().height / heading.offsetHeight,
+              sourceOpacity: Number(getComputedStyle(sourceContent).opacity),
+              sourceScale:
+                sourceContent.getBoundingClientRect().height / sourceContent.offsetHeight,
+              closeOutside:
+                !!close &&
+                Number(getComputedStyle(close.parentElement!).opacity) > 0.1 &&
+                close.getBoundingClientRect().top < panelBox.top - 1,
+              closeScale: close ? close.getBoundingClientRect().width / close.offsetWidth : 1,
+            });
+          }
         }
-      }
-      return frames;
-    },
-    { surfaceSelector, panelSelector, contentSelector },
-  );
+        return frames;
+      },
+      { surfaceSelector, panelSelector, contentSelector },
+    );
+  if (!realtime) return sampleMotion(page, sample, action);
+  const result = sample();
   await action();
-  return samples;
+  return result;
 }

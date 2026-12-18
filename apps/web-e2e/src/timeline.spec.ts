@@ -286,7 +286,9 @@ test('photo timeline keeps the visible photo anchored when loading earlier pages
       }, before),
     )
     .toBeLessThan(2);
-  await page.mouse.wheel(0, 3000);
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }),
+  );
   await expect(page.locator('[data-photo-id="p0000060"]')).toBeInViewport();
   await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
   await expect(rail).toHaveCSS('opacity', '0');

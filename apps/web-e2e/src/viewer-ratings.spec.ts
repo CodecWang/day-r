@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { dispatchModifiedKey } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
 test('viewer ratings support all five keys, toggling off and details synchronization', async ({
@@ -90,7 +91,7 @@ test('viewer ratings expire after 1.5 seconds without motion or waking the heade
   await expect(header).toHaveCSS('opacity', '0');
   await expect(counter).toHaveCSS('opacity', '0');
   for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'repeat']) {
-    await viewer.dispatchEvent('keydown', { key: '3', [modifier]: true });
+    await dispatchModifiedKey(viewer, '3', modifier);
     await expect(feedback).toHaveCount(0);
   }
   await page.keyboard.press('3');
