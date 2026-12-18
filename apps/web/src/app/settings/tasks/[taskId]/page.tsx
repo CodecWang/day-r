@@ -46,7 +46,7 @@ export default function TaskDetailPage() {
             {t('taskDetails')}
           </h2>
         </div>
-        <div className="group flex items-center gap-1 self-start text-muted-foreground sm:ml-11">
+        <div className="group -ml-2 flex items-center gap-1 self-start rounded-full py-1 pr-1 pl-2 text-muted-foreground transition-colors duration-200 ease-out focus-within:bg-accent focus-within:text-accent-foreground hover:bg-accent hover:text-accent-foreground motion-reduce:transition-none sm:ml-9 dark:focus-within:bg-accent/50 dark:hover:bg-accent/50">
           <code className="text-sm break-all select-all">{taskId}</code>
           <IconButton
             size="icon-xs"

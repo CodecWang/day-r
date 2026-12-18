@@ -363,6 +363,39 @@ test('task center discovers server history, expands details and recovers paginat
   await expect(page.getByRole('link', { name: /索引照片 · scan0000/ })).toBeVisible();
 });
 
+test('preview limits explain partial results on the task card and detail page', async ({
+  page,
+}) => {
+  await mockApi(page);
+  const preview = {
+    taskId: 'warn0001',
+    type: 'preview',
+    status: 'partial',
+    errorCode: 'animationLimit',
+    errorItem: 'photo001',
+    total: 1,
+    processed: 1,
+    success: 1,
+    failed: 0,
+    skipped: 0,
+    createdAt: date,
+    updatedAt: date,
+  };
+  await page.route('**/api/v1/photos/tasks?**', (route) => {
+    if (new URL(route.request().url()).searchParams.get('type') !== 'preview')
+      return route.fallback();
+    return route.fulfill({ json: { total: 1, skip: 0, take: 20, tasks: [preview] } });
+  });
+  await page.route('**/api/v1/photos/tasks/warn0001', (route) => route.fulfill({ json: preview }));
+  await page.goto('/settings/tasks');
+  const card = page.locator('[data-task-type="preview"]');
+  const warning = '部分动图超出预览限制，仅生成静态预览。';
+  await expect(card.getByText(warning, { exact: true })).toBeVisible();
+  await card.getByRole('link', { name: /warn0001/ }).click();
+  const details = page.getByRole('region', { name: '任务详情' });
+  await expect(details.getByRole('alert')).toHaveText(warning);
+});
+
 test('task activity failure stays discoverable and retries without reporting idle', async ({
   page,
 }) => {
@@ -687,14 +720,20 @@ test('task results retain simultaneous failures and fast completions until viewe
     });
   });
   const copy = page.getByRole('button', { name: '复制任务 ID' });
+  const taskId = page.locator('code').filter({ hasText: 'fail0001' });
+  const copyGroup = taskId.locator('..');
   await page.mouse.move(0, 0);
   await expect(copy).toHaveCSS('opacity', '0');
+  const idleBackground = await copyGroup.evaluate((node) => getComputedStyle(node).backgroundColor);
   await copy.focus();
   await expect(copy).toHaveCSS('opacity', '1');
+  await expect(copyGroup).not.toHaveCSS('background-color', idleBackground);
   await copy.blur();
   await expect(copy).toHaveCSS('opacity', '0');
-  await page.locator('code').filter({ hasText: 'fail0001' }).hover();
+  await expect(copyGroup).toHaveCSS('background-color', idleBackground);
+  await taskId.hover();
   await expect(copy).toHaveCSS('opacity', '1');
+  await expect(copyGroup).not.toHaveCSS('background-color', idleBackground);
   await copy.click();
   await expect(page.getByText('已复制任务 ID', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toBe('fail0001');

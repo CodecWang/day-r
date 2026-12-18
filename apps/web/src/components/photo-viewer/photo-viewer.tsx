@@ -718,8 +718,7 @@ export function PhotoViewer({
                         />
                         <ConfirmDialog
                           triggerProps={deleteShortcut}
-                          label={t('delete')}
-                          confirmLabel={t('trash.move')}
+                          label={t('trash.move')}
                           description={t('deletePhotosHint')}
                           action={moveToTrash}
                           onDone={() => setTrashed(trashedRef.current)}

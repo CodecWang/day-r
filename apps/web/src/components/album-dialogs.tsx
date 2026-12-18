@@ -293,7 +293,6 @@ function AlbumTitleForm({
 
 export function ConfirmDialog({
   label,
-  confirmLabel = label,
   description,
   details,
   action,
@@ -310,7 +309,6 @@ export function ConfirmDialog({
   triggerProps,
 }: {
   label: string;
-  confirmLabel?: string;
   description: React.ReactNode;
   details?: React.ReactNode;
   action: () => Promise<unknown>;
@@ -408,7 +406,7 @@ export function ConfirmDialog({
             busy={mutation.isPending}
             onClick={() => mutation.mutate(undefined)}
           >
-            {confirmLabel}
+            {label}
           </ActionButton>
         </div>
       </DialogContent>

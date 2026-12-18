@@ -30,6 +30,10 @@ items, photo hit areas, and specialized selection controls retain their roles.
 Inputs, cards, menus, and dialogs are not covered by the pill-button rule.
 An expanded toolbar panel is a dialog surface, not a pill-shaped action bar.
 
+In morphing dialogs, reserve 4px inside the scrolling body for the 3px
+keyboard focus ring. Offset that padding with negative margins so the panel's
+content alignment and resting dimensions stay unchanged.
+
 Reserve the resting Shell bar's height and bottom offset in `main` so the
 last controls can scroll above it. Photo galleries keep only device safe-area
 padding, including galleries in albums, search, tags and people. Illustrated
@@ -288,8 +292,8 @@ for document scrolling with manually calculated toolbar transforms.
   or its toolbar dialog is expanded. Initially focus the viewer itself so
   autofocus does not pin the header. Hidden controls remain keyboard reachable
   and reveal on focus.
-- In the viewer, `I` toggles photo details and `D` opens the existing delete
-  confirmation, never deleting immediately. These actions wake the header and
+- In the viewer, `I` toggles photo details and `D` opens the “Move to trash”
+  confirmation, matching the gallery action. These actions wake the header and
   restart its idle timer. Ignore shortcuts while editing text, composing input,
   holding a modifier, repeating a held key, or waiting for the requested photo
   to become the displayed photo. Nested dialogs retain their own keyboard scope.
@@ -798,8 +802,9 @@ Keep the ungrouped grid free of year controls.
   and error information. Keep the task-center category selected on detail routes;
   the detail page's back link returns to the task center. Place its icon
   beside the detail title on desktop and in the settings header on mobile.
-  Reveal the small task ID copy action on hover or keyboard focus; keep it
-  visible on touchscreens.
+  Highlight the task ID and copy action together on hover or keyboard focus,
+  using the same rounded background as photo group headings. Reveal the copy
+  action in both states and keep it visible on touchscreens.
 - Show active task count in a separate material pill to the right of Shell
   navigation. Both share a responsive dock, not a navigation surface. The task
   pill itself morphs upward into a modal; navigation is not its visual origin.

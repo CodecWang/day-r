@@ -23,6 +23,7 @@ const taskErrorSchema = z.enum([
   'image',
   'metadata',
   'preview',
+  'animationLimit',
   'faces',
   'faceEngine',
   'pathLength',

@@ -10,6 +10,10 @@ The administrator's **Allow deleting files from disk** checkbox in More defaults
 independent of uploads and mount permissions. Changing it invalidates
 previously confirmed source versions. It does not itself delete anything.
 
+The scan timestamp records a successful reconciliation, not the last attempt.
+A partial scan can import photos without advancing that timestamp. If it is
+absent, show “No successful scan yet” rather than “Never scanned”.
+
 ## Storage locations and names
 
 - A **storage location** (存储位置) is a deployment-allowed root. A **content
