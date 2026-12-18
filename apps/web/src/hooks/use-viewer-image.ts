@@ -11,9 +11,9 @@ export type DecodedPhoto = {
   image: HTMLImageElement;
 };
 
-export function viewerImageOptions(id: string, thumbnail: ThumbnailDto | undefined) {
+export function viewerImageOptions(id: string, thumbnail: ThumbnailDto | undefined, trash = false) {
   return queryOptions({
-    queryKey: ['viewer-image', id, thumbnail?.type, thumbnail?.version],
+    queryKey: ['viewer-image', id, thumbnail?.type, thumbnail?.version, trash],
     staleTime: Infinity,
     gcTime: 30_000,
     retry: false,
@@ -24,7 +24,7 @@ export function viewerImageOptions(id: string, thumbnail: ThumbnailDto | undefin
       const abort = () => image.removeAttribute('src');
       signal.addEventListener('abort', abort, { once: true });
       try {
-        image.src = thumbnailUrl(id, thumbnail);
+        image.src = thumbnailUrl(id, thumbnail, trash);
         await image.decode();
         signal.throwIfAborted();
         return {

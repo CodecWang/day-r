@@ -16,6 +16,7 @@ export function PhotoImage({
   id,
   hash,
   large = false,
+  trash = false,
   className,
   fit,
   thumbnails,
@@ -23,6 +24,7 @@ export function PhotoImage({
   id: string;
   hash?: string;
   large?: boolean;
+  trash?: boolean;
   className?: string;
   fit?: 'cover' | 'contain';
   thumbnails: ThumbnailDto[];
@@ -33,7 +35,7 @@ export function PhotoImage({
   const bounds = usePreviewBounds(container);
   const imageFit = fit ?? (large ? 'contain' : 'cover');
   const { candidate, commit } = usePreviewCandidate(id, thumbnails, bounds, imageFit);
-  const src = candidate ? thumbnailUrl(id, candidate) : undefined;
+  const src = candidate ? thumbnailUrl(id, candidate, trash) : undefined;
   const [visible, setVisible] = useState(large);
   const [decoded, setDecoded] = useState<{ id: string; src: string }>();
   const [paintedId, setPaintedId] = useState<string>();

@@ -141,8 +141,9 @@ export function PhotoViewer({
   onDisplayChange: (id: string | null) => void;
   offsets?: ReadonlyMap<string, number>;
   total: number | undefined;
-  pagination: PaginationQuery;
+  pagination?: PaginationQuery;
   selection?: {
+    trash?: boolean;
     selectedIds: ReadonlySet<string>;
     onSelect: (photo: PhotoDto) => void;
     trigger: HTMLButtonElement;
@@ -152,9 +153,11 @@ export function PhotoViewer({
   const format = useFormatter();
   const { user } = useSession();
   const canEdit = !selection && user.role !== 'VIEWER';
-  const { hasNextPage, isFetchingNextPage } = pagination;
-  const nextPageError = pagination.isFetchNextPageError ? pagination.error : null;
-  const onLoadNextPage = () => void pagination.fetchNextPage({ cancelRefetch: false });
+  const trash = !!selection?.trash;
+  const hasNextPage = pagination?.hasNextPage ?? false;
+  const isFetchingNextPage = pagination?.isFetchingNextPage ?? false;
+  const nextPageError = pagination?.isFetchNextPageError ? pagination.error : null;
+  const onLoadNextPage = () => void pagination?.fetchNextPage({ cancelRefetch: false });
   const material = useAppStore((state) => state.material);
   const setViewerActive = useAppStore((state) => state.setViewerActive);
   useLayoutEffect(() => {
@@ -235,9 +238,9 @@ export function PhotoViewer({
   const viewport = usePreviewBounds(stage);
   const listedPhoto = photos.find((photo) => photo.photoId === id);
   const metadataQuery = useQuery({
-    queryKey: ['photo', id],
+    queryKey: [trash ? 'trash-photo' : 'photo', id],
     queryFn: ({ signal }) => api.photo(id, signal),
-    enabled: () => present && !listedPhoto && trashedRef.current?.id !== id,
+    enabled: () => !trash && present && !listedPhoto && trashedRef.current?.id !== id,
   });
   const metadata = listedPhoto ?? metadataQuery.data;
   const { candidate, commit } = usePreviewCandidate(
@@ -247,7 +250,7 @@ export function PhotoViewer({
     zoomed ? 'largest' : 'contain',
   );
   const imageQuery = useQuery({
-    ...viewerImageOptions(id, candidate),
+    ...viewerImageOptions(id, candidate, trash),
     enabled: () =>
       present &&
       trashedRef.current?.id !== id &&
@@ -259,9 +262,9 @@ export function PhotoViewer({
     if (imageQuery.data) commit();
   }, [imageQuery.data, commit]);
   const query = useQuery({
-    queryKey: ['photo', displayedId],
+    queryKey: [trash ? 'trash-photo' : 'photo', displayedId],
     queryFn: ({ signal }) => api.photo(displayedId, signal),
-    enabled: () => present && trashedRef.current?.id !== displayedId,
+    enabled: () => !trash && present && trashedRef.current?.id !== displayedId,
   });
   const photoOffset = offsets ? offsets.get(displayedId) : ids.indexOf(displayedId);
   const requestedIndex = ids.indexOf(id);
@@ -271,7 +274,7 @@ export function PhotoViewer({
   const loading =
     present &&
     ((canLoadNext && isFetchingNextPage) ||
-      (query.isPending && !showDetails) ||
+      (!trash && query.isPending && !showDetails) ||
       (imageQuery.isPending && !metadataQuery.isError));
   const actionsDisabled = !present || displayedId !== id || (!frame && loading);
   const checked = selection?.selectedIds.has(displayedId);
@@ -437,16 +440,18 @@ export function PhotoViewer({
           viewerImageOptions(
             neighbor,
             selectPreview(neighborPhoto.thumbnails, viewport, 'contain'),
+            trash,
           ),
         );
       }
+      if (trash) continue;
       void client.prefetchQuery({
         queryKey: ['photo', neighbor],
         queryFn: ({ signal }) => api.photo(neighbor, signal),
         staleTime: 30_000,
       });
     }
-  }, [id, previous, next, frame?.id, present, client, photos, viewport]);
+  }, [id, previous, next, frame?.id, present, client, photos, viewport, trash]);
 
   const photo = query.data;
   // Fullscreen the portal root so nested dialogs stay visible and unmount releases fullscreen.
@@ -724,18 +729,20 @@ export function PhotoViewer({
                         />
                       </>
                     )}
-                    <IconButton
-                      ref={detailsTriggerRef}
-                      {...detailsShortcut}
-                      label={t(showDetails ? 'hideDetails' : 'details')}
-                      variant={showDetails ? 'secondary' : 'ghost'}
-                      aria-pressed={showDetails}
-                      aria-expanded={showDetails}
-                      aria-controls={showDetails ? detailsId : undefined}
-                      onClick={() => setShowDetails((value) => !value)}
-                    >
-                      <Info />
-                    </IconButton>
+                    {!trash && (
+                      <IconButton
+                        ref={detailsTriggerRef}
+                        {...detailsShortcut}
+                        label={t(showDetails ? 'hideDetails' : 'details')}
+                        variant={showDetails ? 'secondary' : 'ghost'}
+                        aria-pressed={showDetails}
+                        aria-expanded={showDetails}
+                        aria-controls={showDetails ? detailsId : undefined}
+                        onClick={() => setShowDetails((value) => !value)}
+                      >
+                        <Info />
+                      </IconButton>
+                    )}
                   </ActionToolbar>
                 </header>
               </m.div>
@@ -903,7 +910,7 @@ export function PhotoViewer({
                       <Suspense fallback={null}>
                         <DeletionDialog
                           key={`copies-${photo.photoId}`}
-                          photoId={photo.photoId}
+                          photoIds={[photo.photoId]}
                           disabled={actionsDisabled}
                           copies
                         />

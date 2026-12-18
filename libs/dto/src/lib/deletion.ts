@@ -14,6 +14,7 @@ export const trashListSchema = z.strictObject({
       fileName: z.string(),
       trashedAt: z.iso.datetime(),
       available: z.boolean(),
+      photo: photoDtoSchema,
     }),
   ),
 });

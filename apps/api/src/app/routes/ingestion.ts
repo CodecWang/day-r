@@ -212,6 +212,25 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
   );
 
   api.get(
+    '/:photoId/thumbnails/trash',
+    {
+      onRequest: async (_, reply) => {
+        reply.header('Cache-Control', 'no-store');
+      },
+      schema: {
+        params: photoParamsSchema,
+        querystring: thumbnailQuerySchema,
+        response: { 200: z.instanceof(Readable), ...errorResponses },
+      },
+    },
+    async (request, reply) => {
+      const preview = await service.thumbnail(request.params.photoId, { trash: request.query.type });
+      if (!('stream' in preview)) throw new Error('Expected a trash preview stream');
+      return reply.type('image/avif').send(preview.stream);
+    },
+  );
+
+  api.get(
     '/:photoId/thumbnails',
     {
       onRequest: async (_, reply) => {

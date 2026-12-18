@@ -358,6 +358,10 @@ export function createDeletionService(db: PrismaClient, library: Library) {
         select: {
           photoId: true,
           trashedAt: true,
+          blurHash: true,
+          ratio: true,
+          timelineAt: true,
+          Thumbnail: true,
           PhotoFile: {
             where: { ...(await visibleFiles(db)), missingSince: null },
             select: { fileName: true },
@@ -367,11 +371,12 @@ export function createDeletionService(db: PrismaClient, library: Library) {
         },
       });
       return {
-        items: rows.map(({ photoId, trashedAt, PhotoFile }) => ({
-          photoId,
-          trashedAt: trashedAt!.toISOString(),
-          fileName: PhotoFile[0]?.fileName || photoId,
-          available: PhotoFile.length > 0,
+        items: rows.map((row) => ({
+          photoId: row.photoId,
+          trashedAt: row.trashedAt!.toISOString(),
+          fileName: row.PhotoFile[0]?.fileName || row.photoId,
+          available: row.PhotoFile.length > 0,
+          photo: photoPreview(row.PhotoFile.length ? row : { ...row, blurHash: '', Thumbnail: [] }),
         })),
       };
     },

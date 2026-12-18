@@ -568,6 +568,9 @@ describe('API', () => {
               .mockResolvedValue(task),
           },
           thumbnail: {
+            findTrashPreview: vi
+              .fn<IngestionOptions['daos']['thumbnail']['findTrashPreview']>()
+              .mockResolvedValue(null),
             findByPhotoIdAndType: vi
               .fn<IngestionOptions['daos']['thumbnail']['findByPhotoIdAndType']>()
               .mockResolvedValue(null),
@@ -1034,6 +1037,15 @@ describe('API', () => {
     it('does not expose scan tasks through the upload status endpoint', async () => {
       const response = await server.inject('/api/v1/photos/upload/task0001');
       expect(response.statusCode).toBe(404);
+    });
+
+    it('only looks up trash previews on the dedicated route', async () => {
+      const response = await server.inject('/api/v1/photos/photo001/thumbnails/trash');
+      expect(response.statusCode).toBe(404);
+      expect(options.daos.thumbnail.findTrashPreview).toHaveBeenCalledWith('photo001', 'md');
+      await server.inject('/api/v1/photos/photo001/thumbnails/trash?type=lg');
+      expect(options.daos.thumbnail.findTrashPreview).toHaveBeenLastCalledWith('photo001', 'lg');
+      expect(options.daos.thumbnail.findByPhotoIdAndType).not.toHaveBeenCalled();
     });
 
     it('rejects thumbnail paths outside shared storage', async () => {
