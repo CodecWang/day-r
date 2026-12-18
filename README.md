@@ -1,207 +1,174 @@
 # DayR
 
-[Product specifications](docs/product-specs/README.md) ·
-[Offline people recognition](docs/product-specs/people.md)
+English · [简体中文](README.cn.md)
 
-Use Node.js 26 or newer. The photo worker uses the native Temporal API.
+DayR is a self-hosted photo library. Browse your existing folders by date, organize albums, rate photos and optionally [recognize people offline](docs/product-specs/people.md). Scanning leaves originals in place. **DayR is not a backup**: keep independent copies of your originals and database.
 
-For a new installation, [initialize an empty MySQL 8.4 database](libs/db/README.md#initializing-a-new-database)
-with [schema.sql](libs/db/prisma/schema.sql), then generate Prisma Client.
-The [library foundation](docs/product-specs/libraries.md) requires a fresh
-database. Do not import the snapshot over an existing installation. No
-in-place upgrade from the single-user schema is included. For a Phase 1
-library, use the [additive authentication upgrade](libs/db/README.md#phase-2-upgrade).
+| I want to… | Start here |
+| --- | --- |
+| Run DayR on a computer or NAS | [Docker Compose](#docker-compose) |
+| Contribute or test changes | [Developer setup](#developer-setup) · [Development and CI](docs/development.md) |
+| Use my own MySQL, Redis and process manager | [Run without Docker](#run-without-docker) |
+| Manage an installation | [First sign-in](#first-sign-in) · [Account recovery](#password-changes-and-administrator-recovery) · [Operations](#operations) |
 
-## API and shared DTOs
+Only Web faces the browser. It proxies `/api/v1` to the API. The API and background worker share MySQL, Redis and the same storage paths. The worker handles scans, previews and uploads without exposing a port.
 
-- [Fastify API](apps/api/README.md): photo, album, and content source endpoints.
-- [Zod DTO library](libs/dto/README.md): shared request and response contracts.
-- [Photo worker](apps/worker/README.md): BullMQ/Redis scanning and upload ingestion.
-- [Shared queue library](libs/queue/README.md): validated jobs and connection factories.
-- [Web app](apps/web/README.md): photo library, albums, upload/scan progress,
-  bilingual settings, and themes.
-- [Deployment storage](docs/storage.md): shared absolute paths, container mounts,
-  bounded directory browsing, and application content sources.
+## Docker Compose
 
-Copy [`.env.example`](.env.example) to `.env` in the workspace root and replace
-the placeholder database credentials and media path. Nx automatically loads
-this file for both API and worker; `.env` is ignored by Git.
-Configure `DATABASE_URL`, `APP_DATA_ROOT`, `STORAGE_DIRS`, and `REDIS_URL` for
-your existing Redis instance (default `redis://127.0.0.1:6379`). Then run
-`pnpm exec nx serve api` (port 1225) and `pnpm exec nx serve worker` in separate
-terminals. The queue prefix is fixed to `day-r`.
-Both backend processes use the same storage paths. Select content sources
-after startup in [Content sources](docs/product-specs/content-sources.md); they must remain inside deployment
-storage roots. In container deployments, configured paths must match container
-mount targets; see the deployment storage guide above.
-`APP_DATA_ROOT` holds thumbnails, optional local models and temporary upload staging, not photo
-originals. Uploads require an explicit `targetDir` inside an enabled
-content source; the destination must be writable and not ignored.
+**No clone, Node.js installation or local build required.** Install Docker Desktop or Docker Engine with Compose v2.20 or newer. The commands use Bash, curl and OpenSSL (on Windows, use WSL). Compose pulls DayR, MySQL and Redis.
 
-Web defaults to port `1224`, and API defaults to `1225`. Set independent
-`WEB_PORT` and `API_PORT` values in the root `.env` or deployment environment
-to override them, then restart the services. Run Web with
-`pnpm exec nx dev web`, or build and use `pnpm exec nx start web`
-for production. Worker does not expose a listening port.
-The Web API proxy follows `API_PORT` at runtime without rebuilding Web.
-For an API on another host/container, set server-only `API_ORIGIN` explicitly.
-Only Web needs to be exposed to browsers; keep API, MySQL and Redis on a
-trusted/private network.
+Choose a published `vMAJOR.MINOR.PATCH` tag from [GHCR](https://github.com/CodecWang/day-r/pkgs/container/day-r) for Linux amd64 or arm64. Until the first public image is available, use the [local build instructions](docs/development.md#build-a-local-image). Run the following in one terminal:
+
+```sh
+mkdir dayr && cd dayr
+read -r -p 'DayR version (include v): ' version
+curl -fL "https://raw.githubusercontent.com/CodecWang/day-r/$version/compose.yaml" -o compose.yaml
+```
+
+### 1. Choose your photos and generate passwords
+
+For a fresh install only, change the first line to an **existing directory on the Docker host**, not an entire disk. This creates two independent passwords and refuses to overwrite an existing `.env`.
+
+```sh
+photos='/absolute/path/to/photos'
+(
+  set -euC
+  umask 077
+  test -d "$photos" || { echo "Directory not found: $photos"; exit 1; }
+  db=$(openssl rand -hex 32)
+  root=$(openssl rand -hex 32)
+  printf "DAYR_IMAGE=ghcr.io/codecwang/day-r:%s\nPHOTOS_DIR='%s'\nMYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\n" \
+    "${version:?Select a version first}" "$photos" "$db" "$root" > .env
+)
+```
+
+Alternatively, create `.env` manually with `DAYR_IMAGE` (full image name and tag), `PHOTOS_DIR`, `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD`. Use separate random 64-character hex passwords. Keep this file private. [`.env.example`](.env.example) is for source installations, not Compose.
+
+| Optional setting | Default | Purpose |
+| --- | --- | --- |
+| `DATA_DIR` | `./data` | Host data directory relative to `compose.yaml`, or an absolute path such as `/volume1/docker/dayr/data`. Keep it separate from `PHOTOS_DIR`. |
+| `PHOTOS_READ_ONLY` | `true` | For uploads, set `false` and grant UID/GID 1000 write access to the destination. Disk deletion requires a separate opt-in per source. |
+| `WEB_PORT` | `1224` | Host port, bound only to `127.0.0.1`. |
+| `LIBRARY_TIME_ZONE` | `Asia/Shanghai` | Set the library's IANA time zone. |
+| `BETTER_AUTH_URL` | Unset | For remote access, use the exact public HTTPS origin, e.g. `https://photos.example.org`. |
+
+### 2. Start DayR
+
+```sh
+docker compose config --quiet
+docker compose pull
+docker compose up -d --wait
+docker compose ps
+docker compose exec api node apps/api/dist/setup.js
+```
+
+Use the code from the last command at [http://localhost:1224](http://localhost:1224) for [first sign-in](#first-sign-in). On a NAS, `localhost` means the NAS itself. Configure [HTTPS](#remote-access) before signing in remotely.
+
+The one-shot `schema` service prepares the application directory, copies the [database snapshot](libs/db/prisma/schema.sql) from the image and exits with status 0. MySQL imports it **only on an empty database directory**. After editing `.env`, run `docker compose up -d --wait` to apply changes. A restart alone won't reload settings, and changing password variables won't rotate existing database passwords.
+
+| Data | Container path | Persistent location |
+| --- | --- | --- |
+| Originals and completed uploads | `/photos` | Host `PHOTOS_DIR` |
+| Previews, models, staged uploads and signing key | `/data` | `DATA_DIR/appdata` |
+| Accounts, libraries, albums and ratings | `/var/lib/mysql` | `DATA_DIR/mysql` |
+| Queued jobs | Redis `/data` | `DATA_DIR/redis` with AOF |
+
+Docker creates these subdirectories on first start. Use a dedicated local filesystem that supports Linux ownership and permissions. If you pre-create `appdata`, grant UID/GID 1000 write access. The only named volume, `mysql-init`, holds a disposable SQL snapshot, not your database.
+
+**Upgrading from named volumes?** Stop and [migrate the existing data](docs/storage.md#moving-compose-data) before switching. An empty `DATA_DIR` starts a fresh installation.
+
+For multiple folders, update both `x-backend.volumes` and `x-env.STORAGE_DIRS` in [Compose](compose.yaml). Use absolute container paths and keep existing paths stable. See [storage and migration](docs/storage.md).
 
 ## First sign-in
 
-Run `pnpm auth:setup` locally from the repository root against the configured
-database. Enter the single-use code in Web within 15 minutes and choose a
-username and password. Running the command again replaces an unused code;
-it cannot reset a claimed account. No email or public registration is needed.
+1. If you don't already have a setup code, run `docker compose exec api node apps/api/dist/setup.js` on the server, or `pnpm auth:setup` from a source checkout.
+2. Enter the code within **15 minutes** and choose an administrator username and password (12–128 characters). A new code invalidates any unused one. Keep it private. There's no public registration or email requirement.
+3. Add a [content source](docs/product-specs/content-sources.md). In Docker select `/photos` or a subfolder, not the host path. Mounting alone does not index photos. Check task progress and confirm a preview appears.
+4. Optional: install [local recognition models](docs/product-specs/people.md). See [worker processing behavior](apps/worker/README.md#processing-behavior) for image format limitations.
 
-For non-local deployment set `BETTER_AUTH_URL` to the exact public HTTPS
-origin of Web, not the internal API URL. Keep the signing key private and
-persistent; see [authentication settings](apps/api/README.md#authentication).
+## Developer setup
+
+Use Node.js 26 (native Temporal), the [pinned pnpm version](package.json), MySQL 8.4 server and client, and a dedicated Redis instance (recommended: Redis 8 with `noeviction`).
+
+```sh
+git clone https://github.com/CodecWang/day-r.git
+cd day-r
+npm install -g pnpm@12.25.1
+pnpm install --frozen-lockfile
+test -e .env || cp .env.example .env
+```
+
+1. Create an empty `dayr` database, grant the `dayr` user access and start Redis. Never share production data or queues with development. The queue prefix is fixed to `day-r`.
+2. Edit `.env`: set `DATABASE_URL`, `REDIS_URL` and `LIBRARY_TIME_ZONE`. Create a writable `APP_DATA_ROOT` separate from the photo directories. Set `STORAGE_DIRS` to e.g. `'[{"path":"/srv/photos"}]'`. API and worker must see identical absolute paths.
+3. Run the first command below **only for a new, empty database**. The MySQL client doesn't read `DATABASE_URL`; match its host, port, user and database. Generating Prisma Client does not create tables.
+
+```sh
+mysql -h 127.0.0.1 -P 3306 -u dayr -p dayr < libs/db/prisma/schema.sql
+pnpm --filter @day-r/db exec prisma generate
+pnpm nx build db
+pnpm auth:setup
+```
+
+Run each command in a separate terminal from the repository root. Nx loads `.env`; shell variables take precedence.
+
+```sh
+pnpm nx serve api     # http://127.0.0.1:1225/health
+pnpm nx serve worker  # background jobs
+pnpm nx dev web       # http://localhost:1224
+```
+
+Follow [first sign-in](#first-sign-in). See the [development and CI guide](docs/development.md) for the code map, formatting, tests, local image builds and publishing. See [product specifications](docs/product-specs/README.md) for expected behavior.
+
+## Run without Docker
+
+Follow [developer setup](#developer-setup) through Prisma generation and database initialization, but skip the development servers. Use a dedicated unprivileged account with access to the photos and writable application storage.
+
+```sh
+pnpm nx run-many -t build -p api worker web
+```
+
+Keep the workspace dependencies and build outputs. Set `NODE_ENV=production` in `.env`. Run each command as a separate service from the repository root, after MySQL and Redis are ready. Configure startup on boot, failure restarts and log rotation with your process manager.
+
+```sh
+node --env-file=.env apps/api/dist/main.js
+node --env-file=.env apps/worker/dist/main.js
+node --env-file=.env apps/web/scripts/next.mjs start --hostname 127.0.0.1
+```
+
+API listens on `127.0.0.1:1225` by default. Web uses `WEB_PORT` (default `1224`) and reads `API_PORT` at runtime without a rebuild. For a separate API host set server-only `API_ORIGIN` and keep the API private. Check `curl -fsS http://127.0.0.1:1225/health`, then sign in and scan a photo. The health endpoint tests HTTP liveness, not database connectivity or job processing.
 
 ## Password changes and administrator recovery
 
-Use **Settings → Account** to change your username or password. Both dialogs
-require your current password. Renaming keeps all devices signed in; use the
-new username next time. Changing your password signs out every device.
+Use **Settings → Account** with your current password. Renaming keeps devices signed in; changing the password signs out all devices.
 
-If locked out, run `pnpm auth:reset` from the server's repository root.
-Check the database and administrator shown before typing `RESET`. This
-revokes the default administrator's logins and prints a new 15-minute
-setup code. Reload Web and claim the account with the new code. If the
-code expires, run `pnpm auth:setup` again. Keep both commands and their
-output private; anyone with the code can claim the administrator.
+If locked out, run `docker compose exec api node apps/api/dist/setup.js --reset` on the server, or `pnpm auth:reset` from the repository root. Verify the administrator and database before typing `RESET`. This revokes administrator sessions and prints a new setup code. Reload Web and reclaim the account. Memberships, sources, albums, ratings and pins are preserved. **Never clear MySQL to reset a password.**
 
-Recovery preserves the application user, memberships, sources, albums,
-ratings and pins. **Do not clear MySQL to reset a password.** Emptying the
-tables also removes the bootstrap user and library required by setup.
+## Operations
 
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
+### Remote access
 
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
+Proxy HTTPS to `127.0.0.1:1224` on the same host. Set `BETTER_AUTH_URL` to the exact public Web origin including any nonstandard port, not the internal API. Forward `Origin`, cookies, `Set-Cookie` and `X-DayR-Request`. Don't cache `/api/v1`. Allow enough time and request size for 10 files of 50 MiB each plus multipart overhead. Keep API, MySQL and Redis private. Protect and persist `APP_DATA_ROOT/auth.secret`; see [authentication settings](apps/api/README.md#authentication).
 
-[Learn more about this workspace setup and its capabilities](https://nx.dev/nx-api/next?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
+### Backup, upgrade and rollback
 
-## Run tasks
+1. Drain jobs and stop writes. For Docker, run `docker compose stop web api worker`, then export the database. Check that the command succeeds and test restoring the backup.
 
-Nx project names are unscoped (`web`, `web-e2e`, `api`, `api-e2e`, `worker`,
-`db`, `dto`, and `queue`); npm package names retain the `@day-r/` scope.
-E2E projects use `projectType: "application"` and a `-e2e` name suffix so Nx
-Graph groups them under E2E Tests.
+   ```sh
+   (umask 077; docker compose exec -T mysql sh -c \
+     'MYSQL_PWD="$MYSQL_PASSWORD" mysqldump --single-transaction --no-tablespaces -u dayr dayr' \
+     > "$HOME/dayr-$(date +%Y%m%d-%H%M%S).sql")
+   ```
 
-`pnpm exec nx run-many -t lint` checks internal JavaScript and TypeScript imports
-with Nx's Oxlint module-boundary rule. Web and server projects can import
-libraries on their own platform or from `platform:shared`; shared libraries can
-only import other shared libraries. This does not change E2E task dependencies.
+2. Run `docker compose stop`. Back up originals, `.env`, `compose.yaml` and the entire `DATA_DIR`. Staged uploads may be the only copies. Back up equivalent paths on native installations. Removing containers does not delete bind-mounted data. Verify the host paths before restarting, especially after moving the Compose file.
+3. Record the current version. Review [database upgrades](libs/db/README.md), including the [additive authentication upgrade for Phase 1 libraries](libs/db/README.md#phase-2-upgrade). Apply only relevant changes. Never replay the snapshot or run `prisma db push` on an existing database. The [library schema](docs/product-specs/libraries.md) has no in-place upgrade from the old single-user schema. Rescanning cannot restore metadata.
+4. Docker: download the new tag's `compose.yaml` into the same directory, merge custom mounts and update only the `DAYR_IMAGE` tag in `.env`. Run `docker compose pull && docker compose up -d --wait`. Native: update source, reinstall locked dependencies, regenerate Prisma Client, rebuild and restart all three processes.
+5. Verify sign-in, scans and previews. To roll back, restore matching application, database, queue, storage and keys in isolation and verify before switching back.
 
-Oxfmt groups and sorts JavaScript and TypeScript imports, treating `@day-r/` and
-`@/` as internal. It also sorts Tailwind CSS classes in `class`/`className`,
-`@apply`, and `cn`, `clsx`, `cva`, and `twMerge` calls, using the web app's
-Tailwind v4 stylesheet at `apps/web/src/app/global.css`. This runs with VS Code's
-format-on-save. To format a file manually, run
-`pnpm exec oxfmt path/to/file.ts`. To format existing frontend classes, run
-`pnpm exec oxfmt 'apps/web/src/**/*.{tsx,css}'`; add `--check` to verify formatting
-without writing files.
+### Troubleshooting
 
-To run the dev server for your app, use:
-
-```sh
-npx nx dev web
-```
-
-To create a production bundle:
-
-```sh
-npx nx build web
-```
-
-To see all available targets to run for a project, run:
-
-```sh
-npx nx show project web
-```
-
-These targets are either [inferred automatically](https://nx.dev/concepts/inferred-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or defined in the `project.json` or `package.json` files.
-
-[More about running tasks in the docs &raquo;](https://nx.dev/features/run-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Add new projects
-
-While you could add new projects to your workspace manually, you might want to leverage [Nx plugins](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) and their [code generation](https://nx.dev/features/generate-code?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) feature.
-
-Use the plugin's generator to create new projects.
-
-To generate a new application, use:
-
-```sh
-npx nx g @nx/next:app demo
-```
-
-To generate a new library, use:
-
-```sh
-npx nx g @nx/react:lib mylib
-```
-
-You can use `npx nx list` to get a list of installed plugins. Then, run `npx nx list <plugin-name>` to learn about more specific capabilities of a particular plugin. Alternatively, [install Nx Console](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) to browse plugins and generators in your IDE.
-
-[Learn more about Nx plugins &raquo;](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) | [Browse the plugin registry &raquo;](https://nx.dev/plugin-registry?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Continuous integration
-
-The [PR quality gate](docs/architecture/quality-gate.md) compares production
-bundles, page loads and dependency changes against `main`, and tests critical
-side effects. See the guide for budgets, approvals and branch protection.
-
-[Daily CI](.github/workflows/ci.yml) runs on pull requests, pushes to `main`
-and manual dispatch. New runs supersede older runs on the same ref. It uses
-the PR base or last successful `main` push so a failed or cancelled run
-does not lose coverage. Documentation-only changes skip dependency installation
-and tests. No successful baseline or changes to workspace-wide files (including
-the lockfile and CI) select all projects.
-
-For changes in `apps/` or `libs/`, `pnpm nx show projects --affected` selects
-projects and their dependents. Only changes affecting `api-e2e` start MySQL
-and Redis; only changes affecting `web-e2e` start Chromium. Shared DTO
-changes normally trigger both. The checks job summarizes the selected projects.
-
-[Full regression](.github/workflows/regression.yml) reuses these jobs without
-change filtering, including Chromium, Firefox and WebKit. It runs on `v*`
-tags, Sundays at 03:00 Asia/Shanghai (Saturday 19:00 UTC), or via **Actions →
-Full regression → Run workflow**. Neither workflow deploys or needs Nx Cloud.
-
-- Node 26 supplies native Temporal. The worker uses the CPU bindings bundled
-  with ONNX Runtime, not the optional GPU installer. CI checks both at startup.
-- Install with `pnpm install --frozen-lockfile`, then validate and generate
-  Prisma Client before running `pnpm nx run-many -t lint typecheck` and
-  `pnpm nx run-many -t build`.
-- A separate job runs [MySQL integration tests](libs/db/README.md).
-  CI imports the same SQL snapshot into four isolated databases and checks
-  for Prisma model drift. These databases and a Redis service cover photo attributes, API and
-  worker recognition state, and [ingestion E2E](apps/api-e2e/README.md#ingestion-e2e).
-  The latter starts its own API and worker and checks HTTP health. No local
-  photo library, external model weights or production credentials are needed.
-- Separate Chromium, Firefox and WebKit jobs exercise the production web app.
-  Failed browser jobs retain Playwright diagnostics for seven days.
-
-## Install Nx Console
-
-Nx Console is an editor extension that enriches your developer experience. It lets you run tasks, generate code, and improves code autocompletion in your IDE. It is available for VSCode and IntelliJ.
-
-[Install Nx Console &raquo;](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Useful links
-
-Learn more:
-
-- [Learn more about this workspace setup](https://nx.dev/nx-api/next?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Learn about Nx on CI](https://nx.dev/ci/intro/ci-with-nx?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Releasing Packages with Nx release](https://nx.dev/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [What are Nx plugins?](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-And join the Nx community:
-
-- [Discord](https://go.nx.dev/community)
-- [Follow us on X](https://twitter.com/nxdevtools) or [LinkedIn](https://www.linkedin.com/company/nrwl)
-- [Our Youtube channel](https://www.youtube.com/@nxdevtools)
-- [Our blog](https://nx.dev/blog?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+| Symptom | Check first |
+| --- | --- |
+| Startup failure or 502 | `docker compose ps -a` and `docker compose logs --tail=100 schema api worker web`; check ports, MySQL initialization and Redis. |
+| Sign-in rejected | Browser origin, `WEB_PORT`, `BETTER_AUTH_URL`, proxy headers and setup code expiry. |
+| Empty folders or failed uploads | Host mount, Docker file sharing and enabled sources. Uploads need an explicit writable, non-ignored destination. |
+| Stalled scans or missing previews | Worker logs, Redis, free space and image decoder support. For unreliable network filesystem events, use [scheduled scans](.env.example). |

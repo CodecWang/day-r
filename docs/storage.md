@@ -69,6 +69,33 @@ Uploading additionally requires write permission on the selected destination.
 
 ## Docker Compose mounts
 
+The [bundled Compose stack](../compose.yaml) uses `PHOTOS_DIR` for originals and
+`DATA_DIR` (default `./data` beside the Compose file) for `mysql`, `redis` and
+`appdata`. Keep these roots disjoint. Use a dedicated local disk for databases,
+not an SMB share. The initialization service assigns a root-owned `appdata`
+directory to UID/GID 1000 without recursively changing existing files.
+MySQL and Redis manage their own directory permissions.
+
+### Moving Compose data
+
+1. Drain jobs, [export MySQL](../README.md#backup-upgrade-and-rollback) and stop
+   the entire old stack with `docker compose stop`. Save the old configuration.
+   Never copy live MySQL or Redis files.
+2. For an existing bind mount, copy the entire stopped `DATA_DIR`, preserving
+   ownership, permissions and hidden files. For the older named-volume stack,
+   use `docker volume ls` and `docker volume inspect` to identify the original
+   project's volumes. Copy their **contents** into empty directories as follows:
+   `mysql-data` → `mysql/`, `redis-data` → `redis/`, `app-data` → `appdata/`.
+   Use a backup tool that preserves numeric owners. Do not remove the old
+   volumes or use `docker compose down -v`.
+3. Set `DATA_DIR` to the new parent directory, keep the original passwords,
+   photo paths and database versions, and start with `docker compose up -d --wait`.
+   Verify the existing sign-in, albums, previews and queue before retiring the
+   old storage. If prompted to create a new administrator, stop and check the
+   mounts rather than initializing another account.
+
+### Custom storage example
+
 ```dotenv
 APP_DATA_ROOT=/var/lib/day-r
 STORAGE_DIRS='[{"path":"/storage/photos"},{"path":"/storage/family"}]'
