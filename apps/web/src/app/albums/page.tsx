@@ -47,7 +47,7 @@ function AlbumCard({
         <AlbumPreview album={album} variant={variant} />
       </Link>
       {variant !== 'featured' && (
-        <div className="absolute top-2 right-2 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+        <div className="absolute top-2 right-2 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-reduce:transition-none sm:fine-hover:opacity-0">
           <AlbumActions album={album} className="glass" morphFrom="shell" />
         </div>
       )}
@@ -166,7 +166,7 @@ export default function AlbumsPage() {
   const pinned = groups.flatMap((group) => group.albums).filter((album) => album.pinned);
   return (
     <div className="empty-page">
-      <PageHeader photoScrim title={t('albums')}>
+      <PageHeader title={t('albums')}>
         <ActionToolbar disabled={query.isPending}>
           {canEdit && <AlbumTitleDialog triggerProps={createShortcut} />}
           <SelectField

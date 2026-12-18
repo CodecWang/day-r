@@ -391,7 +391,7 @@ export function ConfirmDialog({
         </DialogHeader>
         {details}
         <ErrorNotice error={mutation.error} />
-        <div className="flex justify-end gap-2">
+        <DialogFooter>
           <Button
             className="rounded-full"
             variant="outline"
@@ -408,7 +408,7 @@ export function ConfirmDialog({
           >
             {label}
           </ActionButton>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -417,24 +417,20 @@ export function ConfirmDialog({
 export function AddToAlbumDialog({
   photoIds,
   onDone,
-  onClose,
-  defaultOpen = false,
-  hideTrigger = false,
+  onMenuClose,
   triggerProps,
   iconOnly = false,
   alignToolbar = false,
 }: {
   photoIds: string[];
   onDone: () => void;
-  onClose?: () => void;
-  defaultOpen?: boolean;
-  hideTrigger?: boolean;
+  onMenuClose?: () => void;
   triggerProps?: Pick<React.ComponentProps<'button'>, 'ref' | 'aria-keyshortcuts'>;
   iconOnly?: boolean;
   alignToolbar?: boolean;
 }) {
   const t = useTranslations();
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(!!onMenuClose);
   const completedRef = useRef(false);
   const [creating, setCreating] = useState(false);
   const createButtonRef = useRef<HTMLButtonElement>(null);
@@ -453,7 +449,7 @@ export function AddToAlbumDialog({
         else setOpen(value);
       }}
     >
-      {!hideTrigger && (
+      {!onMenuClose && (
         <DialogTrigger asChild>
           {iconOnly ? (
             <IconButton {...triggerProps} label={t('addToAlbum')} disabled={photoIds.length > 1000}>
@@ -480,8 +476,10 @@ export function AddToAlbumDialog({
         alignToolbar={alignToolbar}
         placement="bottom"
         onCloseAutoFocus={(event) => {
-          if (hideTrigger) event.preventDefault();
-          onClose?.();
+          if (onMenuClose) {
+            event.preventDefault();
+            onMenuClose();
+          }
           if (completedRef.current) {
             completedRef.current = false;
             onDone();

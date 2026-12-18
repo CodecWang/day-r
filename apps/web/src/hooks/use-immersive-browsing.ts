@@ -51,7 +51,7 @@ export function useImmersiveBrowsing(enabled: boolean) {
     const move = (event: PointerEvent) => {
       if (event.pointerType === 'touch' || !fine.matches) return;
       const target = event.target instanceof Element ? event.target : null;
-      header.update(event.clientY <= 24 || !!target?.closest('[data-slot="gallery-header"]'));
+      header.update(event.clientY <= 24 || !!target?.closest('[data-slot="page-header"]'));
       dock.update(
         event.clientY >= window.innerHeight - 40 || !!target?.closest('[data-slot="shell-dock"]'),
       );

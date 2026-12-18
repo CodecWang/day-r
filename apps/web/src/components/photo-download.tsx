@@ -91,12 +91,14 @@ export function PhotoSelectionMenu({
   albumId,
   triggerRef,
   dialogOpen,
+  onOpen,
   children,
 }: {
   photoIds: string[];
   albumId?: string;
   triggerRef: RefObject<HTMLButtonElement | null>;
   dialogOpen: boolean;
+  onOpen: () => void;
   children: ReactNode;
 }) {
   const t = useTranslations();
@@ -109,7 +111,12 @@ export function PhotoSelectionMenu({
   };
   return (
     <>
-      <DropdownMenu modal={false}>
+      <DropdownMenu
+        modal={false}
+        onOpenChange={(open) => {
+          if (open) onOpen();
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <IconButton ref={triggerRef} label={t('more')} aria-busy={download.isPending}>
             <ActionIcon busy={download.isPending} icon={Ellipsis} />

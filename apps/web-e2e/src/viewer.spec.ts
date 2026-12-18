@@ -331,6 +331,10 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   const header = page.locator('[data-slot="viewer-header"]');
   const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
+  const moveToTrash = viewer.getByRole('button', { name: '移入回收站', exact: true });
+  await expect(moveToTrash).toBeEnabled();
+  await moveToTrash.hover();
+  await expect(page.getByRole('tooltip', { name: '移入回收站', exact: true })).toBeVisible();
   await page.mouse.move(640, 400);
   await expect(header).toHaveCSS('opacity', '0');
   await page.keyboard.down('i');
@@ -347,8 +351,6 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await expect(next).toHaveCSS('opacity', '1');
   await page.keyboard.press('i');
   await expect(details).toHaveCount(0);
-  await viewer.getByRole('button', { name: '移入回收站', exact: true }).hover();
-  await expect(page.getByRole('tooltip', { name: '移入回收站', exact: true })).toBeVisible();
   await page.mouse.move(640, 400);
   await expect(header).toHaveCSS('opacity', '0');
   await page.keyboard.press('d');
@@ -365,7 +367,7 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   expect(deletions).toEqual([]);
   await confirmation.getByRole('button', { name: '取消', exact: true }).click();
   await expect(confirmation).toHaveCount(0);
-  await expect(viewer.getByRole('button', { name: '移入回收站', exact: true })).toBeFocused();
+  await expect(moveToTrash).toBeFocused();
   await page.keyboard.press('d');
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button', { name: '移入回收站', exact: true }).click();

@@ -93,6 +93,49 @@ async function mockTimeline(page: Page) {
 }
 
 touchTest(
+  'rightmost selection preview takes priority over the timeline hit area',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { arrangement: 'grid', photoSize: 220 }, version: 0 }),
+      );
+    });
+    await mockTimeline(page);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '选择 p0000001' }).click();
+    const rail = page.locator('[data-slot="photo-timeline"]');
+    const preview = page.getByRole('button', { name: '预览照片 p0000002' });
+    await expect(preview).toBeInViewport();
+    const bounds = (await rail.boundingBox())!;
+    const button = (await preview.boundingBox())!;
+    const x = button.x + button.width / 2;
+    const y = button.y + button.height / 2;
+    expect(x).toBeGreaterThan(bounds.x);
+    expect(x).toBeLessThan(bounds.x + bounds.width);
+    expect(y).toBeGreaterThan(bounds.y);
+    expect(y).toBeLessThan(bounds.y + bounds.height);
+    const slider = rail.getByRole('slider');
+    await page.mouse.move(x, y - button.height);
+    await expect(rail).toHaveAttribute('data-visible', 'true');
+    await page.mouse.down();
+    const start = Number(await slider.getAttribute('aria-valuenow'));
+    await page.mouse.move(x, y);
+    await expect
+      .poll(async () => Number(await slider.getAttribute('aria-valuenow')))
+      .toBeGreaterThan(start);
+    await page.mouse.move(x, bounds.y);
+    await page.mouse.up();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await preview.hover();
+    await page.touchscreen.tap(x, y);
+    await expect(page.locator('[data-viewer-image="p0000002"]')).toBeVisible();
+  },
+);
+
+touchTest(
   'photo timeline previews a drag and jumps directly to an unloaded month',
   async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });

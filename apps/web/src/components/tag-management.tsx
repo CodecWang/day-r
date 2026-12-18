@@ -16,6 +16,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -154,7 +155,7 @@ function TagNameDialog({ tag, onClose, toolbar = false }: TagDialogProps) {
             </Field>
           </FieldGroup>
           <ErrorNotice error={nameConflict ? null : mutation.error} />
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button
               className="rounded-full"
               type="button"
@@ -171,7 +172,7 @@ function TagNameDialog({ tag, onClose, toolbar = false }: TagDialogProps) {
             >
               {t('save')}
             </ActionButton>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

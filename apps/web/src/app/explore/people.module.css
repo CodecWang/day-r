@@ -1,4 +1,4 @@
-@media (width >= 40rem) and (hover: hover) and (pointer: fine) {
+@media (width >= 40rem) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .person:not(:hover, :focus-within) .actions:not(:has([aria-expanded='true'])) {
     opacity: 0;
     pointer-events: none;

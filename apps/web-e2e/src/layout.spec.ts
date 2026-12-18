@@ -106,10 +106,11 @@ test('preserves image ratios, customizes layout, and persists presentation prefe
   await expect(tiles.first()).toHaveCSS('border-radius', '48px');
   await expect(dialog).toHaveCount(0);
   const select = tiles.first().getByRole('button', { name: '选择 p0000001', exact: true });
+  const indicator = select.locator('[data-slot="photo-selection-indicator"]');
   await tiles.first().hover();
   await expect(select).toHaveCSS('opacity', '1');
   // Hit the outer arc of the circle, not its center which survived partial clipping.
-  await select.click({ position: { x: 3, y: 3 } });
+  await indicator.click({ position: { x: 3, y: 3 } });
   await expect(select).toHaveAttribute('aria-pressed', 'true');
   const preview = tiles.first().getByRole('img').locator('..');
   await expect(preview).toHaveCSS('scale', '0.86');
@@ -134,8 +135,12 @@ test('preserves image ratios, customizes layout, and persists presentation prefe
     'true',
   );
   await page.keyboard.press('Escape');
-  await expect(select).toHaveCSS('top', '8px');
-  await expect(select).toHaveCSS('left', '8px');
+  await expect(select).toHaveCSS('top', '0px');
+  await expect(select).toHaveCSS('left', '0px');
+  const tileBounds = (await tiles.first().boundingBox())!;
+  const indicatorBounds = (await indicator.boundingBox())!;
+  expect(indicatorBounds.x - tileBounds.x).toBeCloseTo(8, 0);
+  expect(indicatorBounds.y - tileBounds.y).toBeCloseTo(8, 0);
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).focus();
   await page.keyboard.press('Space');
   await expect(page.getByText('已选择：1', { exact: true })).toBeVisible();

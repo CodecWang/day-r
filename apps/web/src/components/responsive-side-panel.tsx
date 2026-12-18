@@ -4,35 +4,14 @@ import { X } from 'lucide-react';
 import { AnimatePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useSyncExternalStore,
-  type ReactNode,
-  type RefObject,
-} from 'react';
+import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 import { IconButton } from './icon-button';
 import { morphTransition } from './ui/morph-origin';
 import { Separator } from './ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from './ui/sheet';
 
-const desktopQuery = '(min-width: 1024px)';
 export const SIDE_PANEL_WIDTH = 320;
-const subscribe = (callback: () => void) => {
-  const media = window.matchMedia(desktopQuery);
-  media.addEventListener('change', callback);
-  return () => media.removeEventListener('change', callback);
-};
-
-export function useSidePanelDesktop() {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(desktopQuery).matches,
-    () => false,
-  );
-}
 
 export function ResponsiveSidePanel({
   open,
@@ -109,7 +88,7 @@ export function ResponsiveSidePanel({
   };
   const contents = (
     <>
-      <div className="flex shrink-0 flex-col gap-2 p-4">
+      <div className="flex shrink-0 flex-col gap-2 p-4 pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between gap-2">
           {desktop ? <h2 className="font-semibold">{title}</h2> : <SheetTitle>{title}</SheetTitle>}
           <IconButton label={t('close')} onClick={close}>
@@ -179,7 +158,7 @@ export function ResponsiveSidePanel({
         side="right"
         showCloseButton={false}
         aria-describedby={description ? `${id}-description` : undefined}
-        className="h-dvh w-full gap-0 border-l-0 p-0 sm:w-96 sm:border-l"
+        className="h-dvh w-full gap-0 border-l-0 p-0 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] sm:w-96 sm:border-l sm:pl-0"
         onEscapeKeyDown={(event) => {
           if (
             event.target instanceof Element &&

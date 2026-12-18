@@ -3,6 +3,11 @@
 @source '../';
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant fine-hover {
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    @slot;
+  }
+}
 
 /* Map runtime theme values to Tailwind utilities shared by all routes and portals. */
 @theme inline {
@@ -40,6 +45,7 @@
   --radius: 0.625rem;
   /* The floating Shell and empty pages must reserve the same safe-area offset. */
   --shell-bottom: max(1rem, env(safe-area-inset-bottom));
+  --shell-gutter: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
   /* Resting Shell row (h-9), p-1 and borders. */
   --shell-clearance: calc(2.75rem + 2px + var(--shell-bottom));
   --background: oklch(1 0 0);
@@ -125,6 +131,8 @@
 
 @layer components {
   .shell-main {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
     padding-bottom: var(--shell-clearance);
   }
 

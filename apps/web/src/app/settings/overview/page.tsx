@@ -44,11 +44,11 @@ function StorageSummary() {
           {hasDuplicates && ` ${t('estimate')}`}
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="@container">
         {query.isPending && <SectionSkeleton variant="count" />}
         <ErrorNotice error={query.error} retry={query.refetch} busy={query.isFetching} />
         {stats && (
-          <dl className={cn('grid grid-cols-2 gap-4', hasDuplicates && 'lg:grid-cols-3')}>
+          <dl className={cn('grid grid-cols-2 gap-4', hasDuplicates && '@xl:grid-cols-3')}>
             {metrics.map((key) => (
               <div key={key} className="flex flex-col gap-1">
                 <dt className="text-sm text-muted-foreground">{t(key)}</dt>
@@ -107,7 +107,7 @@ export default function OverviewPage() {
         </h2>
         <p className="text-sm text-muted-foreground">{t('overviewHint')}</p>
       </header>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
         {(
           [
             { label: 'photos', query: photos },
@@ -124,7 +124,7 @@ export default function OverviewPage() {
               {query.isPending && <SectionSkeleton variant="count" />}
               <ErrorNotice error={query.error} retry={() => void query.refetch()} />
               {query.data && (
-                <p className="text-3xl font-semibold tabular-nums">
+                <p className="text-3xl font-semibold wrap-anywhere tabular-nums">
                   {format.number(query.data.total)}
                 </p>
               )}

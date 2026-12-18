@@ -56,8 +56,9 @@ explain consequences before submission and are not failure messages.
 
 ## Toasts
 
-One Sonner host displays up to three visible notices at the top right on
-desktop and across the top on mobile, clear of the Shell. Users can dismiss
+One Sonner host displays up to three visible notices at the top right from
+640px. On compact screens show one notice above the bottom Shell, away from
+the first row of selection controls. Users can dismiss
 them manually. Repeated notifications with the same ID update one toast.
 Recovery actions remain available outside timed notices.
 

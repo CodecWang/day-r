@@ -67,7 +67,7 @@ export function AlbumShowcase({ group, albums }: { group: string; albums: AlbumS
     }
   };
   const arrowClass =
-    'glass absolute top-1/2 -translate-y-1/2 motion-safe:transition-opacity [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100';
+    'glass absolute top-1/2 -translate-y-1/2 motion-safe:transition-opacity fine-hover:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100';
   return (
     <section
       aria-label={t('albumShowcase')}
