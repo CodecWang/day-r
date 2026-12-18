@@ -8,4 +8,9 @@ const nextConfig = {
   }),
 };
 
+if (process.env.DAYR_STANDALONE === '1') {
+  nextConfig.output = 'standalone';
+  nextConfig.outputFileTracingRoot = require('node:path').resolve(__dirname, '../..');
+}
+
 module.exports = nextConfig;

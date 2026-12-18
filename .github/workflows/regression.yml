@@ -60,6 +60,23 @@ jobs:
           push: true
           tags: ghcr.io/codecwang/day-r:${{ steps.version.outputs.tag }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - name: Report compressed image sizes
+        if: steps.version.outputs.tag
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        shell: bash
+        run: |
+          image=ghcr.io/codecwang/day-r
+          index=$(docker buildx imagetools inspect --raw "$image@$DIGEST")
+          echo '### DayR image downloads (compressed layers)' >> "$GITHUB_STEP_SUMMARY"
+          for arch in amd64 arm64; do
+            manifest=$(jq -er --arg arch "$arch" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest' <<< "$index")
+            bytes=$(docker buildx imagetools inspect --raw "$image@$manifest" | jq -er '[.layers[].size] | add')
+            echo "- linux/$arch: $bytes bytes" >> "$GITHUB_STEP_SUMMARY"
+            if (( bytes > 250000000 )); then
+              echo "::warning::linux/$arch image exceeds 250 MB ($bytes bytes)"
+            fi
+          done
       - name: Attach Compose and promote the newest stable version
         if: steps.version.outputs.tag
         env:

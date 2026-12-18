@@ -49,7 +49,7 @@ For `apps/` and `libs/` changes, `pnpm nx show projects --affected` selects proj
 
 ## Build a local image
 
-From the checkout root, build once and use a separate deployment directory. This avoids confusing the development `.env` with the Compose configuration.
+Use BuildKit with the Dockerfile 1.19+ frontend (`COPY --exclude`). From the checkout root, build once and use a separate deployment directory. This avoids confusing the development `.env` with the Compose configuration.
 
 ```sh
 docker build -t dayr:local .
@@ -61,6 +61,8 @@ cd ../dayr-local
 Follow [the Compose configuration steps](../README.md#1-choose-your-photos-and-generate-passwords). Before starting, set `DAYR_IMAGE=dayr:local` in `.env`. Skip `docker compose pull` and run `docker compose up -d --wait`. MySQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
 
 For a trusted npm mirror, add `--build-arg npm_config_registry=https://registry.example.org/` to `docker build`, substituting a credential-free URL. Never pass tokens in build arguments.
+
+See the [image size benchmark](architecture/benchmarks/2026-12-18-docker-image.md) for before/after measurements, runtime dependency selection and checks to run after upgrading pnpm, Next.js, Prisma, Sharp or ONNX Runtime.
 
 ## Publish a version
 
