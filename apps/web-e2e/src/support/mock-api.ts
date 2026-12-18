@@ -447,9 +447,13 @@ export async function mockApi(
       }
       const skip = Number(url.searchParams.get('skip') || 0);
       const take = Number(url.searchParams.get('take') || 50);
-      const items = albums.slice(skip, skip + take);
+      const scoped =
+        url.searchParams.get('scope') === 'pinned'
+          ? albums.filter((album) => album.pinned)
+          : albums;
+      const items = scoped.slice(skip, skip + take);
       return respond({
-        total: albums.length,
+        total: scoped.length,
         skip,
         take,
         groups: items.length

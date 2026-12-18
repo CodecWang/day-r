@@ -8,7 +8,7 @@
     "no": "否",
     "changeUsername": "修改用户名",
     "newUsername": "新用户名",
-    "usernameChangeHint": "下次登录时请使用新用户名，已登录的设备不会退出。",
+    "usernameChangeHint": "下次登录时请使用新用户名。",
     "differentUsername": "新用户名不能与当前用户名相同。",
     "usernameTaken": "该用户名已被使用，请换一个。",
     "usernameChanged": "用户名已修改。",
@@ -335,7 +335,7 @@
     "month": "按月分组",
     "day": "按日分组",
     "tags": "编辑标签",
-    "rating": "设置或取消星级",
+    "rating": "设置星级",
     "delete": "打开移入回收站确认"
   },
   "singleKeyShortcuts": "单字符快捷键",

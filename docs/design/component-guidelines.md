@@ -198,9 +198,10 @@ for document scrolling with manually calculated toolbar transforms.
   than applying a fixed sidebar offset; preserve the closing morph and focus.
   Apply this to selection-mode album picking, deletion and removal dialogs too,
   in both the library and album galleries. New album is a `morphResize` step
-  inside the album picker. Focus the title input on entry; on dismissal or
-  successful creation return to the grid and focus New album. Keep New album
-  above the scrolling grid. Show pinned albums first, then newest first, with
+  inside the album picker. Focus the title input on entry. On cancellation
+  focus New album; on success highlight and focus the new tile. Keep New album
+  above the scrolling grid. Show pins by most recent pin first, then other
+  albums by newest creation first, with
   square covers, names and photo counts. Use two or three columns depending
   on panel space, up to a 480px panel. Selecting a tile adds photos directly.
   Resolve the toolbar offset before mounting the morph frame, so the first
@@ -317,8 +318,9 @@ for document scrolling with manually calculated toolbar transforms.
   of header auto-hide, and remove it when waiting ends. Keep navigation chevrons
   unchanged; disable only the direction awaiting a page. Do not blank the
   current photo or block returning and closing.
-- Number keys `1`–`5` set the displayed photo's rating; repeating its current
-  rating clears it. Reuse the details editor's save/cache behavior and pending
+- Number keys `1`–`5` set the displayed photo's rating; `0` clears it.
+  Repeating the current value shows feedback without saving again.
+  Reuse the details editor's save/cache behavior and pending
   protection. Update the rating optimistically, without a loading spinner;
   roll back only that photo's rating on failure and show a retryable error.
 - Only rating shortcuts show a read-only five-star feedback pill in place of
@@ -420,6 +422,8 @@ for document scrolling with manually calculated toolbar transforms.
   Below 640px, use a full-screen modal Sheet; at 640–1023px, use a 384px drawer.
   Keep a fixed title and internal close control, independent content scrolling,
   safe-area padding, and focus restoration to the toolbar trigger.
+- Keep open gallery filters inactive while viewing a photo. Resizing below
+  1024px must not open their modal Sheet until the viewer exits.
 - Viewer details retain their flat metadata list and viewer-local dark material,
   including when portaled into a mobile Sheet. Keep the image and navigation
   inside the resized preview area. Escape closes details before closing the
@@ -685,8 +689,10 @@ Keep controls fixed and move the active marker between clickable dots
 through five slides and a position counter above five. Respect reduced motion
 and remember each group's active album for the current browsing session.
 Keep the add-to-album picker uniform.
-Give pinned albums a separate, horizontally
-scrollable row of landscape covers with titles and photo counts. Label the
+Give pinned albums a separate horizontally scrollable row of landscape
+covers with titles and photo counts, most recently pinned first. Reserve
+20px below the cards inside the scroll area for native overlay scrollbars
+without increasing the gap to the grid. Label the
 region for assistive technology without a visible heading or tinted container.
 Keep them in their original year as well. Show existing pins without an
 entrance animation on load. Expand or collapse the row and its spacing on

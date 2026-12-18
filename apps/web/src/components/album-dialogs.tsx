@@ -1,11 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, FolderPlus, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { invalidateLibraryQueries, useAlbums, useLibraryMutation } from '@/hooks/use-library';
 import { api, ApiError, DeletionTaskError, mergeAlbumPages } from '@/lib/api';
-import { albumDatesSchema, type AlbumCreateBody, type AlbumDto } from '@day-r/dto';
+import {
+  albumDatesSchema,
+  type AlbumCreateBody,
+  type AlbumDto,
+  type AlbumSummaryDto,
+} from '@day-r/dto';
 
 import { AlbumDates, AlbumPreview } from './album-preview';
 import { EmptyText, ErrorNotice } from './feedback';
@@ -28,7 +34,7 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import type { MorphOrigin } from './ui/morph-origin';
 
-function useAlbumMutation(onSuccess: () => void, albumId?: string) {
+function useAlbumMutation(onSuccess: (saved: AlbumDto) => void, albumId?: string) {
   return useLibraryMutation(
     (body: AlbumCreateBody) => (albumId ? api.updateAlbum(albumId, body) : api.createAlbum(body)),
     onSuccess,
@@ -57,11 +63,13 @@ export function AlbumTitleDialog({
 }) {
   const t = useTranslations();
   const [open, setOpen] = useState(defaultOpen);
+  const router = useRouter();
   const client = useQueryClient();
   const savedRef = useRef(false);
-  const mutation = useAlbumMutation(() => {
+  const mutation = useAlbumMutation((saved) => {
     savedRef.current = true;
     setOpen(false);
+    if (!album) router.push(`/albums/${saved.albumId}`);
   }, album?.albumId);
   const label = t(album ? 'editAlbum' : 'createAlbum');
 
@@ -440,12 +448,17 @@ export function AddToAlbumDialog({
   const [open, setOpen] = useState(!!onMenuClose);
   const completedRef = useRef(false);
   const [creating, setCreating] = useState(false);
+  const [createdAlbum, setCreatedAlbum] = useState<AlbumDto | null>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
+  const createdButtonRef = useRef<HTMLButtonElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
-  const create = useAlbumMutation(() => setCreating(false));
+  const create = useAlbumMutation((saved) => {
+    setCreatedAlbum(saved);
+    setCreating(false);
+  });
   useLayoutEffect(() => {
     if (creating) titleInputRef.current?.focus();
-    else createButtonRef.current?.focus();
+    else (createdButtonRef.current ?? createButtonRef.current)?.focus();
   }, [creating]);
   return (
     <Dialog
@@ -483,6 +496,7 @@ export function AddToAlbumDialog({
         alignToolbar={alignToolbar}
         placement="bottom"
         onCloseAutoFocus={(event) => {
+          setCreatedAlbum(null);
           if (onMenuClose) {
             event.preventDefault();
             onMenuClose();
@@ -510,8 +524,11 @@ export function AddToAlbumDialog({
           <AlbumPicker
             hidden={creating}
             createButtonRef={createButtonRef}
+            createdAlbum={createdAlbum}
+            createdButtonRef={createdButtonRef}
             onCreate={() => {
               create.reset();
+              setCreatedAlbum(null);
               setCreating(true);
             }}
             photoIds={photoIds}
@@ -531,12 +548,16 @@ function AlbumPicker({
   onDone,
   hidden,
   createButtonRef,
+  createdAlbum,
+  createdButtonRef,
   onCreate,
 }: {
   photoIds: string[];
   onDone: () => void;
   hidden: boolean;
   createButtonRef: React.Ref<HTMLButtonElement>;
+  createdAlbum: AlbumDto | null;
+  createdButtonRef: React.Ref<HTMLButtonElement>;
   onCreate: () => void;
 }) {
   const t = useTranslations();
@@ -546,9 +567,13 @@ function AlbumPicker({
     (id: string) => api.albumPhotos(id, photoIds, 'POST'),
     onDone,
   );
-  const albums = mergeAlbumPages(query.data?.pages.map((page) => page.groups) ?? []).flatMap(
-    (group) => group.albums,
-  );
+  const albums: Omit<AlbumSummaryDto, 'createdAt'>[] = mergeAlbumPages(
+    query.data?.pages.map((page) => page.groups) ?? [],
+  ).flatMap((group) => group.albums);
+  // Pinned albums may fill every loaded page.
+  if (createdAlbum && !albums.some((album) => album.albumId === createdAlbum.albumId)) {
+    albums.push({ ...createdAlbum, cover: null, photosCount: 0 });
+  }
   return (
     <div hidden={hidden} className="flex min-h-0 min-w-0 flex-col gap-3">
       <Button
@@ -574,10 +599,11 @@ function AlbumPicker({
               <div key={album.albumId} className="relative min-w-0">
                 <AlbumPreview album={album} variant="picker" />
                 <ActionButton
+                  ref={album.albumId === createdAlbum?.albumId ? createdButtonRef : undefined}
                   aria-label={`${album.title} ${t('photoCount', { count: album.photosCount })}`}
                   title={album.title}
                   busy={mutation.isPending && mutation.variables === album.albumId}
-                  className="absolute inset-0 h-full w-full rounded-2xl p-0 hover:bg-accent/30"
+                  className="absolute inset-0 h-full w-full rounded-2xl p-0 hover:bg-accent/30 focus:ring-2 focus:ring-ring"
                   variant="ghost"
                   disabled={mutation.isPending}
                   onClick={() => mutation.mutate(album.albumId)}

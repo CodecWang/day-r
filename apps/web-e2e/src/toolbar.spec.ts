@@ -44,7 +44,7 @@ test('selection shortcuts ignore rating keys and require confirmation for delete
   const first = page.getByRole('button', { name: '选择 p0000001', exact: true });
   for (const id of ['p0000001', 'p0000002']) {
     await page.getByRole('button', { name: `选择 ${id}`, exact: true }).click();
-    for (const key of '12345') await page.keyboard.press(key);
+    for (const key of '012345') await page.keyboard.press(key);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   for (const [key, title, close] of [
@@ -164,6 +164,7 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await expect(help.getByText('Shift+D')).toHaveCount(0);
   await expect.poll(columnCount).toBe(1);
   await expect(help.getByText('设置星级')).toHaveCount(0);
+  await expect(help.getByText('清除评分')).toHaveCount(0);
   await expect(help.getByText('照片布局')).toHaveCount(0);
   await expect(help.getByText('上传照片')).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -176,14 +177,25 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer).toBeFocused();
   await expect(viewer.getByRole('button', { name: '移入回收站', exact: true })).toBeEnabled();
+  // Help snapshots available shortcuts; ratings require the photo details, not just the image.
+  await page.keyboard.press('i');
+  const details = page.locator('[data-slot="sheet-content"]');
+  await expect(details.getByRole('radio', { name: '5 星', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(details).toHaveCount(0);
+  await viewer.focus();
   await page.keyboard.press('Shift+?');
   await expect(help.getByText('打开移入回收站确认')).toBeVisible();
   await expect.poll(columnCount).toBe(1);
   await expect(help.getByText('编辑标签')).toBeVisible();
   await expect(help.getByText('下一张')).toBeVisible();
+  await expect(help.getByText('设置星级')).toBeVisible();
+  await expect(help.getByText('清除评分')).toBeVisible();
+  await expect(help.getByText('0', { exact: true })).toBeVisible();
   await expect(help.getByText('上一张')).toHaveCount(0);
   await expect(help.getByText('按日分组')).toHaveCount(0);
   await expect(help.getByText('搜索照片')).toHaveCount(0);
+  await expect(help).toHaveCSS('transform', 'none');
   expect(await help.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await page.keyboard.press('Escape');
   await expect(viewer).toBeFocused();

@@ -513,11 +513,10 @@ export function PhotoViewer({
   }, [showDetails, displayedId, tagTrigger]);
   const ratingShortcut = useShortcut(
     'viewer',
-    '1 2 3 4 5',
+    '0 1 2 3 4 5',
     (key) => {
       if (!photo) return false;
-      const value = Number(key);
-      const rating = photo.rating === value ? null : value;
+      const rating = key === '0' ? null : Number(key);
       setRatingFeedback({ photoId: displayedId, rating, visible: true });
       clearTimeout(ratingTimerRef.current);
       ratingTimerRef.current = setTimeout(() => {
@@ -525,6 +524,7 @@ export function PhotoViewer({
           current && !reduced ? { ...current, visible: false } : null,
         );
       }, 1500);
+      if (photo.rating === rating) return true;
       ratingMutation.mutate(
         { photoId: displayedId, body: { rating } },
         { onError: () => setRatingFeedback(null) },

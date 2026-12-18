@@ -53,17 +53,16 @@ export function createAlbumService(database: Database) {
 
   return {
     async list(query: AlbumListQuery): Promise<AlbumListDto> {
-      const featuredOnly = query.scope === 'featured';
-      const where = featuredOnly ? { featured: true } : undefined;
+      const where = query.scope ? { [query.scope]: true } : undefined;
       const [albums, total] = await Promise.all([
-        query.sort === 'pinned'
+        query.sort === 'pinned' && query.scope !== 'pinned'
           ? database.daos.album.list({
               where,
               orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }, { albumId: 'desc' }],
               skip: query.skip,
               take: query.take,
             })
-          : database.daos.album.listByDate(query.skip, query.take, featuredOnly),
+          : database.daos.album.listByDate(query.skip, query.take, query.scope),
         database.daos.album.count(where),
       ]);
       const groups = groupByDate(

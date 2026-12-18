@@ -196,6 +196,7 @@ CREATE TABLE `Album` (
 CREATE TABLE `AlbumPin` (
   `userId` int NOT NULL,
   `albumId` char(8) NOT NULL,
+  `pinnedAt` datetime(3) DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`userId`,`albumId`),
   CONSTRAINT `AlbumPin_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `AlbumPin_albumId_fkey` FOREIGN KEY (`albumId`) REFERENCES `Album` (`albumId`) ON DELETE CASCADE ON UPDATE CASCADE
