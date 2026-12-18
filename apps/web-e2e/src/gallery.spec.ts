@@ -372,6 +372,7 @@ test('selection preview keeps browsing after deselecting the last photo and bloc
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer).toBeFocused();
   await expect(viewer.getByRole('button', { name: '移入回收站' })).toHaveCount(0);
+  await expect(viewer.getByRole('button', { name: '下载原图' })).toHaveCount(0);
   await expect(viewer.getByRole('button', { name: '已选择' })).toBeEnabled();
   await page.keyboard.press('Space');
   await expect(viewer.getByRole('button', { name: '选择', exact: true })).toBeVisible();

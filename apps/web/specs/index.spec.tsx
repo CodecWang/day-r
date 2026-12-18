@@ -766,6 +766,30 @@ describe('deployment ports and runtime API proxy', () => {
     expect(await new Response(request.body).text()).toContain('image bytes');
   });
 
+  it('preserves attachment ranges and lengths for resumable downloads', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response('ab', {
+        status: 206,
+        headers: {
+          'content-range': 'bytes 0-1/10',
+          'content-length': '2',
+          'content-disposition': "attachment; filename*=UTF-8''a.jpg",
+        },
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const response = await proxyGet(
+      new Request('http://web.local/api/v1/photos/photo001/download', {
+        headers: { range: 'bytes=0-1' },
+      }),
+    );
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).get('range')).toBe('bytes=0-1');
+    expect(response.status).toBe(206);
+    expect(response.headers.get('content-length')).toBe('2');
+    expect(response.headers.get('content-range')).toBe('bytes 0-1/10');
+    expect(await response.text()).toBe('ab');
+  });
+
   it('streams thumbnail bytes without stale wire encoding or length headers', async () => {
     vi.stubEnv('API_ORIGIN', 'http://api.internal:8080');
     vi.stubGlobal(

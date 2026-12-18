@@ -129,6 +129,9 @@ All resource endpoints are under `/api/v1`.
 | POST   | `/photos/upload`                      | Stream multipart files and enqueue ingestion; returns 202 |
 | GET    | `/photos/upload/:taskId`              | Read upload progress                                      |
 | GET    | `/photos/:photoId/thumbnails?type=md&v=<version>` | Stream an AVIF preview or revalidate it with ETag |
+| GET, HEAD | `/photos/:photoId/download` | Download the verified original with single byte range support |
+| POST | `/downloads` | Prepare `{ photoIds, timestamp, albumId? }` for a [selection download](../../docs/product-specs/downloads.md); local timestamp `YYYYMMDD-HHmmss` |
+| GET | `/downloads/:downloadId/file` | Stream a stored ZIP or the only available original. IDs expire in five minutes and are local to one API process. |
 | GET    | `/albums`                             | List/group albums with photo counts                       |
 | POST   | `/albums`                             | Create with `{ title, startDate?, endDate? }`; returns 201 |
 | DELETE | `/albums`                             | Delete albums by `{ albumIds }`                           |

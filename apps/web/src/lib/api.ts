@@ -56,6 +56,8 @@ import {
   type TagListQuery,
   type PhotoAttributesBody,
   type PhotoAttributesBatchBody,
+  type PrepareDownloadInput,
+  preparedDownloadSchema,
 } from '@day-r/dto';
 
 export class ApiError extends Error {
@@ -137,11 +139,7 @@ const sessionSchema = {
   },
 };
 
-export async function request<T>(
-  path: string,
-  schema: { parse: (value: unknown) => T },
-  init?: RequestInit,
-): Promise<T> {
+async function fetchResponse(path: string, init?: RequestInit) {
   const response = await fetch(`/api/v1${path}`, {
     ...init,
     headers: {
@@ -180,6 +178,15 @@ export async function request<T>(
     throw new ApiError(response.status, message || `HTTP ${response.status}`, code);
   }
 
+  return response;
+}
+
+export async function request<T>(
+  path: string,
+  schema: { parse: (value: unknown) => T },
+  init?: RequestInit,
+): Promise<T> {
+  const response = await fetchResponse(path, init);
   return schema.parse(response.status === 204 ? undefined : await response.json());
 }
 
@@ -212,6 +219,13 @@ export const thumbnailUrl = (
   )}`;
 
 export const api = {
+  checkOriginal: async (photoId: string) => {
+    const path = `/photos/${encodeURIComponent(photoId)}/download`;
+    await fetchResponse(path, { method: 'HEAD', cache: 'no-store' });
+    return `/api/v1${path}`;
+  },
+  prepareDownload: (input: PrepareDownloadInput) =>
+    request('/downloads', preparedDownloadSchema, json('POST', input)),
   session: (signal?: AbortSignal) =>
     request('/auth/session', sessionSchema, { signal, cache: 'no-store' }),
   signIn: (credentials: { username: string; password: string; code?: string }) =>

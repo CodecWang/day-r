@@ -318,6 +318,17 @@
   "showDateGroupingHint": "On wide screens, switch between all photos, day, month and year at the top.",
   "keyboard": "Keyboard",
   "fullscreenError": "Could not toggle fullscreen. Check browser fullscreen permissions.",
+  "downloads": {
+    "action": "Download",
+    "original": "Download original",
+    "partial": "Download available photos?",
+    "counts": "{unavailable, plural, one {# original is unavailable} other {# originals are unavailable}}. {available, plural, one {# photo is available} other {# photos are available}} to download.",
+    "continue": "Download available photos",
+    "limit": "Try smaller batches. Each batch can contain up to {count} photos and {gib} GiB in total.",
+    "unavailable": "No originals are available to download.",
+    "expired": "This download expired. Start the download again.",
+    "failed": "Could not prepare the download. Try again."
+  },
   "shortcutHelp": {
     "fullscreen": "Toggle browser fullscreen",
     "zoom": "Toggle 1:1 preview and fit to window",

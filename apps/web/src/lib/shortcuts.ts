@@ -1,6 +1,12 @@
 import { createContext } from 'react';
 
 export const SEARCH_SHORTCUT = '/';
+export const DOWNLOAD_SHORTCUT = 'Shift+D';
+
+export function shortcutLabel(key: string) {
+  if (key === 'Escape') return 'Esc';
+  return key.length === 1 ? key.toUpperCase() : key;
+}
 
 export type ShortcutScope = 'global' | 'page' | 'gallery' | 'selection' | 'viewer';
 export type ShortcutHandler = (key: string) => boolean;
@@ -27,6 +33,7 @@ export function createShortcuts() {
 
   function dispatch(event: KeyboardEvent, viewingPhoto: boolean) {
     const target = event.target;
+    const shiftedLetter = event.shiftKey && /^[A-Z]$/.test(event.key);
     if (
       (event.key.length !== 1 && event.key !== 'Escape') ||
       // Radix tooltips consume Escape before it reaches the gallery selection.
@@ -37,7 +44,7 @@ export function createShortcuts() {
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||
-      (event.shiftKey && event.key !== '?') ||
+      (event.shiftKey && event.key !== '?' && !shiftedLetter) ||
       !(target instanceof Element) ||
       (target instanceof HTMLElement && target.isContentEditable) ||
       target.closest(
@@ -50,11 +57,12 @@ export function createShortcuts() {
     if (viewingPhoto ? !dialog?.hasAttribute('data-shortcut-viewer') : dialog) return;
 
     const scopes = viewingPhoto ? ['viewer'] : ['selection', 'gallery', 'page', 'global'];
+    const key = shiftedLetter ? `Shift+${event.key}` : event.key;
     for (const scope of scopes) {
-      const handlers = bindings.get(`${scope}:${event.key}`);
+      const handlers = bindings.get(`${scope}:${key}`);
       if (!handlers) continue;
       for (const binding of handlers) {
-        if (binding.available() && binding.handle(event.key)) {
+        if (binding.available() && binding.handle(key)) {
           event.preventDefault();
           return;
         }

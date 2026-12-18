@@ -318,6 +318,17 @@
   "showDateGroupingHint": "在宽屏顶部快速切换全部、日、月、年视图。",
   "keyboard": "键盘",
   "fullscreenError": "无法切换全屏，请检查浏览器的全屏权限。",
+  "downloads": {
+    "action": "下载",
+    "original": "下载原图",
+    "partial": "下载可用的照片？",
+    "counts": "有 {unavailable} 张原图不可用，剩余 {available} 张照片可供下载。",
+    "continue": "下载可用的照片",
+    "limit": "请分批下载，每批最多 {count} 张照片，总大小不超过 {gib} GiB。",
+    "unavailable": "没有可供下载的原图。",
+    "expired": "下载已过期，请重新下载。",
+    "failed": "无法准备下载，请重试。"
+  },
   "shortcutHelp": {
     "fullscreen": "切换浏览器全屏",
     "zoom": "切换 1:1 预览与适应窗口",

@@ -97,6 +97,7 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await select.click();
   await page.keyboard.press('?');
   await expect(help.getByText('取消选择')).toBeVisible();
+  await expect(help.getByText('Shift+D')).toHaveCount(0);
   await expect.poll(columnCount).toBe(1);
   await expect(help.getByText('设置星级')).toHaveCount(0);
   await expect(help.getByText('照片布局')).toHaveCount(0);
@@ -325,8 +326,17 @@ for (const path of ['/photos', '/albums/album001']) {
       const labels =
         path === '/photos' ? ['加入相册', '移入回收站'] : ['加入相册', '移入回收站', '移出相册'];
       for (const label of labels) {
-        const trigger = toolbar.getByRole('button', { name: label, exact: true });
-        await trigger.click();
+        const inMenu = path !== '/photos' && label === '加入相册';
+        const trigger = toolbar.getByRole('button', {
+          name: inMenu ? '更多操作' : label,
+          exact: true,
+        });
+        if (inMenu && !filtersOpen) {
+          await page.keyboard.press('a');
+        } else {
+          await trigger.click();
+          if (inMenu) await page.getByRole('menuitem', { name: label, exact: true }).click();
+        }
         const dialog = page.getByRole('dialog', { name: label, exact: true });
         await expect(dialog).toHaveAttribute('data-morph-origin', 'toolbar');
         await expect(dialog.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');

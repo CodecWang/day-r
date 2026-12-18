@@ -4,7 +4,12 @@ import { useTranslations } from 'next-intl';
 import { useContext, useRef, useState } from 'react';
 
 import { useShortcut } from '@/hooks/use-shortcut';
-import { SEARCH_SHORTCUT, ShortcutContext } from '@/lib/shortcuts';
+import {
+  DOWNLOAD_SHORTCUT,
+  SEARCH_SHORTCUT,
+  ShortcutContext,
+  shortcutLabel,
+} from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -39,6 +44,7 @@ const viewerActions = [
   ['viewer', 'f', 'shortcutHelp.fullscreen'],
   ['viewer', 'z', 'shortcutHelp.zoom'],
   ['viewer', 'a', 'addToAlbum'],
+  ['viewer', DOWNLOAD_SHORTCUT, 'downloads.original'],
   ['viewer', 't', 'shortcutHelp.tags'],
   ['viewer', '1 2 3 4 5', 'shortcutHelp.rating'],
   ['viewer', 'd', 'shortcutHelp.delete'],
@@ -103,7 +109,7 @@ export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
                       key={key}
                       className="inline-flex h-6 min-w-6 items-center justify-center rounded-md border bg-muted px-1.5 font-mono text-xs"
                     >
-                      {key === 'Escape' ? 'Esc' : key.toUpperCase()}
+                      {shortcutLabel(key)}
                     </kbd>
                   ))}
                 </dd>

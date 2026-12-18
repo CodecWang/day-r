@@ -5,6 +5,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Download,
   Info,
   Star,
   Sun,
@@ -36,6 +37,7 @@ import { errorKey } from '@/lib/error-message';
 import { formatExposureTime } from '@/lib/exposure';
 import { formatFileSize } from '@/lib/file-size';
 import { selectPreview } from '@/lib/photo-previews';
+import { DOWNLOAD_SHORTCUT } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
 
@@ -44,9 +46,10 @@ import { ErrorNotice, MediaError } from '../feedback';
 import { FileLocation } from '../file-location';
 import { IconButton } from '../icon-button';
 import type { PaginationQuery } from '../infinite-scroll';
-import { SectionSkeleton } from '../loading';
+import { ActionIcon, SectionSkeleton } from '../loading';
 import { PhotoPeople } from '../person-actions';
 import { PhotoAttributes } from '../photo-attributes';
+import { usePhotoDownload } from '../photo-download';
 import { ResponsiveSidePanel, useSidePanelDesktop } from '../responsive-side-panel';
 import { useSession } from '../session';
 import { ShortcutHelp } from '../shortcut-help';
@@ -189,6 +192,8 @@ export function PhotoViewer({
     wakeHeader,
   );
   const deleteShortcut = useButtonShortcut('viewer', 'd', wakeHeader);
+  const downloadShortcut = useButtonShortcut('viewer', DOWNLOAD_SHORTCUT, wakeHeader);
+  const download = usePhotoDownload();
   const albumShortcut = useButtonShortcut('viewer', 'a', wakeHeader);
   const [tagTrigger, setTagTrigger] = useState<HTMLButtonElement | null>(null);
   const pendingTagsRef = useRef<string | null>(null);
@@ -206,6 +211,7 @@ export function PhotoViewer({
   const closeRequestedRef = useRef(false);
   const pendingNextRef = useRef(false);
   const [transitioning, setTransitioning] = useState(false);
+  const [opening, setOpening] = useState(!!frame?.origin && !reduced);
   const finishClose = () => {
     onDisplayChange(null);
     safeToRemove?.();
@@ -277,6 +283,7 @@ export function PhotoViewer({
       (!trash && query.isPending && !showDetails) ||
       (imageQuery.isPending && !metadataQuery.isError));
   const actionsDisabled = !present || displayedId !== id || (!frame && loading);
+  const downloadError = download.errorPhotoId === id && !actionsDisabled ? download.error : null;
   const checked = selection?.selectedIds.has(displayedId);
   const toggleSelection = () => {
     if (!selection || actionsDisabled || !listedPhoto || !frame) return;
@@ -668,6 +675,7 @@ export function PhotoViewer({
                       bounds={bounds}
                       zoomed={zoomed && decoded?.id === id}
                       closingOrigin={closingOrigin}
+                      onFitted={() => setOpening(false)}
                       onExitComplete={finishClose}
                     />
                   )}
@@ -708,25 +716,36 @@ export function PhotoViewer({
                       </Button>
                     )}
                     {canEdit && (
-                      <>
-                        <AddToAlbumDialog
-                          triggerProps={albumShortcut}
-                          photoIds={[displayedId]}
-                          onDone={() => undefined}
-                          iconOnly
-                          alignToolbar={detailsDesktop}
-                        />
-                        <ConfirmDialog
-                          triggerProps={deleteShortcut}
-                          label={t('trash.move')}
-                          description={t('deletePhotosHint')}
-                          action={moveToTrash}
-                          onDone={() => setTrashed(trashedRef.current)}
-                          icon={<Trash2 />}
-                          iconOnly
-                          alignToolbar={detailsDesktop}
-                        />
-                      </>
+                      <AddToAlbumDialog
+                        triggerProps={albumShortcut}
+                        photoIds={[displayedId]}
+                        onDone={() => undefined}
+                        iconOnly
+                        alignToolbar={detailsDesktop}
+                      />
+                    )}
+                    {!selection && (
+                      <IconButton
+                        {...downloadShortcut}
+                        label={t('downloads.original')}
+                        disabled={opening || transitioning || download.isPending}
+                        aria-busy={download.isPending}
+                        onClick={() => download.start([displayedId])}
+                      >
+                        <ActionIcon busy={download.isPending} icon={Download} />
+                      </IconButton>
+                    )}
+                    {canEdit && (
+                      <ConfirmDialog
+                        triggerProps={deleteShortcut}
+                        label={t('trash.move')}
+                        description={t('deletePhotosHint')}
+                        action={moveToTrash}
+                        onDone={() => setTrashed(trashedRef.current)}
+                        icon={<Trash2 />}
+                        iconOnly
+                        alignToolbar={detailsDesktop}
+                      />
                     )}
                     {!trash && (
                       <IconButton
@@ -849,11 +868,19 @@ export function PhotoViewer({
                   </div>
                 )}
                 {(fullscreenError ||
+                  downloadError ||
                   imageQuery.error ||
                   query.error ||
                   metadataQuery.error ||
                   ratingMutation.error) && (
                   <div className="pointer-events-auto absolute right-4 bottom-4 left-4 z-30 space-y-2">
+                    {downloadError && (
+                      <ErrorNotice
+                        error={downloadError}
+                        message={download.errorMessage}
+                        retry={() => download.start([displayedId])}
+                      />
+                    )}
                     {fullscreenError && (
                       <ErrorNotice
                         error={fullscreenError}

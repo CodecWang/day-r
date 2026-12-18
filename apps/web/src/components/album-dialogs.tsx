@@ -417,18 +417,24 @@ export function ConfirmDialog({
 export function AddToAlbumDialog({
   photoIds,
   onDone,
+  onClose,
+  defaultOpen = false,
+  hideTrigger = false,
   triggerProps,
   iconOnly = false,
   alignToolbar = false,
 }: {
   photoIds: string[];
   onDone: () => void;
+  onClose?: () => void;
+  defaultOpen?: boolean;
+  hideTrigger?: boolean;
   triggerProps?: Pick<React.ComponentProps<'button'>, 'ref' | 'aria-keyshortcuts'>;
   iconOnly?: boolean;
   alignToolbar?: boolean;
 }) {
   const t = useTranslations();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const completedRef = useRef(false);
   const [creating, setCreating] = useState(false);
   const createButtonRef = useRef<HTMLButtonElement>(null);
@@ -447,23 +453,25 @@ export function AddToAlbumDialog({
         else setOpen(value);
       }}
     >
-      <DialogTrigger asChild>
-        {iconOnly ? (
-          <IconButton {...triggerProps} label={t('addToAlbum')} disabled={photoIds.length > 1000}>
-            <FolderPlus />
-          </IconButton>
-        ) : (
-          <Button
-            {...triggerProps}
-            variant="ghost"
-            className="rounded-full"
-            disabled={photoIds.length > 1000}
-          >
-            <FolderPlus />
-            {t('addToAlbum')}
-          </Button>
-        )}
-      </DialogTrigger>
+      {!hideTrigger && (
+        <DialogTrigger asChild>
+          {iconOnly ? (
+            <IconButton {...triggerProps} label={t('addToAlbum')} disabled={photoIds.length > 1000}>
+              <FolderPlus />
+            </IconButton>
+          ) : (
+            <Button
+              {...triggerProps}
+              variant="ghost"
+              className="rounded-full"
+              disabled={photoIds.length > 1000}
+            >
+              <FolderPlus />
+              {t('addToAlbum')}
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent
         {...(creating && { 'aria-describedby': undefined })}
         morphFrom="toolbar"
@@ -471,7 +479,9 @@ export function AddToAlbumDialog({
         morphFrameClassName={creating ? undefined : 'w-120'}
         alignToolbar={alignToolbar}
         placement="bottom"
-        onCloseAutoFocus={() => {
+        onCloseAutoFocus={(event) => {
+          if (hideTrigger) event.preventDefault();
+          onClose?.();
           if (completedRef.current) {
             completedRef.current = false;
             onDone();

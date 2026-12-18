@@ -144,6 +144,27 @@ export function createPhotoDao(
       });
     },
 
+    async findOriginals(photoId: string) {
+      const files = await visibleFiles(client);
+      return client.photo.findUnique({
+        where: { libraryId: libraryId(), photoId, trashedAt: null, PhotoFile: { some: files } },
+        select: {
+          hash: true,
+          PhotoFile: {
+            where: { ...files, missingSince: null },
+            orderBy: { id: 'asc' },
+            select: {
+              filePath: true,
+              relativePath: true,
+              indexedSize: true,
+              indexedMtimeNs: true,
+              Source: { select: { path: true } },
+            },
+          },
+        },
+      });
+    },
+
     async findByPhotoId(photoId: string, prioritizePreview = false) {
       const files = await visibleFiles(client);
       const photo = await client.photo.findUnique({

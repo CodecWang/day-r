@@ -114,9 +114,12 @@ Place the selection button in the upper-left corner of each photo thumbnail.
 Clear the selection when leaving its gallery so returning starts in browsing mode.
 Keep bulk photo-selection actions in the sticky `ActionToolbar`, not in conditional
 rows above the photo list. In albums, show "Set as cover" only for a single
-selected photo. On small screens, keep add-to-album and clear-selection actions
-visible and collect select-all, cover, remove, and delete in the toolbar's
-overflow menu without reducing their hit areas. Rating and tag editing are in
+selected photo. Keep Download in More on all screens. Keep Add to album in
+More inside albums and directly on the toolbar elsewhere. Keep clear-selection
+visible. On small screens collect cover, remove, delete, and (when a back or search exit
+control takes space) select-all in the toolbar's overflow menu without reducing
+their hit areas. Confirm partial downloads from the same toolbar, preserving
+selection and scroll. Rating and tag editing are in
 More on every screen size, in both library and album selection toolbars.
 
 ### Collapsible Sections
@@ -292,10 +295,11 @@ for document scrolling with manually calculated toolbar transforms.
   or its toolbar dialog is expanded. Initially focus the viewer itself so
   autofocus does not pin the header. Hidden controls remain keyboard reachable
   and reveal on focus.
-- In the viewer, `I` toggles photo details and `D` opens the “Move to trash”
+- In the viewer, `I` toggles photo details, `Shift+D` downloads the displayed
+  original outside selection previews and trash, and `D` opens the “Move to trash”
   confirmation, matching the gallery action. These actions wake the header and
   restart its idle timer. Ignore shortcuts while editing text, composing input,
-  holding a modifier, repeating a held key, or waiting for the requested photo
+  holding an unassigned modifier, repeating a held key, or waiting for the requested photo
   to become the displayed photo. Nested dialogs retain their own keyboard scope.
   Handle viewer Escape once: dismiss details first, then leave the preview on
   the next press. Holding Escape must not dismiss both layers.

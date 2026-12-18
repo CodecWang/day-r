@@ -79,12 +79,14 @@ export function PhotoViewerImage({
   bounds,
   zoomed,
   closingOrigin,
+  onFitted,
   onExitComplete,
 }: {
   frame: ViewerFrame;
   bounds: ImageBounds;
   zoomed: boolean;
   closingOrigin: ImageOrigin | null | undefined;
+  onFitted: () => void;
   onExitComplete: () => void;
 }) {
   const t = useTranslations();
@@ -174,7 +176,10 @@ export function PhotoViewerImage({
         }}
         onAnimationComplete={() => {
           if (closing) onExitComplete();
-          else setFitted(true);
+          else {
+            setFitted(true);
+            onFitted();
+          }
         }}
       >
         {!largeVisible && (
