@@ -53,6 +53,7 @@ describe('image ingestion', () => {
       enabled: true,
       exclusions: [],
       lastScannedAt: null,
+      lastScannedRevision: null,
     };
   });
   afterEach(async () => {

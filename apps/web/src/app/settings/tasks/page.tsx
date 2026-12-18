@@ -76,16 +76,20 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
         <ul aria-label={t('taskHistory')} className="divide-y">
           {records.map((task) => {
             const percentage = taskPercentage(task);
+            const trigger = task.scanTrigger && t(`scanTriggers.${task.scanTrigger}`);
             return (
               <li key={task.taskId}>
                 <div className="relative flex items-center gap-3 rounded-sm p-3 transition-colors hover:bg-muted">
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <Link
                       href={`/settings/tasks/${task.taskId}`}
-                      aria-label={`${t(taskLabels[type])} · ${task.taskId} · ${t(task.status)}`}
+                      aria-label={[t(taskLabels[type]), task.taskId, t(task.status), trigger]
+                        .filter(Boolean)
+                        .join(' · ')}
                       className="flex flex-wrap items-center gap-x-4 gap-y-2 after:absolute after:inset-0 after:rounded-sm focus-visible:after:ring-2 focus-visible:after:ring-ring"
                     >
                       <span className="font-mono text-sm">{task.taskId}</span>
+                      {trigger && <span className="text-xs text-muted-foreground">{trigger}</span>}
                       {percentage !== null && percentage < 100 && (
                         <span className="text-xs tabular-nums">{percentage}%</span>
                       )}

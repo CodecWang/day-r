@@ -4,6 +4,10 @@ See [background work](background-work.md) for scanning and maintenance policies.
 
 Settings groups background work by type. Each card prioritizes active work and otherwise shows its latest result. Expand a card to page through server history. Open a record to copy its task ID or check progress, counts, timestamps and failure information.
 
+Scan history and details show the trigger when recorded: manual, startup
+catch-up, scheduled, source change, file change or automatic retry. Do not
+infer a trigger for older records.
+
 | Type | Purpose |
 | --- | --- |
 | Scan | Discover and incrementally index photos from configured [content sources](../storage.md). |

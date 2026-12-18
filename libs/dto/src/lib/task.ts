@@ -31,6 +31,9 @@ const taskErrorSchema = z.enum([
 ]);
 export type TaskErrorCode = z.infer<typeof taskErrorSchema>;
 export const taskDtoSchema = z.strictObject({
+  scanTrigger: z
+    .enum(['manual', 'startup', 'scheduled', 'source-change', 'watch', 'retry'])
+    .optional(),
   errorCode: taskErrorSchema.optional(),
   errorItem: z.string().max(255).optional(),
   taskId: idSchema,

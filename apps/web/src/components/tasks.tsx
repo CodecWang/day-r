@@ -262,6 +262,12 @@ export function TaskDetails({ task }: { task: TaskDto }) {
             <dd>{format.number(task[key])}</dd>
           </div>
         ))}
+        {task.scanTrigger && (
+          <div className="col-span-2 flex flex-wrap justify-between gap-2">
+            <dt className="text-muted-foreground">{t('scanTrigger')}</dt>
+            <dd>{t(`scanTriggers.${task.scanTrigger}`)}</dd>
+          </div>
+        )}
         {(['createdAt', 'updatedAt'] as const).map((key) => (
           <div key={key} className="col-span-2 flex flex-wrap justify-between gap-2">
             <dt className="text-muted-foreground">

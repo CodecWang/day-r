@@ -49,6 +49,7 @@ function stored(path: string, id = 1) {
     allowFileDeletion: false,
     revision: 1,
     lastScannedAt: null,
+    lastScannedRevision: null,
     createdAt: date,
     updatedAt: date,
     Exclusions: [],
@@ -116,6 +117,22 @@ describe('library index cleanup', () => {
     await expect(
       createLibrary(client).assertSources(['/a'], [{ id: 1, revision: 1 }]),
     ).rejects.toThrow('Content source changed');
+  });
+
+  it('records each successfully reconciled revision with a shared scan timestamp', async () => {
+    transaction();
+    const first = stored('/a');
+    const second = { ...stored('/b', 2), revision: 3 };
+    vi.spyOn(client.contentSource, 'findMany').mockResolvedValue([first, second]);
+    vi.spyOn(client.photo, 'findMany').mockResolvedValue([]);
+    const update = vi.spyOn(client.contentSource, 'update').mockResolvedValue(first);
+    await createLibrary(client).reconcile(['/a', '/b'], [], [first, second]);
+    const scanned = update.mock.calls[0][0].data.lastScannedAt;
+    expect(scanned).toBeInstanceOf(Date);
+    expect(update.mock.calls.map(([args]) => args.data)).toEqual([
+      { lastScannedAt: scanned, lastScannedRevision: 1 },
+      { lastScannedAt: scanned, lastScannedRevision: 3 },
+    ]);
   });
 
   it('refuses stale reconciliation after a change or removal and re-addition', async () => {

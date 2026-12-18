@@ -258,6 +258,7 @@ test('task center discovers server history, expands details and recovers paginat
   const records = Array.from({ length: 23 }, (_, index) => ({
     taskId: `scan${String(index).padStart(4, '0')}`,
     type: 'scan',
+    scanTrigger: index === 0 ? 'startup' : undefined,
     status: index === 0 ? 'partial' : 'completed',
     total: 10,
     processed: 10,
@@ -314,6 +315,7 @@ test('task center discovers server history, expands details and recovers paginat
   await expect(scan).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('link', { name: /索引照片 · scan0000/ })).not.toContainText('100%');
   await expect(page.getByRole('link', { name: /索引照片 · scan0001/ })).not.toContainText('100%');
+  await expect(page.getByRole('link', { name: /索引照片 · scan0000/ })).toContainText('启动补扫');
   await page.getByRole('link', { name: /索引照片 · scan0000 · 部分失败/ }).click();
   await expect(page).toHaveURL(/\/settings\/tasks\/scan0000$/);
   await expect(page.getByRole('link', { name: '任务中心', exact: true })).toHaveAttribute(
@@ -322,6 +324,8 @@ test('task center discovers server history, expands details and recovers paginat
   );
   await expect(page.getByRole('alert').filter({ hasText: '部分资源未能回收' })).toBeVisible();
   await expect(page.getByText('创建时间', { exact: true })).toBeVisible();
+  await expect(page.getByText('触发来源', { exact: true })).toBeVisible();
+  await expect(page.getByText('启动补扫', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: '任务详情' })).toBeVisible();
   await page.getByRole('link', { name: '返回任务中心', exact: true }).click();

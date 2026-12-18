@@ -48,6 +48,13 @@ mounts. Never automatically confirm an empty mount. Quarantine suspicious
 mass disappearance and require repeated evidence for individual deletions.
 Manual refresh remains available even when watching is off.
 
+Record the source revision and scan time together on successful reconciliation,
+including manual scans. At startup scan only overdue, new or reconfigured
+sources. Do not postpone the deadline on restart. Retry failed automatic scans
+after one interval from the latest attempt for that source revision and scan
+time. A lost queue submission is recovered with the same task ID after five
+minutes, not recorded as a new scan. This also applies to watch-triggered work.
+
 ## 4. Controls
 
 | Work | Normal action | Advanced action |

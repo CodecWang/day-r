@@ -322,18 +322,19 @@ model PhotoTag {
 }
 
 model ContentSource {
-  allowFileDeletion Boolean                  @default(false)
-  libraryId         Int                      @default(1)
-  Library           Library                  @relation(fields: [libraryId], references: [id])
-  id                Int                      @id @default(autoincrement())
-  path              String                   @unique @db.VarChar(255)
-  enabled           Boolean                  @default(true)
-  revision          Int                      @default(1)
-  lastScannedAt     DateTime?
-  createdAt         DateTime                 @default(now())
-  updatedAt         DateTime                 @updatedAt
-  Exclusions        ContentSourceExclusion[]
-  PhotoFile         PhotoFile[]
+  allowFileDeletion   Boolean                  @default(false)
+  libraryId           Int                      @default(1)
+  Library             Library                  @relation(fields: [libraryId], references: [id])
+  id                  Int                      @id @default(autoincrement())
+  path                String                   @unique @db.VarChar(255)
+  enabled             Boolean                  @default(true)
+  revision            Int                      @default(1)
+  lastScannedAt       DateTime?
+  lastScannedRevision Int?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+  Exclusions          ContentSourceExclusion[]
+  PhotoFile           PhotoFile[]
 }
 
 model ContentSourceExclusion {
@@ -399,26 +400,30 @@ model FileDeletion {
 }
 
 model QueueTask {
-  libraryId  Int      @default(1)
-  Library    Library  @relation(fields: [libraryId], references: [id])
-  errorCode  String?  @db.VarChar(32)
-  errorItem  String?  @db.VarChar(255)
-  phase      String?  @db.VarChar(32)
-  unchanged  Int      @default(0)
-  duplicates Int      @default(0)
-  updated    Int      @default(0)
-  removed    Int      @default(0)
-  id         Int      @id @default(autoincrement())
-  taskId     String   @unique(map: "taskId") @db.Char(8)
-  type       String   @db.Char(32)
-  status     String   @default("pending") @db.Char(12)
-  total      Int      @default(0)
-  processed  Int      @default(0)
-  success    Int      @default(0)
-  failed     Int      @default(0)
-  skipped    Int      @default(0)
-  createdAt  DateTime @default(now()) @db.DateTime(0)
-  updatedAt  DateTime @default(now()) @db.DateTime(0)
+  scanTrigger String?  @db.VarChar(24)
+  autoScanKey String?  @db.Char(8)
+  libraryId   Int      @default(1)
+  Library     Library  @relation(fields: [libraryId], references: [id])
+  errorCode   String?  @db.VarChar(32)
+  errorItem   String?  @db.VarChar(255)
+  phase       String?  @db.VarChar(32)
+  unchanged   Int      @default(0)
+  duplicates  Int      @default(0)
+  updated     Int      @default(0)
+  removed     Int      @default(0)
+  id          Int      @id @default(autoincrement())
+  taskId      String   @unique(map: "taskId") @db.Char(8)
+  type        String   @db.Char(32)
+  status      String   @default("pending") @db.Char(12)
+  total       Int      @default(0)
+  processed   Int      @default(0)
+  success     Int      @default(0)
+  failed      Int      @default(0)
+  skipped     Int      @default(0)
+  createdAt   DateTime @default(now()) @db.DateTime(0)
+  updatedAt   DateTime @default(now()) @db.DateTime(0)
+
+  @@index([libraryId, autoScanKey, id])
 }
 
 model Thumbnail {

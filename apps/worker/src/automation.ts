@@ -18,7 +18,6 @@ import {
   containsPath,
   resolveDataDirectory,
   resolveStorageDirectory,
-  type IngestionJob,
   type IngestionQueue,
   type StorageConfig,
 } from '@day-r/queue';
@@ -37,11 +36,12 @@ const settings = z.object({
   AUTO_MAINTENANCE_ENABLED: z.stringbool().default(true),
 });
 
-type Work = Exclude<IngestionJob['type'], 'upload'>;
 interface Schedule {
   libraryId: number;
   revision: number;
+  scanned: number;
   next: number;
+  trigger: 'startup' | 'scheduled' | 'source-change' | 'retry';
   recovery?: number;
   changed?: number;
   watcher?: FSWatcher;
@@ -84,11 +84,13 @@ export function startAutomation(
   }
 
   async function submit(
-    type: Work,
     sources: SourceRecord[],
-    generation: number | string,
-    recoverOnly = false,
+    work:
+      | { type: 'scan'; state: Schedule; settled: boolean }
+      | { type: 'preview' | 'metadata-refresh'; generation: string },
   ) {
+    const { type } = work;
+    const generation = work.type === 'scan' ? work.state.scanned : work.generation;
     const sourceVersions = sources.map(({ id, revision }) => ({ id, revision }));
     const photoDirs = sources.map(({ path }) => path);
     // QueueTask.taskId is unique and BullMQ uses the same jobId. A lost enqueue
@@ -98,14 +100,40 @@ export function startAutomation(
         .update(JSON.stringify([libraryId(), type, sourceVersions, generation, retry]))
         .digest('base64url')
         .slice(0, 8);
-    let taskId = id(0);
-    let task = await tasks.findByTaskId(taskId);
-    if (task && !['pending', 'running'].includes(task.status)) {
-      const cooldown = type === 'scan' ? interval : 24 * hour;
-      const elapsed = Date.now() - task.updatedAt.getTime();
-      if (elapsed < cooldown) return false;
-      taskId = id(Math.floor(elapsed / cooldown));
+    const key = id(0);
+    let taskId = key;
+    let task: Awaited<ReturnType<typeof tasks.findByTaskId>>;
+    if (work.type === 'scan') {
+      const { state, settled } = work;
+      // Each source revision and successful scan defines a generation. A retry
+      // must cool down from its latest attempt, not the first failure.
+      const [latest] = await tasks.list({
+        // Pre-upgrade tasks only have the deterministic first task ID.
+        where: { type: 'scan', OR: [{ autoScanKey: key }, { taskId: key }] },
+        orderBy: { id: 'desc' },
+        take: 1,
+      });
+      task = latest ?? null;
+      if (task && !['pending', 'running'].includes(task.status)) {
+        state.next = task.updatedAt.getTime() + interval;
+        state.trigger = 'retry';
+        if (Date.now() < state.next) return false;
+        taskId = id(task.id);
+        task = null;
+      } else if (task) {
+        taskId = task.taskId;
+      } else if (!settled && Date.now() < state.next) {
+        return false;
+      }
+    } else {
       task = await tasks.findByTaskId(taskId);
+      if (task && !['pending', 'running'].includes(task.status)) {
+        const cooldown = 24 * hour;
+        const elapsed = Date.now() - task.updatedAt.getTime();
+        if (elapsed < cooldown) return false;
+        taskId = id(Math.floor(elapsed / cooldown));
+        task = await tasks.findByTaskId(taskId);
+      }
     }
     if (closed) return false;
     if (task) {
@@ -117,9 +145,16 @@ export function startAutomation(
       )
         return ['pending', 'running'].includes(task.status);
     } else {
-      if (recoverOnly) return false;
       try {
-        await tasks.create({ taskId, type });
+        await tasks.create({
+          taskId,
+          type,
+          ...(work.type === 'scan' && {
+            autoScanKey: key,
+            scanTrigger:
+              work.settled && work.state.trigger !== 'retry' ? 'watch' : work.state.trigger,
+          }),
+        });
       } catch (error) {
         if (error instanceof Error && 'code' in error && error.code === 'P2002') return true;
         throw error;
@@ -162,28 +197,42 @@ export function startAutomation(
     if (config.AUTO_SCAN_ENABLED) {
       for (const source of sources) {
         if (closed) return;
+        const scanned = source.lastScannedAt?.getTime() ?? 0;
         let state = schedules.get(source.id);
         if (!state) {
-          state = { libraryId: libraryId(), revision: source.revision, next: now };
+          // A legacy source still at revision 1 has never been reconfigured.
+          const needsScan =
+            !source.lastScannedAt || (source.lastScannedRevision ?? 1) !== source.revision;
+          const next = needsScan ? now : scanned + interval;
+          state = {
+            libraryId: libraryId(),
+            revision: source.revision,
+            scanned,
+            next,
+            trigger: needsScan ? 'source-change' : next <= now ? 'startup' : 'scheduled',
+            // A watch-triggered task may have lost its enqueue before restart.
+            recovery: now,
+          };
           schedules.set(source.id, state);
           if (config.AUTO_SCAN_WATCH) await subscribe(source, state).catch(report);
         }
-        const changed = state.changed;
-        if (scanActive) continue;
-        const scanned = source.lastScannedAt?.getTime() ?? 0;
-        if (scanned > state.next && changed === undefined) {
+        if (scanned !== state.scanned && source.lastScannedRevision === source.revision) {
+          state.scanned = scanned;
           state.next = scanned + interval;
+          state.trigger = 'scheduled';
           state.recovery = undefined;
         }
+        const changed = state.changed;
+        if (scanActive) continue;
         // An ongoing stream of events must not starve periodic reconciliation.
         const settled = changed !== undefined && now - changed >= config.AUTO_SCAN_DEBOUNCE_MS;
-        const recoverOnly = !settled && now < state.next;
-        if (recoverOnly && (state.recovery === undefined || now < state.recovery)) continue;
-        const submitted = await submit('scan', [source], scanned, recoverOnly);
+        if (!settled && now < state.next && (state.recovery === undefined || now < state.recovery))
+          continue;
+        const submitted = await submit([source], { type: 'scan', state, settled });
         state.recovery = submitted ? now + recoveryDelay : undefined;
         submittedScan ||= submitted;
         if (settled && changed === state.changed) state.changed = undefined;
-        if (!recoverOnly) state.next = now + interval;
+        if (submitted) state.next = now + interval;
       }
     }
     if (closed || !config.AUTO_MAINTENANCE_ENABLED || now < (maintenanceAt.get(libraryId()) ?? 0))
@@ -210,7 +259,7 @@ export function startAutomation(
       });
       if (candidate) {
         const requested = type === 'preview' ? candidate.previewRequestedAt?.getTime() : undefined;
-        await submit(type, sources, `${version}:${candidate.id}:${requested ?? 0}`);
+        await submit(sources, { type, generation: `${version}:${candidate.id}:${requested ?? 0}` });
       }
     }
   }
