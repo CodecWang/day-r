@@ -64,6 +64,6 @@ For a trusted npm mirror, add `--build-arg npm_config_registry=https://registry.
 
 ## Publish a version
 
-Pushing a stable `vMAJOR.MINOR.PATCH` tag to `CodecWang/day-r` runs full regression first. On success, the publish job builds a Linux `amd64`/`arm64` manifest and pushes `ghcr.io/codecwang/day-r:<tag>` with the workflow token. Scheduled runs, manual runs and prerelease tags do not publish. Nothing deploys to a running server.
+Pushing a stable `vMAJOR.MINOR.PATCH` tag to `CodecWang/day-r` runs full regression first. On success, the publish job builds a Linux `amd64`/`arm64` manifest and pushes `ghcr.io/codecwang/day-r:<tag>` with the workflow token. Prisma generation and Nx builds run on the builder's native architecture; production dependencies are installed separately for each target architecture. Scheduled runs, manual runs and prerelease tags do not publish. Nothing deploys to a running server.
 
 For the first release, ensure Actions can write packages, then make the GHCR package public and verify an anonymous pull. The tagged `compose.yaml` must also be publicly downloadable. Use a new tag for each release. The app image includes the SQL snapshot, so users need only the matching Compose file and their own `.env`, not the repository.
