@@ -160,7 +160,7 @@ touchTest(
     await dialog.getByRole('button', { name: 'Download available photos' }).tap();
     expect(await event).toBe('original.JPG');
     expect(files).toEqual(['GET']);
-    await expect(page.getByText('Selected: 2', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
   },
 );
 

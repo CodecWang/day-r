@@ -361,7 +361,9 @@ test('paginates without duplicating timeline groups and changes grouping', async
   await page.getByRole('button', { name: '月', exact: true }).click();
   await expect(page.getByRole('button', { name: /^照片 p/ }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(pagination.pageSize);
+  const month = page.getByRole('heading', { name: '2026年1月', exact: true });
   try {
+    await expect(month.getByText(`已加载 ${pagination.pageSize}`, { exact: true })).toBeVisible();
     await page
       .getByRole('button', { name: `照片 ${photo(pagination.pageSize).photoId}`, exact: true })
       .scrollIntoViewIfNeeded();
@@ -376,7 +378,8 @@ test('paginates without duplicating timeline groups and changes grouping', async
   }
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(pagination.pageSize + 1);
   await expect(page.locator('[data-slot="infinite-scroll"]')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: '2026年1月', exact: true })).toHaveCount(1);
+  await expect(month).toHaveCount(1);
+  await expect(month.getByText(String(pagination.pageSize + 1), { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '日', exact: true }).click();
   await expect(page.getByRole('heading', { name: '2026年1月2日', exact: true })).toBeVisible();
 });

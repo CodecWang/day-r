@@ -1,0 +1,16 @@
+@layer components {
+  .preview[data-near-viewport] {
+    transition-property: scale, clip-path;
+    transition-duration: 200ms;
+    transition-timing-function: var(--default-transition-timing-function);
+  }
+
+  .preview[data-crop] {
+    clip-path: inset(0);
+  }
+
+  [data-selected] > .preview {
+    scale: var(--selection-scale, none);
+    clip-path: var(--selection-clip, none);
+  }
+}

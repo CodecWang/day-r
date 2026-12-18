@@ -456,7 +456,8 @@
     "retry": "Retry deletion",
     "retryHint": "Check the file and source permissions first. Try deleting this file again?"
   },
-  "selectedCount": "Selected: {count, number}",
+  "selectedCount": "{count, number} selected",
+  "loadedPhotoCount": "{count, number} loaded",
   "select": "Select",
   "selectAll": "Select loaded photos",
   "clear": "Clear selection",

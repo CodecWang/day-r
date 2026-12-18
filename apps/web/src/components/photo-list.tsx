@@ -2,7 +2,7 @@ import { Check, ImageOff, Maximize2, Minus } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
-import { useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import PhotoAlbum from 'react-photo-album';
 
 import 'react-photo-album/styles.css';
@@ -18,6 +18,10 @@ import { PhotoImage } from './photo-image';
 import { PhotoViewer } from './photo-viewer/photo-viewer';
 import { readImageOrigin, type ImageOrigin } from './photo-viewer/photo-viewer-image';
 import { Button } from './ui/button';
+
+import styles from './photo-list.module.css';
+
+const TileImage = memo(PhotoImage);
 
 function PhotoPreviewButton({
   id,
@@ -44,6 +48,15 @@ function PhotoPreviewButton({
       <Maximize2 />
     </IconButton>
   );
+}
+
+function photoInsets(radius: number) {
+  // Keep controls inside the corner arc, capped at the center of narrow tiles.
+  const corner = radius * (1 - Math.SQRT1_2);
+  return {
+    selectionInset: `clamp(0px, ${corner}px - 0.25rem, 50% - 1rem)`,
+    previewInset: `clamp(0px, max(0.375rem, ${corner}px), 50% - 1rem)`,
+  };
 }
 
 function PhotoTile({
@@ -75,14 +88,12 @@ function PhotoTile({
   const arrangement = useAppStore((state) => state.arrangement);
   const unavailable = trash?.has(photo.photoId);
   const radius = useAppStore((state) => state.photoRadius);
-  // Keep the button inside the corner arc, capped at the center of narrow tiles.
-  const cornerInset = radius * (1 - Math.SQRT1_2);
-  const selectionInset = `clamp(0px, ${cornerInset}px - 0.25rem, 50% - 1rem)`;
-  const previewInset = `clamp(0px, max(0.375rem, ${cornerInset}px), 50% - 1rem)`;
+  const { selectionInset, previewInset } = photoInsets(radius);
 
   return (
     <div
       data-photo-id={photo.photoId}
+      data-selected={selected || undefined}
       data-photo-offset={offset}
       className={cn(
         'group relative shrink-0 scroll-mt-14 overflow-hidden bg-muted',
@@ -99,16 +110,14 @@ function PhotoTile({
           </span>
         </div>
       ) : (
-        <PhotoImage
+        <TileImage
           id={photo.photoId}
           trash={!!trash}
           hash={photo.blurHash}
           thumbnails={photo.thumbnails}
           fit={trash || arrangement === 'square' ? 'cover' : 'contain'}
-          className={cn(
-            'rounded-[inherit] transition-transform duration-200 motion-reduce:transition-none',
-            selected && 'scale-[0.86]',
-          )}
+          selectionRadius={radius}
+          className={cn(styles.preview, 'rounded-[inherit] motion-reduce:transition-none')}
         />
       )}
       <button
@@ -199,6 +208,7 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
     <>
       <PhotoSections
         {...list}
+        pagination={pagination}
         selectedIds={selectedIds}
         hiddenPhoto={previewPhoto ?? list.hiddenPhoto}
         onPreview={(id, trigger) => {
@@ -240,6 +250,7 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
 
 function PhotoSections({
   groups,
+  pagination,
   trash,
   selectedIds,
   selecting,
@@ -251,13 +262,19 @@ function PhotoSections({
   disabled = false,
   offsets,
   photoSize: sizeOverride,
-}: Omit<PhotoListProps, 'selected' | 'pagination' | 'total'> & {
+}: Omit<PhotoListProps, 'selected' | 'total'> & {
   selectedIds: ReadonlySet<string>;
   onPreview: (id: string, trigger: HTMLButtonElement) => void;
 }) {
   const t = useTranslations();
   const format = useFormatter();
-  const { arrangement: preferredLayout, photoSize: preferredSize, photoSpacing } = useAppStore();
+  const {
+    arrangement: preferredLayout,
+    photoSize: preferredSize,
+    photoSpacing,
+    photoRadius,
+  } = useAppStore();
+  const { selectionInset } = photoInsets(photoRadius);
   const arrangement = trash ? 'square' : preferredLayout;
   const photoSize = sizeOverride ?? preferredSize;
   const tileProps = (photo: PhotoDto) => {
@@ -276,7 +293,76 @@ function PhotoSections({
   };
 
   const grouped = groups.length > 1;
-  const sections = groups.map((group) => {
+  const groupKeys = groups.map((group) => group.title).join('|');
+  const sectionsRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const container = sectionsRef.current;
+    if (!container) return;
+    if (!grouped) {
+      container
+        .querySelector<HTMLElement>(':scope > section > h2')
+        ?.style.removeProperty('--date-inset');
+      return;
+    }
+    const headings = container.querySelectorAll<HTMLElement>(':scope > section > h2');
+    const nearby = new Set<HTMLElement>();
+    const align = () => {
+      if (!nearby.size) return;
+      const left = headings[0].offsetLeft;
+      const positions = Array.from(nearby, (heading) => ({
+        heading,
+        inset: heading.offsetLeft === left ? '1rem' : '0px',
+      }));
+      for (const { heading, inset } of positions) {
+        if (heading.style.getPropertyValue('--date-inset') !== inset) {
+          heading.style.setProperty('--date-inset', inset);
+        }
+      }
+    };
+    // IntersectionObserver runs after paint. Position the initial rows before the first frame.
+    const margin = 400;
+    const bottom = window.innerHeight + margin;
+    let start = 0;
+    let end = headings.length;
+    // Wrapped rows stay in document order, even when restoring a deep scroll position.
+    while (start < end) {
+      const mid = Math.floor((start + end) / 2);
+      if (headings[mid].getBoundingClientRect().bottom < -margin) start = mid + 1;
+      else end = mid;
+    }
+    for (let i = start; i < headings.length; i++) {
+      if (headings[i].getBoundingClientRect().top > bottom) break;
+      nearby.add(headings[i]);
+    }
+    align();
+    const resize = new ResizeObserver(align);
+    // Observe headings, not whole date sections that can span many screens.
+    const visibility = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!(target instanceof HTMLElement)) continue;
+          if (isIntersecting) {
+            nearby.add(target);
+            target.style.setProperty('--date-duration', '200ms');
+            resize.observe(target);
+          } else if (nearby.delete(target)) {
+            resize.unobserve(target);
+          }
+        }
+      },
+      { rootMargin: `${margin}px 0px` },
+    );
+    resize.observe(container);
+    headings.forEach((heading) => visibility.observe(heading));
+    return () => {
+      visibility.disconnect();
+      resize.disconnect();
+    };
+  }, [grouped, groupKeys, photoSpacing]);
+  const sections = groups.map((group, index) => {
+    const partial =
+      (index === 0 && pagination?.hasPreviousPage) ||
+      (index === groups.length - 1 && pagination?.hasNextPage);
     // Size a group to one natural row. Flex wraps the entire group, not individual dates.
     const rowWidth = grouped
       ? Math.ceil(
@@ -304,7 +390,11 @@ function PhotoSections({
     const label = (
       <>
         <span>{title}</span>
-        <span className="text-xs text-muted-foreground tabular-nums">{group.photos.length}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {partial
+            ? t('loadedPhotoCount', { count: group.photos.length })
+            : format.number(group.photos.length)}
+        </span>
       </>
     );
     return (
@@ -315,11 +405,18 @@ function PhotoSections({
           'scroll-mt-14',
           grouped && 'max-w-full min-w-[min(100%,11rem)] flex-none',
           grouped && group.title.length === 10 && 'min-w-[min(100%,14rem)]',
+          grouped && partial && 'min-w-[min(100%,16rem)]',
         )}
         style={{ width: rowWidth }}
       >
         {group.title && (
-          <h2 aria-label={title} className="flex h-12 items-center gap-3 px-4 text-sm font-medium">
+          <h2
+            aria-label={title}
+            className={cn(
+              'flex h-12 items-center gap-3 text-sm font-medium',
+              !onSelectGroup && 'px-4',
+            )}
+          >
             {onSelectGroup ? (
               <Checkbox.Root
                 asChild
@@ -330,17 +427,25 @@ function PhotoSections({
               >
                 <Button
                   variant="ghost"
-                  className="group/header -ml-2 h-10 gap-3 rounded-full pr-3 pl-2 transition-colors duration-200 ease-out motion-reduce:transition-none"
+                  style={
+                    {
+                      '--indicator-inset': `calc(0.5rem + ${selectionInset})`,
+                    } as React.CSSProperties
+                  }
+                  className="group/header h-10 gap-3 rounded-full pr-3 pl-(--indicator-inset) transition-colors duration-200 ease-out motion-reduce:transition-none"
                 >
                   <span
                     data-slot="group-indicator"
                     className={cn(
                       'flex size-4 shrink-0 items-center justify-center rounded-full border border-primary shadow-xs',
-                      'motion-safe:transition-[margin-right,opacity,scale] motion-safe:duration-200 motion-safe:ease-out',
+                      'motion-safe:transition-[margin-right,opacity,scale] motion-safe:ease-out',
+                      grouped
+                        ? 'motion-safe:duration-[var(--date-duration,0ms)]'
+                        : 'motion-safe:duration-200',
                       selectedCount > 0 && 'bg-primary text-primary-foreground',
                       !selecting &&
                         !selectedCount &&
-                        'group-hover/header:mr-0 group-hover/header:scale-100 group-hover/header:opacity-100 group-focus-visible/header:mr-0 group-focus-visible/header:scale-100 group-focus-visible/header:opacity-100 sm:fine-hover:-mr-7 sm:fine-hover:scale-90 sm:fine-hover:opacity-0',
+                        'group-hover/header:mr-0 group-hover/header:scale-100 group-hover/header:opacity-100 group-focus-visible/header:mr-0 group-focus-visible/header:scale-100 group-focus-visible/header:opacity-100 sm:fine-hover:mr-[calc(var(--date-inset,1rem)-var(--indicator-inset)-1.75rem)] sm:fine-hover:scale-90 sm:fine-hover:opacity-0',
                     )}
                   >
                     <Checkbox.Indicator>{allSelected ? <Check /> : <Minus />}</Checkbox.Indicator>
@@ -410,6 +515,7 @@ function PhotoSections({
   });
   return (
     <div
+      ref={sectionsRef}
       className={grouped ? 'flex flex-wrap items-start' : 'contents'}
       style={{ columnGap: Math.max(16, photoSpacing) }}
     >

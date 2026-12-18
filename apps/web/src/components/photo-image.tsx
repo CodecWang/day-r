@@ -7,10 +7,55 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
 import { thumbnailUrl } from '@/lib/api';
+import { selectedPreviewRadius } from '@/lib/photo-previews';
 import { cn } from '@/lib/utils';
 import type { ThumbnailDto } from '@day-r/dto';
 
 import { MediaError } from './feedback';
+
+const revealImages = new WeakMap<Element, () => void>();
+let imageObserver: IntersectionObserver | undefined;
+
+function observeImage(container: HTMLElement, reveal: () => void) {
+  imageObserver ??= new IntersectionObserver(
+    (entries, observer) => {
+      for (const { target, isIntersecting } of entries) {
+        // Keep decoded images mounted, but only animate tiles near the viewport.
+        const tile = target.hasAttribute('data-selectable');
+        if (tile) target.toggleAttribute('data-near-viewport', isIntersecting);
+        if (!isIntersecting) continue;
+        revealImages.get(target)?.();
+        revealImages.delete(target);
+        if (!tile) observer.unobserve(target);
+      }
+    },
+    { rootMargin: '200px' },
+  );
+  revealImages.set(container, reveal);
+  imageObserver.observe(container);
+  return () => {
+    imageObserver?.unobserve(container);
+    revealImages.delete(container);
+  };
+}
+
+function selectionStyle(width: number, height: number, radius: number) {
+  if (!width || !height) return;
+  // Scale to the longer edge, then trim the excess on the shorter one without stretching.
+  const short = Math.min(width, height);
+  const long = Math.max(width, height);
+  const inset = Math.min(12, short * 0.1);
+  const scale = 1 - (2 * inset) / long;
+  const crop = (inset * (1 - short / long)) / scale;
+  const corner = selectedPreviewRadius(radius, scale);
+  return {
+    '--selection-scale': scale,
+    '--selection-clip':
+      crop || corner > radius * scale
+        ? `inset(${width > height ? `${crop}px 0` : `0 ${crop}px`} round ${corner / scale}px)`
+        : undefined,
+  };
+}
 
 export function PhotoImage({
   id,
@@ -19,6 +64,7 @@ export function PhotoImage({
   trash = false,
   className,
   fit,
+  selectionRadius,
   thumbnails,
 }: {
   id: string;
@@ -27,12 +73,20 @@ export function PhotoImage({
   trash?: boolean;
   className?: string;
   fit?: 'cover' | 'contain';
+  selectionRadius?: number;
   thumbnails: ThumbnailDto[];
 }) {
   const t = useTranslations();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const bounds = usePreviewBounds(container);
+  // Measure the stationary tile, not its animated preview.
+  const bounds = usePreviewBounds(
+    selectionRadius === undefined ? container : (container?.parentElement ?? null),
+  );
+  const selection =
+    selectionRadius === undefined
+      ? undefined
+      : selectionStyle(bounds.width, bounds.height, selectionRadius);
   const imageFit = fit ?? (large ? 'contain' : 'cover');
   const { candidate, commit } = usePreviewCandidate(id, thumbnails, bounds, imageFit);
   const src = candidate ? thumbnailUrl(id, candidate, trash) : undefined;
@@ -46,19 +100,9 @@ export function PhotoImage({
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!container || visible) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '200px' },
-    );
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [container, visible]);
+    if (!container || large) return;
+    return observeImage(container, () => setVisible(true));
+  }, [container, large]);
 
   useEffect(() => {
     if (!visible || !src) return;
@@ -104,6 +148,9 @@ export function PhotoImage({
   return (
     <div
       ref={setContainer}
+      style={failed ? undefined : (selection as React.CSSProperties)}
+      data-crop={(!failed && !!selection?.['--selection-clip']) || undefined}
+      data-selectable={selectionRadius !== undefined ? '' : undefined}
       className={cn('relative h-full w-full overflow-hidden bg-muted', className)}
     >
       {hash && !painted && (

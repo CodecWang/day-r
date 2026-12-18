@@ -10,6 +10,7 @@ export type PaginationQuery = Pick<
   UseInfiniteQueryResult,
   | 'data'
   | 'hasNextPage'
+  | 'hasPreviousPage'
   | 'isFetching'
   | 'isFetchingNextPage'
   | 'isFetchNextPageError'

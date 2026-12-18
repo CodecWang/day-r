@@ -457,6 +457,7 @@
     "retryHint": "请先检查文件和内容源权限。确定再次尝试删除以下文件吗？"
   },
   "selectedCount": "已选择：{count, number}",
+  "loadedPhotoCount": "已加载 {count, number}",
   "select": "选择",
   "selectAll": "选择已加载照片",
   "clear": "取消选择",

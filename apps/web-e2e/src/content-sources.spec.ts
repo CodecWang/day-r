@@ -658,7 +658,7 @@ test('adds a content source, polls a scan, and persists bilingual theme settings
   await page.getByRole('link', { name: 'Albums', exact: true }).click();
   await page.getByRole('link', { name: 'Weekend 2 photos', exact: true }).click();
   await page.getByRole('button', { name: 'Select p0000001', exact: true }).click();
-  await expect(page.getByText('Selected: 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Remove from album', exact: true }).click();
   await page
     .getByRole('dialog')
