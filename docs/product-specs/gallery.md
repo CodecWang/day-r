@@ -19,7 +19,9 @@ Use [Add to album](album-picker.md#add-to-album) from the gallery or viewer to c
 ## Selection preview
 
 In selection mode, the photo and top-left control toggle selection. The bottom-right
-preview action opens the same viewer without changing the selection or URL. Browse
+preview action opens the same viewer without changing the selection or URL.
+Where it overlaps the timeline, the button takes precedence for new clicks
+and taps. A drag started on the timeline continues across the button. Browse
 the whole list in order, including unselected photos and subsequent pages. Use
 the selection button or Space to toggle the displayed photo. Clearing the last
 selection does not close the preview. Keep details, zoom and fullscreen available,

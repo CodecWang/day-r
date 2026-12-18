@@ -20,6 +20,7 @@ Before creating or modifying UI components, styles, layouts, or interactions:
 
 - Read and follow [design principles](../../docs/design/design-principles.md).
 - Read and follow [design token rules](../../docs/design/design-tokens.md).
+- Read and follow [responsive design](../../docs/design/responsive-design.md).
 - Read and follow [component guidelines](../../docs/design/component-guidelines.md).
 - Follow official shadcn/ui documentation and the shadcn skill by default.
   The design documents record DayR-specific additions and exceptions, not a

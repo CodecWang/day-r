@@ -48,11 +48,11 @@ export function AddPhotosDialog({
         <IconButton
           ref={triggerRef}
           label={t('addPhotos')}
-          className="sm:w-auto sm:gap-2 sm:px-3"
+          className="sm:@min-[38rem]/header:w-auto sm:@min-[38rem]/header:gap-2 sm:@min-[38rem]/header:px-3"
           onClick={() => setOpen(true)}
         >
           <ImagePlus />
-          <span className="hidden sm:inline">{t('addPhotosAction')}</span>
+          <span className="hidden sm:@min-[38rem]/header:inline">{t('addPhotosAction')}</span>
         </IconButton>
       ) : (
         <Button ref={triggerRef} className="rounded-full" onClick={() => setOpen(true)}>

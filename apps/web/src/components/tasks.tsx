@@ -580,7 +580,7 @@ export function UploadButton({
           label={t('upload')}
           aria-keyshortcuts={shortcut}
           variant={variant ?? 'ghost'}
-          className="sm:w-auto sm:gap-2 sm:px-3"
+          className="sm:@min-[38rem]/header:w-auto sm:@min-[38rem]/header:gap-2 sm:@min-[38rem]/header:px-3"
           disabled={disabled || isPending}
           onClick={() => {
             onBeforeOpenFilePicker?.();
@@ -588,7 +588,7 @@ export function UploadButton({
           }}
         >
           <Upload />
-          <span className="hidden sm:inline">{t('uploadAction')}</span>
+          <span className="hidden sm:@min-[38rem]/header:inline">{t('uploadAction')}</span>
         </IconButton>
       ) : (
         <IconButton

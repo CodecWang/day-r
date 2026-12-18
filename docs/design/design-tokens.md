@@ -33,6 +33,7 @@ These are application behavior, not shadcn/ui default tokens:
 | `--material-backdrop` | Material-specific backdrop filtering |
 | `.glass` | Shared material plus pill shape, 1px border and padding, without a drop shadow |
 | `--bar-shadow` | Optional light (12%) and dark (32%) shadow presets for the navigation playground |
+| `--shell-bottom`, `--shell-clearance`, `--shell-gutter` | Safe bottom offset, height reserved above the dock, and symmetric horizontal clearance for the dock and compact notices |
 | `.bar-controls` | Resting bar hover, selection and press feedback via `--bar-hover`, `--bar-selected` and `--bar-pressed` |
 | `.material-surface` | Shared material appearance without prescribing shape |
 | `--background-light` / `--background-dark` | Browser chrome color hints when viewer and app themes differ |

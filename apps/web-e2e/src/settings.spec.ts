@@ -13,6 +13,7 @@ test('settings sidebar stays in place while long pages scroll on short desktops'
   const before = await sidebar.boundingBox();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(page.locator('[data-slot="page-header"]')).toHaveCSS('--scrim-strength', '1');
   expect((await sidebar.boundingBox())!.y).toBeCloseTo(before!.y, 0);
   await sidebar.evaluate((element) => element.scrollTo(0, element.scrollHeight));
   expect(await sidebar.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
@@ -39,6 +40,29 @@ test('dashboard hides duplicate metrics and actions when only originals remain',
   await expect(page.getByText('磁盘文件', { exact: true })).toBeVisible();
   await expect(page.getByText(/重复文件|重复占用空间|预计可释放空间/)).toHaveCount(0);
   await expect(page.getByRole('link', { name: '管理重复文件' })).toHaveCount(0);
+});
+
+test('settings defaults follow available space until the user overrides them', async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 640, height: 800 });
+  await page.goto('/settings/appearance');
+  const expand = page.getByRole('button', { name: '展开设置侧栏' });
+  const collapse = page.getByRole('button', { name: '收起设置侧栏' });
+  await expect(expand).toBeVisible();
+  await expect(page.getByRole('link', { name: '界面与偏好' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(collapse).toBeVisible();
+  await page.setViewportSize({ width: 1023, height: 768 });
+  await expect(expand).toBeVisible();
+  await expand.click();
+  await page.getByRole('link', { name: '仪表板' }).click();
+  await expect(page.getByRole('heading', { name: '仪表板' })).toBeVisible();
+  await expect(collapse).toBeVisible();
+  await page.setViewportSize({ width: 640, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
 });
 
 test('settings sidebar collapses to accessible icons and stays collapsed across categories', async ({

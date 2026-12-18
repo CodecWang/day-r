@@ -50,7 +50,7 @@ export default function TaskDetailPage() {
           <code className="text-sm break-all select-all">{taskId}</code>
           <IconButton
             size="icon-xs"
-            className="group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0"
+            className="size-8 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none fine-hover:size-6 fine-hover:opacity-0"
             label={t('copyTaskId')}
             onClick={async () => {
               try {

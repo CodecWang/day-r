@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
-import { installMotionClock, loadAllPhotoPages, sampleSurfaceMorph } from './support/helpers';
+import {
+  installMotionClock,
+  loadAllPhotoPages,
+  sampleSurfaceMorph,
+  tabKey,
+} from './support/helpers';
 import { albumDefaults, date, mockApi, photo } from './support/mock-api';
 
 test('first pin and last unpin move the year smoothly without resizing the cover', async ({
@@ -309,7 +314,7 @@ test('album editor keeps keyboard focus rings inside the scrolling panel', async
   const dialog = page.getByRole('dialog');
   const title = dialog.getByLabel('相册名称');
   await title.fill('Weekend trip');
-  const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+  const tab = tabKey(browserName);
   for (const control of [
     title,
     dialog.getByRole('button', { name: /^日期范围/ }),
@@ -646,7 +651,9 @@ test('keeps album selection actions reachable at 320px and disables cover while 
   expect(
     (await page.getByRole('link', { name: '返回', exact: true }).boundingBox())!.x,
   ).toBeGreaterThanOrEqual(0);
-  for (const label of ['移出相册', '移入回收站']) {
+  await expect(toolbar.getByRole('button', { name: '移出相册' })).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: '加入相册' })).toHaveCount(0);
+  for (const label of ['加入相册', '移入回收站']) {
     await more.focus();
     await page.keyboard.press('Enter');
     await page.getByRole('menuitem', { name: label, exact: true }).click();
@@ -680,13 +687,20 @@ test('keeps album selection actions reachable at 320px and disables cover while 
     releaseCover?.();
   }
   const saved = page.locator('[data-sonner-toast]').filter({ hasText: '已设为相册封面' });
+  await expect(saved).toBeVisible();
+  const dock = (await page.locator('[data-slot="shell-dock"]').boundingBox())!;
+  await expect
+    .poll(async () => {
+      const toast = (await saved.boundingBox())!;
+      return toast.y > 320 && toast.y + toast.height < dock.y;
+    })
+    .toBe(true);
   await saved.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(saved).toHaveCount(0);
   await expect(toolbar.getByText(/^已选择/)).toHaveCount(0);
   await expect(toolbar.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
-  await more.click();
-  await page.getByRole('menuitem', { name: '移出相册', exact: true }).click();
+  await toolbar.getByRole('button', { name: '移出相册', exact: true }).click();
   const removed = page.waitForRequest(
     (request) => request.method() === 'DELETE' && request.url().endsWith('/albums/album001/photos'),
   );

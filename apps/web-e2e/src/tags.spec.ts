@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { tabKey } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
 test('photo attributes: searches and creates tags in the settings dropdown, then manages their names', async ({
@@ -373,7 +374,7 @@ for (const [width, theme, material] of [
     await trigger.focus();
     await expect(actions).toHaveCSS('opacity', '1');
     await expect(actions).toHaveCSS('transition-duration', '0s');
-    const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+    const tab = tabKey(browserName);
     await page.keyboard.press(tab);
     await expect(edit).toBeFocused();
     await page.keyboard.press(tab);
