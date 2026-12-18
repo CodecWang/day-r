@@ -23,10 +23,9 @@ export function fileLocationLabel(file: LocatedFile) {
 
 export function FileWithLocation({ file }: { file: LocatedFile }) {
   return (
-    <div className="min-w-0 text-left text-sm wrap-anywhere">
-      <div className="select-text">{file.name}</div>
-      <FileLocation file={file} />
-    </div>
+    <FileLocation file={file}>
+      <span className="min-w-0 flex-1 truncate text-foreground select-text">{file.name}</span>
+    </FileLocation>
   );
 }
 
@@ -48,10 +47,10 @@ export function FileLocation({
 
   const { fullPath } = file;
   const location = fileLocationLabel(file);
-  if (!location || !fullPath) return <span className="text-muted-foreground">—</span>;
+  if (!location || !fullPath) return <div className="flex min-w-0">{children ?? '—'}</div>;
   return (
-    <div className="text-muted-foreground">
-      <div className="flex items-start justify-between gap-1">
+    <div className="min-w-0 text-left text-sm text-muted-foreground">
+      <div className="flex min-w-0 items-center justify-between gap-1">
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -59,7 +58,7 @@ export function FileLocation({
               aria-expanded={expanded}
               aria-label={`${t(expanded ? 'hideFullPath' : 'showFullPath')}: ${location}${children ? ` › ${file.name}` : ''}`}
               className={cn(
-                'min-w-0 self-center text-left hover:underline',
+                'min-w-0 text-left hover:underline',
                 children ? 'max-w-[45%] truncate' : 'wrap-anywhere',
               )}
               onClick={() => setExpanded(!expanded)}
@@ -75,7 +74,7 @@ export function FileLocation({
         </Tooltip>
         {children && (
           <>
-            <span aria-hidden className="shrink-0 self-center">
+            <span aria-hidden className="shrink-0">
               ›
             </span>
             {children}

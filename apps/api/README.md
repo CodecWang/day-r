@@ -106,15 +106,17 @@ All resource endpoints are under `/api/v1`.
 | GET    | `/trash/photos`                       | List trashed photos and indexed availability |
 | GET    | `/trash/photos/count`                 | Count trashed photos in this library without fetching the list |
 | POST   | `/trash/photos/restore`               | Restore `{ photoIds }` with accessible originals |
-| POST   | `/trash/photos/deletion-preview`      | Inspect eligible and blocked copies for `{ photoIds }` |
-| POST   | `/trash/photos/purge`                 | Permanently exclude trashed photos and optionally queue disk deletion |
-| POST   | `/trash/photos/empty-preview`         | Preview `{ deleteFiles }` for the entire trash; returns photo count, eligible/skipped file counts and snapshot |
-| POST   | `/trash/photos/empty`                 | Confirm `{ deleteFiles, snapshot }` from preview; changes require a new preview (409) |
-| POST   | `/photos/delete-copies`               | Delete selected redundant copies of active photos |
-| GET    | `/storage/summary`                    | Indexed original count and bytes, duplicate count and bytes, estimated reclaimable bytes |
-| GET    | `/storage/duplicates`                 | Administrator owners: duplicate groups with deletion previews (`skip`, `take`, optional `sourceId`) |
+| POST   | `/trash/photos/deletion-preview`      | Inspect copies for duplicate management by `{ photoIds }` |
+| POST   | `/trash/photos/purge-preview`         | Preview all eligible moves for selected `{ photoIds }` |
+| POST   | `/trash/photos/purge`                 | Confirm `{ photoIds, snapshot }` for selected photos |
+| POST   | `/trash/photos/empty-preview`         | Preview `{}` for the entire trash |
+| POST   | `/trash/photos/empty`                 | Confirm `{ snapshot }` for the entire trash |
+| POST   | `/photos/delete-copies`               | Move selected redundant copies to source-local `.dayr-trash` |
+| GET    | `/storage/summary`                    | Original and extra copy counts and bytes, estimated `movableBytes` (not free space) |
+| GET    | `/storage/duplicates`                 | Administrator owners: duplicate groups across sources with deletion previews (`skip`, `take`) |
 | GET    | `/deletions`                          | Read per-copy outcomes grouped by task |
-| POST   | `/deletions/retry`                    | Requeue confirmed failures by `{ taskId, fileIds }` using result row IDs |
+| GET    | `/deletions/:taskId`                  | Read `{ pending, failed }` counts for one operation in the current library |
+| POST   | `/deletions/retry`                    | Requeue confirmed failures by `{ taskId, fileIds }` using result row IDs; returns `{ count, taskId }` for the new attempt |
 | POST   | `/photos/scan`                        | Scan all sources or an explicit configured subset; returns 202 |
 | POST   | `/photos/metadata-refresh`            | Update outdated capture metadata of indexed photos; returns 202 |
 | POST   | `/photos/preview`                     | Complete outdated photo previews; returns 202 |
@@ -350,14 +352,17 @@ return 404. Paths are confined to the thumbnail directory, including real-path
 checks; originals and internal paths are not exposed.
 
 Scanning never deletes originals. See [deletion and trash](../../docs/product-specs/deletion.md).
-Editors can trash and restore. Owners purge with
-`{ "photoIds": ["photo001"], "deleteFileIds": [], "sourceVersions": [] }`.
-Only administrator owners can preview disk copies, populate `deleteFileIds`
-with preview IDs and matching `{ id, revision }` source versions, or inspect
-and retry disk work. Copy-only deletion uses the same request and requires
-a nonempty selection. A non-null `taskId` identifies queued work, **not**
-successful file removal. Poll `/deletions` for `pending`, `deleted` or
-`failed`. Retry creates another task retaining the original file snapshot.
+Editors can trash and restore. Only administrator owners can purge, empty
+trash, manage duplicates or retry moves. Purge and empty previews return
+`count` (photos), `eligible` and `skipped` (files), `orphaned` (photos
+without indexed paths), and a `snapshot`. Confirm the same scope; stale or
+pending selections return 409. There is no keep-files purge option.
+Only duplicate management accepts `{ photoIds, deleteFileIds, sourceVersions }`.
+`count` on purge submission counts photos queued or cleared, not completed
+moves. Poll `/deletions/:taskId` until `pending` reaches zero, then check
+`failed` before reporting success. Only fetch `/deletions` for history;
+`deleted` is historical only. Refresh trash after completion. A photo stays in trash
+until no indexed paths remain. Restore is blocked during pending moves.
 
 ## Validation
 

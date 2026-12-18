@@ -44,7 +44,7 @@ import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
 
 import { AddToAlbumDialog, ConfirmDialog } from '../album-dialogs';
 import { ErrorNotice, MediaError } from '../feedback';
-import { FileLocation } from '../file-location';
+import { FileLocation, FileWithLocation } from '../file-location';
 import { IconButton } from '../icon-button';
 import type { PaginationQuery } from '../infinite-scroll';
 import { ActionIcon, SectionSkeleton } from '../loading';
@@ -94,15 +94,12 @@ function PhotoFiles({ files }: Pick<PhotoDetailDto, 'files'>) {
   }
 
   return (
-    <div className="flex flex-col items-start gap-2 text-sm">
+    <div className="flex min-w-0 flex-col items-start gap-2 text-sm">
       <p className="text-xs text-muted-foreground">{t('photoFiles', { count: files.length })}</p>
       <ul id={listId} className="flex w-full flex-col gap-3 wrap-anywhere">
         {(expanded ? files : files.slice(0, 3)).map((file, index) => (
-          <li key={file.fullPath ?? index}>
-            <div className="select-text">{file.name}</div>
-            <div className="text-xs">
-              <FileLocation file={file} />
-            </div>
+          <li key={file.fullPath ?? index} className="min-w-0">
+            <FileWithLocation file={file} />
           </li>
         ))}
       </ul>
@@ -939,7 +936,6 @@ export function PhotoViewer({
                           key={`copies-${photo.photoId}`}
                           photoIds={[photo.photoId]}
                           disabled={actionsDisabled}
-                          copies
                         />
                       </Suspense>
                     )}

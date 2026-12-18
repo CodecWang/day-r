@@ -31,14 +31,14 @@ test('dashboard hides duplicate metrics and actions when only originals remain',
         bytes: 12000000,
         duplicateFiles: 0,
         duplicateBytes: 0,
-        reclaimableBytes: 0,
+        movableBytes: 0,
       },
     }),
   );
   await page.goto('/settings/overview');
   await expect(page.getByText('12 MB', { exact: true })).toBeVisible();
   await expect(page.getByText('磁盘文件', { exact: true })).toBeVisible();
-  await expect(page.getByText(/重复文件|重复占用空间|预计可释放空间/)).toHaveCount(0);
+  await expect(page.getByText(/重复文件|重复占用空间|可删除的重复文件大小/)).toHaveCount(0);
   await expect(page.getByRole('link', { name: '管理重复文件' })).toHaveCount(0);
 });
 

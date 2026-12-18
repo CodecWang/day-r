@@ -200,15 +200,16 @@ function createTestDatabase() {
   const database: Database = {
     membership: async () => ({ userId: 1, libraryId: 1, role: 'OWNER', systemAdmin: true }),
     deletion: {
-      emptyPreview: vi.fn<Database['deletion']['emptyPreview']>(),
-      emptyTrash: vi.fn<Database['deletion']['emptyTrash']>(),
+      purgePreview: vi.fn<Database['deletion']['purgePreview']>(),
+      purge: vi.fn<Database['deletion']['purge']>(),
       trashCount: vi.fn<Database['deletion']['trashCount']>(),
       storageSummary: vi.fn<Database['deletion']['storageSummary']>(),
       duplicates: vi.fn<Database['deletion']['duplicates']>(),
       trash: vi.fn<Database['deletion']['trash']>().mockResolvedValue({ count: 1 }),
       list: vi.fn<Database['deletion']['list']>().mockResolvedValue({ items: [] }),
       preview: vi.fn<Database['deletion']['preview']>(),
-      submit: vi.fn<Database['deletion']['submit']>().mockResolvedValue({ count: 1, taskId: null }),
+      moveCopies: vi.fn<Database['deletion']['moveCopies']>(),
+      progress: vi.fn<Database['deletion']['progress']>(),
       history: vi.fn<Database['deletion']['history']>(),
       restore: vi.fn<Database['deletion']['restore']>(),
       retry: vi.fn<Database['deletion']['retry']>(),
@@ -1346,6 +1347,8 @@ describe('API', () => {
 
   it('browses configured directories and hides symlinks, files and application data', async () => {
     await mkdir(join(storageDirectory, 'school'));
+    await mkdir(photoPath('.dayr-trash'));
+    await mkdir(photoPath('school', '.DAYR-TRASH'));
     await mkdir(join(storageDirectory, '.day-r'));
     await writeFile(join(storageDirectory, 'image.jpg'), 'image');
     await symlink('/etc', join(storageDirectory, 'escape'));
@@ -1378,6 +1381,8 @@ describe('API', () => {
       [photoPath('..', 'etc'), 400],
       [photoPath('escape'), 400],
       [photoPath('.day-r'), 400],
+      [photoPath('.dayr-trash'), 400],
+      [photoPath('school', '.DAYR-TRASH'), 400],
       [photoPath('image.jpg'), 400],
       [photoPath('missing'), 404],
     ] as const) {
@@ -1395,7 +1400,16 @@ describe('API', () => {
         url: '/api/v1/storage/directories',
         payload: { path, name },
       });
-    for (const name of ['..', ' ', 'a/b', 'a\\b', '.day-r', 'a\0b', 'x'.repeat(256)]) {
+    for (const name of [
+      '..',
+      ' ',
+      'a/b',
+      'a\\b',
+      '.day-r',
+      '.dayr-trash',
+      'a\0b',
+      'x'.repeat(256),
+    ]) {
       expect((await create(name)).statusCode).toBe(400);
     }
     await mkdir(photoPath('school'));
@@ -1432,6 +1446,18 @@ describe('API', () => {
       }
     },
   );
+
+  it('rejects a source pointing inside the reserved file recovery tree', async () => {
+    const path = photoPath('photos', '.dayr-trash', '2026');
+    await mkdir(path, { recursive: true });
+    const response = await server.inject({
+      method: 'PUT',
+      url: '/api/v1/content-sources',
+      payload: { sourceVersions: [], sources: [newSource(path)] },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(database.library.configureSources).not.toHaveBeenCalled();
+  });
 
   it.each([null, 'invalid', [123], ['/etc'], ['other-root'], ['relative'], ['missing-root']])(
     'rejects invalid sources before replacing the list: %j',
@@ -2402,12 +2428,12 @@ describe('API', () => {
       server.inject({
         method: 'POST',
         url: '/api/v1/trash/photos/purge',
-        payload: { photoIds: ['photo001'], sourceVersions: [], deleteFileIds: [], ...extra },
+        payload: { photoIds: ['photo001'], snapshot: 'a'.repeat(64), ...extra },
       });
     expect((await purge({ path: '/photos/a.jpg' })).statusCode).toBe(400);
-    expect((await purge({ deleteFileIds: [1] })).statusCode).toBe(403);
-    expect((await purge({})).statusCode).toBe(200);
-    expect(database.deletion.submit).toHaveBeenCalledOnce();
+    expect((await purge({ deleteFileIds: [] })).statusCode).toBe(400);
+    expect((await purge({})).statusCode).toBe(403);
+    expect(database.deletion.purge).not.toHaveBeenCalled();
   });
 
   it.each([

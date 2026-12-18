@@ -60,7 +60,7 @@ async function main() {
     void subscriber.ready().catch(onEventError);
     const membership = await installAuth(server, prisma, config.storage.appDataRoot);
     await server.register(app, {
-      database: createDatabase(prisma, membership),
+      database: createDatabase(prisma, membership, config.storage),
       storage: config.storage,
       ingestion: {
         queue,

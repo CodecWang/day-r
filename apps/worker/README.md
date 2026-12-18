@@ -125,12 +125,14 @@ pnpm exec nx serve api
   missing eligible `PhotoFile` records inside scanned roots. Losing every eligible
   indexed copy in a source requires `confirmEmpty`. Permission and unexpected I/O
   errors are not mistaken for deletions. Orphan photos outside trash are pruned, never originals.
-  Scans preserve shared trash and skip library-excluded hashes. Explicit
-  uploads of these hashes report a conflict rather than restoring content.
-- The separate [disk deletion](../../docs/product-specs/deletion.md) poller
+  Scans skip `.dayr-trash` and never restore a trashed photo. Uploads
+  can reimport purged photos but cannot restore photos still in trash.
+- The separate [file move](../../docs/product-specs/deletion.md) poller
   reads pending `FileDeletion` rows, not scan jobs. It serializes with
   source/index changes and verifies authorization, paths and content again.
-  Failed rows require explicit confirmation before another attempt.
+  It moves each original into `.dayr-trash` before detaching that file.
+  Only the last successful purge move removes the photo and its metadata.
+  It never falls back to unlink on a cross-device move. Failed rows require explicit confirmation.
 
 Task counters satisfy `processed = success + failed + skipped`.
 For ingestion, `skipped` means content was already indexed, even if an additional

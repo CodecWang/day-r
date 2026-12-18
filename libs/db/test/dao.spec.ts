@@ -55,7 +55,6 @@ beforeEach(() => {
     id: 1,
     path: '/photos',
     enabled: true,
-    allowFileDeletion: false,
     revision: 1,
     lastScannedAt: null,
     lastScannedRevision: null,

@@ -10,6 +10,7 @@ import {
   trashListSchema,
   deletionPreviewSchema,
   deletionHistorySchema,
+  deletionProgressSchema,
   deletionResultSchema,
   emptyTrashPreviewSchema,
   type EmptyTrashRequest,
@@ -72,6 +73,15 @@ export class ApiError extends Error {
 }
 
 export class NetworkError extends Error {}
+
+export class DeletionTaskError extends Error {
+  constructor(
+    public failed: number | null,
+    options?: ErrorOptions,
+  ) {
+    super(failed === null ? 'File deletion status unknown' : 'File deletion failed', options);
+  }
+}
 
 export const sessionExpiredEvent = 'dayr:session-expired';
 
@@ -195,6 +205,26 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+async function deleteAndWait(path: string, body: unknown) {
+  const { taskId } = await request(path, deletionResultSchema, json('POST', body));
+  if (!taskId) return;
+  // The worker runs asynchronously. Never repeat a submitted operation if polling fails.
+  const signal = AbortSignal.timeout(90_000);
+  for (;;) {
+    const status = await request(`/deletions/${taskId}`, deletionProgressSchema, {
+      signal,
+      cache: 'no-store',
+    }).catch((cause: unknown) => {
+      throw new DeletionTaskError(null, { cause });
+    });
+    if (!status.pending) {
+      if (status.failed) throw new DeletionTaskError(status.failed);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+}
+
 const queryString = (query: object) =>
   new URLSearchParams(
     Object.entries(query)
@@ -299,13 +329,20 @@ export const api = {
   deletePhotos: (photoIds: string[]) =>
     request('/photos', batchResultSchema, json('DELETE', { photoIds })),
   trash: (signal: AbortSignal) => request('/trash/photos', trashListSchema, { signal }),
-  emptyTrashPreview: (deleteFiles: boolean, signal: AbortSignal) =>
-    request('/trash/photos/empty-preview', emptyTrashPreviewSchema, {
-      ...json('POST', { deleteFiles }),
-      signal,
-    }),
-  emptyTrash: (body: EmptyTrashRequest) =>
-    request('/trash/photos/empty', deletionResultSchema, json('POST', body)),
+  purgePreview: (photoIds: string[] | undefined, signal: AbortSignal) =>
+    request(
+      photoIds ? '/trash/photos/purge-preview' : '/trash/photos/empty-preview',
+      emptyTrashPreviewSchema,
+      {
+        ...json('POST', photoIds ? { photoIds } : {}),
+        signal,
+      },
+    ),
+  purge: (photoIds: string[] | undefined, { snapshot }: EmptyTrashRequest) =>
+    deleteAndWait(
+      photoIds ? '/trash/photos/purge' : '/trash/photos/empty',
+      photoIds ? { photoIds, snapshot } : { snapshot },
+    ),
   trashCount: (signal: AbortSignal) =>
     request('/trash/photos/count', batchResultSchema, { signal }),
   restore: (photoIds: string[]) =>
@@ -319,21 +356,17 @@ export const api = {
     request('/storage/summary', storageSummarySchema, { signal }),
   duplicates: (query: DuplicatesQuery, signal: AbortSignal) =>
     request(`/storage/duplicates?${queryString(query)}`, duplicatesPageSchema, { signal }),
-  deletePermanently: (photoIds: string[], copies: boolean, files: DeletionPreview['files']) => {
+  deleteCopies: (photoIds: string[], files: DeletionPreview['files']) => {
     const sources = new Map(files.map((file) => [file.sourceId, file.revision]));
-    return request(
-      copies ? '/photos/delete-copies' : '/trash/photos/purge',
-      deletionResultSchema,
-      json('POST', {
-        photoIds,
-        deleteFileIds: files.map((file) => file.id),
-        sourceVersions: Array.from(sources, ([id, revision]) => ({ id, revision })),
-      } satisfies DeletionRequest),
-    );
+    return deleteAndWait('/photos/delete-copies', {
+      photoIds,
+      deleteFileIds: files.map((file) => file.id),
+      sourceVersions: Array.from(sources, ([id, revision]) => ({ id, revision })),
+    } satisfies DeletionRequest);
   },
   deletions: (signal: AbortSignal) => request('/deletions', deletionHistorySchema, { signal }),
   retryDeletion: (taskId: string, fileId: number) =>
-    request('/deletions/retry', batchResultSchema, json('POST', { taskId, fileIds: [fileId] })),
+    deleteAndWait('/deletions/retry', { taskId, fileIds: [fileId] }),
   albums: (query: AlbumListQuery, signal?: AbortSignal) =>
     request(
       `/albums?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`,

@@ -213,65 +213,60 @@ describe('image ingestion', () => {
     expect(repo.saveImage).toHaveBeenCalledOnce();
   });
 
-  it('relinks renamed trash by hash and skips excluded files without preparing new previews', async () => {
-    const filePath = await image('renamed.png');
-    const hash = await hashFile(filePath);
-    await writeFile(join(directory, 'excluded.png'), 'excluded bytes');
-    const upsert = vi.fn<PrismaClient['photoFile']['upsert']>();
-    const tx = {
-      photoExclusion: {
-        findUnique: async ({ where }: { where: { libraryId_hash: { hash: string } } }) =>
-          where.libraryId_hash.hash === hash ? null : { hash: where.libraryId_hash.hash },
-      },
-      photo: { findUnique: async () => ({ photoId: 'photo001', trashedAt: new Date() }) },
-      photoFile: { upsert },
-    };
-    const db = databaseRepository(tx);
-    const repo = { ...repository(), saveImage: db.saveImage, photoState: db.photoState };
-    const run = createProcessor(
-      repo,
-      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
-      logger,
-    );
-    await expect(
-      run(
-        { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
-        { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
-      ),
-    ).resolves.toMatchObject({ skipped: 2, success: 0, failed: 0 });
-    expect(upsert).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        create: expect.objectContaining({
-          filePath,
-          relativePath: 'renamed.png',
-          Photo: { connect: { libraryId: 1, photoId: 'photo001' } },
+  it.each(['new', 'active', 'trashed'])(
+    'indexes a rediscovered original without restoring trash when content is %s',
+    async (state) => {
+      const filePath = await image('renamed.png');
+      const upsert = vi.fn<PrismaClient['photoFile']['upsert']>();
+      const tx = {
+        photo: {
+          findUnique: async () =>
+            state === 'new'
+              ? null
+              : { photoId: 'photo001', trashedAt: state === 'trashed' ? new Date() : null },
+          create: async () => ({ photoId: 'photo001' }),
+        },
+        photoFile: { upsert },
+      };
+      const db = databaseRepository(tx);
+      const repo = { ...repository(), saveImage: db.saveImage, photoState: db.photoState };
+      const run = createProcessor(
+        repo,
+        { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+        logger,
+      );
+      await expect(
+        run(
+          { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
+          { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
+        ),
+      ).resolves.toMatchObject({
+        skipped: state === 'new' ? 0 : 1,
+        success: state === 'new' ? 1 : 0,
+        failed: 0,
+      });
+      expect(upsert).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            filePath,
+            relativePath: 'renamed.png',
+            Photo: { connect: { libraryId: 1, photoId: 'photo001' } },
+          }),
         }),
-      }),
-    );
-    expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
-  });
+      );
+      expect(repo.library.rememberPreviews).toHaveBeenCalledTimes(state === 'new' ? 1 : 0);
+    },
+  );
 
-  it('rechecks exclusion at scan commit and detaches the replaced path without recreating the photo', async () => {
-    const filePath = await image();
-    const hash = await hashFile(filePath);
-    const deleteMany = vi.fn<PrismaClient['photoFile']['deleteMany']>();
+  it('skips linking a photo purged between scan lookup and commit', async () => {
+    await image();
     const tx = {
-      photoExclusion: { findUnique: async () => ({ hash }) },
-      photoFile: { deleteMany },
+      photo: { findUnique: async () => null, create: vi.fn<PrismaClient['photo']['create']>() },
+      photoFile: { upsert: vi.fn<PrismaClient['photoFile']['upsert']>() },
     };
     const repo = repository();
     repo.saveImage = databaseRepository(tx).saveImage;
     vi.mocked(repo.photoState).mockResolvedValue('trashed');
-    vi.mocked(repo.lookupFiles).mockResolvedValue([
-      {
-        filePath,
-        sourceId: root.id,
-        indexedSize: null,
-        indexedMtimeNs: null,
-        missingSince: null,
-        Photo: { hash: '0'.repeat(32), trashedAt: new Date(), Thumbnail: [] },
-      },
-    ]);
     const run = createProcessor(
       repo,
       { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
@@ -283,12 +278,9 @@ describe('image ingestion', () => {
         { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
       ),
     ).resolves.toMatchObject({ skipped: 1, success: 0, failed: 0 });
-    expect(deleteMany).toHaveBeenCalledWith({
-      where: { Photo: { libraryId: 1 }, Source: { libraryId: 1 }, sourceId: root.id, filePath },
-    });
-    expect(repo.invalidatePreviews).not.toHaveBeenCalled();
+    expect(tx.photo.create).not.toHaveBeenCalled();
+    expect(tx.photoFile.upsert).not.toHaveBeenCalled();
     expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
-    expect(await hashFile(filePath)).toBe(hash);
   });
 
   it('publishes only the basic tier on import and fills larger previews separately', async () => {
@@ -645,6 +637,8 @@ describe('image ingestion', () => {
     root.exclusions = ['temp'];
     await mkdir(join(directory, 'temp', 'nested'), { recursive: true });
     await image('temp/nested/ignored.png');
+    await mkdir(join(directory, '.dayr-trash'));
+    await image('.dayr-trash/moved.png');
     await mkdir(join(directory, 'temp-backup'));
     const kept = await image('temp-backup/kept.png');
     const missing = join(directory, 'temp-backup/deleted.png');
@@ -1009,8 +1003,8 @@ describe('image ingestion', () => {
     expect(await readdir(directory)).toEqual([]);
   });
 
-  it.each(['trashed', 'excluded'] as const)(
-    'rejects an upload that became %s before copying',
+  it.each(['trashed', 'active'] as const)(
+    'rejects a trashed upload even if initially %s',
     async (state) => {
       const media = join(directory, 'media');
       const targetDir = join(directory, 'photos');
@@ -1019,12 +1013,9 @@ describe('image ingestion', () => {
       await image('media/uploads/task0001/file0001');
       const repo = repository();
       root.path = targetDir;
-      vi.mocked(repo.photoState).mockResolvedValue('active');
+      vi.mocked(repo.photoState).mockResolvedValue(state);
       const tx = {
         $queryRaw: async () => [],
-        photoExclusion: {
-          findUnique: async () => (state === 'excluded' ? { hash: 'excluded' } : null),
-        },
         photo: { findUnique: async () => ({ photoId: 'photo001', trashedAt: new Date() }) },
       };
       repo.saveImage = databaseRepository(tx).saveImage;
@@ -1051,6 +1042,55 @@ describe('image ingestion', () => {
         }),
       );
       expect(await readdir(targetDir)).toEqual([]);
+    },
+  );
+
+  it.each(['new', 'duplicate'])(
+    'cancels pending moves for the uploaded path and hash at a %s destination',
+    async (state) => {
+      const media = join(directory, 'media');
+      const targetDir = join(directory, 'photos');
+      await mkdir(join(media, 'uploads', 'task0001'), { recursive: true });
+      await mkdir(targetDir);
+      const file = await image('media/uploads/task0001/file0001');
+      const hash = await hashFile(file);
+      const filePath = join(targetDir, `${hash}.png`);
+      const duplicate = state === 'duplicate';
+      if (duplicate) await writeFile(filePath, await readFile(file));
+      const photo = { photoId: 'photo001', trashedAt: null };
+      const tx = {
+        $queryRaw: async () => [],
+        photo: { findUnique: async () => (duplicate ? photo : null), create: async () => photo },
+        photoFile: { upsert: vi.fn<PrismaClient['photoFile']['upsert']>() },
+        fileDeletion: { updateMany: vi.fn<PrismaClient['fileDeletion']['updateMany']>() },
+      };
+      root.path = targetDir;
+      const db = databaseRepository(tx);
+      const repo = { ...repository(), saveImage: db.saveImage, photoState: db.photoState };
+      const run = createProcessor(repo, { appDataRoot: media, storageDirs: [targetDir] }, logger);
+      await expect(
+        run(
+          {
+            type: 'upload',
+            ...jobScope,
+            taskId: 'task0001',
+            targetDir,
+            files: [{ name: 'original.png', path: 'file0001' }],
+            albumIds: [],
+          },
+          { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
+        ),
+      ).resolves.toMatchObject({
+        success: duplicate ? 0 : 1,
+        skipped: duplicate ? 1 : 0,
+        failed: 0,
+      });
+      expect(tx.photoFile.upsert).toHaveBeenCalledOnce();
+      expect(tx.fileDeletion.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { libraryId: 1, hash, filePath, status: 'pending' },
+        data: expect.objectContaining({ status: 'failed' }),
+      });
+      expect(await hashFile(filePath)).toBe(hash);
     },
   );
 

@@ -51,7 +51,7 @@ type ImageLocation = {
   filePath: string;
   fingerprint: Fingerprint;
 };
-type PhotoState = 'new' | 'active' | 'trashed' | 'excluded';
+type PhotoState = 'new' | 'active' | 'trashed';
 type MaintenancePhoto = {
   photoId: string;
   hash: string;
@@ -128,10 +128,10 @@ export interface WorkerRepository {
 }
 
 async function lookupHash(client: Prisma.TransactionClient, hash: string) {
-  const where = { libraryId_hash: { libraryId: libraryId(), hash } };
-  const excluded = await client.photoExclusion.findUnique({ where, select: { hash: true } });
-  if (excluded) return 'excluded';
-  return client.photo.findUnique({ where, select: { photoId: true, trashedAt: true } });
+  return client.photo.findUnique({
+    where: { libraryId_hash: { libraryId: libraryId(), hash } },
+    select: { photoId: true, trashedAt: true },
+  });
 }
 
 export function createWorkerRepository(client: PrismaClient): WorkerRepository {
@@ -218,7 +218,6 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
     },
     async photoState(hash) {
       const photo = await lookupHash(client, hash);
-      if (photo === 'excluded') return photo;
       return !photo ? 'new' : photo.trashedAt ? 'trashed' : 'active';
     },
     async requestedPreviews() {
@@ -351,21 +350,15 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
               await tx.$queryRaw`SELECT photoId FROM Photo
               WHERE libraryId=${libraryId()} AND hash=${image.hash} FOR UPDATE`;
             }
-            // Preparation runs outside the library lock. A purge may have committed since then.
             const existing = await lookupHash(tx, image.hash);
-            if (existing === 'excluded') {
-              if (!upload) {
-                await tx.photoFile.deleteMany({
-                  where: { ...ownedFile(), filePath: target.filePath, sourceId: target.sourceId },
-                });
-              }
-              return null;
-            }
             if (upload && existing?.trashedAt) return null;
             let photo = existing;
             if (!photo) {
-              if (!('thumbnails' in image))
+              if (!('thumbnails' in image)) {
+                // A purge won the lock. Leave any surviving original for a fresh scan.
+                if (!upload) return null;
                 throw new Error('Photo disappeared before linking; retry required');
+              }
               const {
                 photoId,
                 hash,
@@ -388,6 +381,13 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
             const { filePath, fingerprint, ...location } = upload ? await target() : target;
             const origin = { ...location, ...fingerprint, missingSince: null };
             await dao.photoFile.upsertByPath(photo.photoId, filePath, origin);
+            if (upload) {
+              // Reusing an identical destination can preserve even a queued copy's file ID.
+              await tx.fileDeletion.updateMany({
+                where: { libraryId: libraryId(), hash: image.hash, filePath, status: 'pending' },
+                data: { status: 'failed', error: 'File referenced again by upload' },
+              });
+            }
             for (const albumId of albumIds) {
               await dao.albumPhoto.addPhotos(albumId, [photo.photoId]);
               await dao.album.setCoverIfEmpty(albumId, photo.photoId);

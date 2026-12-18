@@ -3,7 +3,7 @@ import { access, lstat, opendir, realpath } from 'node:fs/promises';
 import { extname, relative, sep } from 'node:path';
 
 import type { SourceRecord } from '@day-r/db';
-import { containsPath, resolveWithin } from '@day-r/queue';
+import { containsPath, isTrashPath, resolveWithin } from '@day-r/queue';
 
 import type { WorkerRepository } from './repository.ts';
 import { TaskFailure } from './task-error.ts';
@@ -24,6 +24,7 @@ const imageExtensions = new Set([
 export function eligible(source: SourceRecord, path: string) {
   return (
     source.enabled &&
+    !isTrashPath(path) &&
     containsPath(source.path, path) &&
     !source.exclusions.some((item) => containsPath(resolveWithin(source.path, item), path))
   );
@@ -44,7 +45,11 @@ export async function imageRoots(directories: string[]) {
 
 export async function* discoverImages(roots: string[], excludedDirectories: string[]) {
   async function* visit(directory: string): AsyncGenerator<string> {
-    if (excludedDirectories.some((parent) => containsPath(parent, directory))) return;
+    if (
+      isTrashPath(directory) ||
+      excludedDirectories.some((parent) => containsPath(parent, directory))
+    )
+      return;
     const entries = await opendir(directory);
     for await (const entry of entries) {
       const path = resolveWithin(directory, entry.name);

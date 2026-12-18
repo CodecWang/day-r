@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { invalidateLibraryQueries, useAlbums, useLibraryMutation } from '@/hooks/use-library';
-import { api, ApiError, mergeAlbumPages } from '@/lib/api';
+import { api, ApiError, DeletionTaskError, mergeAlbumPages } from '@/lib/api';
 import {
   albumDatesSchema,
   type AlbumCreateBody,
@@ -349,13 +349,14 @@ export function ConfirmDialog({
     },
     { invalidateOnSuccess: !refreshAfterClose },
   );
+  const submitted = mutation.error instanceof DeletionTaskError;
   return (
     <Dialog
       open={open}
       onOpenChange={(value) => {
         if (!mutation.isPending) {
           setOpen(value);
-          mutation.reset();
+          if (value) mutation.reset();
         }
       }}
     >
@@ -387,6 +388,11 @@ export function ConfirmDialog({
         onCloseAutoFocus={(event) => {
           if (hideTrigger) event.preventDefault();
           onClose?.();
+          if (submitted) {
+            void invalidateLibraryQueries(client);
+            void client.invalidateQueries({ queryKey: ['deletions'] });
+            onDone?.();
+          }
           if (completedRef.current) {
             completedRef.current = false;
             onDone?.();
@@ -412,6 +418,7 @@ export function ConfirmDialog({
             className="rounded-full"
             variant="destructive"
             busy={mutation.isPending}
+            disabled={submitted}
             onClick={() => mutation.mutate(undefined)}
           >
             {label}

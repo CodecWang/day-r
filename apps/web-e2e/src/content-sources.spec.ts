@@ -106,33 +106,26 @@ test('creates a folder separately from adding a source and handles read-only sto
   expect(writes).toEqual(['PUT']);
 });
 
-test('file deletion starts off and stays opted in across unrelated source edits', async ({
-  page,
-}) => {
+test('source settings only submit directory, visibility and version fields', async ({ page }) => {
   await mockApi(page);
   await page.goto('/settings/sources');
   const more = page.getByRole('button', { name: '「photos」的更多操作' });
   await more.click();
-  const policy = page.getByRole('menuitemcheckbox', { name: '允许删除磁盘文件' });
-  await expect(policy).not.toBeChecked();
-  await policy.click();
-  await expect(policy).toBeChecked();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(policy).toHaveCount(0);
+  await expect(more).toBeFocused();
   const request = page.waitForRequest(
     (request) => request.method() === 'PUT' && request.url().endsWith('/content-sources'),
   );
   const enabled = page.getByRole('switch', { name: '启用内容源「photos」' });
   await enabled.click();
   await expect(enabled).not.toBeChecked();
-  expect((await request).postDataJSON().sources[0]).toMatchObject({
+  expect((await request).postDataJSON().sources[0]).toEqual({
+    ...newSource('/photos'),
+    ...version(1),
     enabled: false,
-    allowFileDeletion: true,
   });
-  await more.click();
-  await expect(policy).toBeChecked();
-  await policy.click();
-  await expect(policy).not.toBeChecked();
 });
 
 test('manages content sources with bounded browsing, individual scans and removal to an empty list', async ({
