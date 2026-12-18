@@ -17,12 +17,11 @@ Only Web faces the browser. It proxies `/api/v1` to the API. The API and backgro
 
 **No clone, Node.js installation or local build required.** Install Docker Desktop or Docker Engine with Compose v2.20 or newer. The commands use Bash, curl and OpenSSL (on Windows, use WSL). Compose pulls DayR, MySQL and Redis.
 
-Choose a published `vMAJOR.MINOR.PATCH` tag from [GHCR](https://github.com/CodecWang/day-r/pkgs/container/day-r) for Linux amd64 or arm64. Until the first public image is available, use the [local build instructions](docs/development.md#build-a-local-image). Run the following in one terminal:
+Download the Compose file from the [latest stable release](https://github.com/CodecWang/day-r/releases/latest). It defaults to `ghcr.io/codecwang/day-r:latest` for Linux amd64 and arm64. No version number is required. For an older release or if the first Compose asset is not yet published, see [Pin a version](#pin-a-version).
 
 ```sh
-mkdir dayr && cd dayr
-read -r -p 'DayR version (include v): ' version
-curl -fL "https://raw.githubusercontent.com/CodecWang/day-r/$version/compose.yaml" -o compose.yaml
+mkdir dayr && cd dayr &&
+curl -fsSL https://github.com/CodecWang/day-r/releases/latest/download/compose.yaml -o compose.yaml
 ```
 
 ### 1. Choose your photos and generate passwords
@@ -37,15 +36,16 @@ photos='/absolute/path/to/photos'
   test -d "$photos" || { echo "Directory not found: $photos"; exit 1; }
   db=$(openssl rand -hex 32)
   root=$(openssl rand -hex 32)
-  printf "DAYR_IMAGE=ghcr.io/codecwang/day-r:%s\nPHOTOS_DIR='%s'\nMYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\n" \
-    "${version:?Select a version first}" "$photos" "$db" "$root" > .env
+  printf "PHOTOS_DIR='%s'\nMYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\n" \
+    "$photos" "$db" "$root" > .env
 )
 ```
 
-Alternatively, create `.env` manually with `DAYR_IMAGE` (full image name and tag), `PHOTOS_DIR`, `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD`. Use separate random 64-character hex passwords. Keep this file private. [`.env.example`](.env.example) is for source installations, not Compose.
+Alternatively, create `.env` manually with `PHOTOS_DIR`, `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD`. Use separate random 64-character hex passwords. Keep this file private. [`.env.example`](.env.example) is for source installations, not Compose.
 
 | Optional setting | Default | Purpose |
 | --- | --- | --- |
+| `DAYR_IMAGE` | `ghcr.io/codecwang/day-r:latest` | Override with a [fixed version](#pin-a-version) or a [local build](docs/development.md#build-a-local-image). |
 | `DATA_DIR` | `./data` | Host data directory relative to `compose.yaml`, or an absolute path such as `/volume1/docker/dayr/data`. Keep it separate from `PHOTOS_DIR`. |
 | `PHOTOS_READ_ONLY` | `true` | For uploads, set `false` and grant UID/GID 1000 write access to the destination. Disk deletion requires a separate opt-in per source. |
 | `WEB_PORT` | `1224` | Host port, bound only to `127.0.0.1`. |
@@ -78,6 +78,17 @@ Docker creates these subdirectories on first start. Use a dedicated local filesy
 **Upgrading from named volumes?** Stop and [migrate the existing data](docs/storage.md#moving-compose-data) before switching. An empty `DATA_DIR` starts a fresh installation.
 
 For multiple folders, update both `x-backend.volumes` and `x-env.STORAGE_DIRS` in [Compose](compose.yaml). Use absolute container paths and keep existing paths stable. See [storage and migration](docs/storage.md).
+
+### Pin a version
+
+For a fresh install, choose a [published image](https://github.com/CodecWang/day-r/pkgs/container/day-r) and download the matching tagged file **instead of** the latest one:
+
+```sh
+mkdir dayr && cd dayr &&
+curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/v0.1.3/compose.yaml -o compose.yaml
+```
+
+After step 1, add `DAYR_IMAGE=ghcr.io/codecwang/day-r:v0.1.3` to `.env` before starting. Replace `v0.1.3` in both places to choose another version. Existing installations stay pinned until you change that setting.
 
 ## First sign-in
 
@@ -161,7 +172,7 @@ Proxy HTTPS to `127.0.0.1:1224` on the same host. Set `BETTER_AUTH_URL` to the e
 
 2. Run `docker compose stop`. Back up originals, `.env`, `compose.yaml` and the entire `DATA_DIR`. Staged uploads may be the only copies. Back up equivalent paths on native installations. Removing containers does not delete bind-mounted data. Verify the host paths before restarting, especially after moving the Compose file.
 3. Record the current version. Review [database upgrades](libs/db/README.md), including the [additive authentication upgrade for Phase 1 libraries](libs/db/README.md#phase-2-upgrade). Apply only relevant changes. Never replay the snapshot or run `prisma db push` on an existing database. The [library schema](docs/product-specs/libraries.md) has no in-place upgrade from the old single-user schema. Rescanning cannot restore metadata.
-4. Docker: download the new tag's `compose.yaml` into the same directory, merge custom mounts and update only the `DAYR_IMAGE` tag in `.env`. Run `docker compose pull && docker compose up -d --wait`. Native: update source, reinstall locked dependencies, regenerate Prisma Client, rebuild and restart all three processes.
+4. Docker: `latest` does not update running containers automatically. Check the [release notes](https://github.com/CodecWang/day-r/releases/latest) and merge any Compose changes without overwriting custom mounts or passwords. To switch from a pinned version, use the latest Compose file and remove `DAYR_IMAGE` from `.env`. To stay pinned, update the file and image tag together. Run `docker compose pull && docker compose up -d --wait`. Native: update source, reinstall locked dependencies, regenerate Prisma Client, rebuild and restart all three processes.
 5. Verify sign-in, scans and previews. To roll back, restore matching application, database, queue, storage and keys in isolation and verify before switching back.
 
 ### Troubleshooting

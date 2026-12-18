@@ -18,12 +18,11 @@ DayR 是自托管的照片管理应用。把已有的照片目录接入图库，
 
 **普通用户不需要 Git、源码、Node.js 或本地构建。** 准备 Docker Desktop 或 Docker Engine + Compose v2.20 以上。以下命令使用 Bash、curl 和 OpenSSL（Windows 可用 WSL）。Compose 会拉取 DayR、MySQL 和 Redis 镜像。
 
-先从 [GHCR](https://github.com/CodecWang/day-r/pkgs/container/day-r) 选择已公开发布的 `v主版本.次版本.修订号` 标签（支持 Linux amd64、arm64）。首次公开发布前请使用[本地构建](docs/development.md#build-a-local-image)。以下操作在同一终端执行。
+从[最新稳定版](https://github.com/CodecWang/day-r/releases/latest)下载 Compose 文件。默认使用 `ghcr.io/codecwang/day-r:latest`，支持 Linux amd64 和 arm64，**无需填写版本号**。如需指定版本，或首个 Compose 附件尚未发布，请看[固定版本部署](#pin-a-version)。
 
 ```sh
-mkdir dayr && cd dayr
-read -r -p 'DayR 版本（含 v）：' version
-curl -fL "https://raw.githubusercontent.com/CodecWang/day-r/$version/compose.yaml" -o compose.yaml
+mkdir dayr && cd dayr &&
+curl -fsSL https://github.com/CodecWang/day-r/releases/latest/download/compose.yaml -o compose.yaml
 ```
 
 ### 1. 配置照片目录和密码
@@ -38,15 +37,16 @@ photos='/absolute/path/to/photos'
   test -d "$photos" || { echo "目录不存在：$photos"; exit 1; }
   db=$(openssl rand -hex 32)
   root=$(openssl rand -hex 32)
-  printf "DAYR_IMAGE=ghcr.io/codecwang/day-r:%s\nPHOTOS_DIR='%s'\nMYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\n" \
-    "${version:?请先选择版本}" "$photos" "$db" "$root" > .env
+  printf "PHOTOS_DIR='%s'\nMYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\n" \
+    "$photos" "$db" "$root" > .env
 )
 ```
 
-也可以手动创建 `.env`，填写 `DAYR_IMAGE`（完整镜像名和版本）、`PHOTOS_DIR`、`MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`，密码分别使用 64 位随机十六进制字符串。不要提交或分享这个文件。开发用的 [`.env.example`](.env.example) **不是** Compose 模板。
+也可以手动创建 `.env`，填写 `PHOTOS_DIR`、`MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`，密码分别使用 64 位随机十六进制字符串。不要提交或分享这个文件。开发用的 [`.env.example`](.env.example) **不是** Compose 模板。
 
 | 可选设置 | 默认值 | 说明 |
 | --- | --- | --- |
+| `DAYR_IMAGE` | `ghcr.io/codecwang/day-r:latest` | 可改为[固定版本](#pin-a-version)或[本地构建的镜像](docs/development.md#build-a-local-image)。 |
 | `DATA_DIR` | `./data` | 默认在 `compose.yaml` 旁创建 `data`，也可指定绝对路径，如 `/volume1/docker/dayr/data`。不要与 `PHOTOS_DIR` 重叠。 |
 | `PHOTOS_READ_ONLY` | `true` | 只读扫描。需要上传时改为 `false`，并授予容器用户（UID/GID 1000）目标目录写权限。磁盘删除还需按内容源单独开启。 |
 | `WEB_PORT` | `1224` | 仅绑定宿主机 `127.0.0.1`，修改后用新端口访问。 |
@@ -79,6 +79,18 @@ docker compose exec api node apps/api/dist/setup.js
 **从旧版命名卷升级时**，请先停机并[迁移已有数据](docs/storage.md#moving-compose-data)，再切换配置。直接指向空的 `DATA_DIR` 会启动一个全新实例。
 
 多目录部署需同时修改 [Compose](compose.yaml) 的 `x-backend.volumes` 和 `x-env.STORAGE_DIRS`，使用容器内绝对路径。不要随意改动已入库的路径，详见[存储与迁移](docs/storage.md)。
+
+<a id="pin-a-version"></a>
+### 固定版本部署
+
+首次安装时，从 [GHCR](https://github.com/CodecWang/day-r/pkgs/container/day-r) 选择已发布的版本，用以下命令**替代**顶部的最新版下载命令：
+
+```sh
+mkdir dayr && cd dayr &&
+curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/v0.1.3/compose.yaml -o compose.yaml
+```
+
+完成第 1 步后，在 `.env` 中加上 `DAYR_IMAGE=ghcr.io/codecwang/day-r:v0.1.3`，再启动服务。指定其他版本时，两处版本号要一起改。已有部署会继续使用原来指定的版本，不会自动切换。
 
 <a id="development"></a>
 ## 开发者上手
@@ -183,7 +195,7 @@ API 默认监听 `127.0.0.1:1225`。Web 默认端口为 `1224`，运行时读取
 
 2. `docker compose stop` 后备份原片、`.env`、`compose.yaml` 和整个 `DATA_DIR`。未完成上传的暂存文件可能是唯一副本。非 Docker 同样备份对应目录和数据库。删除容器不会删除宿主机上的挂载数据。移动 Compose 文件后，重启前务必确认实际路径。
 3. 记录当前版本，检查[数据库升级说明](libs/db/README.md)。仅应用适用于原版本的增量 SQL，例如 [Phase 1 图库的认证升级](libs/db/README.md#phase-2-upgrade)。不要向旧库重放快照或运行 `prisma db push`。旧单用户库没有原地升级路径；重新扫描原片不能恢复旧元数据。
-4. Docker：备份原配置，在原目录下载新标签对应的 `compose.yaml`，合并自定义挂载，只更新 `.env` 中的 `DAYR_IMAGE` 版本，执行 `docker compose pull && docker compose up -d --wait`。非 Docker：更新源码、重新安装锁定依赖、生成 Prisma Client、构建并重启三个进程。验证登录、扫描和预览。若需回滚，在隔离环境恢复匹配版本的数据库、队列、目录和密钥，验证后再切换；不要只回退应用代码。
+4. Docker：`latest` 不会自动升级运行中的容器。先查看[发布说明](https://github.com/CodecWang/day-r/releases/latest)，合并 Compose 配置变更，保留自定义挂载和密码。从固定版本切换到最新版时，先更新为最新的 Compose 文件，再移除 `.env` 中的 `DAYR_IMAGE`。如需继续固定版本，请同步更新配置文件和镜像标签。执行 `docker compose pull && docker compose up -d --wait`。非 Docker：更新源码、重新安装锁定依赖、生成 Prisma Client、构建并重启三个进程。验证登录、扫描和预览。若需回滚，在隔离环境恢复匹配版本的数据库、队列、目录和密钥，验证后再切换；不要只回退应用代码。
 
 ### 常见问题
 
