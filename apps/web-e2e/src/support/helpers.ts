@@ -1,5 +1,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+export function tabKey(browserName: string) {
+  return browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+}
+
 export async function expectGlassControlContrast(control: Locator) {
   await expect(control).toHaveCSS('border-top-width', '1px');
   const ratios = await control.evaluate((element) => {

@@ -4,20 +4,27 @@ import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import { Toaster as Sonner, toast } from 'sonner';
 
+import { useCompactLayout } from '@/hooks/use-responsive-layout';
 import { errorKey } from '@/lib/error-message';
 
 export function Toaster() {
   const t = useTranslations();
   const { resolvedTheme } = useTheme();
+  const compact = useCompactLayout();
+  const bottom = 'calc(var(--shell-clearance) + 1rem)';
   return (
     <Sonner
       theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
-      position="top-right"
-      visibleToasts={3}
+      position={compact ? 'bottom-center' : 'top-right'}
+      visibleToasts={compact ? 1 : 3}
       closeButton
-      offset={{ top: '4.5rem', right: 24 }}
+      offset={{
+        top: 'calc(4.5rem + env(safe-area-inset-top))',
+        right: 'max(1.5rem, env(safe-area-inset-right))',
+        bottom,
+      }}
       containerAriaLabel={t('errors.notifications')}
-      mobileOffset={{ top: 'max(4.5rem, env(safe-area-inset-top))', left: 16, right: 16 }}
+      mobileOffset={{ bottom, left: 'var(--shell-gutter)', right: 'var(--shell-gutter)' }}
       toastOptions={{
         closeButtonAriaLabel: t('close'),
         classNames: {

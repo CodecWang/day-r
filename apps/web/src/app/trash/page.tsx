@@ -1,9 +1,15 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { SquareDashedMousePointer, SquareDashedXCorner, Trash2, Undo2 } from 'lucide-react';
+import {
+  Ellipsis,
+  SquareDashedMousePointer,
+  SquareDashedXCorner,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { DeletionDialog, DeletionResults, EmptyTrashDialog } from '@/components/deletion-dialog';
 import { EmptyState, ErrorNotice, ErrorState } from '@/components/feedback';
@@ -14,6 +20,13 @@ import { PhotoList } from '@/components/photo-list';
 import { useSession } from '@/components/session';
 import { ActionToolbar } from '@/components/ui/action-toolbar';
 import { Alert } from '@/components/ui/alert';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useLibraryMutation } from '@/hooks/use-library';
 import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { api, ApiError } from '@/lib/api';
@@ -43,6 +56,9 @@ function TrashContent() {
   });
   const items = query.data?.items ?? [];
   const [selection, setSelection] = useState(new Set<string>());
+  const [purging, setPurging] = useState(false);
+  const purgeRef = useRef<HTMLButtonElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const selected = items.filter(({ photoId }) => selection.has(photoId));
   const ids = selected.map(({ photoId }) => photoId);
   const missing = selected.some((item) => !item.available);
@@ -52,23 +68,20 @@ function TrashContent() {
   const restore = useLibraryMutation(api.restore, clear);
   const busy = restore.isPending || query.isFetching;
   const disabled = busy || overLimit || query.isError;
+  const allDisabled = items.length > 1000 || ids.length === items.length;
+  const selectAll = () => {
+    restore.reset();
+    setSelection(new Set(items.map(({ photoId }) => photoId)));
+  };
 
   return (
     <>
       <PageHeader
         title={t('trash.title')}
         backHref="/photos"
-        photoScrim
         subtitle={
           items.length > 0 && (
-            <>
-              <span className={ids.length ? 'hidden sm:inline' : undefined}>
-                {t('photoCount', { count: items.length })}
-              </span>
-              {ids.length > 0 && (
-                <span className="sm:hidden">{t('selectedCount', { count: ids.length })}</span>
-              )}
-            </>
+            <span className="block truncate">{t('photoCount', { count: items.length })}</span>
           )
         }
       >
@@ -76,11 +89,9 @@ function TrashContent() {
           <ActionToolbar disabled={restore.isPending}>
             <IconButton
               label={t('selectAll')}
-              disabled={items.length > 1000 || ids.length === items.length}
-              onClick={() => {
-                restore.reset();
-                setSelection(new Set(items.map(({ photoId }) => photoId)));
-              }}
+              className={ids.length ? 'hidden sm:@min-[38rem]/header:inline-flex' : undefined}
+              disabled={allDisabled}
+              onClick={selectAll}
             >
               <SquareDashedMousePointer />
             </IconButton>
@@ -97,7 +108,7 @@ function TrashContent() {
             </IconButton>
             {ids.length ? (
               <>
-                <span className="hidden px-2 text-sm whitespace-nowrap tabular-nums sm:inline">
+                <span className="text-xs whitespace-nowrap tabular-nums sm:@min-[38rem]/header:px-2 sm:@min-[38rem]/header:text-sm">
                   {t('selectedCount', { count: ids.length })}
                 </span>
                 <IconButton
@@ -109,11 +120,61 @@ function TrashContent() {
                   <ActionIcon icon={Undo2} busy={restore.isPending} />
                 </IconButton>
                 {owner && (
+                  <IconButton
+                    ref={purgeRef}
+                    className="hidden sm:@min-[38rem]/header:inline-flex"
+                    label={t('trash.purge')}
+                    disabled={disabled}
+                    onClick={() => setPurging(true)}
+                  >
+                    <Trash2 />
+                  </IconButton>
+                )}
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton
+                      ref={moreRef}
+                      className="sm:@min-[38rem]/header:hidden"
+                      label={t('more')}
+                    >
+                      <Ellipsis />
+                    </IconButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    onCloseAutoFocus={(event) => {
+                      if (purging) event.preventDefault();
+                    }}
+                  >
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem disabled={allDisabled} onSelect={selectAll}>
+                        <SquareDashedMousePointer />
+                        {t('selectAll')}
+                      </DropdownMenuItem>
+                      {owner && (
+                        <DropdownMenuItem
+                          variant="destructive"
+                          disabled={disabled}
+                          onSelect={() => setPurging(true)}
+                        >
+                          <Trash2 />
+                          {t('trash.purge')}
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {owner && purging && (
                   <DeletionDialog
                     key={ids.join(',')}
                     photoIds={ids}
                     fileName={selected[0].fileName}
-                    disabled={disabled}
+                    onClose={() => {
+                      setPurging(false);
+                      const trigger = purgeRef.current;
+                      if (trigger?.getClientRects().length) trigger.focus();
+                      else moreRef.current?.focus();
+                    }}
                     onDone={clear}
                   />
                 )}

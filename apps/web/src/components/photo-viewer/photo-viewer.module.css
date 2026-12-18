@@ -12,7 +12,15 @@
   }
 
   .header {
+    --inset: 0.75rem;
+    padding: max(var(--inset), env(safe-area-inset-top))
+      max(var(--inset), env(safe-area-inset-right)) var(--inset)
+      max(var(--inset), env(safe-area-inset-left));
     pointer-events: var(--viewer-chrome-pointer-events);
+
+    @media (width >= 40rem) {
+      --inset: 1rem;
+    }
   }
 
   .image {
@@ -55,7 +63,7 @@
     pointer-events: none;
   }
 
-  @media (hover: hover) and (pointer: fine) {
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
     .canvas:has(.header[data-idle='true']):not(:has(.header:hover)):not(
         :has(.header :focus-visible)
       ):not(:has(.header [data-expanded='true'])) {

@@ -309,18 +309,20 @@ export function DeletionDialog({
   fileName,
   copies = false,
   disabled = false,
+  onClose,
   onDone,
 }: {
   photoIds: string[];
   fileName?: string;
   copies?: boolean;
   disabled?: boolean;
+  onClose?: () => void;
   onDone?: () => void;
 }) {
   const t = useTranslations();
   const { user } = useSession();
   const client = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!onClose);
   const completedRef = useRef(false);
   const [selected, setSelected] = useState<number[]>([]);
   const preview = useQuery({
@@ -366,22 +368,28 @@ export function DeletionDialog({
         setOpen(value);
       }}
     >
-      <DialogTrigger asChild>
-        {copies ? (
-          <Button variant="outline" size="sm" className="rounded-full" disabled={disabled}>
-            {title}
-          </Button>
-        ) : (
-          <IconButton label={title} disabled={disabled}>
-            <Trash2 />
-          </IconButton>
-        )}
-      </DialogTrigger>
+      {!onClose && (
+        <DialogTrigger asChild>
+          {copies ? (
+            <Button variant="outline" size="sm" className="rounded-full" disabled={disabled}>
+              {title}
+            </Button>
+          ) : (
+            <IconButton label={title} disabled={disabled}>
+              <Trash2 />
+            </IconButton>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
         morphFrom={copies ? undefined : 'toolbar'}
         showCloseButton={false}
-        onCloseAutoFocus={() => {
+        onCloseAutoFocus={(event) => {
+          if (onClose) {
+            event.preventDefault();
+            onClose();
+          }
           if (completedRef.current) {
             completedRef.current = false;
             onDone?.();

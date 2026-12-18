@@ -27,8 +27,9 @@ Deleting an album while a photo is trashed must not recreate it on restore.
 Trash uses the album picker's selection mode in a compact, ungrouped square grid,
 newest trashed first. Keep the grid free of captions and omit photo details in the viewer.
 The preview button opens the selection-mode viewer with navigation, zoom and
-selection, but no library edits. Select-all and clear selection stay together
-in the toolbar. Selection replaces empty trash with restore and purge (up to 1,000 photos). Purge and
+selection, but no library edits. Selection replaces empty trash with restore
+and purge (up to 1,000 photos). Keep clear selection, the count and restore
+visible. When space is limited, move select-all and purge to More. Purge and
 empty are owner-only. A selection with missing originals cannot be restored.
 Only editors and owners can read `/photos/:photoId/thumbnails/trash`,
 which uses an existing AVIF preview for a trashed photo with a visible source

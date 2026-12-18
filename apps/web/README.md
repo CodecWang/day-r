@@ -180,7 +180,9 @@ the old sidebar are not copied.
 The [photo viewer](src/components/photo-viewer/) groups its component, image
 transitions and CSS Module together. Shared theme, material and base styles stay
 in `src/app/global.css`; `PhotoList` imports its third-party layout stylesheet
-directly rather than through the global stylesheet.
+directly rather than through the global stylesheet. Follow the
+[responsive design spec](../../docs/design/responsive-design.md) for layout
+breakpoints, input capabilities, constrained heights and browser acceptance.
 
 `react-photo-album` provides responsive justified rows, balanced columns and
 masonry layouts without cropping. Columns balances the column heights; masonry
@@ -196,10 +198,11 @@ and sorting preferences are preserved. The sort/group panel and all selects,
 sliders, menus and modal focus handling use shadcn/Radix primitives, not manual DOM
 mutations or timer-based animations. Space toggles a focused photo's selection;
 selecting any photo enters selection mode. The action toolbar offers selection
-of all loaded photos and clearing the selection. Upload shows its label on wide
-screens and only its icon on narrow screens. Group titles use localized calendar
+of all loaded photos and clearing the selection. Use More for select-all when
+space is limited. Upload shows its label when the header has room and only
+its icon on narrow screens. Group titles use localized calendar
 dates without time-zone shifts; their circular checkboxes appear on header hover
-or keyboard focus (always visible on touch-sized screens and when selected).
+or keyboard focus (always visible on compact screens, touch devices and when selected).
 
 Top-right toolbars morph into their layout, sort/group, album and batch-action
 panels, then return to the same toolbar on dismissal. Content-source addition

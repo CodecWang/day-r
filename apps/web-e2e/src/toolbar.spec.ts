@@ -61,6 +61,70 @@ test('selection shortcuts ignore rating keys and require confirmation for delete
   expect(changes).toEqual([]);
 });
 
+test('compact gallery preserves shortcuts and selection across the English toolbar breakpoint', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({ state: { language: 'en' }, version: 0 }),
+    );
+  });
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: 'Select p0000001', exact: true }).click();
+  const toolbar = page.locator('[data-slot="action-toolbar"]');
+  const more = toolbar.getByRole('button', { name: 'More actions' });
+  const add = toolbar.getByRole('button', { name: 'Add to album' });
+  const trash = toolbar.getByRole('button', { name: 'Move to trash' });
+  await expect(toolbar.getByText('Selected: 1')).toBeVisible();
+  await expect(trash).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  for (const [key, name, trigger] of [
+    ['a', 'Add to album', add],
+    ['d', 'Move to trash', more],
+  ] as const) {
+    await page.keyboard.press(key);
+    const dialog = page.getByRole('dialog', { name, exact: true });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+  await page.setViewportSize({ width: 639, height: 800 });
+  await more.click();
+  await expect(page.getByRole('menuitem', { name: 'Move to trash' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 640, height: 800 });
+  await expect(trash).toBeVisible();
+  await expect(toolbar.getByText('Selected: 1')).toBeVisible();
+});
+
+test('compact album selection lets viewers select all and rate without edit actions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await mockApi(page);
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        user: { username: 'viewer', role: 'VIEWER', systemAdmin: false },
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      },
+    }),
+  );
+  await page.goto('/albums/album001');
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  const toolbar = page.locator('[data-slot="action-toolbar"]');
+  await expect(toolbar.getByRole('button', { name: '移出相册' })).toHaveCount(0);
+  await toolbar.getByRole('button', { name: '更多操作' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['设置星级', '选择已加载照片']);
+  await page.getByRole('menuitem', { name: '选择已加载照片' }).click();
+  await expect(toolbar.getByText('已选择：2')).toBeVisible();
+});
+
 test('shortcut help lists only available gallery, selection and viewer actions', async ({
   page,
 }) => {
@@ -325,8 +389,13 @@ for (const path of ['/photos', '/albums/album001']) {
       const labels =
         path === '/photos' ? ['加入相册', '移入回收站'] : ['加入相册', '移入回收站', '移出相册'];
       for (const label of labels) {
-        const trigger = toolbar.getByRole('button', { name: label, exact: true });
+        const inMenu = path !== '/photos' && label === '加入相册';
+        const trigger = toolbar.getByRole('button', {
+          name: inMenu ? '更多操作' : label,
+          exact: true,
+        });
         await trigger.click();
+        if (inMenu) await page.getByRole('menuitem', { name: label, exact: true }).click();
         const dialog = page.getByRole('dialog', { name: label, exact: true });
         await expect(dialog).toHaveAttribute('data-morph-origin', 'toolbar');
         await expect(dialog.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');

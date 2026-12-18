@@ -38,7 +38,7 @@ function PhotoPreviewButton({
       size="icon-sm"
       disabled={disabled}
       style={{ bottom: inset, right: inset }}
-      className="absolute z-10 bg-black/45 text-white group-hover:opacity-100 hover:bg-black/65 hover:text-white focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0"
+      className="absolute z-21 bg-black/45 text-white group-hover:opacity-100 hover:bg-black/65 hover:text-white focus-visible:opacity-100 motion-reduce:transition-none fine-hover:opacity-0"
       onClick={(event) => onPreview(event.currentTarget)}
     >
       <Maximize2 />
@@ -77,7 +77,7 @@ function PhotoTile({
   const radius = useAppStore((state) => state.photoRadius);
   // Keep the button inside the corner arc, capped at the center of narrow tiles.
   const cornerInset = radius * (1 - Math.SQRT1_2);
-  const selectionInset = `clamp(0px, max(0.5rem, ${cornerInset}px + 0.25rem), 50% - 0.5rem)`;
+  const selectionInset = `clamp(0px, ${cornerInset}px - 0.25rem, 50% - 1rem)`;
   const previewInset = `clamp(0px, max(0.375rem, ${cornerInset}px), 50% - 1rem)`;
 
   return (
@@ -137,13 +137,22 @@ function PhotoTile({
         disabled={disabled}
         style={{ top: selectionInset, left: selectionInset }}
         className={cn(
-          'absolute z-10 flex size-4 items-center justify-center rounded-full border border-white/80 bg-black/20 text-white transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100',
-          (selecting || selected) && 'sm:opacity-100',
-          selected && 'border-primary bg-primary text-primary-foreground',
+          'absolute z-10 flex size-8 max-h-1/2 min-h-4 max-w-1/2 min-w-4 items-center justify-center rounded-full transition-opacity motion-reduce:transition-none',
+          !selecting &&
+            !selected &&
+            'group-hover:opacity-100 focus-visible:opacity-100 sm:fine-hover:opacity-0',
         )}
         onClick={onSelect}
       >
-        <Check className={cn('size-4', !selected && 'opacity-0')} />
+        <span
+          data-slot="photo-selection-indicator"
+          className={cn(
+            'flex size-4 items-center justify-center rounded-full border border-white/80 bg-black/20 text-white',
+            selected && 'border-primary bg-primary text-primary-foreground',
+          )}
+        >
+          {selected && <Check className="size-4" />}
+        </span>
       </button>
       {selecting && !unavailable && (
         <PhotoPreviewButton
@@ -331,7 +340,7 @@ function PhotoSections({
                       selectedCount > 0 && 'bg-primary text-primary-foreground',
                       !selecting &&
                         !selectedCount &&
-                        'sm:-mr-7 sm:scale-90 sm:opacity-0 sm:group-hover/header:mr-0 sm:group-hover/header:scale-100 sm:group-hover/header:opacity-100 sm:group-focus-visible/header:mr-0 sm:group-focus-visible/header:scale-100 sm:group-focus-visible/header:opacity-100',
+                        'group-hover/header:mr-0 group-hover/header:scale-100 group-hover/header:opacity-100 group-focus-visible/header:mr-0 group-focus-visible/header:scale-100 group-focus-visible/header:opacity-100 sm:fine-hover:-mr-7 sm:fine-hover:scale-90 sm:fine-hover:opacity-0',
                     )}
                   >
                     <Checkbox.Indicator>{allSelected ? <Check /> : <Minus />}</Checkbox.Indicator>

@@ -30,6 +30,38 @@ function subscribeToMotionPreference(onChange: () => void) {
 }
 const skipSubscription = () => () => {};
 
+// The on-screen keyboard can pan and resize the visual viewport without changing dvh.
+function trackDialogViewport(frame: HTMLDivElement | null) {
+  const viewport = window.visualViewport;
+  if (!frame || !viewport) return;
+  const position = () => {
+    const bottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+    frame.style.setProperty('--dialog-pan', `${viewport.offsetTop}px`);
+    frame.style.setProperty('--dialog-keyboard', `${bottom}px`);
+  };
+  const resize = () => {
+    position();
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && frame.contains(focused)) {
+      focused.scrollIntoView({ block: 'nearest' });
+    }
+  };
+  position();
+  viewport.addEventListener('resize', resize);
+  viewport.addEventListener('scroll', position);
+  return () => {
+    viewport.removeEventListener('resize', resize);
+    viewport.removeEventListener('scroll', position);
+  };
+}
+
+const dialogBounds = [
+  '[--dialog-edge:max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))]',
+  '[--dialog-top:calc(var(--dialog-pan,0px)+max(var(--dialog-gap,1rem),env(safe-area-inset-top)))]',
+  '[--dialog-bottom:calc(var(--dialog-keyboard,0px)+max(var(--dialog-gap,1rem),env(safe-area-inset-bottom)))]',
+  'max-h-[calc(100dvh-var(--dialog-top)-var(--dialog-bottom))]',
+];
+
 function Dialog({
   open: controlledOpen,
   defaultOpen = false,
@@ -167,11 +199,12 @@ function DialogContent({
           // Keep the frame responsive even between anchor measurements during a resize.
           const offset = bounds.left + bounds.width / 2 - window.innerWidth / 2;
           anchorPosition.set(`calc(50% + ${offset}px)`);
-          frameMaxWidth.set(`calc(100% - ${2 * Math.abs(offset)}px - 2rem)`);
+          frameMaxWidth.set(`calc(100% - ${2 * Math.abs(offset)}px - 2 * var(--dialog-edge))`);
         } else {
           const right = Math.max(8, window.innerWidth - bounds.right);
-          anchorPosition.set(`${right}px`);
-          frameMaxWidth.set(`calc(100% - ${right}px - 0.75rem)`);
+          const inset = `max(${right}px, env(safe-area-inset-right))`;
+          anchorPosition.set(inset);
+          frameMaxWidth.set(`calc(100% - ${inset} - max(0.75rem, env(safe-area-inset-left)))`);
         }
         if (!measured) {
           measured = true;
@@ -253,6 +286,7 @@ function DialogContent({
                 onEscapeKeyDown={handleEscapeKeyDown}
               >
                 <m.div
+                  ref={trackDialogViewport}
                   data-slot="dialog-content"
                   data-morph-origin={morphFrom}
                   layout
@@ -260,13 +294,15 @@ function DialogContent({
                   layoutScroll={followsShell}
                   transition={morphResize ? morphTransition : undefined}
                   className={cn(
-                    'fixed z-50 outline-none',
+                    'fixed z-50 grid grid-cols-1 grid-rows-[minmax(0,1fr)] outline-none',
+                    dialogBounds,
                     morphResize && 'pointer-events-auto',
                     bottomOrigin
-                      ? 'bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 w-lg max-w-[calc(100%-2rem)] -translate-x-1/2'
+                      ? 'bottom-(--dialog-bottom) left-1/2 w-lg max-w-[calc(100%-2*var(--dialog-edge))] -translate-x-1/2'
                       : cn(
-                          'top-2 w-80 max-w-[calc(100%-1.5rem)]',
-                          !alignToolbar && 'right-3 sm:right-4',
+                          'top-(--dialog-top) w-80 [--dialog-gap:0.5rem]',
+                          !followsToolbar &&
+                            'right-[max(0.75rem,env(safe-area-inset-right))] max-w-[calc(100%-2*max(0.75rem,env(safe-area-inset-left),env(safe-area-inset-right)))] sm:right-(--dialog-edge)',
                         ),
                     morphFrameClassName,
                   )}
@@ -284,8 +320,7 @@ function DialogContent({
                     data-task-panel={morphFrom === 'tasks' ? '' : undefined}
                     layoutId={anchor.layoutId}
                     className={cn(
-                      'material-surface relative isolate grid grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden border p-6 shadow-sm ring-1 ring-(--material-border)',
-                      bottomOrigin ? 'max-h-[calc(100dvh-2rem)]' : 'max-h-[calc(100dvh-1rem)]',
+                      'material-surface relative isolate grid min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden border p-6 shadow-sm ring-1 ring-(--material-border)',
                       className,
                     )}
                     style={{ borderRadius: 32 }}
@@ -329,16 +364,22 @@ function DialogContent({
         )}
       </DialogOverlay>
       <DialogPrimitive.Content
+        ref={placement === 'center' || placement === 'bottom' ? trackDialogViewport : undefined}
         asChild={spring}
         data-slot="dialog-content"
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-3xl border p-6 outline-none sm:max-w-lg',
+          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2*var(--dialog-edge))] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-3xl border p-6 outline-none sm:max-w-lg',
+          (placement === 'center' || placement === 'bottom') && [
+            dialogBounds,
+            'scroll-p-1 grid-cols-1 overflow-y-auto overscroll-contain',
+          ],
+          placement === 'center' && 'top-[calc((100%+var(--dialog-top)-var(--dialog-bottom))/2)]',
           spring ? 'transition-none' : 'duration-200',
           placement === 'fullscreen' ? 'bg-background' : 'material-surface shadow-sm',
           cssAnimation &&
             'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none',
           placement === 'bottom' &&
-            'top-auto bottom-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-2rem)] max-w-[min(320px,calc(100%-2rem))] translate-y-0 overflow-y-auto rounded-[2rem] sm:max-w-80',
+            'top-auto bottom-(--dialog-bottom) max-w-[min(320px,calc(100%-2*var(--dialog-edge)))] translate-y-0 rounded-[2rem] sm:max-w-80',
           placement === 'right' &&
             'top-0 right-0 bottom-0 left-auto h-dvh max-w-full translate-x-0 translate-y-0 overflow-y-auto rounded-none border-y-0 border-r-0 sm:max-w-sm',
           placement === 'fullscreen' &&
@@ -398,7 +439,7 @@ function MorphPanelBody({
       data-slot="toolbar-panel-body"
       layout="position"
       layoutDependency={toolbarPanel ? true : undefined}
-      className="-m-1 grid min-h-0 scroll-p-1 scrollbar-thin content-start gap-[inherit] overflow-y-auto overscroll-contain p-1"
+      className="-m-1 grid min-h-0 scroll-p-1 scrollbar-thin grid-cols-1 content-start gap-[inherit] overflow-y-auto overscroll-contain p-1"
       variants={{
         open: {
           opacity: 1,
@@ -438,7 +479,11 @@ function DialogFooter({
   return (
     <div
       data-slot="dialog-footer"
-      className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
+      className={cn(
+        'flex min-w-0 flex-wrap items-center justify-end gap-2',
+        '[&>button]:h-auto [&>button]:min-h-9 [&>button]:max-w-full [&>button]:py-1.5 [&>button]:wrap-anywhere [&>button]:whitespace-normal',
+        className,
+      )}
       {...props}
     >
       {children}
@@ -455,7 +500,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('text-lg leading-none font-semibold', className)}
+      className={cn('text-lg leading-none font-semibold wrap-anywhere', className)}
       {...props}
     />
   );
@@ -468,7 +513,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn('text-sm text-muted-foreground', className)}
+      className={cn('text-sm wrap-anywhere text-muted-foreground', className)}
       {...props}
     />
   );

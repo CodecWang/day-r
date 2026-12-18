@@ -7,6 +7,8 @@ source. Upstream documentation changes do not automatically update local code.
 
 See the [design principles](./design-principles.md) for product direction and
 [design tokens](./design-tokens.md) for theme configuration and extensions.
+Follow [responsive design](./responsive-design.md) for breakpoints, input
+capabilities, available space and cross-device checks.
 Add rules here only when DayR deliberately differs from or extends upstream.
 
 ## Shape Rules
@@ -114,9 +116,10 @@ Place the selection button in the upper-left corner of each photo thumbnail.
 Clear the selection when leaving its gallery so returning starts in browsing mode.
 Keep bulk photo-selection actions in the sticky `ActionToolbar`, not in conditional
 rows above the photo list. In albums, show "Set as cover" only for a single
-selected photo. On small screens, keep add-to-album and clear-selection actions
-visible and collect select-all, cover, remove, and delete in the toolbar's
-overflow menu without reducing their hit areas. Rating and tag editing are in
+selected photo. When space is tight, keep clear selection, the count and the
+contextual action visible: add to album in galleries, remove from album in
+albums, restore in trash. Collect select-all, cover and destructive actions
+in More. Inside albums keep Add to album in More at every width. Rating and tag editing are in
 More on every screen size, in both library and album selection toolbars.
 
 ### Collapsible Sections
@@ -747,7 +750,8 @@ Keep the ungrouped grid free of year controls.
   `secondary` variant for the current page, and `ghost` for other pages.
   Expose the current link with `aria-current="page"`.
 - At the `sm` breakpoint (640px) and above, place category navigation to the left
-  of the content, with an explicit expand/collapse IconButton. Collapse to an icon rail, retaining
+  of the content, with an explicit expand/collapse IconButton. Default to an
+  icon rail below `lg` and expanded navigation from `lg` up, retaining
   accessible link names and tooltips. Preserve the collapse state while
   navigating between settings pages. Keep the sidebar stationary during page
   scroll; on short screens the navigation scrolls independently beneath its toggle.
@@ -852,12 +856,13 @@ Keep the ungrouped grid free of year controls.
   without a drop shadow. Keep focus and task status rings.
 - Respect the user's glass/solid preference, including preview cards that show
   each material independently.
-- Use one backdrop scrim for sticky gallery and album list headers regardless
-  of material. Keep it strongest behind the title and back action, taper to a
+- Use one backdrop scrim on every sticky page header, including Explore and
+  Settings, regardless of material. Do not layer another scrim on section
+  headings or the settings sidebar. Keep it strongest behind the title and back action, taper to a
   faint tint on the right and fade out below the header. Ramp its strength over
   the first 36px of scroll; with reduced motion, show it immediately after
   scrolling. Leave it clear at the top and on short pages. Fade the scrim and
-  controls in sync, not their parent, so blur can sample photos throughout.
+  controls in sync, not their parent, so blur can sample the content throughout.
 - For changes to these surfaces, check both glass and solid materials, including
   the viewer's local dark theme and nested overlays. Exercise toolbar-to-panel
   transitions when changing their geometry.

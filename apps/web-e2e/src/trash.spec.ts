@@ -325,13 +325,19 @@ for (const action of ['restore', 'purge'] as const) {
     });
     await page.goto('/trash');
     const all = page.getByRole('button', { name: '选择已加载照片' });
+    const more = page.getByRole('button', { name: '更多操作', exact: true });
+    const selectAll = page.getByRole('menuitem', { name: '选择已加载照片' });
     const clear = page.getByRole('button', { name: '取消选择' });
     await expect(clear).toBeDisabled();
     await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
     await expect(clear).toBeEnabled();
-    await expect(all).toBeEnabled();
-    await all.click();
-    await expect(all).toBeDisabled();
+    await expect(all).toBeHidden();
+    await more.click();
+    await selectAll.click();
+    await expect(more).toBeFocused();
+    await more.click();
+    await expect(selectAll).toBeDisabled();
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: '清空回收站' })).toHaveCount(0);
     await expect(page.getByText('已选择：2').filter({ visible: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -341,10 +347,17 @@ for (const action of ['restore', 'purge'] as const) {
     await all.click();
     if (action === 'restore') await page.getByRole('button', { name: '恢复' }).click();
     else {
-      await page.getByRole('button', { name: '彻底删除照片' }).click();
+      await more.press('Enter');
+      const purge = page.getByRole('menuitem', { name: '彻底删除照片' });
+      await purge.press('Enter');
       const dialog = page.getByRole('dialog');
       await expect(dialog).toContainText('所选的 2 张照片');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(more).toBeFocused();
       expect(done).toBe(false);
+      await more.click();
+      await purge.click();
       await dialog.getByRole('button', { name: '彻底删除照片' }).click();
     }
     await expect(page.getByText('回收站为空')).toBeVisible();
@@ -551,7 +564,8 @@ test('purge defaults to keeping files, polls selected files and reconfirms retri
   });
   await page.goto('/trash');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
-  await page.getByRole('button', { name: '彻底删除照片' }).click();
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: '彻底删除照片' }).click();
   const dialog = page.getByRole('dialog');
   const choice = dialog.getByRole('checkbox').first();
   await expect(dialog).not.toContainText(file.path);

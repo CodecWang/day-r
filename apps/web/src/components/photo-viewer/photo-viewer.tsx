@@ -29,6 +29,7 @@ import { createPortal } from 'react-dom';
 import { CaptureTime, DateTime } from '@/components/date-time';
 import { usePhotoAttributesMutation } from '@/hooks/use-library';
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
+import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
 import { api } from '@/lib/api';
@@ -47,7 +48,7 @@ import type { PaginationQuery } from '../infinite-scroll';
 import { SectionSkeleton } from '../loading';
 import { PhotoPeople } from '../person-actions';
 import { PhotoAttributes } from '../photo-attributes';
-import { ResponsiveSidePanel, useSidePanelDesktop } from '../responsive-side-panel';
+import { ResponsiveSidePanel } from '../responsive-side-panel';
 import { useSession } from '../session';
 import { ShortcutHelp } from '../shortcut-help';
 import { ActionToolbar } from '../ui/action-toolbar';
@@ -165,7 +166,7 @@ export function PhotoViewer({
     return () => setViewerActive(false);
   }, [setViewerActive]);
   const [showDetails, setShowDetails] = useState(false);
-  const detailsDesktop = useSidePanelDesktop();
+  const detailsDesktop = useExpandedLayout();
   const detailsId = useId();
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
   const [fullscreenError, setFullscreenError] = useState<Error | null>(null);
@@ -682,7 +683,7 @@ export function PhotoViewer({
                 <header
                   data-slot="viewer-header"
                   data-idle={idle}
-                  className={`${styles.chrome} ${styles.header} flex items-center justify-between bg-linear-to-b from-background/50 to-transparent p-3 sm:p-4`}
+                  className={`${styles.chrome} ${styles.header} flex items-center justify-between bg-linear-to-b from-background/50 to-transparent`}
                 >
                   <IconButton
                     label={t('back')}
@@ -815,7 +816,7 @@ export function PhotoViewer({
                 {previous && (
                   <div
                     data-slot="viewer-navigation"
-                    className={`${styles.navigation} absolute inset-y-0 left-0 z-10 flex items-center pl-3 sm:pl-4`}
+                    className={`${styles.navigation} absolute inset-y-0 left-0 z-10 flex items-center pl-[max(.75rem,env(safe-area-inset-left))] sm:pl-[max(1rem,env(safe-area-inset-left))]`}
                   >
                     <IconButton
                       label={t('previous')}
@@ -833,7 +834,7 @@ export function PhotoViewer({
                 {(next || canLoadNext) && (
                   <div
                     data-slot="viewer-navigation"
-                    className={`${styles.navigation} absolute inset-y-0 right-0 z-10 flex items-center justify-end pr-3 sm:pr-4`}
+                    className={`${styles.navigation} absolute inset-y-0 right-0 z-10 flex items-center justify-end pr-[max(.75rem,env(safe-area-inset-right))] sm:pr-[max(1rem,env(safe-area-inset-right))]`}
                   >
                     <IconButton
                       label={nextPageError && canLoadNext ? t('retry') : t('next')}

@@ -19,6 +19,7 @@ import {
   type Ref,
 } from 'react';
 
+import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useShortcut } from '@/hooks/use-shortcut';
 import {
   SEARCH_PATH,
@@ -33,7 +34,7 @@ import { cn } from '@/lib/utils';
 import type { PhotoSearchQuery } from '@day-r/dto';
 
 import { IconButton } from './icon-button';
-import { SIDE_PANEL_WIDTH, useSidePanelDesktop } from './responsive-side-panel';
+import { SIDE_PANEL_WIDTH } from './responsive-side-panel';
 import { ShellSearch } from './shell-search';
 import { ShortcutHelp } from './shortcut-help';
 import { TaskBar } from './task-bar';
@@ -151,7 +152,7 @@ function ShellDock({
   const params = useSearchParams();
   const router = useRouter();
   const onSearchPage = pathname === SEARCH_PATH;
-  const desktop = useSidePanelDesktop();
+  const desktop = useExpandedLayout();
   const reducedMotion = useReducedMotion();
   const iconId = useId();
   const dockRef = useRef<HTMLDivElement>(null);
@@ -268,7 +269,7 @@ function ShellDock({
         data-searching={searching}
         style={{ left: filterOpen && desktop ? `calc(50% - ${SIDE_PANEL_WIDTH / 2}px)` : '50%' }}
         className={cn(
-          'pointer-events-auto absolute bottom-[calc(var(--shell-keyboard,0px)+var(--shell-bottom))] flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-end gap-2',
+          'pointer-events-auto absolute bottom-[calc(var(--shell-keyboard,0px)+var(--shell-bottom))] flex max-w-[calc(100%-2*var(--shell-gutter))] -translate-x-1/2 items-end gap-2',
           chrome.dock,
           searching && 'w-[min(34rem,calc(100%-2rem))]',
         )}
@@ -390,7 +391,7 @@ function ShellNavigation({
       layout="position"
       data-slot="shell-content"
       aria-label={t('library')}
-      className="bar-controls grid min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-1"
+      className="grid min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-1 bar-controls"
       inert={hidden}
       aria-hidden={hidden || undefined}
       initial={{ opacity: 0 }}
