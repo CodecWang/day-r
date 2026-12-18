@@ -8,6 +8,7 @@ permissions and later work.
 | Specification | User goal |
 | --- | --- |
 | [Gallery and viewer](gallery.md) | Browse by date, inspect a photo and return to the same place. |
+| [Media previews](media.md) | View HEIC stills and animated images within predictable resource limits. |
 | [Keyboard shortcuts](keyboard-shortcuts.md) | Search, change gallery controls and act on the current photo from the keyboard. |
 | [Dates and times](time.md) | Find photos by local capture date and inspect precise event times. |
 | [Empty states](empty-states.md) | Understand why a view is empty and what to do next. |

@@ -15,6 +15,7 @@ Decision, Alternatives Considered, and Consequences.
 | [0002](./0002-use-four-photo-preview-size-tiers.md) | Use four photo-preview size tiers | Accepted | 2026-12-11 |
 | [0003](./0003-local-face-index.md) | Keep face recognition in the local worker | Accepted | 2026-12-14 |
 | [0004](./0004-private-preview-cache.md) | Cache versioned previews privately and revalidate with ETags | Accepted | 2026-12-15 |
+| [0005](./0005-media-decoders.md) | Keep images in Sharp and isolate FFmpeg decoding | Accepted | 2026-12-18 |
 
 ## Supporting evidence
 

@@ -377,7 +377,21 @@ describe('worker automation', () => {
     };
     expect(db.photo.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { ...visible, previewVersion: { lt: 1 } },
+        where: {
+          ...visible,
+          OR: [
+            { previewVersion: { lt: 1 } },
+            { previewVersion: 2, Thumbnail: { some: { type: 'an' } } },
+            {
+              previewVersion: 1,
+              PhotoFile: {
+                some: {
+                  OR: [{ fileName: { endsWith: '.gif' } }, { fileName: { endsWith: '.webp' } }],
+                },
+              },
+            },
+          ],
+        },
       }),
     );
     expect(db.photo.findFirst).toHaveBeenCalledWith(

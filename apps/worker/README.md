@@ -28,6 +28,15 @@ switching databases, finish uploads, drain old jobs and stop old workers.
 
 Node.js 26 or newer is required for native Temporal support.
 
+For HEVC-based HEIC stills, install FFmpeg with HEVC decoding and HEIF tile
+assembly (tested with FFmpeg 9.0.1). Install the matching FFprobe for media
+inspection. The worker checks both tools at startup and logs warnings rather
+than blocking other formats. Set `FFMPEG_PATH` and `FFPROBE_PATH` to executable
+paths if they are not on `PATH`; do not include shell arguments. HEIC uses
+FFmpeg only, not FFprobe. After installing or changing binaries, restart the
+worker and rescan files that previously failed. Set `FFMPEG_PATH` explicitly
+when running worker tests to enable the native HEIC decoding test.
+
 Use your existing Redis instance. Configure these variables for **both API and worker**, using your process
 manager or workspace-root Nx environment configuration:
 
@@ -84,8 +93,15 @@ pnpm exec nx serve api
 - **Images:** auto-orient using EXIF, generate `sm` (320) and a 4x3 BlurHash.
   The `preview` job completes AVIF tiers `md` (640), `lg` (1280) and `xl`
   (2560) without enlargement. Decode
-  input is limited to 100 million pixels. Animated images use the first frame.
-  HEIC/HEIF support depends on the installed Sharp/libvips decoder.
+  input is limited to 100 million pixels (all frames combined for animation).
+  Multi-frame GIF and WebP use the first frame for static tiers. The preview job
+  copies small animations into managed storage without transcoding, encodes
+  larger ones to WebP, and keeps only static tiers for over-budget inputs.
+  See the [media policy](../../docs/product-specs/media.md) for all limits.
+  The initial scan or upload publishes only the poster, even for small animations.
+  If animation generation fails the existing poster remains usable.
+  Sharp reads HEIC metadata. FFmpeg decodes the still into a bounded RGBA
+  buffer for Sharp and the face engine; the decoder times out after 30 seconds.
 - **Metadata:** original byte length and orientation-corrected pixel dimensions
   are stored on the deduplicated photo, even without EXIF. Shot time, camera
   make/model, ISO, exposure time in seconds,

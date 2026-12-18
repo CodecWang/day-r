@@ -282,10 +282,11 @@ export function TaskDetails({ task }: { task: TaskDto }) {
       {task.type === 'scan' && (
         <p className="text-xs text-muted-foreground">{t('scanCountsHint')}</p>
       )}
-      {task.status === 'partial' && task.failed === 0 && (
+      {task.status === 'partial' && task.failed === 0 && !task.errorCode && (
         <Alert variant="warning">{t('cleanupIncomplete')}</Alert>
       )}
-      {(task.status === 'failed' || (task.status === 'partial' && task.failed > 0)) && (
+      {(task.status === 'failed' ||
+        (task.status === 'partial' && (task.failed > 0 || task.errorCode))) && (
         <Alert variant={task.status === 'partial' ? 'warning' : 'error'}>
           {task.errorCode ? t(`taskErrors.${task.errorCode}`) : t('taskFailureHint')}
           {task.errorItem && <p>{t('taskErrorExample', { item: task.errorItem })}</p>}
@@ -395,7 +396,13 @@ export function UploadProvider({
     },
     dropFiles: (files, hasDirectory, origin) => {
       if (open || mutation.isPending) return new Error(t('uploadAlreadyInProgress'));
-      if (hasDirectory || files.some((file) => !file.type.startsWith('image/'))) {
+      const imagesOnly = files.every(
+        (file) =>
+          file.type.startsWith('image/') ||
+          ((!file.type || file.type === 'application/octet-stream') &&
+            /\.hei[cf]$/i.test(file.name)),
+      );
+      if (hasDirectory || !imagesOnly) {
         return new Error(t('dropImagesOnly'));
       }
       if (!files.length) return new Error(t('dropImagesOnly'));
@@ -415,7 +422,7 @@ export function UploadProvider({
       <input
         ref={inputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,.heic,.heif"
         multiple
         disabled={mutation.isPending}
         aria-label={t('upload')}

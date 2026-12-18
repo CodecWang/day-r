@@ -23,6 +23,8 @@ const taskErrorSchema = z.enum([
   'image',
   'metadata',
   'preview',
+  'animationLimit',
+  'heicDecoder',
   'faces',
   'faceEngine',
   'pathLength',
@@ -71,7 +73,7 @@ export const uploadFieldsSchema = z.strictObject({
   albumIds: z.array(idSchema).max(1000).default([]),
 });
 export const thumbnailQuerySchema = z.strictObject({
-  type: z.enum(['sm', 'md', 'lg', 'xl']).default('md'),
+  type: z.enum(['sm', 'md', 'lg', 'xl', 'an']).default('md'),
   v: z
     .string()
     .regex(/^[a-f0-9]{16}$/)

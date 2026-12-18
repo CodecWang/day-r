@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { thumbnailDtoSchema, type PhotoDto } from '@day-r/dto';
+import { animationDtoSchema, thumbnailDtoSchema, type PhotoDto } from '@day-r/dto';
 
 export function previewVersion(filePath: string) {
   return createHash('sha256').update(filePath).digest('hex').slice(0, 16);
@@ -20,21 +20,32 @@ export function photoPreview(photo: {
     filePath: string;
   }[];
 }): PhotoDto {
+  const animation = photo.Thumbnail.find(
+    (entry) => entry.type === 'an' && (entry.format === 'webp' || entry.format === 'gif'),
+  );
+  const describe = ({
+    type,
+    size,
+    width,
+    height,
+    format,
+    filePath,
+  }: (typeof photo.Thumbnail)[number]) => ({
+    type,
+    size,
+    width,
+    height,
+    format,
+    version: previewVersion(filePath),
+  });
   return {
     photoId: photo.photoId,
     blurHash: photo.blurHash,
     ratio: photo.ratio,
     timelineAt: photo.timelineAt.toISOString(),
-    thumbnails: photo.Thumbnail.filter((thumbnail) => thumbnail.format === 'avif').map(
-      (thumbnail) =>
-        thumbnailDtoSchema.parse({
-          type: thumbnail.type,
-          size: thumbnail.size,
-          width: thumbnail.width,
-          height: thumbnail.height,
-          format: thumbnail.format,
-          version: previewVersion(thumbnail.filePath),
-        }),
-    ),
+    thumbnails: photo.Thumbnail.filter(
+      (entry) => entry.format === 'avif' && entry.type !== 'an',
+    ).map((entry) => thumbnailDtoSchema.parse(describe(entry))),
+    ...(animation && { animation: animationDtoSchema.parse(describe(animation)) }),
   };
 }

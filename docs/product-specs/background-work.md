@@ -32,6 +32,8 @@ ratio, capture time (file time fallback), EXIF, BlurHash and a 320px bounding
 preview together. The timeline must not jump when maintenance completes.
 Prefer interactive uploads and requested previews to bulk work. A separate
 resumable preview job fills 640/1280/2560px tiers up to native resolution.
+The same job creates [bounded animation previews](media.md). An animation
+limit results in a partial task with a static poster, not a cleanup failure.
 Use the largest available tier as fallback. Track derived versions independently;
 retrying a failed job must not require reimporting originals.
 In the viewer, show a non-blocking notice when only the basic tier exists

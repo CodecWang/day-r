@@ -1083,6 +1083,47 @@ describe('API', () => {
       expect(response.body).not.toContain('outside.avif');
     });
 
+    it.each(['gif', 'webp'])(
+      'separates animated %s from static tiers and serves its media type',
+      async (format) => {
+        const animation = {
+          ...photo.Thumbnail[0],
+          id: 2,
+          photoId: photo.photoId,
+          type: 'an',
+          format,
+          filePath: `${'a'.repeat(32)}/an-0123456789abcdef.${format}`,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        vi.mocked(database.daos.photo.list).mockResolvedValue([
+          { ...photo, Thumbnail: [...photo.Thumbnail, animation] },
+        ]);
+        const list = photoListDtoSchema.parse((await server.inject('/api/v1/photos')).json());
+        const entry = list.groups[0].photos[0];
+        expect(entry.thumbnails.map((tier) => tier.type)).toEqual(['sm']);
+        expect(entry.animation).toMatchObject({
+          type: 'an',
+          format,
+          version: expect.stringMatching(/^[a-f0-9]{16}$/),
+        });
+        expect(entry.animation).not.toHaveProperty('filePath');
+        await mkdir(join(root, 'thumbnails', 'a'.repeat(32)), { recursive: true });
+        await writeFile(join(root, 'thumbnails', animation.filePath), 'animation');
+        vi.mocked(options.daos.thumbnail.findByPhotoIdAndType).mockResolvedValue(animation);
+        vi.mocked(options.daos.thumbnail.findTrashPreview).mockResolvedValue(animation);
+        for (const path of ['thumbnails', 'thumbnails/trash']) {
+          const response = await server.inject(`/api/v1/photos/photo001/${path}?type=an`);
+          expect(response.statusCode).toBe(200);
+          expect(response.headers['content-type']).toBe(`image/${format}`);
+          expect(response.body).toBe('animation');
+        }
+        expect((await server.inject('/api/v1/photos/photo001/thumbnails?type=sm')).statusCode).toBe(
+          404,
+        );
+      },
+    );
+
     it('omits unsupported previews and refuses to validate them even with a wildcard', async () => {
       const unsupported = {
         ...photo.Thumbnail[0],

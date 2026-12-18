@@ -3,6 +3,123 @@ import { expect, test } from '@playwright/test';
 import { singleDensityTest } from './support/fixtures';
 import { albumDefaults, date, mockApi, photo, smallAvif } from './support/mock-api';
 
+// Two alternating black and white frames, 150 ms each.
+const gif = Buffer.from(
+  'R0lGODlhCAAIAIAAAExpcQAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQFDwAAACwAAAAACAAIAAACB4yPqcvtXQAAIfkEBQ8AAAAsAAAAAAgACACATGlx////AgeMj6nL7V0AADs=',
+  'base64',
+);
+const webp = Buffer.from(
+  'UklGRoQAAABXRUJQVlA4WAoAAAACAAAABwAABwAAQU5JTQYAAAD/////AABBTk1GJgAAAAAAAAAAAAcAAAcAAJYAAAJWUDhMDgAAAC8HwAEABxAR/Q9ERP8DQU5NRioAAAAAAAAAAAAHAAAHAACWAAAAVlA4TBEAAAAvB8ABAAfQ//73v/+BiOh/AAA=',
+  'base64',
+);
+const animation = {
+  type: 'an',
+  format: 'webp',
+  width: 8,
+  height: 8,
+  size: webp.length,
+  version: '3333333333333333',
+};
+
+for (const [format, body, reducedMotion] of [
+  ['gif', gif, 'no-preference'],
+  ['webp', webp, 'reduce'],
+] as const) {
+  test(`plays ${format} only in the active viewer (${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await mockApi(page);
+    await page.route('**/api/v1/photos?**', (route) =>
+      route.fulfill({
+        json: {
+          groups: [
+            {
+              title: '',
+              photos: [
+                photo(1),
+                { ...photo(2, 1), animation: { ...animation, format, size: body.length } },
+              ],
+            },
+          ],
+          total: 2,
+          skip: 0,
+          take: 10,
+        },
+      }),
+    );
+    let requests = 0;
+    await page.route('**/thumbnails?type=an*', (route) => {
+      requests++;
+      return route.fulfill({ contentType: `image/${format}`, body });
+    });
+    await page.goto('/photos');
+    const tile = page.locator('[data-photo-id="p0000002"]');
+    await expect(tile.getByText('动图')).toBeVisible();
+    await expect(tile.locator('img')).toHaveAttribute('src', /type=(md|lg)/);
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const viewer = page.getByRole('dialog');
+    await expect(viewer.locator('[data-viewer-image="p0000001"]')).toBeVisible();
+    expect(requests).toBe(0);
+    await page.keyboard.press('ArrowRight');
+    const play = viewer.getByRole('button', { name: '播放动图', exact: true });
+    if (reducedMotion === 'reduce') {
+      await expect(play).toBeEnabled();
+      expect(requests).toBe(0);
+      await play.click();
+    }
+    const motion = viewer.locator('img[src*="type=an"]');
+    await expect(motion).toHaveCSS('opacity', '1');
+    await expect(motion).toHaveJSProperty('naturalWidth', 8);
+    const bounds = (await motion.boundingBox())!;
+    const sample = () =>
+      page.screenshot({
+        clip: {
+          x: Math.floor(bounds.x + bounds.width / 2),
+          y: Math.floor(bounds.y + bounds.height / 2),
+          width: 4,
+          height: 4,
+        },
+      });
+    const first = await sample();
+    await expect
+      .poll(async () => (await sample()).equals(first), { intervals: [50, 100, 150] })
+      .toBe(false);
+    await viewer.getByRole('button', { name: '停止播放动图' }).click();
+    await expect(motion).toHaveCount(0);
+    await play.click();
+    await expect(motion).toHaveCSS('opacity', '1');
+    await page.keyboard.press('ArrowLeft');
+    await expect(motion).toHaveCount(0);
+  });
+}
+
+test('keeps a still preview while an animation fails and can retry playback', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await mockApi(page, 1);
+  const item = { ...photo(1), animation };
+  await page.route('**/api/v1/photos?**', (route) =>
+    route.fulfill({
+      json: { groups: [{ title: '', photos: [item] }], total: 1, skip: 0, take: 10 },
+    }),
+  );
+  await page.route('**/thumbnails?type=an*', (route) =>
+    route.fulfill({ contentType: 'image/webp', body: webp }),
+  );
+  await page.route('**/thumbnails?type=an*', (route) => route.fulfill({ status: 404 }), {
+    times: 1,
+  });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog');
+  const retry = viewer.getByRole('button', { name: '重试', exact: true });
+  await expect(retry).toBeVisible();
+  await expect(viewer.getByRole('img', { name: '照片 p0000001' })).toHaveAttribute(
+    'src',
+    /type=(md|lg)/,
+  );
+  await retry.click();
+  await expect(viewer.locator('img[src*="type=an"]')).toHaveCSS('opacity', '1');
+});
+
 test('retries failed thumbnails without adding unsupported API query parameters', async ({
   page,
 }) => {

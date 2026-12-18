@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, constants } from 'node:fs';
-import { copyFile, lstat, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { encode } from 'blurhash';
@@ -11,7 +11,8 @@ import { z } from 'zod';
 import { EXIF_METADATA_VERSION, libraryId, libraryTimeZone } from '@day-r/db';
 import { getAppDataPaths } from '@day-r/queue';
 
-import type { ImportedImage } from './repository.ts';
+import { openStill } from './media.ts';
+import { PREVIEW_VERSION, type ImportedImage } from './repository.ts';
 import { TaskFailure } from './task-error.ts';
 
 export interface WorkerLogger {
@@ -20,6 +21,29 @@ export interface WorkerLogger {
 }
 
 export class ImageInputError extends Error {}
+
+const MiB = 1024 * 1024;
+
+export function animationPlan(
+  metadata: Pick<Metadata, 'format' | 'pages' | 'delay' | 'width' | 'height'>,
+  bytes: number,
+) {
+  const frames = metadata.pages ?? 1;
+  if (frames < 2 || (metadata.format !== 'gif' && metadata.format !== 'webp')) return 'still';
+  if (bytes > 50 * MiB || frames > 300 || metadata.width * metadata.height * frames > 100_000_000)
+    return 'limited';
+  const duration = metadata.delay?.reduce((sum, delay) => sum + delay, 0);
+  if (duration === undefined || metadata.delay?.length !== frames || duration > 30_000)
+    return 'limited';
+  if (
+    bytes <= MiB &&
+    Math.max(metadata.width, metadata.height) <= 800 &&
+    frames <= 100 &&
+    duration <= 10_000
+  )
+    return 'copy';
+  return 'encode';
+}
 
 const exifSchema = z.object({
   DateTimeOriginal: z.string().optional(),
@@ -206,7 +230,9 @@ export function createImageProcessor(
     }
 
     const original = originalMetadata(metadata, fileStat.size);
-    const base = sharp(filePath, { limitInputPixels: 100_000_000 }).rotate();
+    const base = await openStill(filePath, metadata).catch((cause: unknown) => {
+      throw new ImageInputError(`Cannot decode image: ${filePath}`, { cause });
+    });
     async function render(image: Sharp) {
       try {
         return await image.toBuffer({ resolveWithObject: true });
@@ -233,6 +259,39 @@ export function createImageProcessor(
       .map(([type, size]) => ({ type, size: Math.min(size, sourceSize) }))
       .filter((tier, index, all) => index === 0 || tier.size !== all[index - 1].size);
 
+    const plan = animationPlan(metadata, fileStat.size);
+    let animationLimited = plan === 'limited';
+    async function savePreview(
+      type: string,
+      format: 'avif' | 'gif' | 'webp',
+      data: Buffer,
+      width: number,
+      height: number,
+    ) {
+      const version = createHash('sha256').update(data).digest('hex').slice(0, 16);
+      const filename = `${type}-${version}.${format}`;
+      const target = join(thumbnailDir, filename);
+      const temporary = `${target}.${photoId}.tmp`;
+      async function publish() {
+        await remember?.(`${directory}/${filename}`, `${directory}/${filename}.${photoId}.tmp`);
+        try {
+          await writeFile(temporary, data, { flag: 'wx' });
+          await rename(temporary, target);
+        } finally {
+          await rm(temporary, { force: true });
+        }
+      }
+      if (options?.defer) options.defer(publish);
+      else await publish();
+      thumbnails.push({
+        type,
+        filePath: `${directory}/${filename}`,
+        size: data.length,
+        width,
+        height,
+        format,
+      });
+    }
     for (const [index, { type, size }] of tiers.entries()) {
       if (options?.basic && index > 0) break;
       const { data, info } = await render(
@@ -251,30 +310,29 @@ export function createImageProcessor(
             bitdepth: 8,
           }),
       );
-
-      const version = createHash('sha256').update(data).digest('hex').slice(0, 16);
-      const filename = `${type}-${version}.avif`;
-      const target = join(thumbnailDir, filename);
-      const temporary = `${target}.${photoId}.tmp`;
-      async function publish() {
-        await remember?.(`${directory}/${filename}`, `${directory}/${filename}.${photoId}.tmp`);
-        try {
-          await writeFile(temporary, data, { flag: 'wx' });
-          await rename(temporary, target);
-        } finally {
-          await rm(temporary, { force: true });
-        }
-      }
-      if (options?.defer) options.defer(publish);
-      else await publish();
-      thumbnails.push({
-        type,
-        filePath: `${directory}/${filename}`,
-        size: info.size,
-        width: info.width,
-        height: info.height,
-        format: 'avif',
+      await savePreview(type, 'avif', data, info.width, info.height);
+    }
+    if (!options?.basic && plan === 'copy') {
+      const data = await readFile(filePath).catch((cause: unknown) => {
+        throw new ImageInputError('Cannot read animation', { cause });
       });
+      if (data.length !== fileStat.size || createHash('md5').update(data).digest('hex') !== hash)
+        throw new ImageInputError('Animation changed during import');
+      await savePreview(
+        'an',
+        metadata.format === 'gif' ? 'gif' : 'webp',
+        data,
+        metadata.width,
+        metadata.height,
+      );
+    } else if (!options?.basic && plan === 'encode') {
+      const { data, info } = await render(
+        sharp(filePath, { animated: true, limitInputPixels: 100_000_000 })
+          .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 80 }),
+      );
+      if (data.length > 10 * MiB) animationLimited = true;
+      else await savePreview('an', 'webp', data, info.width, info.pageHeight ?? info.height);
     }
     const preview = await render(
       base
@@ -310,6 +368,9 @@ export function createImageProcessor(
     }
     return {
       photoId,
+      previewVersion:
+        options?.basic && (plan !== 'still' || tiers.length > 1) ? 0 : PREVIEW_VERSION,
+      ...(animationLimited && !options?.basic && { animationLimited: true }),
       hash,
       filePath: storedPath,
       ...original,

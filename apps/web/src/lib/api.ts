@@ -49,6 +49,7 @@ import {
   type PhotoGroupDto,
   type AlbumGroupDto,
   type PaginationDto,
+  type AnimationDto,
   type ThumbnailDto,
   tagDtoSchema,
   tagListDtoSchema,
@@ -201,7 +202,7 @@ export const PAGE_SIZE = 10;
 
 export const thumbnailUrl = (
   id: string,
-  thumbnail: Pick<ThumbnailDto, 'type' | 'version'>,
+  thumbnail: Pick<ThumbnailDto | AnimationDto, 'type' | 'version'>,
   trash = false,
 ) =>
   `/api/v1/photos/${encodeURIComponent(id)}/thumbnails${trash ? '/trash' : ''}?${new URLSearchParams(
