@@ -70,6 +70,7 @@ type Preferences = GalleryPreferences & {
   singleKeyShortcuts: boolean;
   immersiveBrowsing: boolean;
   showPhotoTimeline: boolean;
+  showPhotoDetails: boolean;
   showDateGrouping: boolean;
   previousArrangement: Exclude<GalleryPreferences['arrangement'], 'square'>;
   language: AppLocale;
@@ -115,6 +116,7 @@ export const useAppStore = create<State>()(
       singleKeyShortcuts: true,
       immersiveBrowsing: true,
       showPhotoTimeline: true,
+      showPhotoDetails: false,
       showDateGrouping: true,
       previousArrangement: 'rows',
       language: defaultLocale,
@@ -211,6 +213,7 @@ export const useAppStore = create<State>()(
         singleKeyShortcuts,
         immersiveBrowsing,
         showPhotoTimeline,
+        showPhotoDetails,
         showDateGrouping,
         previousArrangement,
         language,
@@ -233,6 +236,7 @@ export const useAppStore = create<State>()(
         singleKeyShortcuts,
         immersiveBrowsing,
         showPhotoTimeline,
+        showPhotoDetails,
         showDateGrouping,
         previousArrangement,
         language,

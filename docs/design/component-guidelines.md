@@ -168,9 +168,10 @@ elements. They are implementation exceptions, not new global radius tokens.
 Changes must preserve shared-layout scale correction, the resting shape, and
 open/close transitions without stretching content.
 Keep toolbar-panel dismiss controls anchored to the fixed dialog frame, outside
-the morphing surface and scrolling body. Shell panels grow upward, so their
-dismiss control follows the surface with position-only layout correction,
-outside the scrolling body, without scaling or floating above the expanding panel.
+the morphing surface and scrolling body. As Shell panels expand upward, keep
+the content and dismiss control anchored to the surface's top edge with
+position-only layout correction. Keep the dismiss control outside the
+scrolling body. Neither should stretch or lag behind the panel.
 On dismissal, overlap the toolbar content fade-in with the surface shrinking
 back. Drive content visibility from the dialog's open state, not its eventual
 unmount, and skip the fade delay when reduced motion is requested.
@@ -265,7 +266,9 @@ for document scrolling with manually calculated toolbar transforms.
   and crop only the excess on the short axis. Give the selected image a minimum
   visible radius of 6px after scaling, without changing the tile background or
   unselected corners. Keep fit-grid photos uncropped.
-  Animate the image only near the viewport. Keep the tile and its controls fixed.
+  Animate only selection changes near the viewport. Apply initial album
+  membership and layout-driven crop changes immediately, including during
+  picker opening and resizing. Keep the tile and its controls fixed.
   In selection mode, place a 32px Maximize2 action at the bottom right,
   outside the scaling layer and inset for the same corners. Reveal it on
   hover or keyboard focus and keep it visible on touch devices.
@@ -444,6 +447,9 @@ toolbar buttons. Limit geographic water and land colors to the map canvas.
   safe-area padding, and focus restoration to the toolbar trigger.
 - Keep open gallery filters inactive while viewing a photo. Resizing below
   1024px must not open their modal Sheet until the viewer exits.
+- Slide restored desktop details in from the right. Reserve the sidebar width
+  from the first frame so the opening photo has a stable destination. Do not
+  replay the entrance when navigating between photos.
 - Viewer details retain their flat metadata list and viewer-local dark material,
   including when portaled into a mobile Sheet. Keep the image and navigation
   inside the resized preview area. Escape closes details before closing the

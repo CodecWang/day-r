@@ -2,6 +2,64 @@ import { expect, test } from '@playwright/test';
 
 import { date, mockApi, photo } from './support/mock-api';
 
+test('remembers the details sidebar across photos and reloads without opening the narrow sheet', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/photos');
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
+  await expect(details).toBeVisible();
+  await viewer.getByRole('button', { name: '返回', exact: true }).click();
+  await expect(viewer).toHaveCount(0);
+  const next = page.getByRole('button', { name: '照片 p0000002', exact: true });
+  await expect(next).toBeVisible();
+  const entrance = page.evaluate(async () => {
+    const frames = [];
+    const deadline = performance.now() + 5000;
+    while (performance.now() < deadline) {
+      await new Promise(requestAnimationFrame);
+      const panel = document.querySelector('[data-slot="photo-details-panel"]');
+      const stage = document.querySelector('[data-slot="viewer-stage"]');
+      if (!panel || !stage) continue;
+      const left = panel.getBoundingClientRect().left;
+      frames.push({ left, width: stage.getBoundingClientRect().width });
+      if (Math.abs(left - 960) < 0.5) break;
+    }
+    return frames;
+  });
+  await next.click();
+  await expect(details).toBeVisible();
+  const frames = await entrance;
+  expect(frames.some(({ left }) => left > 961 && left < 1279)).toBe(true);
+  expect(frames.every(({ width }) => width === 960)).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(details).toBeVisible();
+  expect((await details.boundingBox())!.x).toBeCloseTo(960, 0);
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.reload();
+  await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
+  const sheet = page.locator('[data-slot="sheet-content"]');
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await expect(details).toBeVisible();
+  await details.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(details).toHaveCount(0);
+  await page.reload();
+  await expect(viewer.getByRole('button', { name: '照片信息', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+});
+
 for (const focus of ['viewer', 'info-button', 'details'] as const) {
   test(`viewer Escape dismisses details before the preview with focus on ${focus}`, async ({
     page,

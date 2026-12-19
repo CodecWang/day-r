@@ -734,6 +734,7 @@ for (const [width, theme, material, reducedMotion] of [
       await expect(panel).toBeVisible();
       const panelBox = (await panel.boundingBox())!;
       const panelBottom = panelBox.y + panelBox.height;
+      const settled = opening.at(-1)!;
       expect(panelBox.x).toBeGreaterThanOrEqual(0);
       expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(width);
       expect(Math.abs(panelBottom - sourceBox.y - sourceBox.height)).toBeLessThanOrEqual(2);
@@ -750,6 +751,8 @@ for (const [width, theme, material, reducedMotion] of [
           (frame) =>
             Math.abs(frame.panelBottom - panelBottom) > 2 ||
             Math.abs(frame.panelCenterX - width / 2) > 2 ||
+            Math.abs(frame.headingInset - settled.headingInset) > 6 ||
+            Math.abs(frame.closeInset - settled.closeInset) > 6 ||
             Math.abs(frame.textScale - 1) > 0.05 ||
             frame.closeOutside ||
             Math.abs(frame.closeScale - 1) > 0.05,

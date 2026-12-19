@@ -96,7 +96,15 @@ test('opens a linkable viewer, navigates with arrows and closes with Escape', as
   await page.keyboard.press('ArrowRight');
   await expect(page).toHaveURL(/photo=p0000002/);
   await page.reload();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  const details = dialog.getByRole('complementary', { name: '照片信息', exact: true });
+  await expect(details).toBeVisible();
+  await expect(dialog.locator('[data-viewer-image="p0000002"]')).toHaveAttribute(
+    'data-resolution',
+    'lg',
+  );
+  await page.keyboard.press('Escape');
+  await expect(details).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '照片信息', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();

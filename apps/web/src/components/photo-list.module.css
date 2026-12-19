@@ -1,5 +1,5 @@
 @layer components {
-  .preview[data-near-viewport] {
+  [data-selection-motion] > .preview[data-near-viewport] {
     transition-property: scale, clip-path;
     transition-duration: 200ms;
     transition-timing-function: var(--default-transition-timing-function);

@@ -89,9 +89,17 @@ function PhotoTile({
   const unavailable = trash?.has(photo.photoId);
   const radius = useAppStore((state) => state.photoRadius);
   const { selectionInset, previewInset } = photoInsets(radius);
+  const tileRef = useRef<HTMLDivElement>(null);
+  const previousSelectedRef = useRef(selected);
+  useLayoutEffect(() => {
+    if (previousSelectedRef.current === selected) return;
+    previousSelectedRef.current = selected;
+    tileRef.current?.setAttribute('data-selection-motion', '');
+  }, [selected]);
 
   return (
     <div
+      ref={tileRef}
       data-photo-id={photo.photoId}
       data-selected={selected || undefined}
       data-photo-offset={offset}

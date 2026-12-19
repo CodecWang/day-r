@@ -16,6 +16,7 @@ export const SIDE_PANEL_WIDTH = 320;
 export function ResponsiveSidePanel({
   open,
   desktop,
+  animateOnMount = false,
   onClose,
   trigger,
   id,
@@ -29,6 +30,7 @@ export function ResponsiveSidePanel({
 }: {
   open: boolean;
   desktop: boolean;
+  animateOnMount?: boolean;
   onClose: () => void;
   trigger: RefObject<HTMLButtonElement | null>;
   id: string;
@@ -119,8 +121,10 @@ export function ResponsiveSidePanel({
     return (
       <m.div
         className="sticky top-0 h-dvh shrink-0 overflow-hidden has-[[data-slot=photo-filter-panel]]:z-45"
-        initial={false}
-        animate={{ width: open ? SIDE_PANEL_WIDTH : 0 }}
+        initial={
+          animateOnMount && open && !reducedMotion ? { x: SIDE_PANEL_WIDTH, opacity: 0 } : false
+        }
+        animate={{ width: open ? SIDE_PANEL_WIDTH : 0, x: 0, opacity: 1 }}
         transition={reducedMotion ? { duration: 0 } : morphTransition}
         inert={!open || inactive}
         aria-hidden={!open || undefined}

@@ -113,6 +113,8 @@ export async function sampleSurfaceMorph(
           panelBottom: number;
           panelRight: number;
           panelCenterX: number;
+          headingInset: number;
+          closeInset: number;
           textScale: number;
           sourceOpacity: number;
           sourceScale: number;
@@ -139,6 +141,8 @@ export async function sampleSurfaceMorph(
               panelBottom: panelBox.bottom,
               panelRight: panelBox.right,
               panelCenterX: panelBox.x + panelBox.width / 2,
+              headingInset: heading.getBoundingClientRect().top - panelBox.top,
+              closeInset: close ? close.getBoundingClientRect().top - panelBox.top : 0,
               textScale: heading.getBoundingClientRect().height / heading.offsetHeight,
               sourceOpacity: Number(getComputedStyle(sourceContent).opacity),
               sourceScale:
