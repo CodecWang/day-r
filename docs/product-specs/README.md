@@ -24,6 +24,7 @@ permissions and later work.
 | [Background work](background-work.md) | Browse new photos early and keep the library current automatically. |
 | [Content sources](content-sources.md) | Pause a source or exclude subdirectories without losing the index. |
 | [People](people.md) | Group faces locally, correct matches and find photos of specific people. |
+| [Places](places.md) | Browse geotagged photos on a private, offline-first map. |
 
 See [storage and content sources](../storage.md) for deployment and original file management.
 The UI follows the [design principles](../design/design-principles.md),

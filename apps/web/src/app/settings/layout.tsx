@@ -9,6 +9,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ListTodo,
+  MapPinned,
   Tags,
   UserRound,
 } from 'lucide-react';
@@ -59,6 +60,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
         { title: 'contentSources', href: '/settings/sources', icon: FolderOpen },
         { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
         { title: 'aiModels', href: '/settings/people', icon: BrainCircuit },
+        { title: 'places.map', href: '/settings/map', icon: MapPinned },
         { title: 'tagManagement', href: '/settings/tags', icon: Tags },
         { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
       ],
@@ -94,7 +96,11 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
                   pathname.startsWith(`${href}/`) ||
                   (desktop && isIndex && title === 'interfacePreferences');
                 const link = (
-                  <Link href={href} aria-current={active ? 'page' : undefined}>
+                  <Link
+                    href={href}
+                    prefetch={href === '/settings/map' ? false : null}
+                    aria-current={active ? 'page' : undefined}
+                  >
                     <Icon data-icon="inline-start" aria-hidden="true" />
                     {!compact && t(title)}
                     {!desktop && (

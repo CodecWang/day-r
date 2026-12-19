@@ -7,9 +7,10 @@ import {
 } from '@tanstack/react-query';
 import { useTimeZone } from 'next-intl';
 
-import { api, ApiError, mergeAlbumPages, nextPageOffset, PAGE_SIZE } from '@/lib/api';
+import { api, ApiError, mergeAlbumPages, nextPageOffset, PAGE_SIZE, request } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 import {
+  localMapSourceSchema,
   tagNameSchema,
   type AlbumGroupDto,
   type AlbumListQuery,
@@ -19,6 +20,14 @@ import {
   type TagDto,
   type TagListQuery,
 } from '@day-r/dto';
+
+export function useLocalMap(enabled = true) {
+  return useQuery({
+    queryKey: ['map-source'],
+    queryFn: ({ signal }) => request('/map/source', localMapSourceSchema, { signal }),
+    enabled,
+  });
+}
 
 export function usePhotoFilterOptions(albumId: string | undefined, enabled: boolean) {
   return useQuery({
@@ -84,18 +93,21 @@ export function useAlbums(
 }
 
 export function useScopedAlbums(
-  scope: NonNullable<AlbumListQuery['scope']>,
+  scope: AlbumListQuery['scope'],
   groupBy: AlbumListQuery['groupBy'],
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: ['albums', scope, groupBy],
+    queryKey: ['albums', scope ?? 'all', groupBy],
     enabled,
     queryFn: async ({ signal }) => {
       const pages: AlbumGroupDto[][] = [];
       let skip: number | undefined = 0;
       while (skip !== undefined) {
-        const page = await api.albums({ groupBy, scope, skip, take: 100 }, signal);
+        const page = await api.albums(
+          { groupBy, ...(scope && { scope }), skip, take: 100 },
+          signal,
+        );
         pages.push(page.groups);
         skip = nextPageOffset(page);
       }

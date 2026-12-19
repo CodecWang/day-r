@@ -69,6 +69,10 @@ import { PhotoViewerLoading, PreviewStatus } from './photo-viewer-loading';
 
 import styles from './photo-viewer.module.css';
 
+const PhotoLocation = lazy(() =>
+  import('../places').then(({ PhotoLocation }) => ({ default: PhotoLocation })),
+);
+
 const DeletionDialog = lazy(() =>
   import('../deletion-dialog').then(({ DeletionDialog }) => ({ default: DeletionDialog })),
 );
@@ -1019,7 +1023,15 @@ export function PhotoViewer({
                           <div>
                             <dt className="mb-1 text-xs text-muted-foreground">{t('location')}</dt>
                             <dd>
-                              {photo.exif.gpsLatitude}, {photo.exif.gpsLongitude}
+                              <Suspense fallback={<SectionSkeleton />}>
+                                <PhotoLocation
+                                  key={photo.photoId}
+                                  photoId={photo.photoId}
+                                  place={photo.place}
+                                  lat={photo.exif.gpsLatitude}
+                                  lng={photo.exif.gpsLongitude}
+                                />
+                              </Suspense>
                             </dd>
                           </div>
                         )}

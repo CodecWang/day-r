@@ -443,6 +443,7 @@ function FilterFields({
 }
 
 export function PhotoFilterPanel({
+  children,
   albumId,
   open,
   desktop,
@@ -453,6 +454,7 @@ export function PhotoFilterPanel({
   total,
   failed,
 }: {
+  children?: React.ReactNode;
   albumId?: string;
   open: boolean;
   desktop: boolean;
@@ -499,6 +501,7 @@ export function PhotoFilterPanel({
         )
       }
     >
+      {children}
       <FilterFields state={state} id={id} options={options} albumId={albumId} />
     </ResponsiveSidePanel>
   );

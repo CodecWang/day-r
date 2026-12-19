@@ -18,7 +18,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { unzipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Prisma, withMember, type Library } from '@day-r/db';
+import { createPhotoDao, Prisma, withMember, type DaoClient, type Library } from '@day-r/db';
 import {
   albumDtoSchema,
   albumListDtoSchema,
@@ -103,6 +103,8 @@ function createTestDatabase() {
         .mockResolvedValue([{ photoId: photo.photoId }]),
     },
     photo: {
+      mapPhotos: vi.fn<ApiDaos['photo']['mapPhotos']>(),
+      locationCandidates: vi.fn<ApiDaos['photo']['locationCandidates']>(),
       findOriginals: vi.fn<ApiDaos['photo']['findOriginals']>(),
       lockByPhotoIds: vi
         .fn<ApiDaos['photo']['lockByPhotoIds']>()
@@ -279,6 +281,276 @@ describe('API', () => {
         appDataRoot: join(storageDirectory, '.day-r'),
         storageDirs: [storageDirectory],
       },
+    });
+  });
+
+  it('requires membership before reading map points', async () => {
+    vi.spyOn(database, 'membership').mockResolvedValueOnce(null).mockResolvedValueOnce('forbidden');
+    expect((await server.inject('/api/v1/map/points')).statusCode).toBe(401);
+    expect((await server.inject('/api/v1/map/points')).statusCode).toBe(403);
+    expect(database.daos.photo.mapPhotos).not.toHaveBeenCalled();
+  });
+
+  it('only allows administrator owners to manage server map data', async () => {
+    vi.spyOn(database, 'membership').mockResolvedValue({
+      userId: 1,
+      libraryId: 1,
+      role: 'OWNER',
+      systemAdmin: false,
+    });
+    expect((await server.inject('/api/v1/map/packages')).statusCode).toBe(403);
+    expect(
+      (
+        await server.inject({
+          method: 'POST',
+          url: '/api/v1/map/packages',
+          payload: { action: 'cancel' },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect((await server.inject('/api/v1/map/source')).json()).toBeNull();
+  });
+
+  function importPackage(id: string, kind: 'tiles' | 'boundaries', payload: Buffer) {
+    const query = new URLSearchParams({
+      id,
+      name: id,
+      kind,
+      version: '1',
+      attribution: 'Test',
+      bytes: String(payload.length),
+    });
+    return server.inject({
+      method: 'POST',
+      url: `/api/v1/map/import?${query}`,
+      headers: { 'content-type': 'application/octet-stream' },
+      payload,
+    });
+  }
+
+  it('serves an imported PMTiles archive only while selected and rejects invalid replacements', async () => {
+    // PMTiles v3, one z0 tile in an uncompressed root directory.
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    );
+    const header = Buffer.alloc(127);
+    header.write('PMTiles');
+    header[7] = 3;
+    for (const [offset, value] of [
+      [8, 127],
+      [16, 5],
+      [24, 132],
+      [32, 2],
+      [40, 134],
+      [56, 134],
+      [64, png.length],
+      [72, 1],
+      [80, 1],
+      [88, 1],
+    ])
+      header.writeUInt32LE(value, offset);
+    header.set([1, 1, 1, 2], 96);
+    header.writeInt32LE(-1800000000, 102);
+    header.writeInt32LE(-850000000, 106);
+    header.writeInt32LE(1800000000, 110);
+    header.writeInt32LE(850000000, 114);
+    const archive = Buffer.concat([
+      header,
+      Buffer.from([1, 0, 1, png.length, 1]),
+      Buffer.from('{}'),
+      png,
+    ]);
+    const imported = await importPackage('local', 'tiles', archive);
+    expect(imported.statusCode).toBe(200);
+    const sha256 = createHash('sha256').update(archive).digest('hex');
+    expect(imported.json().installed).toMatchObject([{ id: 'local', sha256, active: true }]);
+    expect((await server.inject('/api/v1/map/source')).json()).toMatchObject({
+      sha256,
+      minzoom: 0,
+      maxzoom: 0,
+    });
+    const url = `/api/v1/map/tiles/${sha256}/0/0/0`;
+    const tile = await server.inject(url);
+    expect(tile.headers['content-type']).toBe('image/png');
+    expect(tile.rawPayload).toEqual(png);
+    expect((await importPackage('invalid', 'tiles', Buffer.from('not PMTiles'))).statusCode).toBe(
+      400,
+    );
+    expect((await server.inject(url)).statusCode).toBe(200);
+    await server.inject({
+      method: 'POST',
+      url: '/api/v1/map/packages',
+      payload: { action: 'select', id: null },
+    });
+    expect((await server.inject(url)).statusCode).toBe(404);
+  });
+
+  it('activates and removes installed boundaries without stale geocoding or restarting', async () => {
+    const place = { province: '浙江省', city: '杭州市' };
+    const data = Buffer.from(
+      JSON.stringify({
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: place,
+            geometry: {
+              type: 'Polygon',
+              coordinates: [
+                [
+                  [120, 30],
+                  [121, 30],
+                  [121, 31],
+                  [120, 31],
+                  [120, 30],
+                ],
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    vi.mocked(database.daos.photo.mapPhotos).mockResolvedValue({
+      total: 1,
+      photos: [
+        {
+          photoId: 'photo001',
+          Exif: { gpsLatitude: 30.2, gpsLongitude: 120.1 },
+          Ratings: [],
+        },
+      ],
+    });
+    const lookup = async () => (await server.inject('/api/v1/map/points')).json().points[0].place;
+    expect(await lookup()).toBeUndefined();
+    expect((await importPackage('region', 'boundaries', data)).statusCode).toBe(200);
+    expect(await lookup()).toEqual(place);
+    const removed = await server.inject({
+      method: 'POST',
+      url: '/api/v1/map/packages',
+      payload: { action: 'remove', id: 'region' },
+    });
+    expect(removed.json().installed).toEqual([]);
+    expect(await lookup()).toBeUndefined();
+  });
+
+  it('applies gallery conditions and album scope to map counts and locations', async () => {
+    vi.mocked(database.daos.photo.mapPhotos).mockResolvedValue({ total: 0, photos: [] });
+    const url =
+      '/api/v1/map/points?albumId=album001&timelineFrom=2026-01-01&tagIds=tag00001&personIds=person01&rating=5';
+    expect((await server.inject(`${url}&timelineTo=2025-01-01`)).statusCode).toBe(400);
+    expect(database.daos.photo.mapPhotos).not.toHaveBeenCalled();
+    expect((await server.inject(url)).statusCode).toBe(200);
+    expect(database.daos.photo.mapPhotos).toHaveBeenCalledWith({
+      AND: expect.arrayContaining([
+        expect.objectContaining({ Face: expect.anything() }),
+        expect.objectContaining({ OR: [expect.objectContaining({ Ratings: expect.anything() })] }),
+        { PhotoTag: { some: { tagId: { in: ['tag00001'] } } } },
+        { AlbumPhoto: { some: { albumId: 'album001' } } },
+        { timelineLocal: { gte: new Date('2026-01-01T00:00:00Z') } },
+      ]),
+    });
+  });
+
+  it('resolves local boundaries and searches the same district in lists and timelines', async () => {
+    const place = { province: '浙江省', city: '杭州市', district: '西湖区' };
+    const data = Buffer.from(
+      JSON.stringify({
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: place,
+            geometry: {
+              type: 'Polygon',
+              coordinates: [
+                [
+                  [120, 30],
+                  [121, 30],
+                  [121, 31],
+                  [120, 31],
+                  [120, 30],
+                ],
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    expect((await importPackage('region', 'boundaries', data)).statusCode).toBe(200);
+    const rows = [120.1, 119].map((gpsLongitude, i) => ({
+      photoId: `photo00${i + 1}`,
+      Exif: { gpsLatitude: 30.2, gpsLongitude },
+      Ratings: [],
+    }));
+    vi.mocked(database.daos.photo.mapPhotos).mockResolvedValue({ total: 2, photos: rows });
+    vi.mocked(database.daos.photo.locationCandidates).mockResolvedValue(rows);
+    const response = await server.inject('/api/v1/map/points');
+    expect(response.json()).toMatchObject({
+      placesEnabled: true,
+      points: [{ place }, { photoId: 'photo002' }],
+    });
+    expect(response.json().points[1]).not.toHaveProperty('place');
+    const query = `?q=${encodeURIComponent('西湖')}`;
+    expect((await server.inject(`/api/v1/photos${query}`)).statusCode).toBe(200);
+    expect((await server.inject(`/api/v1/photos/timeline${query}`)).statusCode).toBe(200);
+    const where = { OR: expect.arrayContaining([{ photoId: { in: ['photo001'] } }]) };
+    expect(database.daos.photo.list).toHaveBeenCalledWith(expect.objectContaining({ where }));
+    expect(database.daos.photo.count).toHaveBeenCalledWith(where);
+    expect(database.daos.photo.listDates).toHaveBeenCalledWith('timelineAt', where);
+  });
+
+  it('returns ordered map points with personal ratings and counts all visible photos', async () => {
+    vi.spyOn(database, 'membership').mockResolvedValue({
+      userId: 7,
+      libraryId: 3,
+      role: 'VIEWER',
+      systemAdmin: false,
+    });
+    const row = (photoId: string, gpsLatitude: number | null, gpsLongitude: number | null) => ({
+      photoId,
+      Exif: { gpsLatitude, gpsLongitude },
+      Ratings: [],
+    });
+    const count = vi.fn<(args: Prisma.PhotoCountArgs) => Promise<number>>().mockResolvedValue(10);
+    type MapPhotos = Awaited<ReturnType<ApiDaos['photo']['mapPhotos']>>;
+    const findMany = vi
+      .fn<(args: Prisma.PhotoFindManyArgs) => Promise<MapPhotos['photos']>>()
+      .mockResolvedValue([
+        { ...row('photo003', 0, -180), Ratings: [{ rating: 4 }] },
+        row('photo004', 0, 0),
+        row('photo005', -91, 10),
+        row('photo006', 10, 181),
+        row('photo007', NaN, 10),
+        row('photo008', 10, Infinity),
+        row('photo009', null, 10),
+        row('photo001', 90, 0),
+      ]);
+    database.daos.photo = createPhotoDao({
+      contentSource: { findMany: async () => [{ ...source('/library'), Exclusions: [] }] },
+      photo: { count, findMany },
+    } as unknown as DaoClient);
+
+    const response = await server.inject('/api/v1/map/points');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      total: 10,
+      points: [
+        { photoId: 'photo003', lat: 0, lng: -180, rating: 4 },
+        { photoId: 'photo001', lat: 90, lng: 0, rating: null },
+      ],
+    });
+    const visible = count.mock.calls[0][0].where;
+    expect(visible).toMatchObject({
+      libraryId: 3,
+      trashedAt: null,
+      PhotoFile: { some: { OR: [{ sourceId: 1 }] } },
+    });
+    expect(visible).not.toHaveProperty('Exif');
+    expect(findMany.mock.calls[0][0]).toMatchObject({
+      where: visible,
+      orderBy: [{ timelineAt: 'desc' }, { photoId: 'asc' }],
+      select: { Ratings: { where: { userId: 7 } } },
     });
   });
 

@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 
 import { messages } from '@/i18n/config';
 import { ApiError } from '@/lib/api';
+import { restoreMapSource } from '@/lib/map-source';
 import { useAppStore } from '@/lib/store';
 
 import { Toaster } from './ui/sonner';
@@ -63,6 +64,41 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     void useAppStore.persist.rehydrate();
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel('dayr-map-source');
+    let receiving = false;
+    const unsubscribe = useAppStore.subscribe(({ sessionOwner, mapSource }, previous) => {
+      if (
+        receiving ||
+        !sessionOwner ||
+        sessionOwner !== previous.sessionOwner ||
+        mapSource === previous.mapSource
+      )
+        return;
+      channel.postMessage({ sessionOwner, mapSource });
+    });
+    channel.onmessage = ({ data }: MessageEvent<unknown>) => {
+      const { sessionOwner } = useAppStore.getState();
+      if (
+        !sessionOwner ||
+        !data ||
+        typeof data !== 'object' ||
+        !('sessionOwner' in data) ||
+        data.sessionOwner !== sessionOwner ||
+        !('mapSource' in data)
+      )
+        return;
+      receiving = true;
+      try {
+        useAppStore.setState({ mapSource: restoreMapSource(data.mapSource) });
+      } finally {
+        receiving = false;
+      }
+    };
+    return () => {
+      unsubscribe();
+      channel.close();
+    };
   }, []);
 
   const language = useAppStore((state) => state.language);

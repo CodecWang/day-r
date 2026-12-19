@@ -49,6 +49,7 @@ export async function mockApi(
   count: number | ((take: number) => number) = 2,
   ratios?: readonly number[],
   sourcePaths = ['/photos'],
+  locations: Record<string, { lat: number; lng: number }> = {},
 ) {
   const createPhotos = (count: number) =>
     Array.from({ length: count }, (_, index) => ({
@@ -146,6 +147,8 @@ export async function mockApi(
       });
     }
     if (path === '/trash/photos/count') return respond({ count: 0 });
+    if (path === '/map/points') return respond({ total: photos.length, points: [] });
+    if (path === '/map/source') return respond(null);
     if (path === '/people/settings') {
       if (method === 'POST') {
         const body = request.postDataJSON();
@@ -613,8 +616,8 @@ export async function mockApi(
               iso: 100,
               exposureTime: 0.008,
               fNumber: 2.8,
-              gpsLatitude: 0,
-              gpsLongitude: 0,
+              gpsLatitude: locations[item.photoId]?.lat ?? 0,
+              gpsLongitude: locations[item.photoId]?.lng ?? 0,
             },
           })
         : respond({ error: { code: 'NOT_FOUND', message: 'Photo not found' } }, 404);

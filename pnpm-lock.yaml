@@ -321,6 +321,15 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      flatbush:
+        specifier: ^4.9.0
+        version: 4.9.0
+      pmtiles:
+        specifier: ^4.5.0
+        version: 4.5.0
+      point-in-polygon-hao:
+        specifier: ^1.2.4
+        version: 1.2.4
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -363,6 +372,9 @@ importers:
       lucide-react:
         specifier: ^1.88.0
         version: 1.88.0(@types/react@19.3.3)(react@19.3.1)
+      maplibre-gl:
+        specifier: ^5.24.1
+        version: 5.24.1
       motion:
         specifier: ^14.14.0
         version: 14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -393,6 +405,12 @@ importers:
       tailwind-merge:
         specifier: ^3.3.1
         version: 3.7.3
+      topojson-client:
+        specifier: ^3.1.0
+        version: 3.1.0
+      world-atlas:
+        specifier: ^2.0.2
+        version: 2.0.2
       zustand:
         specifier: ^5.0.0
         version: 5.1.0(@types/react@19.3.3)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
@@ -400,6 +418,9 @@ importers:
       '@tailwindcss/postcss':
         specifier: ^4.1.0
         version: 4.3.5
+      '@types/topojson-client':
+        specifier: ^3.1.5
+        version: 3.1.5
       tailwindcss:
         specifier: ^4.1.0
         version: 4.3.5
@@ -1754,6 +1775,42 @@ packages:
   '@lukeed/ms@2.0.2':
     resolution: {integrity: sha1-B/CeWadMUvTYjG21wQVOgZU44qg=}
     engines: {node: '>=8'}
+
+  '@mapbox/jsonlint-lines-primitives@2.0.3':
+    resolution: {integrity: sha1-fXsLlx+69tYJUycttN8DAg0/sAQ=}
+    engines: {node: '>= 22'}
+
+  '@mapbox/point-geometry@1.1.0':
+    resolution: {integrity: sha1-Myj7VLOhJzvGGb8Ka6rY3jcYF0k=}
+
+  '@mapbox/tiny-sdf@2.3.0':
+    resolution: {integrity: sha512-gBvcNDBBB66bgQYvnaJ6Jk+VCaMmVq5+IZR2kWPisT88Z8s0kBQt6hfVi8QgRW8Vpg0UWZzBA4ZSyzHHC+VeRA==}
+
+  '@mapbox/unitbezier@0.0.1':
+    resolution: {integrity: sha1-0y3rZscXfp6d/Du9aXCD4uZX/wE=}
+
+  '@mapbox/unitbezier@1.0.0':
+    resolution: {integrity: sha1-VDGa/2xGe7G5CeBIlcCM25Zr+/8=}
+
+  '@mapbox/vector-tile@2.0.5':
+    resolution: {integrity: sha1-0A2JTJrZNQBopOaX4RTEfWcHK1Q=}
+
+  '@mapbox/whoots-js@3.1.0':
+    resolution: {integrity: sha1-SXxnoc71DRokWbpg8xXkSNKth/4=}
+    engines: {node: '>=6.0.0'}
+
+  '@maplibre/geojson-vt@6.3.3':
+    resolution: {integrity: sha512-sfftN4326foT7uex0aN0jqr+vq/lfgeTfASOd+kvdUd0uMMIgXZDPdntCazKFKKcxPH002NPCy4j396peanWCg==}
+
+  '@maplibre/maplibre-gl-style-spec@24.10.0':
+    resolution: {integrity: sha1-7B3hmkaAJHSfBhjTG8nH/wZBQA4=}
+    hasBin: true
+
+  '@maplibre/mlt@1.4.0':
+    resolution: {integrity: sha512-kDjapA8mGAkSAAZr+ZF875w38PdJg7xS79oEADD7S/QdXELmd4hNHgZR/o5WRkWLBgWjKHJdHj/yRyYmU9Inbg==}
+
+  '@maplibre/vt-pbf@4.3.4':
+    resolution: {integrity: sha512-JhgKgXpkbU+lHyn4dTFeVY1gAsWsybHR7WlbGx1kOm/PuwUE4xMieooPpHBlug1cJjQksC+wLnktrXeFyPBESw==}
 
   '@msgpackr-extract/msgpackr-extract-darwin-arm64@3.0.7':
     resolution: {integrity: sha512-2zPHLn+MuGJ6GP/5jDrwa9Jy0CI+D3Ibpvopf5SFfmc1G9gdofR4uB7YrJAAp4vodn/7iDOciyv8bgkRPLw7cA==}
@@ -4093,6 +4150,12 @@ packages:
   '@types/stack-utils@2.0.3':
     resolution: {integrity: sha1-YgkyHrLBcSp+dGZCK4yx/A2d1dg=}
 
+  '@types/topojson-client@3.1.5':
+    resolution: {integrity: sha1-P9vNUhYduHR6BxsdD2NaxwDPWZ0=}
+
+  '@types/topojson-specification@1.0.5':
+    resolution: {integrity: sha1-vwAJsuDeuy2XI3sSTAC56pJXA3U=}
+
   '@types/yargs-parser@21.0.3':
     resolution: {integrity: sha1-gV4wt4bS6PDc2F/VvPXhoE0AjxU=}
 
@@ -5201,6 +5264,9 @@ packages:
     resolution: {integrity: sha1-165mfh3INIL4tw/Q9u78UNow9Yo=}
     engines: {node: '>= 0.4'}
 
+  earcut@3.2.4:
+    resolution: {integrity: sha512-FHc6yNpnTORB0tM5kmZ03iD2mDuNakDE2lvf4Hw1XkfxtEHIGVi01B/GqUSwx+NcC1WGjidAfpTXzeALtPtfpg==}
+
   eastasianwidth@0.2.0:
     resolution: {integrity: sha1-aWzi7Aqg5uqTo5f/zySqeEDIJ8s=}
 
@@ -5493,6 +5559,9 @@ packages:
     resolution: {integrity: sha1-jKb+MyBp/6nTJMMnGYxZglnOskE=}
     hasBin: true
 
+  flatbush@4.9.0:
+    resolution: {integrity: sha512-rEnIhaT0LPOgg7RdrHWy6wE4D4bZuUwJ92lz0r3/eAgRzRBEyFftFUg+9CtTmnRVQ7Q3Ub93vUdNj8/9n9b5fA==}
+
   flatted@3.5.1:
     resolution: {integrity: sha512-qzp88St5qssOkS6hnWEvsFqE6SGoQtamMc6ghNo2s2idGn3rvHl/mdmLKQr5egZeVcqHfVCXtPoY+DP0flzPTg==}
 
@@ -5586,6 +5655,9 @@ packages:
   giget@3.3.1:
     resolution: {integrity: sha1-Sk5hDNES5dxHjGA1mG/cGcdtrXM=}
     hasBin: true
+
+  gl-matrix@3.4.4:
+    resolution: {integrity: sha1-d4nuSYL2LHp69EfuSI871rDHcAM=}
 
   glob-parent@6.0.2:
     resolution: {integrity: sha1-bSN9mQg5UMeSkPJMdkKj3poo+eM=}
@@ -5987,6 +6059,9 @@ packages:
   json-stable-stringify-without-jsonify@1.0.1:
     resolution: {integrity: sha1-nbe1lJatPzz+8wp1FC0tkwrXJlE=}
 
+  json-stringify-pretty-compact@4.0.0:
+    resolution: {integrity: sha1-z0hEdwvd7jy4mmFw/ksA7uXb8dQ=}
+
   json5@2.2.3:
     resolution: {integrity: sha1-eM1vGhm9wStz21rQxh79ZsHikoM=}
     engines: {node: '>=6'}
@@ -5998,6 +6073,9 @@ packages:
 
   jsonc-parser@3.3.1:
     resolution: {integrity: sha1-8qUktPf9EePXkeVZl3rWC5i3mLQ=}
+
+  kdbush@4.1.0:
+    resolution: {integrity: sha1-1QS8BEelm+T7dVM6XCXjFrPtiFk=}
 
   keyv@5.6.0:
     resolution: {integrity: sha1-AwRAdMa00HLQpix7n6ZJU3uvAQU=}
@@ -6172,6 +6250,10 @@ packages:
     resolution: {integrity: sha1-YiX38cyquayqxeL80LB1r+//Gao=}
     engines: {node: '>=18'}
 
+  maplibre-gl@5.24.1:
+    resolution: {integrity: sha512-HyiYBwtsbk3L1n1EPLJHWqdoyMiF80n7tEYXFZyu2m1TjvaNx6KMLiFeDdmszt1/mq2zvsR1TJuX/NMu5BonXQ==}
+    engines: {node: '>=16.14.0', npm: '>=8.1.0'}
+
   mariadb@3.5.4:
     resolution: {integrity: sha1-rlj55vrw0pjwJ7JIpH7XMDwGzH0=}
     engines: {node: '>= 20.0.0'}
@@ -6325,6 +6407,9 @@ packages:
 
   msgpackr@2.1.4:
     resolution: {integrity: sha512-TvP18sX5U3MXoHHSUZen/FagaNTEJObyb8OlnJcNbqN6Ux/oCwYJrHhCOzi31bItyW/Efz1IDnRDKQ23j4ZuvA==}
+
+  murmurhash-js@1.0.0:
+    resolution: {integrity: sha1-sGJ44h/Gw3+lMTcysEEry2rhX1E=}
 
   mysql2@3.24.4:
     resolution: {integrity: sha1-d1LeDPELHSmEEDvbxg9pbGB1bzE=}
@@ -6608,6 +6693,14 @@ packages:
   pathe@2.0.3:
     resolution: {integrity: sha1-PsvsVUIWhbcKnahyss/z4cvtFxY=}
 
+  pbf@4.0.2:
+    resolution: {integrity: sha1-cPcaXE33dEOMHbSCYwFG3ssD4tk=}
+    hasBin: true
+
+  pbf@5.2.1:
+    resolution: {integrity: sha512-5s6y6g3akGMF98eemb+3QZAWTCUHyox40TJOwcY4M1w40RvoXrfbRUVmY02RlRiEPyE6KVaM0xxfF4+4vjSJTQ==}
+    hasBin: true
+
   pend@1.2.0:
     resolution: {integrity: sha1-elfrVQpng/kRUzH89GY9XI4AelA=}
 
@@ -6655,8 +6748,14 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
+  pmtiles@4.5.0:
+    resolution: {integrity: sha1-CRcjEshpHkzmZnf3eutsEl0zzzI=}
+
   po-parser@2.2.0:
     resolution: {integrity: sha1-k2hvJx7prRpe0JbxXLJyMjLPMHw=}
+
+  point-in-polygon-hao@1.2.4:
+    resolution: {integrity: sha1-hmKr3MhLzKIwzD7LsLCrGjBvG9Y=}
 
   portfinder@1.0.38:
     resolution: {integrity: sha1-5Ps6LYiLINKXfaBQ5Iq14fV6GF4=}
@@ -6673,6 +6772,9 @@ packages:
   postgres@3.4.7:
     resolution: {integrity: sha1-Ei9GCoCP4wDK5T9ZIQi5kG5iU0U=}
     engines: {node: '>=12'}
+
+  potpack@2.1.0:
+    resolution: {integrity: sha1-/lSOL5Bh6ZN/FxkcGrbdmMow4C8=}
 
   prelude-ls@1.2.1:
     resolution: {integrity: sha1-3rxkidem5rDnYRiIzsiAM30xY5Y=}
@@ -6705,6 +6807,9 @@ packages:
   proper-lockfile@4.1.2:
     resolution: {integrity: sha1-yLneKvay8WAQZ/mOAaxmuqIjFB8=}
 
+  protocol-buffers-schema@3.6.1:
+    resolution: {integrity: sha1-/ZpYpcTpY4W5ZICPPd1Y+e8Yw8g=}
+
   punycode@2.3.1:
     resolution: {integrity: sha1-AnQi4vrsCyXhVJw+G9gwm5EztuU=}
     engines: {node: '>=6'}
@@ -6729,6 +6834,9 @@ packages:
   quick-lru@5.1.1:
     resolution: {integrity: sha1-NmST5rPkKjpoheLpnRj4D7eoyTI=}
     engines: {node: '>=10'}
+
+  quickselect@3.0.0:
+    resolution: {integrity: sha1-o3/JU4Z9VvCVogrHHG0nBj0t5gM=}
 
   radix-ui@1.8.1:
     resolution: {integrity: sha512-HPfpVGizO9xANlsFSauruLhRe/3+iOt3vPX0MXYle/UQi3gorQrSYtBcdiv0BZYewcl2rvL59qrIuLFMGAmUrw==}
@@ -6864,6 +6972,9 @@ packages:
   resolve-from@5.0.0:
     resolution: {integrity: sha1-w1IlhD3493bfIcV1V7wIfp39/Gk=}
     engines: {node: '>=8'}
+
+  resolve-protobuf-schema@2.1.0:
+    resolution: {integrity: sha1-nKmp5pzxkrva8QBuwZc5SKpKN1g=}
 
   resolve.exports@2.0.3:
     resolution: {integrity: sha1-QZVebxtAE7dYb4c3SaY13qB+vj8=}
@@ -7252,6 +7363,9 @@ packages:
     resolution: {integrity: sha512-jBrmx4lYmaC9k/mgPbylxs7kBUxHtD8256up+HjLaDFfXScKJQyil+SWXSvhAtT7XHo+yTVlpB81PGmHP8oLSQ==}
     engines: {node: ^20.0.0 || >=22.0.0}
 
+  tinyqueue@3.0.0:
+    resolution: {integrity: sha1-EB6nYczIH5eeKSAJKeePFVbjZh4=}
+
   tinyrainbow@3.2.0:
     resolution: {integrity: sha512-LgO3D9yZJjApUiuUfl9iFAwrtaX4+lok3wJIqttGoKCHlWUqHqbQpnxCf82L8FjgKsh4iGo78hqJwgL8F6To2A==}
     engines: {node: '>=14.0.0'}
@@ -7274,6 +7388,10 @@ packages:
   token-types@6.2.0:
     resolution: {integrity: sha512-s9euYHM//T3loJtbNUYdbAzsMlvKBeRS+XCLFy+UGosMQH19Hwjap5k19i4PPAEJJBsVIpMpVTxl4fIqCuNfUg==}
     engines: {node: '>=14.16'}
+
+  topojson-client@3.1.0:
+    resolution: {integrity: sha1-Iuix7QiiuSL+60r29Ttu8JpGe5k=}
+    hasBin: true
 
   totalist@3.0.1:
     resolution: {integrity: sha1-ujo9YAyRWxqXhyNI95wSdHX2rPg=}
@@ -7583,6 +7701,9 @@ packages:
   word-wrap@1.2.5:
     resolution: {integrity: sha1-0sRcbdT7zmIaZvE2y+Mor9BBCzQ=}
     engines: {node: '>=0.10.0'}
+
+  world-atlas@2.0.2:
+    resolution: {integrity: sha1-S8pKV486QTvUCcPwfyBU/nN1gk8=}
 
   wrap-ansi@7.0.0:
     resolution: {integrity: sha1-Z+FFz/UQpqaYS98RUpEdadLrnkM=}
@@ -9142,6 +9263,47 @@ snapshots:
   '@keyv/serialize@1.1.1': {}
 
   '@lukeed/ms@2.0.2': {}
+
+  '@mapbox/jsonlint-lines-primitives@2.0.3': {}
+
+  '@mapbox/point-geometry@1.1.0': {}
+
+  '@mapbox/tiny-sdf@2.3.0': {}
+
+  '@mapbox/unitbezier@0.0.1': {}
+
+  '@mapbox/unitbezier@1.0.0': {}
+
+  '@mapbox/vector-tile@2.0.5':
+    dependencies:
+      '@mapbox/point-geometry': 1.1.0
+      '@types/geojson': 7946.0.16
+      pbf: 4.0.2
+
+  '@mapbox/whoots-js@3.1.0': {}
+
+  '@maplibre/geojson-vt@6.3.3':
+    dependencies:
+      kdbush: 4.1.0
+
+  '@maplibre/maplibre-gl-style-spec@24.10.0':
+    dependencies:
+      '@mapbox/jsonlint-lines-primitives': 2.0.3
+      '@mapbox/unitbezier': 1.0.0
+      json-stringify-pretty-compact: 4.0.0
+      minimist: 1.2.8
+      quickselect: 3.0.0
+      tinyqueue: 3.0.0
+
+  '@maplibre/mlt@1.4.0':
+    dependencies:
+      '@mapbox/point-geometry': 1.1.0
+
+  '@maplibre/vt-pbf@4.3.4':
+    dependencies:
+      '@mapbox/point-geometry': 1.1.0
+      '@types/geojson': 7946.0.16
+      pbf: 5.2.1
 
   '@msgpackr-extract/msgpackr-extract-darwin-arm64@3.0.7':
     optional: true
@@ -11312,6 +11474,15 @@ snapshots:
 
   '@types/stack-utils@2.0.3': {}
 
+  '@types/topojson-client@3.1.5':
+    dependencies:
+      '@types/geojson': 7946.0.16
+      '@types/topojson-specification': 1.0.5
+
+  '@types/topojson-specification@1.0.5':
+    dependencies:
+      '@types/geojson': 7946.0.16
+
   '@types/yargs-parser@21.0.3': {}
 
   '@types/yargs@17.0.35':
@@ -12457,6 +12628,8 @@ snapshots:
       es-errors: 1.3.0
       gopd: 1.2.0
 
+  earcut@3.2.4: {}
+
   eastasianwidth@0.2.0: {}
 
   effect@3.20.0:
@@ -12780,6 +12953,8 @@ snapshots:
 
   flat@5.0.2: {}
 
+  flatbush@4.9.0: {}
+
   flatted@3.5.1: {}
 
   follow-redirects@1.16.3(debug@4.4.3(supports-color@8.1.1)):
@@ -12853,6 +13028,8 @@ snapshots:
   get-them-args@1.3.2: {}
 
   giget@3.3.1: {}
+
+  gl-matrix@3.4.4: {}
 
   glob-parent@6.0.2:
     dependencies:
@@ -13442,6 +13619,8 @@ snapshots:
 
   json-stable-stringify-without-jsonify@1.0.1: {}
 
+  json-stringify-pretty-compact@4.0.0: {}
+
   json5@2.2.3: {}
 
   jsonc-eslint-parser@2.4.2:
@@ -13452,6 +13631,8 @@ snapshots:
       semver: 7.8.6
 
   jsonc-parser@3.3.1: {}
+
+  kdbush@4.1.0: {}
 
   keyv@5.6.0:
     dependencies:
@@ -13590,6 +13771,28 @@ snapshots:
       type-fest: 4.41.0
       web-worker: 1.5.0
 
+  maplibre-gl@5.24.1:
+    dependencies:
+      '@mapbox/jsonlint-lines-primitives': 2.0.3
+      '@mapbox/point-geometry': 1.1.0
+      '@mapbox/tiny-sdf': 2.3.0
+      '@mapbox/unitbezier': 0.0.1
+      '@mapbox/vector-tile': 2.0.5
+      '@mapbox/whoots-js': 3.1.0
+      '@maplibre/geojson-vt': 6.3.3
+      '@maplibre/maplibre-gl-style-spec': 24.10.0
+      '@maplibre/mlt': 1.4.0
+      '@maplibre/vt-pbf': 4.3.4
+      '@types/geojson': 7946.0.16
+      earcut: 3.2.4
+      gl-matrix: 3.4.4
+      kdbush: 4.1.0
+      murmurhash-js: 1.0.0
+      pbf: 4.0.2
+      potpack: 2.1.0
+      quickselect: 3.0.0
+      tinyqueue: 3.0.0
+
   mariadb@3.5.4:
     dependencies:
       '@types/geojson': 7946.0.16
@@ -13687,6 +13890,8 @@ snapshots:
   msgpackr@2.1.4:
     optionalDependencies:
       msgpackr-extract: 3.0.7
+
+  murmurhash-js@1.0.0: {}
 
   mysql2@3.24.4(@types/node@22.20.7):
     dependencies:
@@ -14091,6 +14296,14 @@ snapshots:
 
   pathe@2.0.3: {}
 
+  pbf@4.0.2:
+    dependencies:
+      resolve-protobuf-schema: 2.1.0
+
+  pbf@5.2.1:
+    dependencies:
+      protocol-buffers-schema: 3.6.1
+
   pend@1.2.0: {}
 
   perfect-debounce@2.1.0: {}
@@ -14139,7 +14352,15 @@ snapshots:
     dependencies:
       playwright-core: 1.65.1
 
+  pmtiles@4.5.0:
+    dependencies:
+      fflate: 0.8.3
+
   po-parser@2.2.0: {}
+
+  point-in-polygon-hao@1.2.4:
+    dependencies:
+      robust-predicates: 3.0.3
 
   portfinder@1.0.38(supports-color@8.1.1):
     dependencies:
@@ -14161,6 +14382,8 @@ snapshots:
       source-map-js: 1.3.0
 
   postgres@3.4.7: {}
+
+  potpack@2.1.0: {}
 
   prelude-ls@1.2.1: {}
 
@@ -14203,6 +14426,8 @@ snapshots:
       retry: 0.12.0
       signal-exit: 3.0.7
 
+  protocol-buffers-schema@3.6.1: {}
+
   punycode@2.3.1: {}
 
   pure-rand@6.1.0: {}
@@ -14221,6 +14446,8 @@ snapshots:
   quick-format-unescaped@4.0.4: {}
 
   quick-lru@5.1.1: {}
+
+  quickselect@3.0.0: {}
 
   radix-ui@1.8.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
@@ -14393,6 +14620,10 @@ snapshots:
   resolve-from@4.0.0: {}
 
   resolve-from@5.0.0: {}
+
+  resolve-protobuf-schema@2.1.0:
+    dependencies:
+      protocol-buffers-schema: 3.6.1
 
   resolve.exports@2.0.3: {}
 
@@ -14791,6 +15022,8 @@ snapshots:
 
   tinypool@2.2.0: {}
 
+  tinyqueue@3.0.0: {}
+
   tinyrainbow@3.2.0: {}
 
   tldts-core@7.6.4: {}
@@ -14808,6 +15041,10 @@ snapshots:
       '@borewit/text-codec': 0.2.3
       '@tokenizer/token': 0.3.0
       ieee754: 1.2.1
+
+  topojson-client@3.1.0:
+    dependencies:
+      commander: 2.20.3
 
   totalist@3.0.1: {}
 
@@ -15073,6 +15310,8 @@ snapshots:
   wildcard@2.0.1: {}
 
   word-wrap@1.2.5: {}
+
+  world-atlas@2.0.2: {}
 
   wrap-ansi@7.0.0:
     dependencies:

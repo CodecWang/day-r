@@ -59,6 +59,29 @@ pnpm exec nx serve worker
 pnpm exec nx serve api
 ```
 
+## One-off GPS backfill
+
+After deploying the fixed worker, run **one** of the following from the repository
+root, replacing `1` with the target library ID. Repeat for other libraries.
+
+```sh
+# Docker Compose, with the updated worker container running
+docker compose exec worker node apps/worker/dist/backfill-gps.js 1
+
+# Local, with the worker's database and storage configuration in .env
+pnpm exec nx build worker
+node --env-file=.env apps/worker/dist/backfill-gps.js 1
+```
+
+This command writes directly to MySQL without Redis. It reads and hashes visible,
+non-trashed originals, trying alternate indexed copies when necessary. It writes
+only `gpsLatitude` and `gpsLongitude` when **both** are missing, creating an EXIF
+row if needed. It never renders previews, edits originals, or refreshes other
+metadata. Existing or partial coordinates are left alone. Photos without GPS
+are skipped but rechecked on reruns, so large libraries can be I/O intensive.
+Unreadable or changed originals count as failures if no copy works. Check the
+summary and exit status (nonzero on failure); fix source issues and rerun.
+
 ## Processing behavior
 
 - **Scan:** recursively index supported image extensions under the selected enabled
@@ -91,7 +114,9 @@ pnpm exec nx serve api
   make/model, ISO, exposure time in seconds,
   aperture f-number and GPS are extracted from
   Sharp's EXIF buffer, avoiding filesystem-reader compatibility issues on newer
-  Node versions. Missing EXIF is valid; malformed EXIF is logged and the image
+  Node versions. Missing EXIF is valid. Invalid or incomplete GPS pairs are
+  logged and omitted without discarding other valid EXIF fields or failing
+  metadata refresh. Otherwise malformed EXIF is logged and the image
   is imported without a recorded shot time. At first import `Photo.timelineAt`
   uses `Exif.shotTime` when available, otherwise the source file's modification
   time, not its creation time. For uploads this may be the staging file's mtime.

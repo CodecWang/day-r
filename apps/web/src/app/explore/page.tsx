@@ -12,6 +12,7 @@ import { InfiniteScroll } from '@/components/infinite-scroll';
 import { PeopleSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
 import { PersonActions, PersonLink } from '@/components/person-actions';
+import { PlacesPreview } from '@/components/places';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -183,6 +184,7 @@ export default function ExplorePage() {
   return (
     <div className="empty-page">
       <PageHeader title={t('explore')} />
+      <PlacesPreview />
       {settings.isPending && <PeopleSkeleton />}
       {settings.data ? (
         <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
@@ -201,7 +203,9 @@ export default function ExplorePage() {
           description={t('people.disabledHint')}
         >
           <Button asChild className="rounded-full">
-            <Link href="/settings/people">{t('people.openSettings')}</Link>
+            <Link href="/settings/people" prefetch={false}>
+              {t('people.openSettings')}
+            </Link>
           </Button>
         </EmptyState>
       )}

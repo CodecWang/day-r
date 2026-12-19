@@ -86,7 +86,7 @@ Both search and the result toolbar use the same filter panel.
 Selecting a tag, person or album suggestion saves the selected collection
 by type and ID, not the typed prefix. Show its name and type in recent searches.
 Selecting it again opens its detail page without changing the committed search.
-Only the search results page syncs filters to the URL.
+Only search results and the full Places map sync filters to the URL.
 Outside search results, a pointer action outside the search surface cancels
 the temporary search mode and discards its unsubmitted draft. On search
 results it only hides suggestions, keeping the input and draft available.
@@ -429,6 +429,12 @@ for document scrolling with manually calculated toolbar transforms.
   after the picker closes successfully.
 
 ## Context Side Panels
+
+The [Places map](../product-specs/places.md) has a dedicated results list,
+not a modal details panel: at widths below 1024px its handle can collapse,
+partially reveal or expand the list without leaving the map. Support button
+activation as well as dragging. Map pins are thumbnail hit areas, not
+toolbar buttons. Limit geographic water and land colors to the map canvas.
 
 - Filters and viewer details share `ResponsiveSidePanel`. At 1024px and above,
   use a non-modal, full-height 320px right sidebar with an animated width.
@@ -850,10 +856,17 @@ Keep the ungrouped grid free of year controls.
   partial and failed results in the panel or on their detail page. The first activity
   snapshot establishes a baseline and does not replay historical results.
   Closing never deletes server history or cancels background work.
-- Order Library links as Content sources, Task center, AI models, Tags,
+- Order Library links as Content sources, Task center, AI models, Map, Tags,
   Dashboard (`/settings/overview`). Keep AI models at `/settings/people`, with
   Face recognition and Semantic understanding tabs instead of stacked cards.
   Open Face recognition by default and retain the model selection across tab changes.
+  Map (`/settings/map`) starts with a personal source selector for all members.
+  Require explicit confirmation of the displayed host before activating an
+  online provider. Only administrator owners see server packages. Separate Offline maps
+  and Place names into tabs with their own installed and available packages.
+  Keep storage, download progress and local import outside the tabs. Show
+  source, version, size and checksum before confirming a download. Picking
+  a file is not consent to upload it.
   Display total photo and album
   counts in text-only shadcn Cards, using `total` from the photo and album
   paginated list responses (`take=1`), not list lengths or a dedicated overview

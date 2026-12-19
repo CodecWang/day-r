@@ -168,6 +168,10 @@ API 默认监听 `127.0.0.1:1225`。Web 默认端口为 `1224`，运行时读取
 3. 在[内容源](docs/product-specs/content-sources.md)中选择目录（Docker 选 `/photos` 或其子目录，而非宿主机路径），查看任务进度并确认预览生成。挂载目录本身不会自动将其加入图库。
 4. 可选：[离线人物识别](docs/product-specs/people.md)需另行准备模型。图片格式限制见 [Worker 处理说明](apps/worker/README.md#processing-behavior)。
 
+在「探索 → 地点」按拍摄位置浏览照片。默认离线。所有成员都可以在「设置 → 地图 → 地图来源」选择内置基础地图、离线地图或在线地图。在线地图提供 OpenStreetMap、OpenTopoMap 和自定义 HTTPS 服务。确认后，探索页、照片详情和完整地图将向所选服务请求瓦片，服务商可获知浏览区域。选择仅保存在当前浏览器，退出账号时清除。详见[地图来源与隐私](docs/product-specs/places.md#map-source-and-consent)。升级前扫描的照片可按图库执行一次 [GPS 补录](apps/worker/README.md#one-off-gps-backfill)。
+
+兼任系统管理员的图库所有者可在「设置 → 地图」直接选择[全球地形、中国大陆分城市地图、日本地图及中日行政区包](docs/product-specs/places.md#built-in-downloads)，也可以导入 `.pmtiles` 和 [WGS84 GeoJSON](docs/product-specs/places.md#installation)。底图提供地图细节，行政区包用于地点识别。镜像只带清单，不带数据包；确认后才下载或更新，无需重启。数据包由所有图库共享，保存在 `DATA_DIR/appdata/maps/`。可用 [catalog.json](docs/product-specs/places.md#administrator-download-catalog) 替换默认清单，写入 `[]` 可禁用下载。
+
 <a id="password-changes-and-administrator-recovery"></a>
 ## 密码修改与管理员恢复
 
