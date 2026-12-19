@@ -1,4 +1,18 @@
 {
   "extends": ["../../.oxlintrc.json"],
-  "plugins": ["nextjs", "react", "react-perf", "jsx-a11y", "vitest"]
+  "plugins": ["nextjs", "react", "react-perf", "jsx-a11y", "vitest"],
+  "jsPlugins": ["oxlint-tailwindcss"],
+  "settings": {
+    "tailwindcss": {
+      "entryPoint": "src/app/global.css",
+      "attributePatterns": ["ClassNames?$"],
+      "variablePatterns": ["ClassNames?$"]
+    }
+  },
+  "rules": {
+    "tailwindcss/enforce-canonical": "error",
+    "tailwindcss/enforce-consistent-variable-syntax": "error",
+    "tailwindcss/prefer-scale-token": ["error", { "step": 0.25 }],
+    "tailwindcss/no-deprecated-classes": "error"
+  }
 }

@@ -441,6 +441,27 @@ not a modal details panel: at widths below 1024px its handle can collapse,
 partially reveal or expand the list without leaving the map. Support button
 activation as well as dragging. Map pins are thumbnail hit areas, not
 toolbar buttons. Limit geographic water and land colors to the map canvas.
+Extend the map behind the standard full-width page header at every width.
+Keep its shared scrim visible because only the results scroll. At 1024px
+and above, extend the results scroll area behind the toolbar and dock. Show the area or
+cluster count in the toolbar, keeping overall coverage below the page title.
+Use this count as the wide toggle for the 320px list. Slide the list out
+to the right while the map fills the space. On crossing 1024px, fade the list
+in from its new edge without scaling thumbnails. Keep wide visibility and
+compact list height independent and skip motion for reduced motion.
+Keep the square map thumbnails independent of gallery preferences: use
+square corners and a 2px gap. Match the gallery's top clearance under the
+toolbar and keep 4px side gutters in the wide layout. Below 1024px, let the
+list reach both sides and the bottom of the viewport. At all widths, let the
+last photo row scroll flush to the bottom. Reserve dock clearance only for
+the collapsed handle and the load-more button. Both layouts share a ghost trigger with a
+middle dot and muted count at the label's font size. Use horizontal chevrons
+in the wide toolbar and vertical ones in the centered compact handle.
+Keep hover and focus feedback around the label while the full row accepts
+taps and drags. Slide the boundary without scaling thumbnails. Rotate the
+trailing chevron down when fully expanded and back up otherwise. Skip both
+transitions when reduced motion is requested.
+Show a keyboard focus ring, not a persistent outline after pointer activation.
 
 - Filters and viewer details share `ResponsiveSidePanel`. At 1024px and above,
   use a non-modal, full-height 320px right sidebar with an animated width.
@@ -453,19 +474,26 @@ toolbar buttons. Limit geographic water and land colors to the map canvas.
 - Slide restored desktop details in from the right. Reserve the sidebar width
   from the first frame so the opening photo has a stable destination. Do not
   replay the entrance when navigating between photos.
-- Viewer details retain their flat metadata list and viewer-local dark material,
-  including when portaled into a mobile Sheet. Keep the image and navigation
+- Viewer details use tabular digits only for numeric metadata and an
+  edge-to-edge location preview. Show modification time and preview dimensions
+  inline with the other fields, without a disclosure.
+  Link capture time, camera and location values directly with a shared hover
+  and focus background. Keep the map preview directly accessible and rating
+  and tag controls editable in place. Preserve the viewer-local dark
+  material when portaled into a mobile Sheet. Keep the image and navigation
   inside the resized preview area. Escape closes details before closing the
   viewer; nested dialogs dismiss independently.
 
 ## Photo Filters
 
-- Library and album galleries share a toolbar filter toggle and context side panel.
+- Library and album galleries and the map share the toolbar filter toggle,
+  its active count, F (toggle), R (reset), and the context side panel.
   Keep the time rail at the photo content's right edge throughout the transition.
   Filtering does not morph or hide the toolbar. Hide the filter toggle in
   selection mode at every viewport width; clear selection to access it again.
-- Order collapsible sections as organization, camera, image, then capture date.
-  Only organization starts expanded; the other three start collapsed.
+- Order collapsible sections as organization, camera, image, capture date, then map.
+  Open all groups with active filters when the panel opens. If there are no
+  filters, open only organization. Allow manual collapse while filtering.
   Animate chevron rotation as in the album date section unless motion is reduced.
   Date range
   endpoints share a row; include both [local photo dates](../product-specs/time.md).
@@ -932,7 +960,8 @@ Keep the ungrouped grid free of year controls.
   the viewer's local dark theme and nested overlays. Exercise toolbar-to-panel
   transitions when changing their geometry.
 - Photo details pair each file name with its muted, source-relative directory.
-  Show a single file as labeled fields. For multiple copies, preserve duplicate
+  Show a single file as labeled fields with a single-line truncated filename.
+  For multiple copies, preserve duplicate
   names and show the first three pairs with a disclosure for additional files.
   Use a single source › folders › filename row for each copy, including in
   confirmations, history and retries. Truncate long labels before the copy

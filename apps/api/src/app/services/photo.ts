@@ -55,18 +55,20 @@ export function createPhotoService(database: Database, getPlaces?: MapData['plac
     return resolved.get(key);
   }
 
-  async function searchLocations(q?: string, exact = false) {
-    if (!q) return;
+  async function searchLocations(q?: string, exactPlace?: string) {
+    if (!q && !exactPlace) return;
     await refreshPlaces();
     if (!places) return;
-    const includes = places.search(q, exact);
-    if (!includes) return;
+    const includes = q ? places.search(q) : undefined;
+    const exact = exactPlace ? places.search(exactPlace, true) : undefined;
+    if ((q && !includes) || (exactPlace && !exact)) return;
     const matches: string[] = [];
     const photos = await database.daos.photo.locationCandidates();
     for (const { photoId, Exif } of photos) {
       if (!Exif) continue;
       const place = locate(Exif.gpsLatitude, Exif.gpsLongitude);
-      if (place && includes(place)) matches.push(photoId);
+      if (place && (!includes || includes(place)) && (!exact || exact(place)))
+        matches.push(photoId);
     }
     return matches;
   }
@@ -99,13 +101,14 @@ export function createPhotoService(database: Database, getPlaces?: MapData['plac
   }
 
   return {
-    async mapPoints({ albumId, ...filters }: MapQuery): Promise<MapPointsDto> {
+    async mapPoints({ albumId, region, ...filters }: MapQuery): Promise<MapPointsDto> {
       await checkAlbum(albumId);
       const { total, photos } = await database.daos.photo.mapPhotos(
         photoFilterWhere(filters, albumId),
       );
       const points: MapPointsDto['points'] = [];
       await refreshPlaces();
+      const matchesRegion = region ? places?.search(region) : undefined;
       for (const { photoId, Exif, Ratings } of photos) {
         if (!Exif) continue;
         const { gpsLatitude: lat, gpsLongitude: lng } = Exif;
@@ -116,16 +119,22 @@ export function createPhotoService(database: Database, getPlaces?: MapData['plac
           Math.abs(lng) <= 180 &&
           (lat !== 0 || lng !== 0)
         ) {
+          const place = locate(lat, lng);
+          if (region && (!place || !matchesRegion?.(place))) continue;
           points.push({
             photoId,
             lat,
             lng,
             rating: Ratings[0]?.rating ?? null,
-            place: locate(lat, lng),
+            place,
           });
         }
       }
-      return { total, points, ...(places && { placesEnabled: true }) };
+      return {
+        total: region ? points.length : total,
+        points,
+        ...(places && { placesEnabled: true }),
+      };
     },
 
     updateAttributes(photoId: string, body: PhotoAttributesBody): Promise<PhotoAttributesDto> {
@@ -178,9 +187,10 @@ export function createPhotoService(database: Database, getPlaces?: MapData['plac
     },
 
     async list(query: PhotoListQuery, albumId?: string): Promise<PhotoListDto> {
-      const locations = query.place
-        ? ((await searchLocations(query.place, true)) ?? [])
-        : undefined;
+      const locations =
+        query.region || query.place
+          ? ((await searchLocations(query.region, query.place)) ?? [])
+          : undefined;
       if (query.mode && query.q) {
         await checkAlbum(albumId);
         const hybrid = query.mode === 'hybrid';
@@ -279,14 +289,17 @@ export function createPhotoService(database: Database, getPlaces?: MapData['plac
 
     async timeline(query: PhotoTimelineQuery, albumId?: string): Promise<PhotoTimelineEntry[]> {
       await checkAlbum(albumId);
+      const filter = photoFilterWhere(
+        query,
+        albumId,
+        query.q ? fileScope(await database.library.sources()) : undefined,
+        await searchLocations(query.q),
+      );
       const dates = await database.daos.photo.listDates(
         query.orderBy,
-        photoFilterWhere(
-          query,
-          albumId,
-          query.q ? fileScope(await database.library.sources()) : undefined,
-          await searchLocations(query.q),
-        ),
+        query.region
+          ? { photoId: { in: (await searchLocations(query.region)) ?? [] }, AND: filter }
+          : filter,
       );
       let offset = 0;
       return groupByDate(

@@ -2,6 +2,67 @@ import { expect, test } from '@playwright/test';
 
 import { date, mockApi, photo } from './support/mock-api';
 
+test('details truncate a long filename without hiding file metadata', async ({ page }) => {
+  await mockApi(page, 1);
+  const name = `${'旅行照片_'.repeat(20)}.jpg`;
+  await page.route('**/api/v1/photos/p0000001', (route) =>
+    route.fulfill({
+      json: {
+        ...photo(1),
+        files: [{ name, directory: null, sourceNumber: null, sourceLabel: null, fullPath: null }],
+        rating: null,
+        tags: [],
+        fileSize: null,
+        width: null,
+        height: null,
+        modifiedTime: date,
+        timelineLocal: date.slice(0, 19),
+        exif: null,
+      },
+    }),
+  );
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '照片信息', exact: true }).click();
+  const details = page.locator('[data-slot="photo-details-panel"]');
+  const filename = details.getByText(name, { exact: true });
+  await expect(filename).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(filename).toHaveCSS('white-space', 'nowrap');
+  expect(await filename.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await expect(details.getByText('预览尺寸')).toBeVisible();
+  await expect(details.getByText('文件修改时间', { exact: true })).toBeVisible();
+});
+
+test('details search by local capture day or camera returns to the photo', async ({ page }) => {
+  await mockApi(page, 2);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '照片信息', exact: true }).click();
+  const panel = page.locator('[data-slot="photo-details-panel"]');
+  const origin = page.url();
+  for (const [name, query] of [
+    ['查看 2026-01-02 拍摄的照片', 'timelineFrom=2026-01-02&timelineTo=2026-01-02'],
+    ['查看使用 Test Camera 拍摄的照片', 'cameraMake=Test&cameraModel=Camera'],
+  ]) {
+    const field = panel.getByRole('link', { name });
+    await field.hover();
+    await expect(field).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    const request = page.waitForRequest((req) => {
+      const url = new URL(req.url());
+      return (
+        url.pathname === '/api/v1/photos' &&
+        [...new URLSearchParams(query)].every(([key, value]) => url.searchParams.get(key) === value)
+      );
+    });
+    await field.click();
+    await expect(page).toHaveURL(`/search?${query}`);
+    await request;
+    await page.getByRole('button', { name: '退出搜索', exact: true }).click();
+    await expect(page).toHaveURL(origin);
+    await expect(panel).toBeVisible();
+  }
+});
+
 test('remembers the details sidebar across photos and reloads without opening the narrow sheet', async ({
   page,
 }) => {
@@ -391,6 +452,7 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
           },
         ],
         fileSize: 4250000,
+        place: { province: '浙江省', city: '杭州市', district: '西湖区' },
         width: 6000,
         height: 4000,
         modifiedTime: date,
@@ -403,8 +465,8 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
           fNumber: 1.7799999713880652,
           exposureTime: 1 / 50,
           iso: 160,
-          gpsLatitude: 0,
-          gpsLongitude: 0,
+          gpsLatitude: 30.2,
+          gpsLongitude: 120.1,
         },
       },
     }),
@@ -435,6 +497,14 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
     await expect(panel.getByRole('heading', { name: '照片信息', exact: true })).toBeVisible();
     await expect(panel.getByText('Test Camera', { exact: true })).toBeVisible();
     await expect(panel.getByText('未知，时间轴使用文件修改时间', { exact: true })).toBeVisible();
+    if (width === 320) {
+      const city = panel.getByRole('link', { name: /浙江省 · 杭州市 · 西湖区/ });
+      await expect(city).toHaveAttribute(
+        'href',
+        `/explore/map?${new URLSearchParams({ city: '浙江省 · 杭州市' })}`,
+      );
+      await expect(panel.getByRole('link', { name: /^查看 \d{4}-/ })).toHaveCount(0);
+    }
     for (const value of ['文件 (4)', 'Vacation.jpg', '4.25 MB', '6000 × 4000']) {
       await expect(panel.getByText(value, { exact: true })).toBeVisible();
     }

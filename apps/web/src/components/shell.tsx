@@ -94,6 +94,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
               open: filterOpen,
               fromShell: filter.fromShell && searchMode !== 'closed',
               shellTriggerRef,
+              markSearchEntry: () => {
+                pendingSearchEntryRef.current = true;
+              },
               markCollectionEntry: (href) => {
                 if (href !== pathname) pendingCollectionRef.current = href;
               },

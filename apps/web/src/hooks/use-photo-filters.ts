@@ -44,6 +44,10 @@ export const filterGroups = [
     name: 'dates',
     fields: [{ label: 'timelineAt', keys: ['timelineFrom', 'timelineTo'], type: 'date' }],
   },
+  {
+    name: 'map',
+    fields: [{ label: 'region', keys: ['region'], type: 'search' }],
+  },
 ] as const;
 
 export function countPhotoFilters(draft: FilterDraft) {

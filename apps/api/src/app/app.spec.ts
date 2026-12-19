@@ -553,6 +553,23 @@ describe('API', () => {
     expect(database.daos.photo.list).toHaveBeenCalledWith(expect.objectContaining({ where }));
     expect(database.daos.photo.count).toHaveBeenCalledWith(where);
     expect(database.daos.photo.listDates).toHaveBeenCalledWith('timelineAt', where);
+    const region = `region=${encodeURIComponent('西湖区')}&timelineFrom=2025-01-01`;
+    expect((await server.inject(`/api/v1/photos?${region}`)).statusCode).toBe(200);
+    expect((await server.inject(`/api/v1/photos/timeline?${region}`)).statusCode).toBe(200);
+    const byRegion = {
+      photoId: { in: ['photo001'] },
+      AND: { timelineLocal: { gte: new Date('2025-01-01') } },
+    };
+    expect(database.daos.photo.count).toHaveBeenLastCalledWith(byRegion);
+    expect(database.daos.photo.listDates).toHaveBeenLastCalledWith('timelineAt', byRegion);
+    expect((await server.inject(`/api/v1/map/points?${region}`)).json()).toMatchObject({
+      total: 1,
+      points: [{ photoId: 'photo001' }],
+    });
+    await server.inject('/api/v1/photos?region=unknown');
+    expect(database.daos.photo.count).toHaveBeenLastCalledWith(
+      expect.objectContaining({ photoId: { in: [] } }),
+    );
     const city = `mode=semantic&place=${encodeURIComponent('杭州')}&timelineFrom=2025-01-01`;
     expect((await server.inject(`/api/v1/photos?${city}`)).statusCode).toBe(200);
     const byCity = {

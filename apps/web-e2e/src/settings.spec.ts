@@ -1,15 +1,28 @@
 import { expect, test } from '@playwright/test';
 
+import { tabKey } from './support/helpers';
 import { albumDefaults, date, mockApi, photo } from './support/mock-api';
 
 test('settings sidebar stays in place while long pages scroll on short desktops', async ({
   page,
+  browserName,
 }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await mockApi(page);
   await page.goto('/settings/appearance');
   const sidebar = page.getByRole('navigation', { name: '设置分类' });
   await expect(sidebar).toBeVisible();
+  await page.locator('[aria-controls="settings-sidebar"]').focus();
+  await page.keyboard.press(tabKey(browserName));
+  const firstLink = sidebar.getByRole('link').first();
+  await expect(firstLink).toBeFocused();
+  expect(
+    await firstLink.evaluate((link) => {
+      const item = link.getBoundingClientRect();
+      const nav = link.closest('nav')!.getBoundingClientRect();
+      return Math.min(item.left - nav.left, nav.right - item.right);
+    }),
+  ).toBeGreaterThanOrEqual(3);
   const before = await sidebar.boundingBox();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);

@@ -2,7 +2,6 @@ import { Compass, Minus, Plus } from 'lucide-react';
 import { LngLatBounds, Map as GLMap, Marker, type GeoJSONSource } from 'maplibre-gl';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
-import Link from 'next/link';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { feature } from 'topojson-client';
@@ -14,7 +13,9 @@ import { useAppStore, type MapView } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 import { IconButton } from './icon-button';
+import { MapLink } from './map-link';
 import { MapThumbnail, type MapPoint } from './places';
+import { ActionToolbar } from './ui/action-toolbar';
 
 import 'maplibre-gl/dist/maplibre-gl.css';
 
@@ -30,6 +31,7 @@ type Pin = {
 type Props = {
   points: MapPoint[];
   detail?: boolean;
+  fullWidth?: boolean;
   focus?: string;
   initialView?: MapView;
   onMove?: (center: [number, number], zoom: number) => void;
@@ -57,6 +59,7 @@ export default function PhotoMap({
   points,
   focus,
   detail,
+  fullWidth,
   onArea,
   onOpen,
   initialView,
@@ -193,7 +196,9 @@ export default function PhotoMap({
       setPins([...next.values()]);
     };
     map.on('idle', update);
+    let resizeTimer: number | undefined;
     const area = () => {
+      window.clearTimeout(resizeTimer);
       const bounds = map.getBounds();
       clusterSelectedRef.current = false;
       if (interactive)
@@ -209,14 +214,23 @@ export default function PhotoMap({
     area();
     const observer = new ResizeObserver(() => {
       if (!container.clientHeight || !container.clientWidth) return;
-      // Expanding the mobile list after a cluster click resizes the map.
-      if (clusterSelectedRef.current) map.off('moveend', area);
+      // Resize the canvas every frame, but only refilter once the panel settles.
+      map.off('moveend', area);
       map.resize();
-      if (clusterSelectedRef.current) map.on('moveend', area);
+      map.on('moveend', area);
       if (!interactive) fit(map, points, fitZoom);
+      else {
+        // Resizing clears WebGL's drawing buffer before the next scheduled paint.
+        map.redraw();
+        window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(() => {
+          if (!clusterSelectedRef.current && !map.isMoving()) area();
+        }, 80);
+      }
     });
     observer.observe(container);
     return () => {
+      window.clearTimeout(resizeTimer);
       observer.disconnect();
       mapRef.current = null;
       map.remove();
@@ -333,13 +347,10 @@ export default function PhotoMap({
       {interactive ? (
         <div ref={containerRef} className="size-full" />
       ) : (
-        <Link
-          prefetch={false}
+        <MapLink
           className="block size-full"
           aria-label={t(detail ? 'places.open' : 'places.map')}
-          href={
-            detail ? `/explore/map?focus=${encodeURIComponent(points[0].photoId)}` : '/explore/map'
-          }
+          focus={detail ? points[0].photoId : undefined}
         >
           <div ref={containerRef} className="pointer-events-none size-full" />
           {detail && (
@@ -347,7 +358,7 @@ export default function PhotoMap({
               {t('places.open')}
             </span>
           )}
-        </Link>
+        </MapLink>
       )}
       {pins.map((pin) => {
         const id = pin.point.photoId;
@@ -388,7 +399,14 @@ export default function PhotoMap({
         );
       })}
       {interactive && (
-        <div className="absolute top-2 right-2 flex flex-col rounded-full bg-background shadow-sm">
+        <ActionToolbar
+          className={cn(
+            'absolute right-2 motion-safe:transition-[top] motion-safe:duration-300 motion-safe:ease-out max-lg:bottom-6 lg:[&_fieldset]:flex-col',
+            fullWidth
+              ? 'lg:top-[calc(4rem+env(safe-area-inset-top))]'
+              : 'lg:top-[calc(.5rem+env(safe-area-inset-top))]',
+          )}
+        >
           <IconButton
             label={t('places.all')}
             onClick={() => mapRef.current && fit(mapRef.current, points, fitZoom)}
@@ -401,7 +419,7 @@ export default function PhotoMap({
           <IconButton label={t('zoomOut')} onClick={() => mapRef.current?.zoomOut()}>
             <Minus />
           </IconButton>
-        </div>
+        </ActionToolbar>
       )}
       {detail && !failed && (
         <span className="pointer-events-none absolute top-1 right-1 max-w-1/2 truncate rounded-full bg-background/90 px-2 py-1 text-xs">
@@ -456,7 +474,13 @@ export default function PhotoMap({
         </span>
       )}
       {(failed || (useOffline && source.isError)) && (
-        <p role="alert" className="absolute top-0 left-0 max-w-[80%] bg-background p-2 text-sm">
+        <p
+          role="alert"
+          className={cn(
+            'absolute top-0 left-0 max-w-[80%] bg-background p-2 text-sm',
+            interactive && 'top-1/2',
+          )}
+        >
           {t('places.error')}
         </p>
       )}

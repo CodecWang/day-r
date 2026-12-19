@@ -3,6 +3,41 @@ import { expect, test } from '@playwright/test';
 import { installMotionClock, sampleMotion } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
+test('search opens active filter groups and persists an administrative area', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/search?cameraMake=Canon&timelineFrom=2026-01-01');
+  const trigger = page.locator('header').getByRole('button', { name: /^筛选照片/ });
+  const panel = page.locator('[data-slot="photo-filter-panel"]');
+  await trigger.click();
+  await expect(panel.getByRole('button', { name: '整理', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(panel.getByRole('button', { name: '拍摄设备', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(panel.getByRole('button', { name: '时间', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await panel.getByRole('button', { name: '地图', exact: true }).click();
+  const region = panel.getByRole('searchbox', { name: '行政区域' });
+  const request = page.waitForRequest((req) => {
+    const url = new URL(req.url());
+    return url.pathname === '/api/v1/photos' && url.searchParams.get('region') === '西湖区';
+  });
+  await region.fill('西湖区');
+  await request;
+  await expect(page).toHaveURL(/region=/);
+  await page.reload();
+  await trigger.click();
+  await expect(region).toHaveValue('西湖区');
+  await panel.getByRole('button', { name: '重置地图分组' }).click();
+  await expect(page).not.toHaveURL(/region=/);
+  await expect(page).toHaveURL(/cameraMake=Canon/);
+});
+
 for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
   test(`filter motion: dock follows both directions and reversals in ${path}`, async ({ page }) => {
     await installMotionClock(page);
@@ -93,12 +128,12 @@ for (const appearance of [
     await expect(panel.getByRole('button', { name: /^重置.+分组$/ })).toHaveCount(0);
     await expect(panel.getByRole('button', { name: '重置全部筛选', exact: true })).toHaveCount(0);
     const groups = panel.locator('[data-slot="collapsible"]');
-    await expect(groups).toHaveCount(4);
-    await expect(groups.locator(':scope > [data-slot="separator"]')).toHaveCount(3);
+    await expect(groups).toHaveCount(5);
+    await expect(groups.locator(':scope > [data-slot="separator"]')).toHaveCount(4);
     await expect(groups.last().locator('[data-slot="separator"]')).toHaveCount(0);
     const groupTriggers = groups.locator('button[aria-expanded]');
-    await expect(groupTriggers).toHaveText(['整理', '拍摄设备', '画面', '时间']);
-    for (let index = 0; index < 4; index++) {
+    await expect(groupTriggers).toHaveText(['整理', '拍摄设备', '画面', '时间', '地图']);
+    for (let index = 0; index < 5; index++) {
       await expect(groupTriggers.nth(index)).toHaveAttribute('aria-expanded', String(index === 0));
     }
     await expect(groups.first().locator('[data-slot="collapsible-content"]')).toBeVisible();
@@ -106,7 +141,7 @@ for (const appearance of [
       path: testInfo.outputPath('photo-filters-default.png'),
       animations: 'disabled',
     });
-    for (let index = 1; index < 4; index++) {
+    for (let index = 1; index < 5; index++) {
       await groupTriggers.nth(index).focus();
       await groupTriggers.nth(index).press('Enter');
     }
@@ -420,7 +455,8 @@ for (const appearance of [
     await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(10);
     await trigger.click();
     await expect(panel).toBeVisible();
-    await panel.getByRole('button', { name: '画面', exact: true }).click();
+    await expect(orientation).toBeVisible();
+    await expect(groupTriggers.first()).toHaveAttribute('aria-expanded', 'false');
     await orientation.getByRole('button', { name: '竖图', exact: true }).click();
     await expect(trigger).toHaveAttribute('aria-label', '筛选照片');
     await expect(panel.getByRole('button', { name: '重置全部筛选', exact: true })).toHaveCount(0);

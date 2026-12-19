@@ -161,6 +161,7 @@ export function withSearchQuery(params: URLSearchParams, query: SearchSubmission
 }
 
 export const SearchFilterContext = createContext<{
+  markSearchEntry: () => void;
   markCollectionEntry: (href: string) => void;
   open: boolean;
   fromShell: boolean;

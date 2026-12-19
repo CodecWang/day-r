@@ -15,10 +15,12 @@ import {
 import { AnimatePresence, usePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useFormatter, useTranslations } from 'next-intl';
+import Link from 'next/link';
 import {
   lazy,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -33,11 +35,12 @@ import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candi
 import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
-import { api } from '@/lib/api';
+import { api, queryString } from '@/lib/api';
 import { errorKey } from '@/lib/error-message';
 import { formatExposureTime } from '@/lib/exposure';
 import { formatFileSize } from '@/lib/file-size';
 import { selectPreview } from '@/lib/photo-previews';
+import { searchHref, SearchFilterContext } from '@/lib/photo-search';
 import { DOWNLOAD_SHORTCUT } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
@@ -48,6 +51,7 @@ import { FileLocation, FileWithLocation } from '../file-location';
 import { IconButton } from '../icon-button';
 import type { PaginationQuery } from '../infinite-scroll';
 import { ActionIcon, SectionSkeleton } from '../loading';
+import { cityLabel, MapLink } from '../map-link';
 import { PhotoPeople } from '../person-actions';
 import { PhotoAttributes } from '../photo-attributes';
 import { usePhotoDownload } from '../photo-download';
@@ -77,6 +81,33 @@ const DeletionDialog = lazy(() =>
   import('../deletion-dialog').then(({ DeletionDialog }) => ({ default: DeletionDialog })),
 );
 
+const metadataLink =
+  '-mx-1 block w-fit rounded-md px-1 py-0.5 wrap-anywhere hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 active:bg-accent';
+
+function SearchValue({
+  href,
+  label,
+  children,
+}: {
+  href?: string;
+  label: string;
+  children: React.ReactNode;
+}) {
+  const navigation = useContext(SearchFilterContext);
+  if (!href) return children;
+  return (
+    <Link
+      href={href}
+      prefetch={false}
+      onNavigate={navigation?.markSearchEntry}
+      className={metadataLink}
+      aria-label={label}
+    >
+      {children}
+    </Link>
+  );
+}
+
 function PhotoFiles({ files }: Pick<PhotoDetailDto, 'files'>) {
   const t = useTranslations();
   const [expanded, setExpanded] = useState(false);
@@ -87,7 +118,9 @@ function PhotoFiles({ files }: Pick<PhotoDetailDto, 'files'>) {
       <dl className="flex flex-col gap-6 text-sm wrap-anywhere">
         <div>
           <dt className="mb-1 text-xs text-muted-foreground">{t('fileName')}</dt>
-          <dd className="select-text">{files[0]?.name ?? '—'}</dd>
+          <dd className="truncate select-text" title={files[0]?.name}>
+            {files[0]?.name ?? '—'}
+          </dd>
         </div>
         <div>
           <dt className="mb-1 text-xs text-muted-foreground">{t('fileLocation')}</dt>
@@ -469,6 +502,12 @@ export function PhotoViewer({
   }, [id, previous, next, frame?.id, present, client, photos, viewport, trash]);
 
   const photo = query.data;
+  const day = photo?.exif?.shotTime ? photo.timelineLocal.slice(0, 10) : undefined;
+  const make = photo?.exif?.cameraMake;
+  const model = photo?.exif?.cameraModel;
+  const camera = [make, model].filter(Boolean).join(' ');
+  const city = photo?.place && cityLabel(photo.place);
+  const location = [city, photo?.place?.district].filter(Boolean).join(' · ');
   // Fullscreen the portal root so nested dialogs stay visible and unmount releases fullscreen.
   const fullscreenRoot = viewer?.closest<HTMLElement>('[data-viewer-root]');
   const toggleFullscreen = () => {
@@ -959,7 +998,7 @@ export function PhotoViewer({
                   <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                     <div>
                       <dt className="mb-1 text-xs text-muted-foreground">{t('fileSize')}</dt>
-                      <dd>
+                      <dd className="tabular-nums">
                         {photo.fileSize === null ? '—' : formatFileSize(photo.fileSize, format)}
                       </dd>
                     </div>
@@ -967,20 +1006,55 @@ export function PhotoViewer({
                       <dt className="mb-1 text-xs text-muted-foreground">
                         {t('originalDimensions')}
                       </dt>
-                      <dd>
+                      <dd className="tabular-nums">
                         {photo.width && photo.height ? `${photo.width} × ${photo.height}` : '—'}
                       </dd>
                     </div>
                   </dl>
                   <dl className="flex flex-col gap-6 text-sm wrap-break-word">
+                    <div>
+                      <dt className="mb-1 text-xs text-muted-foreground">{t('timelineAt')}</dt>
+                      <dd className="[&_time]:tabular-nums">
+                        {photo.exif?.shotTime && day ? (
+                          <SearchValue
+                            label={t('photosOnDay', { day })}
+                            href={
+                              selection
+                                ? undefined
+                                : searchHref(queryString({ timelineFrom: day, timelineTo: day }))
+                            }
+                          >
+                            <CaptureTime
+                              value={photo.exif.shotTime}
+                              local={photo.timelineLocal}
+                              offsetMinutes={photo.exif.shotOffsetMinutes}
+                            />
+                          </SearchValue>
+                        ) : (
+                          t('missingShotTime')
+                        )}
+                      </dd>
+                    </div>
                     {photo.exif ? (
                       <>
                         <div>
                           <dt className="mb-1 text-xs text-muted-foreground">{t('camera')}</dt>
                           <dd>
-                            {[photo.exif.cameraMake, photo.exif.cameraModel]
-                              .filter(Boolean)
-                              .join(' ') || '—'}
+                            <SearchValue
+                              label={t('photosWithCamera', { camera })}
+                              href={
+                                !selection && model?.trim()
+                                  ? searchHref(
+                                      queryString({
+                                        cameraMake: make?.trim() ? make : undefined,
+                                        cameraModel: model,
+                                      }),
+                                    )
+                                  : undefined
+                              }
+                            >
+                              {camera || '—'}
+                            </SearchValue>
                           </dd>
                         </div>
                         <div>
@@ -990,7 +1064,7 @@ export function PhotoViewer({
                           </dt>
                           <dd
                             data-slot="photo-exposure"
-                            className="flex w-fit max-w-full flex-wrap items-center gap-2 text-xs tabular-nums"
+                            className="flex w-fit max-w-full flex-wrap items-center gap-2 text-xs"
                           >
                             {[
                               {
@@ -1026,7 +1100,7 @@ export function PhotoViewer({
                                     />
                                     <span className="sr-only">{label}</span>
                                   </dt>
-                                  <dd className="whitespace-nowrap">{value}</dd>
+                                  <dd className="whitespace-nowrap tabular-nums">{value}</dd>
                                 </dl>
                               </div>
                             ))}
@@ -1035,12 +1109,22 @@ export function PhotoViewer({
                         {photo.exif.gpsLatitude !== null && photo.exif.gpsLongitude !== null && (
                           <div>
                             <dt className="mb-1 text-xs text-muted-foreground">{t('location')}</dt>
-                            <dd>
+                            <dd className="flex flex-col gap-2">
+                              {city && !selection ? (
+                                <MapLink
+                                  className={metadataLink}
+                                  city={city}
+                                  aria-label={t('photosInCity', { city: location })}
+                                >
+                                  {location}
+                                </MapLink>
+                              ) : (
+                                location
+                              )}
                               <Suspense fallback={<SectionSkeleton />}>
                                 <PhotoLocation
                                   key={photo.photoId}
                                   photoId={photo.photoId}
-                                  place={photo.place}
                                   lat={photo.exif.gpsLatitude}
                                   lng={photo.exif.gpsLongitude}
                                 />
@@ -1055,33 +1139,24 @@ export function PhotoViewer({
                       </div>
                     )}
                     <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('timelineAt')}</dt>
-                      <dd>
-                        {photo.exif?.shotTime ? (
-                          <CaptureTime
-                            value={photo.exif.shotTime}
-                            local={photo.timelineLocal}
-                            offsetMinutes={photo.exif.shotOffsetMinutes}
-                          />
-                        ) : (
-                          t('missingShotTime')
-                        )}
-                      </dd>
-                    </div>
-                    <div>
                       <dt className="mb-1 text-xs text-muted-foreground">{t('modified')}</dt>
-                      <dd>
+                      <dd className="text-foreground tabular-nums">
                         <DateTime value={photo.modifiedTime} />
                       </dd>
                     </div>
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('dimensions')}</dt>
-                      {photo.thumbnails.map((thumb) => (
-                        <dd key={thumb.type}>
-                          {thumb.type}: {thumb.width} × {thumb.height} · {thumb.format}
-                        </dd>
-                      ))}
-                    </div>
+                    {!!photo.thumbnails.length && (
+                      <div>
+                        <dt className="mb-1 text-xs text-muted-foreground">{t('dimensions')}</dt>
+                        {photo.thumbnails.map((thumb) => (
+                          <dd key={thumb.type} className="flex justify-between gap-2 py-1">
+                            <span className="text-muted-foreground">{thumb.type}</span>
+                            <span className="text-foreground tabular-nums">
+                              {thumb.width} × {thumb.height} · {thumb.format}
+                            </span>
+                          </dd>
+                        ))}
+                      </div>
+                    )}
                   </dl>
                   {!selection && (
                     <>

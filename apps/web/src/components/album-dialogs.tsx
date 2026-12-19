@@ -566,7 +566,7 @@ function AlbumPicker({
 }) {
   const t = useTranslations();
   const query = useAlbums('none', 'pinned');
-  const gridClassName = 'grid grid-cols-2 gap-3 p-1 @min-[18rem]:grid-cols-3';
+  const gridClassName = 'grid grid-cols-2 gap-3 p-1 @2xs:grid-cols-3';
   const mutation = useLibraryMutation(
     (id: string) => api.albumPhotos(id, photoIds, 'POST'),
     onDone,

@@ -85,7 +85,9 @@ export const photoFilterOptionsDtoSchema = z.strictObject({
     }),
   ),
 });
+export const PHOTO_SEARCH_MAX_LENGTH = 255;
 const filterFields = z.strictObject({
+  region: z.string().max(PHOTO_SEARCH_MAX_LENGTH).regex(/\S/).optional(),
   timelineFrom: z.iso.date().optional(),
   timelineTo: z.iso.date().optional(),
   orientation: multiple(z.enum(['landscape', 'portrait', 'square'])),
@@ -130,7 +132,6 @@ export const mapQuerySchema = filterFields
   .extend({ albumId: idSchema.optional() })
   .superRefine(validateFilterRanges);
 export type MapQuery = z.infer<typeof mapQuerySchema>;
-export const PHOTO_SEARCH_MAX_LENGTH = 255;
 export const photoSearchTermSchema = z
   .string()
   .transform((term) => term.trim().normalize('NFC'))

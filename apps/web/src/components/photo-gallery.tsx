@@ -4,7 +4,6 @@ import {
   FolderPlus,
   ImageIcon,
   ImageMinus,
-  ListFilter,
   RotateCcw,
   SquareDashedMousePointer,
   SquareDashedXCorner,
@@ -23,7 +22,6 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -61,7 +59,7 @@ import { SelectedPeople } from './person-picker';
 import { BulkPhotoAttributesDialog } from './photo-attributes';
 import { PhotoLayoutDialog, PhotoSortDialog, TimelineToggle } from './photo-controls';
 import { PhotoSelectionMenu } from './photo-download';
-import { PhotoFilterPanel } from './photo-filter-panel';
+import { PhotoFilterPanel, usePhotoFilterControls } from './photo-filter-panel';
 import { PhotoList } from './photo-list';
 import { PhotoTimeline, useGalleryOverflow } from './photo-timeline';
 import { PhotoViewer } from './photo-viewer/photo-viewer';
@@ -163,8 +161,6 @@ function PhotoGalleryContent({
     else sharedFilter.close();
   };
   const filterDesktop = useExpandedLayout();
-  const filterId = useId();
-  const { ref: filterTriggerRef, ...filterShortcut } = useButtonShortcut('gallery', 'f');
   const conditions = { ...collection, ...filter.filters, ...search?.query };
   const semantic = !!conditions.mode;
   if (
@@ -434,35 +430,12 @@ function PhotoGalleryContent({
     },
     () => canEdit && !selecting && !search && !collection && !query.isPending && !upload.isPending,
   );
-  const resetShortcut = useShortcut(
-    'gallery',
-    'r',
-    () => {
-      filter.reset();
-      return true;
-    },
-    () => !selecting && filter.count > 0,
-  );
-  const filterButton = (
-    <IconButton
-      ref={filterTriggerRef}
-      {...filterShortcut}
-      label={filter.count ? t('photoFilters.active', { count: filter.count }) : t('filter')}
-      variant={filterOpen ? 'secondary' : 'ghost'}
-      className={cn(filter.count > 0 && 'w-auto gap-2 px-3')}
-      aria-pressed={filterOpen}
-      aria-expanded={filterOpen}
-      aria-controls={filterOpen ? filterId : undefined}
-      onClick={() => setFilterOpen(!filterOpen)}
-    >
-      <ListFilter />
-      {filter.count > 0 && (
-        <span className="text-xs tabular-nums" aria-hidden="true">
-          {filter.count}
-        </span>
-      )}
-    </IconButton>
-  );
+  const { filterButton, filterId, filterTriggerRef, resetShortcut } = usePhotoFilterControls({
+    open: filterOpen,
+    count: selecting ? 0 : filter.count,
+    onToggle: () => setFilterOpen(!filterOpen),
+    reset: filter.reset,
+  });
 
   return (
     <>

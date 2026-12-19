@@ -5,15 +5,15 @@ import { Check, ChevronRight, Copy } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { api } from '@/lib/api';
-import type { MapPointsDto, MapQuery, PlaceDto } from '@day-r/dto';
+import type { MapPointsDto, MapQuery } from '@day-r/dto';
 
 import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
 import { InlineLoading } from './loading';
+import { cityLabel, MapLink } from './map-link';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
@@ -43,10 +43,6 @@ export function useMapPoints(query: MapQuery = {}) {
     queryKey: ['photos', 'map', query],
     queryFn: ({ signal }) => api.mapPoints(query, signal),
   });
-}
-
-export function cityLabel({ country, province, city }: PlaceDto) {
-  return [...new Set([country, province, city].filter(Boolean))].join(' · ');
 }
 
 function CityCollections({ points }: { points: MapPoint[] }) {
@@ -84,18 +80,13 @@ function CityCollections({ points }: { points: MapPoint[] }) {
       {!cities.length && <p className="text-sm text-muted-foreground">{t('noCities')}</p>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
         {cities.slice(0, limit).map(({ label, cover, count }) => (
-          <Link
-            key={label}
-            prefetch={false}
-            className="min-w-0"
-            href={`/explore/map?city=${encodeURIComponent(label)}`}
-          >
+          <MapLink key={label} className="min-w-0" city={label}>
             <div className="relative aspect-video overflow-hidden rounded-lg bg-muted">
               <MapThumbnail id={cover.photoId} />
             </div>
             <p className="mt-1 text-sm font-medium wrap-anywhere">{label}</p>
             <p className="text-xs text-muted-foreground">{t('cluster', { count })}</p>
-          </Link>
+          </MapLink>
         ))}
       </div>
       {cities.length > limit && (
@@ -123,10 +114,10 @@ export function PlacesPreview() {
         </h2>
         {!!data?.points.length && (
           <Button asChild className="rounded-full" size="sm" variant="ghost">
-            <Link href="/explore/map" prefetch={false}>
+            <MapLink>
               {t('open')}
               <ChevronRight data-icon="inline-end" />
-            </Link>
+            </MapLink>
           </Button>
         )}
       </header>
@@ -134,15 +125,13 @@ export function PlacesPreview() {
       <ErrorNotice error={query.error} retry={() => void query.refetch()} busy={query.isFetching} />
       {data && (
         <>
-          {!!data.points.length && (
+          {data.points.length ? (
             <div className="h-48 overflow-hidden rounded-xl">
               <PhotoMap points={data.points} />
             </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t('empty')}</p>
           )}
-          <p className="text-sm text-muted-foreground">
-            {!data.points.length && `${t('empty')} · `}
-            {t('coverage', { count: data.points.length, total: data.total })}
-          </p>
           {data.placesEnabled && <CityCollections points={data.points} />}
         </>
       )}
@@ -150,30 +139,25 @@ export function PlacesPreview() {
   );
 }
 
-export function PhotoLocation({ lat, lng, photoId, place }: Omit<MapPoint, 'rating'>) {
+export function PhotoLocation({ lat, lng, photoId }: Pick<MapPoint, 'lat' | 'lng' | 'photoId'>) {
   const t = useTranslations('places');
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const coordinates = `${lat}, ${lng}`;
   const points = useMemo(() => [{ lat, lng, photoId, rating: null }], [lat, lng, photoId]);
   return (
-    <div className="flex flex-col gap-1">
-      {place && (
-        <Link
-          prefetch={false}
-          className="wrap-anywhere hover:underline"
-          href={`/explore/map?city=${encodeURIComponent(cityLabel(place))}`}
-        >
-          {[cityLabel(place), place.district].filter(Boolean).join(' · ')}
-        </Link>
-      )}
+    <div className="flex flex-col gap-2">
       {Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0) && (
-        <div className="h-36 overflow-hidden rounded-lg">
+        <div className="-mx-4 h-40">
           <PhotoMap points={points} detail />
         </div>
       )}
-      <div className="flex items-center justify-between gap-1">
-        <span className="wrap-anywhere select-text">{coordinates}</span>
+      <div className="flex items-center justify-between gap-1 text-muted-foreground">
+        <span dir="ltr" className="text-xs tabular-nums select-all">
+          {Math.abs(lat).toFixed(4)}° {lat < 0 ? 'S' : 'N'}, {Math.abs(lng).toFixed(4)}°{' '}
+          {lng < 0 ? 'W' : 'E'}
+        </span>
         <IconButton
+          size="icon-xs"
           label={t(status === 'copied' ? 'copied' : 'copy')}
           onClick={async () => {
             try {
@@ -187,7 +171,11 @@ export function PhotoLocation({ lat, lng, photoId, place }: Omit<MapPoint, 'rati
           {status === 'copied' ? <Check /> : <Copy />}
         </IconButton>
       </div>
-      {status === 'failed' && <p role="alert">{t('failed')}</p>}
+      {status === 'failed' && (
+        <p role="alert" className="text-xs wrap-anywhere">
+          {t('failed')} <span className="tabular-nums select-all">{coordinates}</span>
+        </p>
+      )}
     </div>
   );
 }
