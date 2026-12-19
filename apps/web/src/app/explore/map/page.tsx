@@ -1,13 +1,14 @@
-import { Suspense } from 'react';
+'use client';
+
+import dynamic from 'next/dynamic';
 
 import { InlineLoading } from '@/components/loading';
 
-import { MapBrowser } from './map-browser';
+const MapBrowser = dynamic(() => import('./map-browser').then((module) => module.MapBrowser), {
+  ssr: false,
+  loading: () => <InlineLoading />,
+});
 
 export default function MapPage() {
-  return (
-    <Suspense fallback={<InlineLoading />}>
-      <MapBrowser />
-    </Suspense>
-  );
+  return <MapBrowser />;
 }

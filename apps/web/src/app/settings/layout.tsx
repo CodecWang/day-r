@@ -96,7 +96,11 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
                   pathname.startsWith(`${href}/`) ||
                   (desktop && isIndex && title === 'interfacePreferences');
                 const link = (
-                  <Link href={href} aria-current={active ? 'page' : undefined}>
+                  <Link
+                    href={href}
+                    prefetch={href === '/settings/map' ? false : null}
+                    aria-current={active ? 'page' : undefined}
+                  >
                     <Icon data-icon="inline-start" aria-hidden="true" />
                     {!compact && t(title)}
                     {!desktop && (

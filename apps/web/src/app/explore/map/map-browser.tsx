@@ -137,7 +137,7 @@ function FilteredMap({
         >
           <div className="flex items-center gap-1">
             <IconButton asChild label={t('mapSettings.source')}>
-              <Link href="/settings/map">
+              <Link href="/settings/map" prefetch={false}>
                 <Settings2 />
               </Link>
             </IconButton>

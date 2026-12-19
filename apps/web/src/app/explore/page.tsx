@@ -203,7 +203,9 @@ export default function ExplorePage() {
           description={t('people.disabledHint')}
         >
           <Button asChild className="rounded-full">
-            <Link href="/settings/people">{t('people.openSettings')}</Link>
+            <Link href="/settings/people" prefetch={false}>
+              {t('people.openSettings')}
+            </Link>
           </Button>
         </EmptyState>
       )}

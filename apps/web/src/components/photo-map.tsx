@@ -8,12 +8,13 @@ import { createPortal } from 'react-dom';
 import { feature } from 'topojson-client';
 import atlas from 'world-atlas/countries-110m.json';
 
+import { useLocalMap } from '@/hooks/use-library';
 import { terrain } from '@/lib/map-source';
 import { useAppStore, type MapView } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 import { IconButton } from './icon-button';
-import { MapThumbnail, useLocalMap, type MapPoint } from './places';
+import { MapThumbnail, type MapPoint } from './places';
 
 import 'maplibre-gl/dist/maplibre-gl.css';
 
@@ -333,6 +334,7 @@ export default function PhotoMap({
         <div ref={containerRef} className="size-full" />
       ) : (
         <Link
+          prefetch={false}
           className="block size-full"
           aria-label={t(detail ? 'places.open' : 'places.map')}
           href={

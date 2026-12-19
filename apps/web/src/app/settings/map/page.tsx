@@ -1,10 +1,10 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import { useState } from 'react';
 
 import { ErrorNotice } from '@/components/feedback';
-import { useLocalMap } from '@/components/places';
 import { useSession } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { useLocalMap } from '@/hooks/use-library';
 import {
   type MapSource,
   streets,
@@ -27,7 +28,9 @@ import {
 } from '@/lib/map-source';
 import { useAppStore } from '@/lib/store';
 
-import { MapPackagesPanel } from './map-packages';
+const MapPackagesPanel = dynamic(() =>
+  import('./map-packages').then((module) => module.MapPackagesPanel),
+);
 
 const providers: { id: string; label: string; value: TileProvider }[] = [
   { id: 'streets', label: 'OpenStreetMap', value: streets },

@@ -29,7 +29,12 @@ Explore → map → area or location → photo viewer → same map.
 
 ## Phase 1 — private basemap and photo details
 
-Load MapLibre GL JS only for maps. The bundled Natural Earth 1:110m country
+Load MapLibre GL JS only for maps. Do not prefetch the full map or its
+settings from links on other pages. Load the viewer location panel only
+when coordinates are displayed, and package management only for authorized
+administrators. Explore with geotagged photos still loads its visible map
+preview; an empty map does not need the renderer.
+The bundled Natural Earth 1:110m country
 outlines via [world-atlas](https://github.com/topojson/world-atlas) provide
 an offline overview, **not** streets or city labels. Optional [local packages](#phase-45--map-packages)
 add detail. Respect the app theme

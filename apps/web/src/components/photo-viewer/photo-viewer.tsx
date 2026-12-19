@@ -51,7 +51,6 @@ import { ActionIcon, SectionSkeleton } from '../loading';
 import { PhotoPeople } from '../person-actions';
 import { PhotoAttributes } from '../photo-attributes';
 import { usePhotoDownload } from '../photo-download';
-import { PhotoLocation } from '../places';
 import { ResponsiveSidePanel } from '../responsive-side-panel';
 import { useSession } from '../session';
 import { ShortcutHelp } from '../shortcut-help';
@@ -69,6 +68,10 @@ import {
 import { PhotoViewerLoading, PreviewStatus } from './photo-viewer-loading';
 
 import styles from './photo-viewer.module.css';
+
+const PhotoLocation = lazy(() =>
+  import('../places').then(({ PhotoLocation }) => ({ default: PhotoLocation })),
+);
 
 const DeletionDialog = lazy(() =>
   import('../deletion-dialog').then(({ DeletionDialog }) => ({ default: DeletionDialog })),
@@ -1020,13 +1023,15 @@ export function PhotoViewer({
                           <div>
                             <dt className="mb-1 text-xs text-muted-foreground">{t('location')}</dt>
                             <dd>
-                              <PhotoLocation
-                                key={photo.photoId}
-                                photoId={photo.photoId}
-                                place={photo.place}
-                                lat={photo.exif.gpsLatitude}
-                                lng={photo.exif.gpsLongitude}
-                              />
+                              <Suspense fallback={<SectionSkeleton />}>
+                                <PhotoLocation
+                                  key={photo.photoId}
+                                  photoId={photo.photoId}
+                                  place={photo.place}
+                                  lat={photo.exif.gpsLatitude}
+                                  lng={photo.exif.gpsLongitude}
+                                />
+                              </Suspense>
                             </dd>
                           </div>
                         )}

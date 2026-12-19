@@ -7,9 +7,10 @@ import {
 } from '@tanstack/react-query';
 import { useTimeZone } from 'next-intl';
 
-import { api, ApiError, mergeAlbumPages, nextPageOffset, PAGE_SIZE } from '@/lib/api';
+import { api, ApiError, mergeAlbumPages, nextPageOffset, PAGE_SIZE, request } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 import {
+  localMapSourceSchema,
   tagNameSchema,
   type AlbumGroupDto,
   type AlbumListQuery,
@@ -19,6 +20,14 @@ import {
   type TagDto,
   type TagListQuery,
 } from '@day-r/dto';
+
+export function useLocalMap(enabled = true) {
+  return useQuery({
+    queryKey: ['map-source'],
+    queryFn: ({ signal }) => request('/map/source', localMapSourceSchema, { signal }),
+    enabled,
+  });
+}
 
 export function usePhotoFilterOptions(albumId: string | undefined, enabled: boolean) {
   return useQuery({

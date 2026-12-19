@@ -8,8 +8,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
-import { api, request } from '@/lib/api';
-import { localMapSourceSchema } from '@day-r/dto';
+import { api } from '@/lib/api';
 import type { MapPointsDto, MapQuery, PlaceDto } from '@day-r/dto';
 
 import { ErrorNotice } from './feedback';
@@ -43,14 +42,6 @@ export function useMapPoints(query: MapQuery = {}) {
   return useQuery({
     queryKey: ['photos', 'map', query],
     queryFn: ({ signal }) => api.mapPoints(query, signal),
-  });
-}
-
-export function useLocalMap(enabled = true) {
-  return useQuery({
-    queryKey: ['map-source'],
-    queryFn: ({ signal }) => request('/map/source', localMapSourceSchema, { signal }),
-    enabled,
   });
 }
 
@@ -95,6 +86,7 @@ function CityCollections({ points }: { points: MapPoint[] }) {
         {cities.slice(0, limit).map(({ label, cover, count }) => (
           <Link
             key={label}
+            prefetch={false}
             className="min-w-0"
             href={`/explore/map?city=${encodeURIComponent(label)}`}
           >
@@ -131,7 +123,7 @@ export function PlacesPreview() {
         </h2>
         {!!data?.points.length && (
           <Button asChild className="rounded-full" size="sm" variant="ghost">
-            <Link href="/explore/map">
+            <Link href="/explore/map" prefetch={false}>
               {t('open')}
               <ChevronRight data-icon="inline-end" />
             </Link>
@@ -167,6 +159,7 @@ export function PhotoLocation({ lat, lng, photoId, place }: Omit<MapPoint, 'rati
     <div className="flex flex-col gap-1">
       {place && (
         <Link
+          prefetch={false}
           className="wrap-anywhere hover:underline"
           href={`/explore/map?city=${encodeURIComponent(cityLabel(place))}`}
         >
