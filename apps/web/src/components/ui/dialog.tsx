@@ -232,6 +232,7 @@ function DialogContent({
   const morphCloseButton = closeButton && (
     <m.div
       layout={bottomOrigin ? 'position' : undefined}
+      layoutDependency={morphFrom === 'shell' ? true : undefined}
       className="absolute top-4 right-4 flex"
       initial="closed"
       animate="open"
@@ -332,7 +333,7 @@ function DialogContent({
                     <ToolbarAnchorContext value={null}>
                       <ShellAnchorContext value={null}>
                         <TaskAnchorContext value={null}>
-                          <MorphPanelBody toolbarPanel={morphFrom === 'toolbar'}>
+                          <MorphPanelBody anchorBody={morphFrom !== 'tasks'}>
                             {children}
                           </MorphPanelBody>
                         </TaskAnchorContext>
@@ -427,10 +428,10 @@ function ResizingMorphRoot({ children }: { children: React.ReactNode }) {
 
 function MorphPanelBody({
   children,
-  toolbarPanel,
+  anchorBody,
 }: {
   children: React.ReactNode;
-  toolbarPanel: boolean;
+  anchorBody: boolean;
 }) {
   const reducedMotion = useReducedMotion();
   // Keep projection for the morph without snapshotting unrelated gallery reflows.
@@ -438,7 +439,7 @@ function MorphPanelBody({
     <m.div
       data-slot="toolbar-panel-body"
       layout="position"
-      layoutDependency={toolbarPanel ? true : undefined}
+      layoutDependency={anchorBody ? true : undefined}
       className="-m-1 grid min-h-0 scroll-p-1 scrollbar-thin grid-cols-1 content-start gap-[inherit] overflow-y-auto overscroll-contain p-1"
       variants={{
         open: {

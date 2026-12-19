@@ -99,6 +99,13 @@ export function PhotoImage({
   const failed = visible && (!thumbnails.length || (failure?.id === id && failure.src === src));
   const [attempt, setAttempt] = useState(0);
 
+  // A new crop from layout or image recovery is not a selection change.
+  useLayoutEffect(() => {
+    if (selectionRadius !== undefined) {
+      container?.parentElement?.removeAttribute('data-selection-motion');
+    }
+  }, [container, bounds.width, bounds.height, selectionRadius, failed]);
+
   useEffect(() => {
     if (!container || large) return;
     return observeImage(container, () => setVisible(true));

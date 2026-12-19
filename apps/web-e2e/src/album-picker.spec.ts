@@ -4,6 +4,53 @@ import { touchTest } from './support/fixtures';
 import { installMotionClock, sampleSurfaceMorph } from './support/helpers';
 import { mockApi, photo, smallAvif } from './support/mock-api';
 
+test('album picker animates selection changes but not opening or resizing existing members', async ({
+  page,
+}) => {
+  await mockApi(page, 12, [2, 0.6, 1.5]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/albums/album001');
+  await page.evaluate(() => {
+    document.addEventListener('transitionrun', (event) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.matches('[data-slot="photo-picker-scroll"] [data-selectable]') &&
+        ['scale', 'clip-path'].includes(event.propertyName)
+      ) {
+        target.dataset['transitioned'] = 'true';
+      }
+    });
+  });
+  await page.getByRole('button', { name: '添加照片', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '添加照片到「Weekend」' });
+  const tile = picker.locator('[data-photo-id="p0000001"]');
+  const preview = tile.locator('[data-selectable]');
+  await expect(picker.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
+  await expect(preview).not.toHaveCSS('scale', 'none');
+  const width = (await tile.boundingBox())!.width;
+  await page.setViewportSize({ width: 720, height: 800 });
+  await expect.poll(async () => (await tile.boundingBox())!.width).not.toBeCloseTo(width, 0);
+  await expect
+    .poll(async () => (await preview.boundingBox())!.width)
+    .toBeCloseTo((await tile.boundingBox())!.width - 24, 0);
+  await expect(picker.locator('[data-transitioned]')).toHaveCount(0);
+  const toggle = tile.getByRole('button', { name: '照片 p0000001', exact: true });
+  await toggle.click();
+  await expect(preview).toHaveAttribute('data-transitioned', 'true');
+  await expect(preview).toHaveCSS('scale', 'none');
+  await preview.evaluate((el) => el.removeAttribute('data-transitioned'));
+  await toggle.click();
+  await expect(preview).toHaveAttribute('data-transitioned', 'true');
+  await expect
+    .poll(async () => (await preview.boundingBox())!.width)
+    .toBeCloseTo((await tile.boundingBox())!.width - 24, 0);
+  await preview.evaluate((el) => el.removeAttribute('data-transitioned'));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await preview.boundingBox())!.width).toBeCloseTo(width - 24, 0);
+  await expect(picker.locator('[data-transitioned]')).toHaveCount(0);
+});
+
 test('album picker previews the whole library and keeps selection changes local', async ({
   page,
 }) => {
@@ -388,6 +435,18 @@ for (const [width, theme, material, reducedMotion] of [
     await expect(shell).toHaveAttribute('data-expanded', 'true');
     await expect(shellContent).toHaveJSProperty('inert', true);
     const panelBox = (await picker.locator('[data-shell-panel]').boundingBox())!;
+    if (reducedMotion === 'no-preference') {
+      const expanding = opening.filter(
+        (frame) => frame.panelHeight > 120 && frame.panelHeight < panelBox.height - 10,
+      );
+      expect(expanding.length).toBeGreaterThan(2);
+      const settled = opening.at(-1)!;
+      for (const key of ['headingInset', 'closeInset'] as const) {
+        expect(
+          Math.max(...expanding.map((frame) => Math.abs(frame[key] - settled[key]))),
+        ).toBeLessThan(6);
+      }
+    }
     expect(Math.abs(panelBox.x + panelBox.width / 2 - width / 2)).toBeLessThanOrEqual(2);
     expect(
       Math.abs(panelBox.y + panelBox.height - shellBox.y - shellBox.height),

@@ -625,6 +625,9 @@ function PhotoGalleryContent({
             tabIndex={-1}
             className={cn(
               'empty-fill min-w-0 flex-1 px-1 [overflow-anchor:none] sm:px-0',
+              // Match the header padding and the 1px previous-page sentinel above the first row.
+              selecting &&
+                'pb-[calc(var(--shell-clearance)+0.5rem+1px-env(safe-area-inset-bottom))]',
               query.isPending && 'min-h-0 overflow-clip',
               showTimeline && '**:data-[slot=alert]:pr-20',
             )}

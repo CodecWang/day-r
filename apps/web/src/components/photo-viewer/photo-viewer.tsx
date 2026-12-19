@@ -169,8 +169,14 @@ export function PhotoViewer({
     setViewerActive(true);
     return () => setViewerActive(false);
   }, [setViewerActive]);
-  const [showDetails, setShowDetails] = useState(false);
   const detailsDesktop = useExpandedLayout();
+  const [showDetails, setShowDetails] = useState(
+    () => !trash && detailsDesktop && useAppStore.getState().showPhotoDetails,
+  );
+  const changeDetails = (open: boolean) => {
+    setShowDetails(open);
+    if (detailsDesktop) useAppStore.getState().setPreferences({ showPhotoDetails: open });
+  };
   const detailsId = useId();
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
   const [fullscreenError, setFullscreenError] = useState<Error | null>(null);
@@ -299,7 +305,7 @@ export function PhotoViewer({
   }, [present, onClose]);
   const dismiss = () => {
     if (showDetails) {
-      setShowDetails(false);
+      changeDetails(false);
       detailsTriggerRef.current?.focus({ preventScroll: true });
     } else close();
   };
@@ -758,7 +764,7 @@ export function PhotoViewer({
                         aria-pressed={showDetails}
                         aria-expanded={showDetails}
                         aria-controls={showDetails ? detailsId : undefined}
-                        onClick={() => setShowDetails((value) => !value)}
+                        onClick={() => changeDetails(!showDetails)}
                       >
                         <Info />
                       </IconButton>
@@ -917,7 +923,8 @@ export function PhotoViewer({
             <ResponsiveSidePanel
               open={showDetails && present}
               desktop={detailsDesktop}
-              onClose={() => setShowDetails(false)}
+              animateOnMount={!viewer}
+              onClose={() => changeDetails(false)}
               trigger={detailsTriggerRef}
               id={detailsId}
               title={t('details')}

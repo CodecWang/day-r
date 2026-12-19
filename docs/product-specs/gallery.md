@@ -7,6 +7,7 @@ Photos, album, tag and person details, and [search results](search.md) share the
 - **Shared-row navigation:** Jumping to a group's first row aligns its heading below the header where space permits. Keep the chosen timeline position even when adjacent groups share the same vertical position. On manual scrolling use the leftmost date of the leading shared row. Later rows in large groups and ungrouped views retain photo-level positioning.
 - **Timeline:** When the gallery scrolls or has more pages and date anchors are available, use the right-hand timeline to jump to a date. Loading earlier photos preserves the visible position. A group spanning pages has only one heading.
 - **Viewer:** Clicking a photo opens a linkable preview. Left and right arrow keys navigate. Moving the pointer near an edge reveals the corresponding arrow unless the viewer is at that end. Click anywhere in the edge zone to navigate; when zoomed or using touch, use the arrow itself. `Esc` closes details before exiting the viewer.
+- **Details preference:** At 1024px and above, remember the user's last explicit sidebar choice locally across viewer sessions and reloads. Opening details to edit tags does not opt in. Narrow viewers start with the sheet closed and do not overwrite the desktop preference. Trash previews never show details.
 - **Move to trash:** After a successful move, show the next photo in the
   current gallery order, including across page boundaries. At the end, show
   the preceding photo. Close only when there is no neighbor. Do not request
@@ -18,6 +19,10 @@ Photos, album, tag and person details, and [search results](search.md) share the
 Use [Add to album](album-picker.md#add-to-album) from the gallery or viewer to choose a destination. Inside an [album](albums.md), select one photo to set its cover or use [Add photos](album-picker.md#add-photos) to add and remove members together.
 
 ## Selection preview
+
+In selection mode only, let users scroll the last row above the Shell dock
+with the same gap as between the toolbar and the first ungrouped row.
+Entering selection mode does not scroll the gallery automatically.
 
 In selection mode, the photo and top-left control toggle selection. The bottom-right
 preview action opens the same viewer without changing the selection or URL.

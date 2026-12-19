@@ -470,6 +470,57 @@ touchTest(
   },
 );
 
+touchTest(
+  'selection lets users scroll past the dock without automatically scrolling',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 640 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { arrangement: 'grid', photoSize: 220 }, version: 0 }),
+      );
+    });
+    await mockApi(page, 10);
+    await page.goto('/photos');
+    const last = page.locator('[data-photo-id="p0000009"]');
+    await expect(last).toBeVisible();
+    const topGap = await page.evaluate(() => {
+      const first = document.querySelector('[data-photo-id]')!;
+      const toolbar = document.querySelector('main header [data-slot="toolbar-surface"]')!;
+      return first.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom;
+    });
+    await page.evaluate(() => window.scrollTo(0, 150));
+    const middle = page.getByRole('button', { name: '选择 p0000005', exact: true });
+    await middle.tap();
+    expect(await page.evaluate(() => window.scrollY)).toBe(150);
+    await middle.tap();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const bottom = await page.evaluate(() => window.scrollY);
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    await expect
+      .poll(() => last.evaluate((tile) => tile.getBoundingClientRect().bottom))
+      .toBeCloseTo(640, 0);
+    const select = last.getByRole('button', { name: '选择 p0000009', exact: true });
+    await select.tap();
+    await expect(select).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => window.scrollY)).toBe(bottom);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const dock = page.locator('[data-slot="shell-surface"]');
+    const bounds = (await last.boundingBox())!;
+    expect((await dock.boundingBox())!.y - bounds.y - bounds.height).toBeCloseTo(topGap, 0);
+    await last.getByRole('button', { name: '预览照片 p0000009', exact: true }).tap();
+    const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+    await expect(viewer).toBeVisible();
+    await viewer.getByRole('button', { name: '返回', exact: true }).tap();
+    await expect(viewer).toHaveCount(0);
+    await select.tap();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
+      .toBe(height);
+  },
+);
+
 test('keeps loaded-photo selection in the toolbar and adapts upload to viewport width', async ({
   page,
 }) => {
