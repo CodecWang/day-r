@@ -266,8 +266,7 @@ for (const initialRating of [null, 4]) {
         'data-resolution',
         'lg',
       );
-      await viewer.focus();
-      await page.keyboard.press('i');
+      await expect(details).toBeVisible();
       await expect(rating).toHaveAttribute('aria-checked', String(initialRating === null));
     } finally {
       release();
