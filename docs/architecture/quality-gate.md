@@ -18,6 +18,19 @@ snapshots without installing or running the PR's application.
 
 - Count all production JS and CSS under Next's static directory, compressing
   each file separately with gzip level 9. Sizes in budgets are KiB (1024 bytes).
+- Partition JS **per build**, not by chunk name, size, dependency or route
+  allowlist. A file counts as on-demand only when Next lists it in an App
+  Router `react-loadable-manifest.json` **and** none of the measured page
+  loads requests it. Prefetch, worker requests and shared initial scripts
+  take precedence over the manifest. Everything else is core, including
+  unvisited routes without explicit dynamic-import evidence. Missing manifests
+  grant no exclusions. Invalid manifest entries fail measurement.
+- `deferredJs` records distinct zero-based indexes into the complete `js`
+  array. The comparison rejects missing/out-of-bounds/duplicate indexes,
+  builds without core JS and pages larger than core JS plus all CSS.
+  Interaction contracts run separately after classification. A module may
+  still load for different library data, viewport or user actions; this is
+  a measurement of the fixed journeys, not a claim about every session.
 - Open Photos, search results, albums, Explore and interface preferences in
   fresh Chromium contexts at 1280 × 800, DPR 1, with 30 fixture photos.
   Count unique Next JS/CSS resources requested through network idle, including
@@ -42,13 +55,21 @@ guard against many small increases and do not move automatically.
 
 | Growth (gzip KiB unless noted) | WARN | REVIEW | FAIL |
 | --- | ---: | ---: | ---: |
-| All JS | 8 | 20 | 50 |
+| Core JS | 8 | 20 | 50 |
+| Core JS chunk by rank | 30 | 60 | 120 |
+| On-demand JS, aggregate and chunk by rank | 30 | 60 | — |
+| All JS | 8 | 20 | — |
+| All JS + CSS | 8 | 20 | — |
 | All CSS | 2 | 5 | 15 |
 | Any measured page | 5 | 15 | 35 |
 | Page increase (%) | 2 | 5 | 10 |
-| JS chunk by rank | 30 | 60 | 120 |
 
-Review at 680 KiB total, 530 KiB for search, 580 KiB for preferences or
+Rank chunks independently in each JS group. On-demand growth and overall
+totals remain visible and can require owner approval, but do not by
+themselves trigger a hard failure. Moving a previously deferred chunk onto a
+measured page exposes its full size to the core and page limits.
+
+Review at 680 KiB for core JS plus **all** CSS, 530 KiB for search, 580 KiB for preferences or
 550 KiB for each other measured page. New runtime dependencies warn.
 New entries on the native package watchlist, changed WASM/ONNX/native
 artifacts and changed files at least 1 MiB require review. This watchlist is
