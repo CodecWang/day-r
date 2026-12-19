@@ -4,14 +4,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import { PAGE_SIZE } from '@/lib/api';
 import { photoScrollTarget, PHOTO_SCROLL_INSET } from '@/lib/photo-timeline';
-import type { PhotoConditions } from '@day-r/dto';
 
-import { usePhotos } from './use-library';
+import { usePhotos, type GalleryConditions } from './use-library';
 
 export function usePhotoNavigation(
   albumId: string | undefined,
   scope: string,
-  filters: PhotoConditions = {},
+  filters: GalleryConditions = {},
 ) {
   const galleryRef = useRef<HTMLDivElement>(null);
   const previousRef = useRef<HTMLDivElement>(null);

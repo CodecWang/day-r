@@ -22,6 +22,9 @@ import {
   facesPageSchema,
   faceClearPreviewSchema,
   faceSettingsSchema,
+  semanticStatusSchema,
+  semanticQuerySchema,
+  type SemanticAction,
   peoplePageSchema,
   personSchema,
   type FaceAction,
@@ -280,6 +283,11 @@ export const api = {
     request('/people/settings', faceSettingsSchema, { signal }),
   faceClearPreview: (signal: AbortSignal) =>
     request('/people/settings/clear-preview', faceClearPreviewSchema, { signal }),
+  semanticStatus: (signal?: AbortSignal) => request('/semantic', semanticStatusSchema, { signal }),
+  parseSemanticQuery: (q: string, signal: AbortSignal) =>
+    request(`/semantic/parse?${queryString({ q })}`, semanticQuerySchema, { signal }),
+  changeSemantic: (action: SemanticAction) =>
+    request('/semantic', semanticStatusSchema, json('PATCH', { action })),
   changeFaceSettings: (body: FaceAction) =>
     request('/people/settings', faceSettingsSchema, json('POST', body)),
   people: (query: PeopleQuery, signal?: AbortSignal) =>
@@ -317,7 +325,15 @@ export const api = {
       photoFilterOptionsDtoSchema,
       { signal },
     ),
-  photos: (query: PhotoListQuery, albumId?: string, signal?: AbortSignal) =>
+  photos: (
+    query:
+      | PhotoListQuery
+      | (Omit<PhotoListQuery, 'orderBy' | 'order' | 'timeline'> & {
+          mode: 'semantic' | 'hybrid';
+        }),
+    albumId?: string,
+    signal?: AbortSignal,
+  ) =>
     request(
       `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos?${queryString(query)}`,
       photoListDtoSchema,

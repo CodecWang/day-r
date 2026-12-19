@@ -300,7 +300,8 @@ function PhotoSections({
     };
   };
 
-  const grouped = groups.length > 1;
+  const grouped =
+    groups.length > 1 && !groups.some(({ title }) => title === 'metadata' || title === 'visual');
   const groupKeys = groups.map((group) => group.title).join('|');
   const sectionsRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -389,7 +390,9 @@ function PhotoSections({
           ...(group.title.length === 10 && { day: 'numeric' }),
           timeZone: 'UTC',
         })
-      : group.title;
+      : group.title === 'metadata' || group.title === 'visual'
+        ? t(`photoSearch.${group.title}`)
+        : group.title;
     const selectedCount = group.photos.reduce(
       (count, photo) => count + Number(selectedIds.has(photo.photoId)),
       0,

@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { SourceChangedError } from '@day-r/db';
 import type { MapPackages } from '@day-r/dto';
-import { StorageAccessError } from '@day-r/queue';
+import { fetchReleaseAsset, StorageAccessError } from '@day-r/queue';
 
 import { BadRequestError, NotFoundError } from '../http-errors.ts';
 import { builtInCatalog } from './map-catalog.ts';
@@ -84,18 +84,8 @@ async function discard(path: string) {
 
 async function* downloadBody(url: string, signal: AbortSignal, github: boolean) {
   const options = { signal, redirect: 'error', credentials: 'omit' } as const;
-  let response = await fetch(url, { ...options, redirect: github ? 'manual' : 'error' });
-  if (github && response.status === 302) {
-    await response.body?.cancel();
-    const target = URL.parse(response.headers.get('location') ?? '');
-    if (
-      target?.origin !== 'https://release-assets.githubusercontent.com' ||
-      target.username ||
-      target.password
-    )
-      throw new BadRequestError('Unexpected release download host');
-    response = await fetch(target, options);
-  }
+  const response = github ? await fetchReleaseAsset(url, signal) : await fetch(url, options);
+  if (!response) throw new BadRequestError('Unexpected release download host');
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     throw new BadRequestError(`Map download failed (HTTP ${response.status})`);

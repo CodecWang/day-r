@@ -1,0 +1,17 @@
+DayR offline semantic search model • Chinese-CLIP RN50 • revision 1
+
+Model assets only. This is not a DayR application update.
+Install image.onnx, text.onnx and vocab.txt together in
+APP_DATA_ROOT/models/chinese-clip-rn50/ or use Download and enable
+in a DayR version supporting this model. No user photos are included.
+
+Chinese-CLIP RN50 by OFA-Sys (Apache-2.0):
+https://huggingface.co/OFA-Sys/chinese-clip-rn50/tree/717ba215769231e53b9b7c6b9d329b9cc5944418
+DayR converted the checkpoint to separate FP32 image and text ONNX
+encoders (opset 17, fixed batch 1, 224x224 RGB / 52 tokens). The BERT
+Chinese vocabulary is unchanged (Apache-2.0):
+https://huggingface.co/google-bert/bert-base-chinese
+
+Export using Chinese-CLIP 1.6.0 by OFA-Sys:
+https://github.com/OFA-Sys/Chinese-CLIP
+See the attached LICENSE-2.0.txt and MIT-LICENSE.txt for terms and credits.

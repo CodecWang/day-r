@@ -6,6 +6,7 @@ export const taskLabels = {
   upload: 'upload',
   'metadata-refresh': 'metadataRefresh',
   'face-recognition': 'faceRecognitionTask',
+  'semantic-index': 'semanticIndexTask',
 } as const satisfies Record<TaskDto['type'], string>;
 
 export const taskHints = {
@@ -14,6 +15,7 @@ export const taskHints = {
   upload: 'uploadTaskHint',
   'metadata-refresh': 'metadataRefreshTaskHint',
   'face-recognition': 'faceRecognitionTaskHint',
+  'semantic-index': 'semanticIndexTaskHint',
 } as const satisfies Record<TaskDto['type'], string>;
 
 export function isTaskActive(task: Pick<TaskDto, 'status'>) {
@@ -30,7 +32,8 @@ export function taskPercentage(
   if (task.status === 'completed') return 100;
   if (task.status === 'pending' || task.total === 0 || task.phase === 'discovering') return null;
   const limit =
-    task.status === 'running' && (task.phase === 'indexing' || task.phase === 'reconciling')
+    task.status === 'running' &&
+    ['indexing', 'reconciling', 'downloading'].includes(task.phase ?? '')
       ? 99
       : 100;
   return Math.min(limit, Math.floor((task.processed / task.total) * 100));

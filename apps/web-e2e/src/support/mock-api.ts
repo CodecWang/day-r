@@ -89,6 +89,7 @@ export async function mockApi(
   };
   let nextId = sourcePaths.length + 1;
   let contentSources = { sources: sourcePaths.map((path, index) => savedSource(path, index + 1)) };
+  let semantic = { enabled: false, paused: false, installed: false, records: 0 };
   let recognition = {
     enabled: false,
     model: 'standard',
@@ -151,6 +152,45 @@ export async function mockApi(
     if (path === '/map/source') return respond(null);
     if (path === '/people/settings/clear-preview') {
       return respond({ faces: 4, people: 2 });
+    }
+    if (path === '/semantic/parse') {
+      const q = url.searchParams.get('q');
+      if (q?.startsWith('去年在合肥'))
+        return respond({
+          ...(q.includes('狗狗') && { q: '狗狗' }),
+          place: '合肥',
+          timelineFrom: '2025-01-01',
+          timelineTo: '2025-12-31',
+        });
+      return respond({ q });
+    }
+    if (path === '/semantic') {
+      if (method === 'PATCH') {
+        const { action } = request.postDataJSON();
+        semantic = {
+          enabled: !['disable', 'reset'].includes(action),
+          paused: action === 'pause',
+          installed: true,
+          records: action === 'reset' ? 0 : photos.length,
+        };
+        if (action === 'download')
+          return respond({
+            enabled: false,
+            paused: false,
+            downloadBytes: 153000000,
+            total: photos.length,
+            indexed: 0,
+            failed: 0,
+            error: null,
+          });
+      }
+      return respond({
+        ...semantic,
+        total: photos.length,
+        indexed: semantic.records,
+        failed: 0,
+        error: null,
+      });
     }
     if (path === '/people/settings') {
       if (method === 'POST') {
@@ -525,6 +565,9 @@ export async function mockApi(
         for (const item of photos) membership.add(item.photoId);
         generated = true;
       }
+      const hybrid = url.searchParams.get('mode') === 'hybrid' && url.searchParams.has('q');
+      const ranked =
+        (hybrid || url.searchParams.get('mode') === 'semantic') && url.searchParams.has('q');
       const filtered = (
         path.startsWith('/albums/') && !picker
           ? photos.filter((item) => membership.has(item.photoId))
@@ -541,7 +584,8 @@ export async function mockApi(
         const attrs = getAttributes(item.photoId);
         const q = url.searchParams.get('q')?.toLowerCase();
         return (
-          (!q ||
+          (ranked ||
+            !q ||
             `img_${Number(item.photoId.slice(1))}.jpg`.includes(q) ||
             tags.some(
               (tag) => attrs.tagIds.includes(tag.tagId) && tag.name.toLowerCase().includes(q),
@@ -569,8 +613,17 @@ export async function mockApi(
           (!models.length || models.includes(canon ? 'EOS' : 'Z 6'))
         );
       });
+      if (hybrid && !semantic.enabled)
+        return respond({
+          groups: [],
+          total: 0,
+          skip,
+          take,
+          visualUnavailable: true,
+        });
+      if (ranked) filtered.reverse();
       const items = filtered.slice(skip, skip + take);
-      const timeline = url.searchParams.get('timeline');
+      const timeline = ranked ? 'none' : url.searchParams.get('timeline');
       return respond({
         total: filtered.length,
         skip,
@@ -583,8 +636,9 @@ export async function mockApi(
         groups: items.length
           ? [
               {
-                title:
-                  timeline === 'none'
+                title: hybrid
+                  ? 'visual'
+                  : timeline === 'none'
                     ? ''
                     : timeline === 'day'
                       ? '2026-01-02'

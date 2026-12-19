@@ -287,12 +287,19 @@ test('task center discovers server history, expands details and recovers paginat
   await page.goto('/settings/tasks');
   const cards = page.locator('[data-task-type]');
   const maintenance = page.getByRole('button', { name: '维护工具' });
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveCount(6);
   await maintenance.click();
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveCount(6);
   expect(
     await cards.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-task-type'))),
-  ).toEqual(['scan', 'upload', 'metadata-refresh', 'preview', 'face-recognition']);
+  ).toEqual([
+    'scan',
+    'upload',
+    'metadata-refresh',
+    'preview',
+    'face-recognition',
+    'semantic-index',
+  ]);
   await maintenance.click();
   await expect(page.locator('[data-task-type="metadata-refresh"]')).toBeVisible();
   await expect(page.locator('[data-slot="task-bar"]')).toHaveCount(0);
@@ -475,6 +482,33 @@ test('face recognition appears in the task bar and retains its task center histo
   await expect(card.getByRole('link', { name: /识别人脸 · face0001 · 已完成/ })).toBeVisible();
 });
 
+test('semantic model download shows phase progress instead of file counts', async ({ page }) => {
+  await mockApi(page);
+  const task = {
+    taskId: 'sem00001',
+    type: 'semantic-index',
+    phase: 'downloading',
+    status: 'running',
+    total: 1000000,
+    processed: 400000,
+    success: 0,
+    failed: 0,
+    skipped: 0,
+    createdAt: date,
+    updatedAt: date,
+  };
+  await page.route('**/api/v1/photos/tasks/activity**', (route) =>
+    route.fulfill({ json: { tasks: [task], finished: [], completionCursor: date } }),
+  );
+  await page.goto('/settings/tasks');
+  const card = page.locator('[data-task-type="semantic-index"]');
+  await expect(card.getByText('模型下载')).toBeVisible();
+  await expect(card.getByText('40%')).toBeVisible();
+  await page.locator('[data-slot="task-bar"] button').first().click();
+  const link = page.getByRole('dialog').getByRole('link', { name: /建立语义索引.*sem00001/ });
+  await expect(link).toContainText('正在安装模型 · 40%');
+});
+
 test('scan results distinguish file outcomes from processing progress', async ({ page }) => {
   await mockApi(page);
   const scan = page.locator('[data-task-type="scan"]');
@@ -581,11 +615,12 @@ test('task summaries prefer active work and retain the latest completed result w
   );
 });
 
-test('task bar counts only the warning when three other tasks succeeded', async ({ page }) => {
+test('task bar counts only the semantic warning when three scans succeeded', async ({ page }) => {
   await mockApi(page);
   const taskNotifications = Array.from({ length: 4 }, (_, index) => ({
     taskId: `scan000${index}`,
-    type: 'scan',
+    type: index === 0 ? 'semantic-index' : 'scan',
+    ...(index === 0 && { errorCode: 'semanticPreview', errorItem: 'photo001' }),
     status: index === 0 ? 'partial' : 'completed',
     total: 2,
     processed: 2,
@@ -595,10 +630,10 @@ test('task bar counts only the warning when three other tasks succeeded', async 
     createdAt: date,
     updatedAt: date,
   }));
-  let firstPoll = true;
   await page.route('**/api/v1/photos/tasks/activity**', (route) => {
-    const finished = firstPoll ? [] : taskNotifications;
-    firstPoll = false;
+    const finished = new URL(route.request().url()).searchParams.has('since')
+      ? taskNotifications
+      : [];
     return route.fulfill({ json: { tasks: [], finished, completionCursor: date } });
   });
   await page.goto('/photos');
@@ -618,6 +653,7 @@ test('task bar counts only the warning when three other tasks succeeded', async 
   await expect(select).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('j');
   await expect(page.getByRole('dialog').getByRole('link', { name: /scan000/ })).toHaveCount(4);
+  await expect(page.getByRole('dialog').getByRole('link', { name: /建立语义索引/ })).toBeVisible();
 });
 
 test('task results retain simultaneous failures and fast completions until viewed, without replaying history', async ({

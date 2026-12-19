@@ -42,6 +42,18 @@ test('AI models: compact tabs and model switching fit long labels', async ({ pag
   expect(await overflow()).toBe(0);
   await panel.getByRole('button', { name: 'Download and switch model' }).click();
   await expect(panel.getByText(/Active model: SFace INT8/)).toBeVisible();
+  await semantic.click();
+  const content = page.getByRole('tabpanel', { name: 'Semantic understanding' });
+  await content.getByRole('button', { name: 'Offline setup' }).click();
+  await expect(dialog.getByRole('link')).toHaveCount(3);
+  await expect(dialog.getByRole('link', { name: /image\.onnx/ })).toHaveAttribute(
+    'href',
+    /model-rn50-v1\/image.onnx$/,
+  );
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  expect(await content.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
 test('AI models: missing installed files offer explicit download or offline repair', async ({
@@ -293,7 +305,7 @@ test('people: offline activation, person details, suggestion links, viewer names
   const semantic = models.getByRole('tab', { name: '语义理解' });
   await semantic.click();
   await expect(recognition).toBeHidden();
-  await expect(models.getByRole('tabpanel', { name: '语义理解' })).toBeEmpty();
+  await expect(models.getByRole('button', { name: '离线安装' })).toBeVisible();
   await semantic.press('ArrowLeft');
   await expect(light).toBeChecked();
   await manual.click();

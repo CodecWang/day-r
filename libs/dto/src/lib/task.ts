@@ -7,6 +7,7 @@ export const taskTypeSchema = z.enum([
   'upload',
   'preview',
   'face-recognition',
+  'semantic-index',
   'metadata-refresh',
 ]);
 
@@ -26,6 +27,10 @@ const taskErrorSchema = z.enum([
   'animationLimit',
   'faces',
   'faceEngine',
+  'semanticDownload',
+  'semanticModel',
+  'semanticIndex',
+  'semanticPreview',
   'pathLength',
   'uploadConflict',
   'database',

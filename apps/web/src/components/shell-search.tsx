@@ -1,5 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, History, Images, ListFilter, Search, Tag, UserRound, X } from 'lucide-react';
+import {
+  ChevronDown,
+  History,
+  Images,
+  ListFilter,
+  Search,
+  ScanSearch,
+  Tag,
+  UserRound,
+  X,
+} from 'lucide-react';
 import { useIsPresent, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
@@ -15,11 +25,17 @@ import {
   type RefObject,
 } from 'react';
 
+import { useSemanticStatus } from '@/hooks/use-semantic';
 import { api } from '@/lib/api';
-import { SearchFilterContext } from '@/lib/photo-search';
+import {
+  looksLikeFilename,
+  SearchFilterContext,
+  type SearchQuery,
+  type SearchSubmission,
+} from '@/lib/photo-search';
 import { SEARCH_SHORTCUT } from '@/lib/shortcuts';
 import { photoSearchKey, useAppStore, type SearchCollection } from '@/lib/store';
-import { PHOTO_SEARCH_MAX_LENGTH, photoSearchTermSchema, type PhotoSearchQuery } from '@day-r/dto';
+import { PHOTO_SEARCH_MAX_LENGTH, photoSearchTermSchema } from '@day-r/dto';
 
 import { FaceAvatar } from './face-avatar';
 import { ErrorNotice } from './feedback';
@@ -44,11 +60,11 @@ export function ShellSearch({
 }: {
   ref?: Ref<HTMLFormElement>;
   inputRef: RefObject<HTMLInputElement | null>;
-  committed: PhotoSearchQuery;
+  committed: SearchQuery;
   iconId: string;
   focusOnOpen: boolean;
   filterOpen: boolean;
-  onSubmit: (query: PhotoSearchQuery) => void;
+  onSubmit: (query: SearchSubmission) => void;
   onCollection: (href: string) => void;
   onFilter: () => void;
   onClose: () => void;
@@ -64,11 +80,18 @@ export function ShellSearch({
   const panelId = useId();
   const [suggestionsOpen, setSuggestionsOpen] = useState(focusOnOpen);
   const [draft, setDraft] = useState(committed.q ?? '');
+  const [parsing, setParsing] = useState(false);
+  const [parseError, setParseError] = useState<Error | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
   const [previous, setPrevious] = useState(committed);
-  if (previous.q !== committed.q) {
+  if (previous.q !== committed.q || previous.place !== committed.place) {
     setPrevious(committed);
-    setDraft(committed.q ?? '');
+    if (previous.q !== committed.q) setDraft(committed.q ?? '');
+    setParsing(false);
+    setParseError(null);
   }
+  const status = useSemanticStatus();
+  const enabled = status.data?.enabled;
   const parsed = photoSearchTermSchema.safeParse(draft);
   const term = parsed.success ? parsed.data : '';
   const [debounced, setDebounced] = useState('');
@@ -77,6 +100,7 @@ export function ShellSearch({
   const forget = useAppStore((state) => state.forgetPhotoSearch);
   const remember = useAppStore((state) => state.rememberPhotoSearch);
   const panelOpen = suggestionsOpen;
+  const filename = looksLikeFilename(term);
   const matching = Boolean(term && debounced === term);
   const suggestions = useQuery({
     queryKey: ['photos', 'search-suggestions', debounced],
@@ -104,12 +128,52 @@ export function ShellSearch({
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [present, onDismiss, inputRef]);
 
-  const finish = (search: PhotoSearchQuery) => {
+  useEffect(() => () => requestRef.current?.abort(), [present, committed.q, committed.place]);
+  const cancelParse = () => {
+    requestRef.current?.abort();
+    setParsing(false);
+    setParseError(null);
+  };
+
+  const finish = (search: SearchSubmission) => {
+    cancelParse();
     setDraft(search.q ?? '');
     setSuggestionsOpen(false);
     inputRef.current?.blur();
-    if (search.q) remember(search.q);
+    if (search.q && !search.mode) remember(search.q);
     onSubmit(search);
+  };
+  const submit = async (text: string) => {
+    if (looksLikeFilename(text) || (!enabled && !status.isPending)) {
+      finish({ q: text });
+      return;
+    }
+    requestRef.current?.abort();
+    const request = new AbortController();
+    requestRef.current = request;
+    setParsing(true);
+    setParseError(null);
+    try {
+      if (status.isPending) {
+        const current = await status.refetch();
+        if (request.signal.aborted) return;
+        if (!current.data?.enabled) {
+          finish({ q: text });
+          return;
+        }
+      }
+      const parsedQuery = await api.parseSemanticQuery(text, request.signal);
+      if (!request.signal.aborted) {
+        finish({ ...parsedQuery, mode: 'hybrid', place: parsedQuery.place ?? committed.place });
+      }
+    } catch (error) {
+      if (!request.signal.aborted) {
+        setParseError(error instanceof Error ? error : new Error());
+        setSuggestionsOpen(true);
+      }
+    } finally {
+      if (!request.signal.aborted) setParsing(false);
+    }
   };
   const collections = {
     person: { path: '/people', icon: UserRound, label: common('people.title') },
@@ -117,6 +181,7 @@ export function ShellSearch({
     album: { path: '/albums', icon: Images, label: common('albums') },
   };
   const openCollection = (item: SearchCollection) => {
+    cancelParse();
     remember(item);
     onCollection(`${collections[item.kind].path}/${item.id}`);
   };
@@ -124,6 +189,7 @@ export function ShellSearch({
     if (composingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
       return;
     if (event.key === 'Escape' && !event.repeat) {
+      cancelParse();
       event.preventDefault();
       event.stopPropagation();
       if (panelOpen) {
@@ -167,7 +233,9 @@ export function ShellSearch({
       onKeyDown={onKeyDown}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!composingRef.current && (term || !draft.trim())) finish(term ? { q: term } : {});
+        if (composingRef.current || parsing) return;
+        if (term) void submit(term);
+        else if (!draft.trim()) finish({});
       }}
     >
       <search aria-label={t('title')} className="flex flex-col-reverse">
@@ -178,13 +246,14 @@ export function ShellSearch({
               aria-keyshortcuts={shortcutsEnabled ? SEARCH_SHORTCUT : undefined}
               aria-label={t('title')}
               aria-controls={panelOpen ? panelId : undefined}
-              placeholder={t('placeholder')}
+              placeholder={t(enabled ? 'combinedPlaceholder' : 'placeholder')}
               enterKeyHint="search"
               autoComplete="off"
               maxLength={PHOTO_SEARCH_MAX_LENGTH}
               value={draft}
               onFocus={() => setSuggestionsOpen(true)}
               onChange={(event) => {
+                cancelParse();
                 setDraft(event.target.value);
                 setSuggestionsOpen(true);
               }}
@@ -225,6 +294,7 @@ export function ShellSearch({
                   type="button"
                   label={t('clearText')}
                   onClick={() => {
+                    cancelParse();
                     setDraft('');
                     inputRef.current?.focus();
                     setSuggestionsOpen(true);
@@ -263,7 +333,7 @@ export function ShellSearch({
             }}
             ref={panelRef}
             id={panelId}
-            aria-busy={!!term && (!matching || suggestions.isFetching)}
+            aria-busy={parsing || (!!term && (!matching || suggestions.isFetching))}
             data-slot="photo-search-suggestions"
             onMouseDown={(event) => {
               // WebKit blurs the input before clicking a suggestion, unmounting the panel.
@@ -273,6 +343,8 @@ export function ShellSearch({
             }}
             className="flex max-h-[min(22rem,calc(var(--shell-viewport-height,100dvh)-6rem))] flex-col overflow-y-auto overscroll-contain p-1.5"
           >
+            <ErrorNotice error={status.error} retry={status.refetch} busy={status.isFetching} />
+            <ErrorNotice error={parseError} retry={() => void submit(term)} />
             {term ? (
               <>
                 <Button
@@ -282,13 +354,39 @@ export function ShellSearch({
                   className="justify-start rounded-full"
                 >
                   <Search data-icon="inline-start" />
-                  <span className="min-w-0 truncate">{t('searchFor', { term })}</span>
-                  {matching && suggestions.isLoading && (
+                  <span className="min-w-0 truncate">
+                    {t(enabled && !filename ? 'combinedSearchFor' : 'searchFor', { term })}
+                  </span>
+                  {(parsing || (matching && suggestions.isLoading)) && (
                     <span aria-hidden className="ms-auto">
                       <InlineLoading key={debounced} compact />
                     </span>
                   )}
                 </Button>
+                {enabled && !filename && (
+                  <Button
+                    type="button"
+                    data-search-option
+                    variant="ghost"
+                    className="justify-start rounded-full"
+                    onClick={() => finish({ q: term })}
+                  >
+                    <Tag data-icon="inline-start" />
+                    <span className="min-w-0 truncate">{t('keywordOnly', { term })}</span>
+                  </Button>
+                )}
+                {enabled && (
+                  <Button
+                    type="button"
+                    data-search-option
+                    variant="ghost"
+                    className="justify-start rounded-full"
+                    onClick={() => finish({ q: term, mode: 'semantic', place: committed.place })}
+                  >
+                    <ScanSearch data-icon="inline-start" />
+                    <span className="min-w-0 truncate">{t('semanticSearchFor', { term })}</span>
+                  </Button>
+                )}
                 {matching &&
                   suggestions.data?.people?.map(({ personId, name, cover }) => (
                     <Button
@@ -372,7 +470,7 @@ export function ShellSearch({
                         variant="ghost"
                         className="min-w-0 flex-1 justify-start rounded-full"
                         onClick={() =>
-                          typeof item === 'string' ? finish({ q: item }) : openCollection(item)
+                          typeof item === 'string' ? void submit(item) : openCollection(item)
                         }
                       >
                         <Icon data-icon="inline-start" />
@@ -400,7 +498,9 @@ export function ShellSearch({
                 })}
               </>
             ) : (
-              <p className="px-3 py-4 text-sm text-muted-foreground">{t('hint')}</p>
+              <p className="px-3 py-4 text-sm text-muted-foreground">
+                {t(enabled ? 'semanticHint' : 'hint')}
+              </p>
             )}
           </m.div>
         )}

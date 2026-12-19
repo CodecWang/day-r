@@ -139,6 +139,43 @@ export const photoSearchQuerySchema = z.strictObject({
   q: photoSearchTermSchema.optional(),
 });
 export const photoSuggestionsQuerySchema = z.strictObject({ q: photoSearchTermSchema });
+export const semanticQuerySchema = z.strictObject({
+  q: z.string().min(1).max(PHOTO_SEARCH_MAX_LENGTH).optional(),
+  place: z.string().min(1).max(PHOTO_SEARCH_MAX_LENGTH).optional(),
+  timelineFrom: filterFields.shape.timelineFrom,
+  timelineTo: filterFields.shape.timelineTo,
+  personIds: z.array(idSchema).min(1).max(100).optional(),
+  rating: z
+    .array(z.enum(['1', '2', '3', '4', '5']))
+    .length(1)
+    .optional(),
+  ratingComparison: z.enum(['gte', 'eq', 'lte']).optional(),
+});
+export type SemanticQuery = z.infer<typeof semanticQuerySchema>;
+export const SEMANTIC_MODEL_BYTES = 308418015;
+export const semanticActionSchema = z.enum([
+  'download',
+  'enable',
+  'disable',
+  'pause',
+  'resume',
+  'retry',
+  'reset',
+]);
+export const semanticSettingsSchema = z.strictObject({ action: semanticActionSchema });
+export const semanticStatusSchema = z.strictObject({
+  installed: z.boolean().optional(),
+  records: z.int().nonnegative().optional(),
+  downloadBytes: z.int().min(0).max(SEMANTIC_MODEL_BYTES).optional(),
+  enabled: z.boolean(),
+  paused: z.boolean(),
+  total: z.int().nonnegative(),
+  indexed: z.int().nonnegative(),
+  failed: z.int().nonnegative(),
+  error: z.enum(['model', 'index', 'download']).nullable(),
+});
+export type SemanticAction = z.infer<typeof semanticActionSchema>;
+export type SemanticStatus = z.infer<typeof semanticStatusSchema>;
 export const photoSuggestionsDtoSchema = z.strictObject({
   people: z.array(personSchema).max(3).optional(),
   tags: z.array(tagDtoSchema).max(3),
@@ -175,10 +212,32 @@ export const photoListQuerySchema = paginationSchema
     ...filterFields.shape,
     ...photoSearchQuerySchema.shape,
     ...photoSortFields,
+    mode: z.enum(['semantic', 'hybrid']).optional(),
+    broader: z.literal('true').optional(),
+    place: photoSearchTermSchema.optional(),
     timeline: z.enum(['none', 'year', 'month', 'day']).default('none'),
   })
   .strict()
-  .superRefine(validateFilterRanges);
+  .superRefine(validateFilterRanges)
+  .refine((query) => !query.broader || (!!query.mode && !!query.q), {
+    message: 'Broader matches require a visual description',
+  })
+  .refine(
+    (query) =>
+      query.mode
+        ? !!(
+            query.q ||
+            query.place ||
+            query.timelineFrom ||
+            query.timelineTo ||
+            query.personIds?.length ||
+            query.rating?.length
+          )
+        : !query.place,
+    {
+      message: 'Semantic search requires text or conditions; place is only valid in semantic mode',
+    },
+  );
 export const photoDeleteBodySchema = z.strictObject({ photoIds: idListSchema });
 export const photoTimelineQuerySchema = filterFields
   .extend({ ...scopeFields, ...photoSortFields, ...photoSearchQuerySchema.shape })
@@ -212,7 +271,11 @@ export const photoGroupDtoSchema = z.strictObject({
   photos: z.array(photoDtoSchema),
 });
 export const photoGroupsDtoSchema = z.array(photoGroupDtoSchema);
-export const photoListDtoSchema = paginationDtoSchema.extend({ groups: photoGroupsDtoSchema });
+export const photoListDtoSchema = paginationDtoSchema.extend({
+  groups: photoGroupsDtoSchema,
+  broaderTotal: z.int().nonnegative().optional(),
+  visualUnavailable: z.literal(true).optional(),
+});
 export const photoDetailDtoSchema = photoDtoSchema.extend({
   place: placeSchema.optional(),
   people: z.array(faceSchema).optional(),

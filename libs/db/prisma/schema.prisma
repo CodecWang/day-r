@@ -103,6 +103,7 @@ model Library {
   Sources ContentSource[]
   Tasks   QueueTask[]
   Index   FaceIndex?
+  Semantic SemanticIndex?
 }
 
 model LibraryMember {
@@ -216,12 +217,30 @@ model Photo {
   Thumbnail          Thumbnail[]
   Face               Face[]
   FaceScan           FaceScan[]
+  Embedding          PhotoEmbedding?
 
   @@unique([libraryId, hash])
   @@index([libraryId, trashedAt])
   @@index([previewRequestedAt])
   @@index([previewVersion, id])
   @@index([timelineLocal, photoId])
+}
+
+model SemanticIndex {
+  id       Int     @id
+  Library  Library @relation(fields: [id], references: [id])
+  enabled  Boolean @default(false)
+  paused   Boolean @default(false)
+  downloadBytes Int?
+  error    String? @db.VarChar(16)
+  revision Int     @default(0)
+}
+
+model PhotoEmbedding {
+  photoId String @id @db.Char(8)
+  Photo   Photo  @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
+  model   String @db.VarChar(32)
+  vector  Bytes? @db.Blob
 }
 
 model FaceIndex {

@@ -15,6 +15,7 @@ permissions and later work.
 | [Loading and progress](loading-and-progress.md) | See what is pending without losing content or control. |
 | [Notifications and error management](notifications-and-errors.md) | Understand what failed, retain work and recover in context. |
 | [Photo search](search.md) | Find photos by text, tag or person, or open a matching album. |
+| [Semantic search](semantic-search.md) | Find visual content locally and review matches before organizing. |
 | [Photo filters](filters.md) | Combine filters and understand what clearing them preserves. |
 | [Ratings and tags](ratings-and-tags.md) | Edit attributes on one or many photos without losing existing tags. |
 | [Albums](albums.md) | Organize albums by date, pin shortcuts and browse featured covers. |

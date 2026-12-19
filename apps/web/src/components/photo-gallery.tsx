@@ -10,6 +10,7 @@ import {
   SquareDashedXCorner,
   Trash2,
   Upload,
+  X,
   Star,
   Tags,
 } from 'lucide-react';
@@ -39,14 +40,15 @@ import {
   SearchFilterContext,
   galleryHistoryDepth,
   navigateBackFromCollection,
+  normalizeSearchMode,
   searchHref,
   updateGalleryHistory,
   withSearchFilters,
+  type SearchQuery,
 } from '@/lib/photo-search';
 import { SELECT_ALL_SHORTCUTS } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
-import type { PhotoSearchQuery } from '@day-r/dto';
 
 import { AddPhotosDialog } from './add-photos-dialog';
 import { AddToAlbumDialog, ConfirmDialog } from './album-dialogs';
@@ -73,7 +75,7 @@ import { DropdownMenuGroup, DropdownMenuItem } from './ui/dropdown-menu';
 import { useNotify } from './ui/sonner';
 
 const EMPTY_TAG_IDS: string[] = [];
-type GallerySearch = { draft: FilterDraft; query: PhotoSearchQuery };
+type GallerySearch = { draft: FilterDraft; query: SearchQuery };
 
 type GalleryProps = {
   albumId?: string;
@@ -164,6 +166,51 @@ function PhotoGalleryContent({
   const filterId = useId();
   const { ref: filterTriggerRef, ...filterShortcut } = useButtonShortcut('gallery', 'f');
   const conditions = { ...collection, ...filter.filters, ...search?.query };
+  const semantic = !!conditions.mode;
+  if (
+    semantic &&
+    !conditions.q &&
+    !conditions.place &&
+    !conditions.timelineFrom &&
+    !conditions.timelineTo &&
+    !conditions.personIds?.length &&
+    !conditions.rating?.length
+  ) {
+    conditions.mode = undefined;
+  }
+  const chips = [
+    ...(conditions.place
+      ? [
+          {
+            label: t('photoSearch.place', { name: conditions.place }),
+            remove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('place');
+              state.clearSelection();
+              updateGalleryHistory('photoSearchDepth', searchHref(normalizeSearchMode(next)), true);
+            },
+          },
+        ]
+      : []),
+    ...(filter.draft.timelineFrom || filter.draft.timelineTo
+      ? [
+          {
+            label: `${filter.draft.timelineFrom ?? '…'} – ${filter.draft.timelineTo ?? '…'}`,
+            remove: () =>
+              filter.change({ ...filter.draft, timelineFrom: undefined, timelineTo: undefined }),
+          },
+        ]
+      : []),
+    ...(filter.draft.rating?.length
+      ? [
+          {
+            label: `${filter.draft.ratingComparison === 'gte' ? '≥' : filter.draft.ratingComparison === 'lte' ? '≤' : '='} ${t('photoAttributes.stars', { count: Number(filter.draft.rating[0]) })}`,
+            remove: () =>
+              filter.change({ ...filter.draft, rating: [], ratingComparison: undefined }),
+          },
+        ]
+      : []),
+  ];
   const backHref = albumId
     ? '/albums'
     : collection
@@ -191,6 +238,8 @@ function PhotoGalleryContent({
     retryPrevious,
     total,
   } = usePhotoNavigation(albumId, listScope, conditions);
+  const broaderTotal = query.data?.pages[0]?.broaderTotal ?? 0;
+  const visualUnavailable = query.data?.pages.some((page) => page.visualUnavailable);
   const groups = mergePhotoPages(query.data?.pages.map((page) => page.groups) ?? []);
   const photos = groups.flatMap((group) => group.photos);
   const scope = search
@@ -203,8 +252,9 @@ function PhotoGalleryContent({
       if (current.selectionScope === scope) current.clearSelection();
     };
   }, [scope]);
-  const overflows = useGalleryOverflow(gallery, state.showPhotoTimeline);
+  const overflows = useGalleryOverflow(gallery, !semantic && state.showPhotoTimeline);
   const showTimeline =
+    !semantic &&
     state.showPhotoTimeline &&
     entries.length > 0 &&
     total !== undefined &&
@@ -430,6 +480,7 @@ function PhotoGalleryContent({
             onBackNavigate={backHref ? navigateBackFromCollection : undefined}
             backButton={search ? <SearchExitButton iconOnly /> : undefined}
             center={
+              !semantic &&
               !selecting &&
               photos.length > 0 && (
                 <div className={filterOpen && filterDesktop ? 'hidden xl:block' : undefined}>
@@ -615,12 +666,30 @@ function PhotoGalleryContent({
                   <UploadButton compact {...uploadShortcut} />
                 )}
                 <PhotoLayoutDialog disabled={!photos.length} />
-                <PhotoSortDialog disabled={!photos.length} />
+                {!semantic && <PhotoSortDialog disabled={!photos.length} />}
                 {filterButton}
                 {actions}
               </ActionToolbar>
             )}
           </PageHeader>
+          {semantic && chips.length > 0 && (
+            <div className="flex flex-wrap gap-2 px-4 pb-2">
+              {chips.map(({ label, remove }) => (
+                <Button
+                  key={label}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-label={t('photoSearch.removeCondition', { label })}
+                  className="max-w-full rounded-full"
+                  onClick={remove}
+                >
+                  <span className="truncate">{label}</span>
+                  <X data-icon="inline-end" />
+                </Button>
+              ))}
+            </div>
+          )}
           {search && !!filter.draft.personIds?.length && !filterOpen && (
             <div className="px-4 pb-2">
               <SelectedPeople
@@ -630,21 +699,52 @@ function PhotoGalleryContent({
             </div>
           )}
           {!query.isError && (search || filter.count > 0) && (!filterOpen || search) && (
-            <output
-              aria-live="polite"
-              className="block px-4 pb-2 text-sm text-muted-foreground tabular-nums"
-            >
-              {filter.errors.length ? (
-                t('photoFilters.invalidHint')
-              ) : query.isPending ? (
-                <InlineLoading compact />
-              ) : (
-                t('photoFilters.matches', { count: total ?? 0 })
-              )}
-              {search &&
-                filter.count > 0 &&
-                ` · ${t('photoFilters.active', { count: filter.count })}`}
-            </output>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2">
+              <output
+                aria-live="polite"
+                className="text-sm wrap-anywhere text-muted-foreground tabular-nums"
+              >
+                {filter.errors.length ? (
+                  t('photoFilters.invalidHint')
+                ) : query.isPending ? (
+                  <InlineLoading compact />
+                ) : (
+                  t('photoFilters.matches', { count: total ?? 0 })
+                )}
+                {visualUnavailable && ` · ${t('photoSearch.keywordFallback')}`}
+                {!visualUnavailable &&
+                  semantic &&
+                  conditions.q &&
+                  ` · ${t(conditions.broader ? 'photoSearch.possible' : conditions.mode === 'hybrid' ? 'photoSearch.hybridHint' : 'photoSearch.relevance')}`}
+                {search &&
+                  filter.count > 0 &&
+                  ` · ${t('photoFilters.active', { count: filter.count })}`}
+              </output>
+              {semantic &&
+                !visualUnavailable &&
+                conditions.q &&
+                !selecting &&
+                !query.isPending &&
+                !filter.errors.length &&
+                (conditions.broader || broaderTotal > (total ?? 0)) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => {
+                      const next = new URLSearchParams(params);
+                      if (conditions.broader) next.delete('broader');
+                      else next.set('broader', 'true');
+                      updateGalleryHistory('photoSearchDepth', searchHref(next));
+                    }}
+                  >
+                    {conditions.broader
+                      ? t('photoSearch.strongOnly')
+                      : t('photoSearch.expand', { count: broaderTotal - (total ?? 0) })}
+                  </Button>
+                )}
+            </div>
           )}
           <div
             ref={gallery}

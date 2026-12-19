@@ -6,6 +6,21 @@ import { z } from 'zod';
 
 export const TRASH_DIRECTORY = '.dayr-trash';
 
+export async function fetchReleaseAsset(url: string, signal: AbortSignal) {
+  const options = { signal, credentials: 'omit' } as const;
+  const response = await fetch(url, { ...options, redirect: 'manual' });
+  if (response.status !== 302) return response;
+  await response.body?.cancel();
+  const target = URL.parse(response.headers.get('location') ?? '');
+  if (
+    target?.origin !== 'https://release-assets.githubusercontent.com' ||
+    target.username ||
+    target.password
+  )
+    return null;
+  return fetch(target, { ...options, redirect: 'error' });
+}
+
 export function isTrashPath(path: string) {
   return path.split(/[\\/]/).some((part) => part.toLowerCase() === TRASH_DIRECTORY);
 }

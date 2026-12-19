@@ -146,6 +146,7 @@ export async function createMapData(root: string) {
       ).then((loaded) => {
         if (!loaded.length) return undefined;
         return {
+          labels: new Set(loaded.flatMap((index) => [...index.labels])),
           lookup(lat: number, lng: number) {
             let fallback: PlaceDto | undefined;
             for (const index of loaded) {
@@ -155,8 +156,8 @@ export async function createMapData(root: string) {
             }
             return fallback;
           },
-          search(term: string) {
-            const tests = loaded.map((index) => index.search(term)).filter((test) => !!test);
+          search(term: string, exact = false) {
+            const tests = loaded.map((index) => index.search(term, exact)).filter((test) => !!test);
             return tests.length
               ? (place: PlaceDto) => tests.some((test) => test(place))
               : undefined;

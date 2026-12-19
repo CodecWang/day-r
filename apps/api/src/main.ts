@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { createDaos, PrismaClient, utcDatabaseUrl } from '@day-r/db';
 import {
   createIngestionQueue,
+  createSemanticClient,
   createTaskPublisher,
   createTaskSubscriber,
   storageEnvSchema,
@@ -36,8 +37,12 @@ async function main() {
   );
   const onEventError = (error: Error) => server.log.warn(error, 'Task notifications unavailable');
   const publisher = createTaskPublisher(config.REDIS_URL, onEventError);
+  const semantic = createSemanticClient(config.REDIS_URL, (error) =>
+    server.log.error(error, 'Semantic Redis error'),
+  );
   const subscriber = createTaskSubscriber(config.REDIS_URL, onEventError);
   server.addHook('onClose', async () => {
+    semantic.close();
     try {
       await Promise.all([queue.close(), publisher.close(), subscriber.close()]);
     } finally {
@@ -56,11 +61,12 @@ async function main() {
 
   try {
     await queue.ready();
+    await semantic.ready();
     void publisher.ready().catch(onEventError);
     void subscriber.ready().catch(onEventError);
     const membership = await installAuth(server, prisma, config.storage.appDataRoot);
     await server.register(app, {
-      database: createDatabase(prisma, membership, config.storage),
+      database: createDatabase(prisma, membership, config.storage, semantic.encode),
       storage: config.storage,
       ingestion: {
         queue,

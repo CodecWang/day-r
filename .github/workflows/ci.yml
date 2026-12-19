@@ -123,6 +123,7 @@ jobs:
     env:
       TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/day_r_test_ingestion
       PEOPLE_TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/api_people_test
+      SEMANTIC_TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/semantic_test
       WORKER_PEOPLE_TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/worker_people_test
       PHOTO_ATTRIBUTES_TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/photo_attributes_test
       TEST_REDIS_URL: redis://127.0.0.1:6380
@@ -132,7 +133,7 @@ jobs:
       - run: pnpm --filter @day-r/db exec prisma generate
       - name: Initialize disposable test databases
         run: |
-          for url in "$TEST_DATABASE_URL" "$PEOPLE_TEST_DATABASE_URL" "$WORKER_PEOPLE_TEST_DATABASE_URL" "$PHOTO_ATTRIBUTES_TEST_DATABASE_URL"; do
+          for url in "$TEST_DATABASE_URL" "$PEOPLE_TEST_DATABASE_URL" "$SEMANTIC_TEST_DATABASE_URL" "$WORKER_PEOPLE_TEST_DATABASE_URL" "$PHOTO_ATTRIBUTES_TEST_DATABASE_URL"; do
             docker exec "${{ job.services.mysql.id }}" mysql -uroot -e "CREATE DATABASE ${url##*/}"
             docker exec -i "${{ job.services.mysql.id }}" mysql -uroot "${url##*/}" < libs/db/prisma/schema.sql
           done

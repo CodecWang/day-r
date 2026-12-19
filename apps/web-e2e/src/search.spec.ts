@@ -1,7 +1,159 @@
 import { expect, test } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
-import { mockApi } from './support/mock-api';
+import { mockApi, photo } from './support/mock-api';
+
+test('semantic search: enable, submit a place and description, restore relevance and disable', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  await page.goto('/settings/people');
+  await page.getByRole('tab', { name: '语义理解' }).click();
+  const install = page.waitForRequest(
+    (request) => request.method() === 'PATCH' && request.url().endsWith('/semantic'),
+  );
+  await page.getByRole('button', { name: '下载并开启' }).click();
+  expect((await install).postDataJSON()).toEqual({ action: 'download' });
+  await expect(page.getByText('正在安装模型 · 49%')).toBeVisible();
+  await page.getByRole('button', { name: '暂停索引' }).click();
+  await expect(page.getByRole('button', { name: '继续索引' })).toBeVisible();
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  const input = page.getByRole('search').getByRole('textbox');
+  await input.fill('去年在合肥拍的狗狗照片');
+  const request = page.waitForRequest(
+    (req) =>
+      new URL(req.url()).pathname === '/api/v1/photos' &&
+      new URL(req.url()).searchParams.get('mode') === 'hybrid',
+  );
+  await input.press('Enter');
+  const params = new URL((await request).url()).searchParams;
+  expect(params.get('q')).toBe('狗狗');
+  expect(params.get('place')).toBe('合肥');
+  expect(params.get('timelineFrom')).toBe('2025-01-01');
+  expect(params.get('timelineTo')).toBe('2025-12-31');
+  const results = page.getByRole('button', { name: /^照片 p/ });
+  await expect(results.first()).toHaveAccessibleName('照片 p0000003');
+  const link = page.url();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(results.first()).toHaveAccessibleName('照片 p0000003');
+  await expect(input).toHaveValue('狗狗');
+  await input.fill('去年在合肥的照片');
+  await input.press('Enter');
+  await expect(results.first()).toHaveAccessibleName('照片 p0000001');
+  expect(new URL(page.url()).searchParams.has('q')).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', { name: '移除筛选：2025-01-01 – 2025-12-31' }).click();
+  await expect(page).not.toHaveURL(/timelineFrom/);
+  await page.getByRole('button', { name: '移除筛选：地点：合肥' }).click();
+  await expect(page).toHaveURL(/\/search$/);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/settings/people');
+  await page.getByRole('tab', { name: '语义理解' }).click();
+  await page.getByRole('button', { name: '停用语义搜索' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '停用语义搜索' }).click();
+  await expect(page.getByRole('button', { name: '启用语义搜索' })).toBeVisible();
+  await page.getByRole('button', { name: '重置搜索索引' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(/3 条索引记录/)).toBeVisible();
+  const confirm = dialog.getByRole('button', { name: '重置搜索索引' });
+  await dialog.getByRole('textbox').fill('DELETE ');
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole('textbox').fill('DELETE');
+  await confirm.click();
+  await expect(dialog).not.toBeVisible();
+  await page.goto(link);
+  await expect(page.getByText(/画面搜索暂不可用/)).toBeVisible();
+});
+
+test('hybrid search: groups results, offers explicit alternatives and skips inference for filenames', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  await page.route('**/api/v1/semantic', (route) =>
+    route.fulfill({
+      json: { enabled: true, paused: false, total: 3, indexed: 3, failed: 0, error: null },
+    }),
+  );
+  const parsed: string[] = [];
+  await page.route('**/api/v1/semantic/parse?**', (route) => {
+    parsed.push(new URL(route.request().url()).searchParams.get('q') ?? '');
+    return route.fallback();
+  });
+  await page.route('**/api/v1/photos?**', (route) => {
+    if (new URL(route.request().url()).searchParams.get('mode') !== 'hybrid')
+      return route.fallback();
+    return route.fulfill({
+      json: {
+        groups: [
+          { title: 'metadata', photos: [photo(1)] },
+          { title: 'visual', photos: [photo(3)] },
+        ],
+        total: 2,
+        skip: 0,
+        take: 100,
+      },
+    });
+  });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  const input = page.getByRole('search').getByRole('textbox');
+  await input.fill('旅行');
+  await expect(page.getByRole('button', { name: '旅行 标签' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '综合搜索「旅行」' })).toBeVisible();
+  expect(parsed).toEqual([]);
+  await input.press('Enter');
+  await expect(page.getByRole('heading', { name: '关键词匹配' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '画面相关' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^照片 p/ }).first()).toHaveAccessibleName(
+    '照片 p0000001',
+  );
+  await input.click();
+  await page.getByRole('button', { name: '仅查关键词「旅行」' }).click();
+  await expect(page).toHaveURL(/\/search\?q=[^&]+$/);
+  await input.click();
+  await page.getByRole('button', { name: '仅搜画面「旅行」' }).click();
+  await expect(page).toHaveURL(/mode=semantic/);
+  await input.fill('IMG_1.jpg');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/search\?q=IMG_1.jpg$/);
+  expect(parsed).toEqual(['旅行']);
+});
+
+test('semantic search: weak candidates are opt-in, reversible and keep the same constraints', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  await page.route('**/api/v1/semantic', (route) =>
+    route.fulfill({
+      json: { enabled: true, paused: false, total: 3, indexed: 3, failed: 0, error: null },
+    }),
+  );
+  await page.route('**/api/v1/photos?**', async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('mode') !== 'semantic') return route.fallback();
+    expect(params.get('place')).toBe('合肥');
+    expect(params.get('timelineFrom')).toBe('2025-01-01');
+    expect(params.get('q')).toBe('天际线');
+    if (params.get('broader') === 'true') return route.fallback();
+    return route.fulfill({ json: { groups: [], total: 0, broaderTotal: 3, skip: 0, take: 100 } });
+  });
+  await page.goto('/search?mode=semantic&q=天际线&place=合肥&timelineFrom=2025-01-01');
+  const more = page.getByRole('button', { name: '另看 3 张可能相关的照片' });
+  const results = page.getByRole('button', { name: /^照片 p/ });
+  await expect(more).toBeVisible();
+  await expect(results).toHaveCount(0);
+  await more.click();
+  await expect(results).toHaveCount(3);
+  await expect(page).toHaveURL(/broader=true/);
+  await page.reload();
+  await expect(results).toHaveCount(3);
+  await page.getByRole('button', { name: '仅看高相关结果' }).click();
+  await expect(more).toBeVisible();
+  await expect(results).toHaveCount(0);
+});
 
 test('photo search: submits from Shell, shares filters and restores results from the URL', async ({
   page,
