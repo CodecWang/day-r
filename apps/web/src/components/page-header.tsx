@@ -20,6 +20,7 @@ const reveal = cubicBezier(0.3, 0, 0.3, 1);
 export function PageHeader({
   title,
   subtitle,
+  overlay,
   backHref,
   backClassName,
   onBackNavigate,
@@ -29,6 +30,7 @@ export function PageHeader({
 }: {
   title: string;
   subtitle?: React.ReactNode;
+  overlay?: boolean;
   backHref?: string;
   backClassName?: string;
   onBackNavigate?: React.ComponentProps<typeof Link>['onNavigate'];
@@ -42,6 +44,10 @@ export function PageHeader({
   useLayoutEffect(() => {
     const header = headerRef.current;
     if (!header) return;
+    if (overlay) {
+      header.style.setProperty('--scrim-strength', '1');
+      return;
+    }
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let previous = -1;
@@ -59,7 +65,7 @@ export function PageHeader({
       window.removeEventListener('scroll', update);
       reduced.removeEventListener('change', update);
     };
-  }, []);
+  }, [overlay]);
 
   // Snapshot the sticky root so child projection cancels document-scroll changes.
   return (
@@ -72,6 +78,7 @@ export function PageHeader({
         '@container/header sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 sm:px-4',
         styles.header,
         chrome.header,
+        overlay && 'pointer-events-none [&>div]:pointer-events-auto',
       )}
     >
       <div className="flex min-w-0 items-center gap-2">

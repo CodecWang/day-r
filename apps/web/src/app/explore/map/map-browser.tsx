@@ -1,26 +1,22 @@
 'use client';
 
-import { ChevronDown, ChevronUp, ListFilter, RotateCcw, Settings2, X } from 'lucide-react';
+import { ChevronRight, ChevronUp, RotateCcw, Settings2, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { InlineLoading } from '@/components/loading';
+import { cityLabel, MapNavigationContext } from '@/components/map-link';
 import { PageHeader } from '@/components/page-header';
-import { PhotoFilterPanel } from '@/components/photo-filter-panel';
+import { PhotoFilterPanel, usePhotoFilterControls } from '@/components/photo-filter-panel';
 import { PhotoViewer } from '@/components/photo-viewer/photo-viewer';
 import { readImageOrigin, type ImageOrigin } from '@/components/photo-viewer/photo-viewer-image';
-import {
-  cityLabel,
-  MapThumbnail,
-  PhotoMap,
-  useMapPoints,
-  type MapPoint,
-} from '@/components/places';
+import { MapThumbnail, PhotoMap, useMapPoints, type MapPoint } from '@/components/places';
+import { ActionToolbar } from '@/components/ui/action-toolbar';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import {
@@ -35,13 +31,63 @@ import { useScopedAlbums } from '@/hooks/use-library';
 import { usePhotoFilters, type FilterDraft } from '@/hooks/use-photo-filters';
 import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { queryString } from '@/lib/api';
-import { readPhotoSearch, SearchFilterContext } from '@/lib/photo-search';
+import {
+  navigateBackFromCollection,
+  readPhotoSearch,
+  SearchFilterContext,
+  updateGalleryHistory,
+} from '@/lib/photo-search';
 import { useAppStore, type MapView } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { idSchema } from '@day-r/dto';
 
 function replaceQuery(query: string) {
-  window.history.replaceState(null, '', query ? `/explore/map?${query}` : '/explore/map');
+  updateGalleryHistory('collectionDepth', query ? `/explore/map?${query}` : '/explore/map', true);
+}
+
+type MapArea = { points: MapPoint[]; cluster: boolean };
+
+function AreaButton({
+  cluster,
+  count,
+  direction,
+  className,
+  ...props
+}: React.ComponentProps<typeof Button> & {
+  cluster: boolean;
+  count: number;
+  direction: 'left' | 'right' | 'up' | 'down';
+}) {
+  const t = useTranslations('places');
+  const label = t(cluster ? 'groupLabel' : 'areaLabel');
+  const total = t('areaCount', { count });
+  const action = direction === 'left' ? 'showList' : direction === 'right' ? 'hideList' : 'panel';
+  const Chevron = direction === 'left' || direction === 'right' ? ChevronRight : ChevronUp;
+  return (
+    <Button
+      {...props}
+      type="button"
+      variant="ghost"
+      className={cn(
+        'rounded-full transition-colors duration-200 ease-out active:bg-accent motion-reduce:transition-none',
+        className,
+      )}
+      aria-label={`${t(action)}: ${label} · ${total}`}
+    >
+      <span>
+        {label}
+        <span className="text-muted-foreground tabular-nums"> · {total}</span>
+      </span>
+      <Chevron
+        data-icon="inline-end"
+        aria-hidden
+        className={cn(
+          'text-muted-foreground transition-transform duration-200 motion-reduce:transition-none',
+          (direction === 'left' || direction === 'down') && 'rotate-180',
+        )}
+      />
+    </Button>
+  );
 }
 
 export function MapBrowser() {
@@ -94,12 +140,14 @@ function FilteredMap({
 }) {
   const t = useTranslations();
   const panel = useContext(SearchFilterContext);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const id = useId();
   const desktop = useExpandedLayout();
   const filter = usePhotoFilters({ key: JSON.stringify(draft), draft });
   const albums = useScopedAlbums(undefined, 'none', !!panel?.open);
   const query = useMapPoints({ ...filter.filters, albumId });
+  const [area, setArea] = useState<MapArea>();
+  const [collapsed, setCollapsed] = useState(false);
+  const resultsId = useId();
+  const [viewRevision, setViewRevision] = useState(0);
   const points = useMemo(
     () =>
       city
@@ -122,12 +170,20 @@ function FilteredMap({
     if (window.location.search) replaceQuery('');
     else filter.reset();
   }
+  const { filterButton, filterId, filterTriggerRef, resetShortcut } = usePhotoFilterControls({
+    open: !!panel?.open,
+    count,
+    onToggle: () => (panel?.open ? panel.close() : panel?.show(false)),
+    reset,
+  });
   return (
-    <div className="flex">
-      <div className="flex h-[calc(100dvh-var(--shell-clearance))] min-w-0 flex-1 flex-col">
+    <div data-slot="map-browser" className="flex">
+      <div className="relative flex h-dvh min-w-0 flex-1 flex-col overflow-clip">
         <PageHeader
+          overlay={!!points?.length}
           title={city ?? t('places.map')}
           backHref="/explore"
+          onBackNavigate={navigateBackFromCollection}
           subtitle={
             query.data &&
             (city
@@ -135,27 +191,30 @@ function FilteredMap({
               : t('places.coverage', { count: points?.length ?? 0, total: query.data.total }))
           }
         >
-          <div className="flex items-center gap-1">
+          <ActionToolbar>
+            {desktop && !!points?.length && (
+              <AreaButton
+                cluster={!!area?.cluster}
+                count={area?.points.length ?? points.length}
+                direction={collapsed ? 'left' : 'right'}
+                className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-2"
+                aria-expanded={!collapsed}
+                aria-controls={resultsId}
+                onClick={() => setCollapsed(!collapsed)}
+              />
+            )}
             <IconButton asChild label={t('mapSettings.source')}>
               <Link href="/settings/map" prefetch={false}>
                 <Settings2 />
               </Link>
             </IconButton>
             {count > 0 && (
-              <IconButton label={t('photoFilters.resetAll')} onClick={reset}>
+              <IconButton label={t('photoFilters.resetAll')} onClick={reset} {...resetShortcut}>
                 <RotateCcw />
               </IconButton>
             )}
-            <IconButton
-              ref={triggerRef}
-              aria-expanded={!!panel?.open}
-              aria-controls={panel?.open ? id : undefined}
-              label={count ? t('photoFilters.active', { count }) : t('filter')}
-              onClick={() => (panel?.open ? panel.close() : panel?.show(false))}
-            >
-              <ListFilter />
-            </IconButton>
-          </div>
+            {filterButton}
+          </ActionToolbar>
         </PageHeader>
         {query.isPending && <InlineLoading />}
         <ErrorNotice
@@ -166,11 +225,25 @@ function FilteredMap({
         {points &&
           (points.length ? (
             <MapContent
-              key={focus}
+              key={`${focus ?? ''}:${viewRevision}`}
               focus={focus}
               points={points}
+              resultsId={resultsId}
+              desktop={desktop}
+              collapsed={collapsed}
+              area={area ?? { points, cluster: false }}
+              onAreaChange={(next) => {
+                setArea(next);
+                if (desktop && next.cluster) setCollapsed(false);
+              }}
               search={search}
-              saved={saved?.query === search ? saved : undefined}
+              saved={!viewRevision && saved?.query === search ? saved : undefined}
+              onNavigate={(next) => {
+                if (next !== search) replaceQuery(next);
+                // Refit even when the viewer targets the current city or focused photo.
+                setArea(undefined);
+                setViewRevision((revision) => revision + 1);
+              }}
             />
           ) : (
             <p className="m-auto text-sm text-muted-foreground">
@@ -179,10 +252,10 @@ function FilteredMap({
           ))}
       </div>
       <PhotoFilterPanel
-        id={id}
+        id={filterId}
         desktop={desktop}
         open={!!panel?.open}
-        trigger={triggerRef}
+        trigger={filterTriggerRef}
         onClose={() => panel?.close()}
         albumId={albumId}
         total={points?.length}
@@ -203,7 +276,7 @@ function FilteredMap({
           </Button>
         )}
         <Field className="mb-4">
-          <FieldLabel htmlFor={`${id}-album`}>{t('places.album')}</FieldLabel>
+          <FieldLabel htmlFor={`${filterId}-album`}>{t('places.album')}</FieldLabel>
           <Select
             value={albumId ?? 'all'}
             onValueChange={(value) => {
@@ -212,7 +285,7 @@ function FilteredMap({
               replaceQuery(params.toString());
             }}
           >
-            <SelectTrigger id={`${id}-album`} className="w-full">
+            <SelectTrigger id={`${filterId}-album`} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -237,23 +310,50 @@ function FilteredMap({
 
 function MapContent({
   points,
+  resultsId,
+  desktop,
+  collapsed,
+  area,
+  onAreaChange,
+  onNavigate,
   focus,
   search,
   saved,
 }: {
   points: MapPoint[];
+  resultsId: string;
+  desktop: boolean;
+  collapsed: boolean;
+  area: MapArea;
+  onAreaChange: (area: MapArea) => void;
+  onNavigate: (search: string) => void;
   focus?: string;
   search: string;
   saved?: MapView;
 }) {
   const t = useTranslations('places');
+  const previousDesktopRef = useRef(desktop);
+  const resultsRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (previousDesktopRef.current === desktop) return;
+    previousDesktopRef.current = desktop;
+    if ((desktop && collapsed) || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return;
+    const animation = resultsRef.current?.animate(
+      [
+        { opacity: 0, transform: desktop ? 'translateX(20px)' : 'translateY(20px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 250, easing: 'ease-out' },
+    );
+    return () => animation?.cancel();
+  }, [desktop, collapsed]);
   const [panel, setPanel] = useState(saved?.panel ?? 1);
   useEffect(() => {
     const { mapView, setPreferences } = useAppStore.getState();
     if (mapView?.query === search && mapView.panel !== panel)
       setPreferences({ mapView: { ...mapView, panel } });
   }, [panel, search]);
-  const [area, setArea] = useState({ points, cluster: false });
   const [limit, setLimit] = useState(60);
   const [viewer, setViewer] = useState<string | null>(null);
   const [origin, setOrigin] = useState<ImageOrigin | null>(null);
@@ -270,7 +370,7 @@ function MapContent({
   return (
     <>
       {savedOnline && (
-        <div className="flex flex-wrap items-center justify-between gap-1 px-4 pb-1 text-xs">
+        <div className="relative z-10 mx-2 flex flex-wrap items-center gap-1 self-start rounded-full bg-background/90 px-4 py-1 text-xs lg:max-w-[calc(100%-24rem)]">
           <span className="wrap-anywhere">{new URL(savedOnline.url).host}</span>
           <Button
             className="rounded-full"
@@ -282,48 +382,57 @@ function MapContent({
           </Button>
         </div>
       )}
-      <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div
-          className={cn(
-            'min-h-0 flex-1',
-            panel === 2 && 'max-lg:invisible max-lg:h-3/5 max-lg:flex-none',
-          )}
-        >
-          <PhotoMap
-            points={points}
-            focus={focus}
-            initialView={saved}
-            onMove={(center, zoom) => {
-              useAppStore
-                .getState()
-                .setPreferences({ mapView: { center, zoom, panel, query: search } });
-            }}
-            onOpen={(id) => {
-              setOrigin(null);
-              setViewer(id);
-            }}
-            onArea={(visible, cluster) => {
-              setArea({ points: visible, cluster });
-              setLimit(60);
-              if (cluster) setPanel(1);
-              listRef.current?.scrollTo(0, 0);
-            }}
-          />
-        </div>
-        <aside
-          className={cn(
-            'flex shrink-0 flex-col bg-background lg:h-full lg:w-80',
-            panel === 0 ? 'h-11' : 'h-2/5',
-            panel === 2 && 'max-lg:absolute max-lg:inset-0 max-lg:h-full',
-          )}
-        >
-          <h2 className="hidden px-3 py-2 text-sm font-medium lg:block">
-            {t(area.cluster ? 'group' : 'area', { count: ids.length })}
-          </h2>
-          <button
-            type="button"
-            className="flex h-11 shrink-0 touch-none items-center justify-center gap-2 text-sm font-medium lg:hidden"
-            aria-label={`${t('panel')}: ${t(area.cluster ? 'group' : 'area', { count: ids.length })}`}
+      <div
+        className={cn(
+          // Fill the vacated axis immediately; animate the edge behind the incoming list.
+          'absolute inset-x-0 top-0 motion-safe:duration-300 motion-safe:ease-out motion-safe:max-lg:transition-[bottom,opacity,visibility] lg:bottom-0 motion-safe:lg:transition-[right,opacity,visibility]',
+          !collapsed && 'lg:right-80',
+          panel === 0
+            ? 'max-lg:bottom-[calc(2.75rem+var(--shell-clearance))]'
+            : 'max-lg:bottom-2/5',
+          panel === 2 && 'max-lg:invisible max-lg:opacity-0',
+        )}
+      >
+        <PhotoMap
+          points={points}
+          fullWidth={desktop && collapsed}
+          focus={focus}
+          initialView={saved}
+          onMove={(center, zoom) => {
+            useAppStore
+              .getState()
+              .setPreferences({ mapView: { center, zoom, panel, query: search } });
+          }}
+          onOpen={(id) => {
+            setOrigin(null);
+            setViewer(id);
+          }}
+          onArea={(visible, cluster) => {
+            onAreaChange({ points: visible, cluster });
+            setLimit(60);
+            if (cluster && !desktop) setPanel(1);
+            listRef.current?.scrollTo(0, 0);
+          }}
+        />
+      </div>
+      <aside
+        id={resultsId}
+        ref={resultsRef}
+        inert={desktop && collapsed}
+        className={cn(
+          'relative mt-auto flex min-h-0 flex-1 flex-col overflow-clip bg-background motion-safe:duration-300 motion-safe:ease-out motion-safe:max-lg:transition-[max-height,margin-bottom] lg:absolute lg:inset-y-0 lg:right-0 lg:w-80 motion-safe:lg:transition-[translate,opacity,visibility]',
+          collapsed && 'lg:invisible lg:translate-x-full lg:opacity-0',
+          panel === 0 && 'max-lg:mb-(--shell-clearance) max-lg:max-h-11',
+          panel === 1 && 'max-lg:max-h-[40dvh]',
+          panel === 2 && 'max-lg:max-h-dvh',
+        )}
+      >
+        <h2 className="relative flex h-11 shrink-0 items-center justify-center lg:hidden">
+          <AreaButton
+            cluster={area.cluster}
+            count={ids.length}
+            direction={panel === 2 ? 'down' : 'up'}
+            className="touch-none after:absolute after:inset-0"
             onPointerDown={(event) => {
               dragRef.current = event.clientY;
               event.currentTarget.setPointerCapture(event.pointerId);
@@ -344,65 +453,70 @@ function MapContent({
             onClick={(event) => {
               if (event.detail === 0) setPanel((panel + 1) % 3);
             }}
-          >
-            {t(area.cluster ? 'group' : 'area', { count: ids.length })}
-            {panel === 2 ? <ChevronDown /> : <ChevronUp />}
-          </button>
-          <div
-            ref={listRef}
-            className={cn('min-h-0 overflow-y-auto px-2 pb-2', panel === 0 && 'max-lg:hidden')}
-          >
-            <div className="grid grid-cols-3 gap-1 sm:grid-cols-5 lg:grid-cols-3">
-              {ids.slice(0, limit).map((id) => (
-                <div
-                  key={id}
-                  data-photo={id}
-                  className={cn(
-                    'relative aspect-square overflow-hidden rounded-md bg-muted focus-within:ring-2',
-                    hidden === id && 'invisible',
-                  )}
-                >
-                  <button
-                    type="button"
-                    className="absolute inset-0 cursor-pointer"
-                    onClick={() => {
-                      setOrigin(getSource(id));
-                      setViewer(id);
-                    }}
-                  >
-                    <MapThumbnail id={id} />
-                  </button>
-                </div>
-              ))}
-            </div>
-            {limit < ids.length && (
-              <Button
-                variant="ghost"
-                className="w-full rounded-full"
-                onClick={() => setLimit(limit + 60)}
-              >
-                {t('more')}
-              </Button>
-            )}
-          </div>
-        </aside>
-      </div>
-      <AnimatePresence>
-        {viewer && (
-          <PhotoViewer
-            key="map-viewer"
-            id={viewer}
-            ids={ids}
-            photos={[]}
-            total={ids.length}
-            origin={origin?.thumbnail?.id === viewer ? origin : null}
-            getSource={getSource}
-            onDisplayChange={setHidden}
-            onNavigate={setViewer}
-            onClose={() => setViewer(null)}
           />
-        )}
-      </AnimatePresence>
+        </h2>
+        <div
+          ref={listRef}
+          className={cn(
+            // Match the gallery's 62px header and 1px previous-page sentinel.
+            'min-h-0 flex-1 scroll-pb-(--shell-clearance) overflow-y-auto overscroll-contain lg:scroll-pt-(--grid-top) lg:px-1 lg:pt-(--grid-top) lg:[--grid-top:calc(3.875rem+1px+env(safe-area-inset-top))]',
+            limit < ids.length && 'pb-[calc(var(--shell-clearance)+.5rem+1px)]',
+            'motion-safe:max-lg:transition-[visibility] motion-safe:max-lg:duration-300',
+            panel === 0 && 'max-lg:invisible',
+          )}
+        >
+          <div className="grid grid-cols-3 gap-0.5 sm:grid-cols-5 lg:grid-cols-3">
+            {ids.slice(0, limit).map((id) => (
+              <div
+                key={id}
+                data-photo={id}
+                className={cn(
+                  'relative aspect-square overflow-hidden bg-muted has-focus-visible:z-10 lg:has-focus-visible:ring-2 lg:has-focus-visible:ring-ring',
+                  hidden === id && 'invisible',
+                )}
+              >
+                <button
+                  type="button"
+                  className="absolute inset-0 cursor-pointer outline-none max-lg:focus-visible:outline-2 max-lg:focus-visible:-outline-offset-2 max-lg:focus-visible:outline-ring"
+                  onClick={() => {
+                    setOrigin(getSource(id));
+                    setViewer(id);
+                  }}
+                >
+                  <MapThumbnail id={id} />
+                </button>
+              </div>
+            ))}
+          </div>
+          {limit < ids.length && (
+            <Button
+              variant="ghost"
+              className="w-full rounded-full"
+              onClick={() => setLimit(limit + 60)}
+            >
+              {t('more')}
+            </Button>
+          )}
+        </div>
+      </aside>
+      <MapNavigationContext value={{ search, navigate: onNavigate }}>
+        <AnimatePresence>
+          {viewer && (
+            <PhotoViewer
+              key="map-viewer"
+              id={viewer}
+              ids={ids}
+              photos={[]}
+              total={ids.length}
+              origin={origin?.thumbnail?.id === viewer ? origin : null}
+              getSource={getSource}
+              onDisplayChange={setHidden}
+              onNavigate={setViewer}
+              onClose={() => setViewer(null)}
+            />
+          )}
+        </AnimatePresence>
+      </MapNavigationContext>
     </>
   );
 }

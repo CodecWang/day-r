@@ -1,8 +1,8 @@
 'use client';
 
-import { ChevronDown, RotateCcw } from 'lucide-react';
+import { ChevronDown, ListFilter, RotateCcw } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useMemo, useState, type RefObject } from 'react';
+import { useId, useMemo, useState, type RefObject } from 'react';
 
 import { usePhotoFilterOptions } from '@/hooks/use-library';
 import {
@@ -11,9 +11,11 @@ import {
   modelsForCameraMakes,
   type usePhotoFilters,
 } from '@/hooks/use-photo-filters';
+import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { formatExposureTime } from '@/lib/exposure';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
+import { PHOTO_SEARCH_MAX_LENGTH } from '@day-r/dto';
 
 import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
@@ -256,7 +258,10 @@ function FilterFields({
         const changed = isPhotoFilterGroupActive(state.draft, group);
         const groupLabel = t(`photoFilters.groups.${group.name}`);
         return (
-          <Collapsible key={group.name} defaultOpen={group.name === 'attributes'}>
+          <Collapsible
+            key={group.name}
+            defaultOpen={changed || (!state.count && group.name === 'attributes')}
+          >
             <div className="flex items-center gap-1">
               <CollapsibleTrigger asChild>
                 <Button
@@ -320,12 +325,33 @@ function FilterFields({
                           {field.type !== 'range' && (
                             <FieldLabel
                               id={`${firstId}-label`}
-                              htmlFor={field.type === 'date' ? firstId : undefined}
+                              htmlFor={
+                                field.type === 'date' || field.type === 'search'
+                                  ? firstId
+                                  : undefined
+                              }
                             >
                               {label}
                             </FieldLabel>
                           )}
-                          {field.type === 'range' ? (
+                          {field.type === 'search' ? (
+                            <>
+                              <Input
+                                id={firstId}
+                                type="search"
+                                placeholder={t('photoFilters.regionPlaceholder')}
+                                maxLength={PHOTO_SEARCH_MAX_LENGTH}
+                                value={state.draft.region ?? ''}
+                                onChange={(event) =>
+                                  state.change({
+                                    ...state.draft,
+                                    region: event.target.value.trimStart(),
+                                  })
+                                }
+                              />
+                              <FieldDescription>{t('photoFilters.regionHint')}</FieldDescription>
+                            </>
+                          ) : field.type === 'range' ? (
                             <ExposureRange
                               field={field}
                               state={state}
@@ -440,6 +466,52 @@ function FilterFields({
       })}
     </div>
   );
+}
+
+export function usePhotoFilterControls({
+  open,
+  count,
+  onToggle,
+  reset,
+}: {
+  open: boolean;
+  count: number;
+  onToggle: () => void;
+  reset: () => void;
+}) {
+  const t = useTranslations();
+  const filterId = useId();
+  const { ref: filterTriggerRef, ...shortcut } = useButtonShortcut('gallery', 'f');
+  const resetShortcut = useShortcut(
+    'gallery',
+    'r',
+    () => {
+      reset();
+      return true;
+    },
+    () => count > 0,
+  );
+  const filterButton = (
+    <IconButton
+      ref={filterTriggerRef}
+      {...shortcut}
+      label={count ? t('photoFilters.active', { count }) : t('filter')}
+      variant={open ? 'secondary' : 'ghost'}
+      className={cn(count > 0 && 'w-auto gap-2 px-3')}
+      aria-pressed={open}
+      aria-expanded={open}
+      aria-controls={open ? filterId : undefined}
+      onClick={onToggle}
+    >
+      <ListFilter />
+      {count > 0 && (
+        <span className="text-xs tabular-nums" aria-hidden="true">
+          {count}
+        </span>
+      )}
+    </IconButton>
+  );
+  return { filterButton, filterId, filterTriggerRef, resetShortcut };
 }
 
 export function PhotoFilterPanel({

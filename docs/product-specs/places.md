@@ -21,7 +21,8 @@ Explore → map → area or location → photo viewer → same map.
   and the caller's nullable `rating`. Apply the same library, source and trash
   rules as Photos. Sort by timeline descending then photo ID ascending.
   Reject missing pairs, coordinates outside ±90/±180 and the suspect pair
-  `(0, 0)` for mapping. A single zero is valid. Show coverage on Explore.
+  `(0, 0)` for mapping. A single zero is valid. Show coverage on the full
+  map, not below the Explore preview.
 - One compact response supports coverage, bounds and area filtering without
   fetching every photo detail or calling the API on every pan. Phase 2 keeps
   the point index in browser memory. Measure transfer, memory and time to
@@ -41,7 +42,8 @@ add detail. Respect the app theme
 and the viewer's local dark theme. If WebGL fails, show an error and keep
 the coordinates and photo list available.
 
-Details retain selectable coordinates and a copy action with failure feedback.
+Details show selectable decimal degrees to four places with N/S and E/W.
+Copy the original signed pair at full precision and show it if copying fails.
 Only mappable photos link from a non-interactive preview to
 `/explore/map?focus=<photoId>`. Resolve the ID against visible points; no
 coordinates in URLs. An unavailable ID falls back to the library extent.
@@ -92,9 +94,17 @@ Online tiles do not enable online geocoding.
 - On completed map movement, replace the list with photos in the viewport.
   Use 60-item increments and lazy thumbnails. Clicking a single marker or
   list item opens the shared viewer. Previous/next stay within that list.
-  Closing returns without leaving the map.
+  Closing returns without leaving the map. Opening the location preview
+  from this viewer closes it and recenters on the photo. Selecting the
+  administrative name fits that city, even when the same target is already
+  in the URL. Both actions retain the other filters and replace the current
+  map entry rather than adding a second one to the navigation history.
 - At 1024 px and up use a 320 px side list. Below that, a bottom list
   supports collapsed, partial and full height by drag or button activation.
+  The wide toolbar count toggles between the side list and a full-width map.
+  Selecting a cluster that cannot split reveals the list. Preserve the map
+  center and zoom when switching layouts. The compact list handle retains
+  its count and its own three height settings.
   Keep the Shell and map controls accessible. Distinguish empty results,
   pending data and failures with retry.
 
@@ -107,9 +117,14 @@ the returned GPS points respect these conditions. The city collection further
 restricts points in the browser. The filter panel counts mappable results,
 not photos without GPS. Reset clears the album, city and gallery conditions.
 
+Back returns to the originating collection or viewer, even after changing
+filters. Direct visits fall back to Explore.
+
 The URL holds filter conditions, including repeated tag and person IDs,
 optional `city` and `focus`. Restore the last successful view on a bare
-`/explore/map` visit. Explicit links override previous filters. Store center,
+`/explore/map` visit. The shared `region` filter narrows photos by administrative
+name on the server and can further restrict a city collection. Explicit links
+override previous filters. Store center,
 zoom and compact list height with the query in DayR's browser preferences,
 not in the URL or on the server. Sign-out and account changes clear these
 private preferences. The center may reveal a sensitive location on a shared

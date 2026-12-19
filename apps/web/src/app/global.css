@@ -140,6 +140,10 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 
+  .shell-main:has([data-slot='map-browser']) {
+    padding-bottom: 0;
+  }
+
   /* Only illustration-based empty states fill the available space across page layouts. */
   .empty-page:has([data-illustration]) {
     display: flex;

@@ -74,7 +74,10 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       <nav
         id={id}
         aria-label={t('settingsNavigation')}
-        className={cn('flex flex-col gap-6', desktop && 'overflow-y-auto overscroll-contain')}
+        className={cn(
+          'flex flex-col gap-6',
+          desktop && '-m-1 scroll-p-1 overflow-y-auto overscroll-contain p-1',
+        )}
       >
         {groups.map(({ label, items }) => (
           <section
