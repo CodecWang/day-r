@@ -129,7 +129,7 @@ export function PhotoSelectionMenu({
           }}
         >
           <DropdownMenuGroup>
-            <DropdownMenuItem disabled={download.isPending} onSelect={start}>
+            <DropdownMenuItem disabled={!photoIds.length || download.isPending} onSelect={start}>
               <Download />
               {t('downloads.action')}
             </DropdownMenuItem>

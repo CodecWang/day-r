@@ -321,6 +321,9 @@ for document scrolling with manually calculated toolbar transforms.
 - Keep fullscreen and zoom independent. Fullscreen includes the viewer's
   nested dialogs. At 1:1, center the largest decoded preview, allow panning
   without scrolling the gallery, and restore fit on photo navigation.
+  Trackpad pinch zoom is relative to fit (1–5×) and anchored at the pointer.
+  Center axes that fit and clamp panning on larger axes. Keep gesture handling
+  inside the preview and leave the details panel and dialogs alone.
 - Place the current/total photo count at the bottom center of the preview,
   following the header's exact visibility, focus/hover exceptions, and fades.
   Keep it inside the resized preview and above the bottom safe area.

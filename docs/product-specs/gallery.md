@@ -13,12 +13,17 @@ Photos, album, tag and person details, and [search results](search.md) share the
   the preceding photo. Close only when there is no neighbor. Do not request
   the removed photo again or show a missing photo alert. Failed moves leave
   the current photo open; genuine errors still surface.
-- **Fullscreen and zoom:** `F` toggles browser fullscreen without changing the fit mode. `Z` displays the largest available preview at one CSS pixel per preview pixel, not the original file. Drag or scroll to pan. Press `Z` again or navigate to another photo to restore fit. See [keyboard shortcuts](keyboard-shortcuts.md).
+- **Fullscreen and zoom:** `F` toggles browser fullscreen without changing the fit mode. Pinch on the photo with a trackpad to zoom around the pointer from fit to 5× fit. Drag or scroll with two fingers to pan. From fit, `Z` shows the largest available preview at one CSS pixel per preview pixel, not the original file. From 1:1 or any trackpad zoom, `Z` restores fit and centers the photo. Pinching back to fit or navigating to another photo also resets zoom. See [keyboard shortcuts](keyboard-shortcuts.md).
 - **Details:** Inspect filenames, storage locations, file size, original dimensions, capture metadata and visible [people](people.md). Edit [ratings and tags](ratings-and-tags.md). Each file copy has its own filename and [source-relative location](content-sources.md#storage-locations-and-names). Expand the list for more than three copies. Hover, focus or activate a location to see the full path; copying includes the filename.
 
 Use [Add to album](album-picker.md#add-to-album) from the gallery or viewer to choose a destination. Inside an [album](albums.md), select one photo to set its cover or use [Add photos](album-picker.md#add-photos) to add and remove members together.
 
 ## Selection preview
+
+Press `X` in a non-empty gallery to start with no photos selected and keep
+selection mode active until dismissed, even after deselecting the last photo.
+Actions that need photos are disabled at zero. `Ctrl+A` or `Cmd+A` selects
+loaded photos in selection mode. `Esc` exits.
 
 In selection mode only, let users scroll the last row above the Shell dock
 with the same gap as between the toolbar and the first ungrouped row.

@@ -2,9 +2,13 @@ import { createContext } from 'react';
 
 export const SEARCH_SHORTCUT = '/';
 export const DOWNLOAD_SHORTCUT = 'Shift+D';
+export const SELECT_ALL_SHORTCUTS = 'Control+A Meta+A';
 
 export function shortcutLabel(key: string) {
+  if (key === SELECT_ALL_SHORTCUTS) return 'Ctrl+A / ⌘A';
   if (key === 'Escape') return 'Esc';
+  if (key === 'Control+A') return 'Ctrl+A';
+  if (key === 'Meta+A') return '⌘A';
   return key.length === 1 ? key.toUpperCase() : key;
 }
 
@@ -34,6 +38,12 @@ export function createShortcuts() {
   function dispatch(event: KeyboardEvent, viewingPhoto: boolean) {
     const target = event.target;
     const shiftedLetter = event.shiftKey && /^[A-Z]$/.test(event.key);
+    let key = shiftedLetter ? `Shift+${event.key}` : event.key;
+    if (event.ctrlKey || event.metaKey) {
+      if (event.ctrlKey === event.metaKey || event.shiftKey || event.key.toLowerCase() !== 'a')
+        return;
+      key = event.metaKey ? 'Meta+A' : 'Control+A';
+    }
     if (
       (event.key.length !== 1 && event.key !== 'Escape') ||
       // Radix tooltips consume Escape before it reaches the gallery selection.
@@ -42,8 +52,6 @@ export function createShortcuts() {
       event.isComposing ||
       event.keyCode === 229 ||
       event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
       (event.shiftKey && event.key !== '?' && !shiftedLetter) ||
       !(target instanceof Element) ||
       (target instanceof HTMLElement && target.isContentEditable) ||
@@ -57,7 +65,6 @@ export function createShortcuts() {
     if (viewingPhoto ? !dialog?.hasAttribute('data-shortcut-viewer') : dialog) return;
 
     const scopes = viewingPhoto ? ['viewer'] : ['selection', 'gallery', 'page', 'global'];
-    const key = shiftedLetter ? `Shift+${event.key}` : event.key;
     for (const scope of scopes) {
       const handlers = bindings.get(`${scope}:${key}`);
       if (!handlers) continue;

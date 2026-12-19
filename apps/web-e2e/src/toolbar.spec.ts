@@ -31,6 +31,43 @@ test('navigation shortcuts and album creation respect typing and dialogs', async
   }
 });
 
+test('X starts empty selection and Ctrl or Cmd+A selects only loaded photos', async ({ page }) => {
+  await mockApi(page, 5);
+  await page.goto('/photos');
+  const first = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  await first.focus();
+  await page.keyboard.press('x');
+  const empty = page.getByText('已选择：0', { exact: true });
+  await expect(empty).toBeVisible();
+  await expect(page.getByRole('button', { name: '加入相册', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '移入回收站', exact: true })).toBeDisabled();
+  for (const key of ['a', 'd', 't']) await page.keyboard.press(key);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  for (const name of ['下载', '设置星级', '编辑标签']) {
+    await expect(page.getByRole('menuitem', { name, exact: true })).toBeDisabled();
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.getByRole('button', { name: '预览照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(empty).toBeVisible();
+  await first.press('Space');
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await first.press('Space');
+  await expect(empty).toBeVisible();
+  for (const key of ['Control+a', 'Meta+a']) {
+    await page.keyboard.press(key);
+    await expect(page.getByText('已选择：5', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(first).not.toHaveAttribute('aria-pressed');
+    if (key === 'Control+a') await page.keyboard.press('x');
+  }
+});
+
 test('selection shortcuts ignore rating keys and require confirmation for delete', async ({
   page,
 }) => {
@@ -143,6 +180,7 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await layout.focus();
   await page.keyboard.press('Shift+?');
   await expect(help.getByText('切换方形布局')).toBeVisible();
+  await expect(help.getByText('进入选择模式')).toBeVisible();
   await expect.poll(columnCount).toBe(2);
   await expect(help.getByText('照片大小')).toHaveCount(0);
   await expect(help.getByText('按日分组')).toBeVisible();
@@ -161,8 +199,9 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await select.click();
   await page.keyboard.press('?');
   await expect(help.getByText('取消选择')).toBeVisible();
+  await expect(help.getByText('选择已加载照片')).toBeVisible();
   await expect(help.getByText('Shift+D')).toHaveCount(0);
-  await expect.poll(columnCount).toBe(1);
+  await expect.poll(columnCount).toBe(2);
   await expect(help.getByText('设置星级')).toHaveCount(0);
   await expect(help.getByText('清除评分')).toHaveCount(0);
   await expect(help.getByText('照片布局')).toHaveCount(0);
@@ -267,8 +306,12 @@ test('gallery shortcuts leave search text and selection mode alone', async ({ pa
   await expect(all).toBeVisible();
   await page.keyboard.press('/');
   const input = page.getByRole('search').getByRole('textbox');
-  await input.pressSequentially('lfsy mdaurg+-');
-  await expect(input).toHaveValue('lfsy mdaurg+-');
+  await input.pressSequentially('xlfsy mdaurg+-');
+  await expect(input).toHaveValue('xlfsy mdaurg+-');
+  await input.press('ControlOrMeta+a');
+  await expect
+    .poll(() => input.evaluate((el: HTMLInputElement) => el.selectionEnd! - el.selectionStart!))
+    .toBe('xlfsy mdaurg+-'.length);
   await input.press('Escape');
   await input.press('Escape');
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();

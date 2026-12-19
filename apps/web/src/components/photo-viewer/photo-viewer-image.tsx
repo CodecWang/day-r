@@ -9,6 +9,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { DecodedPhoto } from '@/hooks/use-viewer-image';
 import { selectedPreviewRadius } from '@/lib/photo-previews';
 
+import { useTrackpadZoom, type ZoomMode } from './use-trackpad-zoom';
+
 import styles from './photo-viewer.module.css';
 
 export type ImageBounds = { x: number; y: number; width: number; height: number };
@@ -92,14 +94,18 @@ function imagePose(bounds: ImageBounds, ratio: number, fit: 'cover' | 'contain',
 export function PhotoViewerImage({
   frame,
   bounds,
-  zoomed,
+  zoomMode,
+  onPinch,
+  interactive,
   closingOrigin,
   onFitted,
   onExitComplete,
 }: {
   frame: ViewerFrame;
   bounds: ImageBounds;
-  zoomed: boolean;
+  zoomMode: ZoomMode;
+  onPinch: (active: boolean) => void;
+  interactive: boolean;
   closingOrigin: ImageOrigin | null | undefined;
   onFitted: () => void;
   onExitComplete: () => void;
@@ -122,7 +128,9 @@ export function PhotoViewerImage({
   if (closing && fitted) setFitted(false);
   const panRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; y: number } | null>(null);
-  const actualSize = zoomed && fitted && !closing;
+  const actualSize = zoomMode === 'actual' && fitted && !closing;
+  const pinching = zoomMode === 'pinch' && fitted && !closing;
+  useTrackpadZoom(panRef, bounds, image, zoomMode, interactive && fitted && !closing, onPinch);
   useLayoutEffect(() => {
     const pan = panRef.current;
     if (!pan || !actualSize) return;
@@ -132,11 +140,13 @@ export function PhotoViewerImage({
   return (
     <m.div
       ref={panRef}
-      className={`absolute inset-0 ${actualSize ? styles.pan : 'pointer-events-none'}`}
+      className={`absolute inset-0 ${actualSize ? styles.pan : pinching ? styles.pinch : 'pointer-events-none'}`}
       onPointerDown={(event) => {
-        if (!actualSize || event.button !== 0 || event.pointerType === 'touch') return;
+        if ((!actualSize && !pinching) || event.button !== 0 || event.pointerType === 'touch')
+          return;
         const pan = event.currentTarget;
         pan.setPointerCapture(event.pointerId);
+        if (pinching) return;
         dragRef.current = { x: pan.scrollLeft + event.clientX, y: pan.scrollTop + event.clientY };
       }}
       onPointerMove={(event) => {

@@ -472,7 +472,11 @@ export function AddToAlbumDialog({
       {!onMenuClose && (
         <DialogTrigger asChild>
           {iconOnly ? (
-            <IconButton {...triggerProps} label={t('addToAlbum')} disabled={photoIds.length > 1000}>
+            <IconButton
+              {...triggerProps}
+              label={t('addToAlbum')}
+              disabled={!photoIds.length || photoIds.length > 1000}
+            >
               <FolderPlus />
             </IconButton>
           ) : (
@@ -480,7 +484,7 @@ export function AddToAlbumDialog({
               {...triggerProps}
               variant="ghost"
               className="rounded-full"
-              disabled={photoIds.length > 1000}
+              disabled={!photoIds.length || photoIds.length > 1000}
             >
               <FolderPlus />
               {t('addToAlbum')}

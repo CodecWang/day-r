@@ -43,6 +43,7 @@ import {
   updateGalleryHistory,
   withSearchFilters,
 } from '@/lib/photo-search';
+import { SELECT_ALL_SHORTCUTS } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { PhotoSearchQuery } from '@day-r/dto';
@@ -311,7 +312,28 @@ function PhotoGalleryContent({
       photos.map((photo) => photo.photoId),
       scope,
     );
-  const selecting = selected.length > 0;
+  const selecting =
+    selected.length > 0 || (state.selectionScope === scope && state.explicitSelection);
+  const selectionDisabled = !selected.length || selected.length > 1000;
+  const selectAllDisabled = !photos.length || photos.length > 1000;
+  const enterSelectionShortcut = useShortcut(
+    'gallery',
+    'x',
+    () => {
+      state.enterSelection(scope);
+      return true;
+    },
+    () => !selecting && photos.length > 0,
+  );
+  const selectAllShortcut = useShortcut(
+    'selection',
+    SELECT_ALL_SHORTCUTS,
+    () => {
+      selectAll();
+      return true;
+    },
+    () => selecting && !selectAllDisabled && !selectionDialog,
+  );
   useImmersiveBrowsing(
     state.immersiveBrowsing &&
       pathname === '/photos' &&
@@ -323,7 +345,7 @@ function PhotoGalleryContent({
   );
   const clearShortcut = useButtonShortcut('selection', 'Escape');
   const canEditSelection = () =>
-    canEdit && selecting && selected.length <= 1000 && !query.isPending && !selectionDialog;
+    canEdit && !selectionDisabled && !query.isPending && !selectionDialog;
   const albumTriggerRef = useRef<HTMLButtonElement>(null);
   const albumShortcut = useShortcut(
     'selection',
@@ -420,9 +442,10 @@ function PhotoGalleryContent({
               <ActionToolbar disabled={query.isPending}>
                 <IconButton
                   ref={selectAllRef}
+                  {...selectAllShortcut}
                   label={t('selectAll')}
                   className="hidden sm:@min-[38rem]/header:inline-flex"
-                  disabled={photos.length > 1000}
+                  disabled={selectAllDisabled}
                   onClick={selectAll}
                 >
                   <SquareDashedMousePointer />
@@ -466,7 +489,7 @@ function PhotoGalleryContent({
                         description={t('removeHint')}
                         icon={<ImageMinus />}
                         iconOnly
-                        disabled={selected.length > 1000}
+                        disabled={selectionDisabled}
                         action={() => api.albumPhotos(albumId, selected, 'DELETE')}
                         onDone={clear}
                       />
@@ -476,7 +499,7 @@ function PhotoGalleryContent({
                       {...deleteShortcut}
                       className="hidden sm:@min-[38rem]/header:inline-flex"
                       label={t('trash.move')}
-                      disabled={selected.length > 1000}
+                      disabled={selectionDisabled}
                       onClick={() => setSelectionDialog('delete')}
                     >
                       <Trash2 />
@@ -497,7 +520,7 @@ function PhotoGalleryContent({
                     {canEdit && albumId && (
                       <DropdownMenuItem
                         {...albumShortcut}
-                        disabled={selected.length > 1000}
+                        disabled={selectionDisabled}
                         onSelect={() => setSelectionDialog('album')}
                       >
                         <FolderPlus />
@@ -505,7 +528,7 @@ function PhotoGalleryContent({
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuItem
-                      disabled={selected.length > 1000}
+                      disabled={selectionDisabled}
                       onSelect={() => setSelectionDialog('rating')}
                     >
                       <Star />
@@ -513,7 +536,7 @@ function PhotoGalleryContent({
                     </DropdownMenuItem>
                     {canEdit && (
                       <DropdownMenuItem
-                        disabled={selected.length > 1000}
+                        disabled={selectionDisabled}
                         {...tagsShortcut}
                         onSelect={() => setSelectionDialog('tags')}
                       >
@@ -524,7 +547,11 @@ function PhotoGalleryContent({
                   </DropdownMenuGroup>
                   {compactMenu && (
                     <DropdownMenuGroup>
-                      <DropdownMenuItem disabled={photos.length > 1000} onSelect={selectAll}>
+                      <DropdownMenuItem
+                        {...selectAllShortcut}
+                        disabled={selectAllDisabled}
+                        onSelect={selectAll}
+                      >
                         <SquareDashedMousePointer />
                         {t('selectAll')}
                       </DropdownMenuItem>
@@ -541,7 +568,7 @@ function PhotoGalleryContent({
                         <DropdownMenuItem
                           variant="destructive"
                           {...deleteShortcut}
-                          disabled={selected.length > 1000}
+                          disabled={selectionDisabled}
                           onSelect={() => setSelectionDialog('delete')}
                         >
                           <Trash2 />
@@ -622,6 +649,9 @@ function PhotoGalleryContent({
           <div
             ref={gallery}
             data-slot="photo-gallery"
+            aria-keyshortcuts={
+              !selecting && photos.length ? enterSelectionShortcut['aria-keyshortcuts'] : undefined
+            }
             tabIndex={-1}
             className={cn(
               'empty-fill min-w-0 flex-1 px-1 [overflow-anchor:none] sm:px-0',

@@ -68,6 +68,8 @@ test('single-character shortcuts can be disabled without disabling Escape', asyn
   await layout.hover();
   await expect(page.getByRole('tooltip', { name: '照片布局', exact: true })).toBeVisible();
   await expect(page.locator('[data-slot="tooltip-content"] kbd')).toHaveCount(0);
+  await page.keyboard.press('x');
+  await expect(layout).toBeVisible();
   await page.keyboard.press('l');
   await page.keyboard.press('Shift+?');
   await page.keyboard.press('/');
