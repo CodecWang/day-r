@@ -463,7 +463,7 @@ test('face recognition appears in the task bar and retains its task center histo
   await expect(card.getByText('40%')).toBeVisible();
   await page.locator('[data-slot="task-bar"] button').first().click();
   await expect(
-    page.getByRole('dialog').getByRole('link', { name: /识别人物.*face0001/ }),
+    page.getByRole('dialog').getByRole('link', { name: /识别人脸.*face0001/ }),
   ).toBeVisible();
   running = false;
   await expect(page.locator('[data-slot="task-bar"]')).toHaveAttribute(
@@ -471,8 +471,8 @@ test('face recognition appears in the task bar and retains its task center histo
     'completed',
   );
   await page.keyboard.press('Escape');
-  await card.getByRole('button', { name: '识别人物', exact: true }).click();
-  await expect(card.getByRole('link', { name: /识别人物 · face0001 · 已完成/ })).toBeVisible();
+  await card.getByRole('button', { name: '识别人脸', exact: true }).click();
+  await expect(card.getByRole('link', { name: /识别人脸 · face0001 · 已完成/ })).toBeVisible();
 });
 
 test('scan results distinguish file outcomes from processing progress', async ({ page }) => {

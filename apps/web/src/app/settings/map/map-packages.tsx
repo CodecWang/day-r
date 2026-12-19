@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { ApiError, queryString, request } from '@/lib/api';
 import { formatFileSize } from '@/lib/file-size';
@@ -171,8 +172,7 @@ export function MapPackagesPanel() {
                 <output>
                   {t(job.state, { id: job.id })} · {size(job.received)} / {size(job.bytes)}
                 </output>
-                <progress
-                  className="w-full"
+                <Progress
                   value={job.received}
                   max={job.bytes}
                   aria-label={t(job.state, { id: job.id })}

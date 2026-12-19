@@ -54,7 +54,9 @@ async function downloadModel(model: Model) {
   return data;
 }
 
-export async function loadModel(dataRoot: string, key: keyof typeof models, download: boolean) {
+export class OfflineFaceModelError extends Error {}
+
+export async function loadFaceModel(dataRoot: string, key: keyof typeof models, download: boolean) {
   const model = models[key];
   const directory = join(dataRoot, 'models');
   const path = join(directory, model.name);
@@ -65,7 +67,8 @@ export async function loadModel(dataRoot: string, key: keyof typeof models, down
     const data = await readFile(path);
     if (valid(data, model)) return { data };
   }
-  if (!download) throw new Error(`${file ? 'Invalid' : 'Missing'} model: ${model.name}`);
+  if (!download)
+    throw new OfflineFaceModelError(`${file ? 'Invalid' : 'Missing'} model: ${model.name}`);
 
   const data = await downloadModel(model);
   return {

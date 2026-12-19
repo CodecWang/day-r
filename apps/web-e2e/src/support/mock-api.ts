@@ -97,7 +97,7 @@ export async function mockApi(
     error: null,
     busy: false,
     total: 2,
-    processed: 2,
+    processed: 0,
     failed: 0,
     empty: 0,
   };
@@ -149,6 +149,9 @@ export async function mockApi(
     if (path === '/trash/photos/count') return respond({ count: 0 });
     if (path === '/map/points') return respond({ total: photos.length, points: [] });
     if (path === '/map/source') return respond(null);
+    if (path === '/people/settings/clear-preview') {
+      return respond({ faces: 4, people: 2 });
+    }
     if (path === '/people/settings') {
       if (method === 'POST') {
         const body = request.postDataJSON();
@@ -158,6 +161,12 @@ export async function mockApi(
           recognition.model = body.model;
           recognition.active = body.model;
           recognition.installed = [body.model];
+          recognition.processed = recognition.total;
+        } else if (body.action === 'uninstall') {
+          recognition.installed = [];
+        } else if (body.action === 'clear') {
+          recognition.active = null;
+          recognition.processed = 0;
         }
       }
       return respond(recognition);

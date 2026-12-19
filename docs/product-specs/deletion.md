@@ -43,7 +43,9 @@ and removing a source must retain trashed records even with zero files.
 Report unavailability on restore rather than claiming recovery of a missing
 original. An ordinary externally missing photo is not a user deletion.
 
-**Purge** and **Empty trash** use the same rules. Explain `.dayr-trash`
+**Empty trash** requires typing `DELETE` in the preview dialog. Purging only
+selected photos keeps the ordinary confirmation. Both use the same file
+handling rules. Explain `.dayr-trash`
 and manual recovery on the page. Keep single-original confirmations short;
 only discuss copies when a photo has multiple files. Explain skipped
 photos and missing-original cleanup when applicable. Confirmation

@@ -43,6 +43,10 @@ export const faceSettingsSchema = z.strictObject({
   failed: z.number(),
   empty: z.number(),
 });
+export const faceClearPreviewSchema = z.strictObject({
+  faces: z.number().int().nonnegative(),
+  people: z.number().int().nonnegative(),
+});
 export const faceActionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('enable'), model: faceModelSchema, download: z.boolean() }),
   z.strictObject({ action: z.enum(['disable', 'clear', 'retry', 'rebuild', 'uninstall']) }),

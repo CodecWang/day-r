@@ -535,7 +535,7 @@ test('purge rejects stale confirmations and disables all-skipped plans', async (
 });
 
 for (const mode of ['orphan', 'move'] as const) {
-  test(`empty trash confirms once and retains skipped photos: ${mode}`, async ({ page }) => {
+  test(`empty trash requires DELETE and retains skipped photos: ${mode}`, async ({ page }) => {
     await mockApi(page);
     await completedTask(page);
     await page.setViewportSize({ width: 320, height: 640 });
@@ -575,11 +575,19 @@ for (const mode of ['orphan', 'move'] as const) {
     await expect(dialog).toContainText('1 张照片的原文件无法删除');
     if (mode === 'orphan') await expect(dialog).toContainText('1 张照片已无原始文件');
     await expect(dialog).not.toContainText('.dayr-trash');
+    const input = dialog.getByRole('textbox', { name: /DELETE/ });
+    const submit = dialog.getByRole('button', { name: '清空回收站' });
+    await expect(submit).toBeDisabled();
+    await input.fill('DELETE');
+    await expect(submit).toBeEnabled();
     await dialog.getByRole('button', { name: '取消' }).click();
     await expect(dialog).toHaveCount(0);
     expect(emptied).toBe(false);
     await trigger.click();
-    await dialog.getByRole('button', { name: '清空回收站' }).click();
+    await expect(input).toHaveValue('');
+    await expect(submit).toBeDisabled();
+    await input.fill('DELETE');
+    await submit.click();
     await expect(page.getByText('1 张照片', { exact: true })).toBeVisible();
   });
 }

@@ -869,6 +869,15 @@ Keep the ungrouped grid free of year controls.
   Dashboard (`/settings/overview`). Keep AI models at `/settings/people`, with
   Face recognition and Semantic understanding tabs instead of stacked cards.
   Open Face recognition by default and retain the model selection across tab changes.
+  Wrap underlined AI tabs to the available width without an enclosing settings frame.
+  Size outline model toggles to their labels. Expand the selected toggle to
+  reveal a green check before its label, respecting reduced motion.
+  Explain disabling, uninstalling and clearing data in their confirmation dialogs.
+  For clearing face data or emptying the entire trash, enable confirmation
+  only after the preview succeeds and the input matches `DELETE` exactly.
+  Allow paste and discard the input when the dialog closes.
+  Use text for model preparation
+  and processed photo counts. Keep scan progress bars in Task center.
   Map (`/settings/map`) starts with a personal source selector for all members.
   Require explicit confirmation of the displayed host before activating an
   online provider. Only administrator owners see server packages. Separate Offline maps
