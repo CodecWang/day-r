@@ -26,11 +26,15 @@ pnpm nx start web   # after a production build
 
 Nx's Oxlint module-boundary rule checks JavaScript and TypeScript imports. Web and server projects can import their own platform or `platform:shared`; shared libraries can import only shared libraries. These rules do not change E2E task dependencies.
 
-Oxfmt groups `@day-r/` and `@/` imports as internal. It sorts Tailwind classes in `class`, `className`, `@apply`, `cn`, `clsx`, `cva` and `twMerge` using the [Tailwind v4 stylesheet](../apps/web/src/app/global.css). VS Code supports format-on-save. To format a file or check existing frontend classes:
+Oxfmt groups `@day-r/` and `@/` imports as internal. It sorts Tailwind classes in `class`, `className`, `@apply`, `cn`, `clsx`, `cva` and `twMerge` using the [Tailwind v4 stylesheet](../apps/web/src/app/global.css). VS Code supports format-on-save.
+
+Web lint uses [oxlint-tailwindcss](https://oxlint-tailwindcss.pages.dev/) with the same stylesheet to check canonical classes, CSS variable shorthand, scale tokens and deprecated utilities. Oxfmt remains responsible for sorting. Review scale suggestions before applying them: replacing pixels with a theme token can change sizing at other root font sizes. Tailwind CSS IntelliSense may suggest additional rewrites, especially for arbitrary selectors.
 
 ```sh
 pnpm exec oxfmt path/to/file.ts
 pnpm exec oxfmt --check 'apps/web/src/**/*.{tsx,css}'
+pnpm nx run web:lint
+pnpm exec oxlint --fix apps/web/src/path/to/component.tsx
 ```
 
 ## Tests and continuous integration

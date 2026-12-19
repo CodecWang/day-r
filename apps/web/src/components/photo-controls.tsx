@@ -45,7 +45,7 @@ export function TimelineToggle() {
   if (!visible) return null;
   return (
     <fieldset
-      className="glass flex items-center gap-1 bar-controls p-[3px]"
+      className="glass flex items-center gap-1 bar-controls p-0.75"
       aria-label={t('timeline')}
     >
       {timelines.map((value) => (

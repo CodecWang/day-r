@@ -306,7 +306,7 @@ export default function NavigationPlayground() {
       <fieldset
         aria-label={title}
         className={cn(
-          'glass grid w-max max-w-full min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-1 bar-controls p-[3px]',
+          'glass grid w-max max-w-full min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-1 bar-controls p-0.75',
           shadow === 'both' && 'shadow-(--bar-shadow)',
           shadow === 'darkOnly' && 'dark:shadow-(--bar-shadow)',
           locale === 'en' && 'max-sm:grid-cols-[auto_auto_auto]',

@@ -47,7 +47,7 @@ function AlbumCard({
         <AlbumPreview album={album} variant={variant} />
       </Link>
       {variant !== 'featured' && (
-        <div className="absolute top-2 right-2 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-reduce:transition-none sm:fine-hover:opacity-0">
+        <div className="absolute top-2 right-2 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none sm:fine-hover:opacity-0">
           <AlbumActions album={album} className="glass" morphFrom="shell" />
         </div>
       )}

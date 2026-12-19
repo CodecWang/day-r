@@ -31,9 +31,9 @@ export function Toaster() {
           toast:
             'material-surface shadow-sm! focus-visible:ring-2 focus-visible:ring-ring/50 [--normal-bg:var(--material-background)] [--normal-border:var(--material-border)] [--normal-text:var(--card-foreground)]',
           description: 'text-muted-foreground!',
-          error: '[&_[data-icon]]:text-destructive',
-          warning: '[&_[data-icon]]:text-warning',
-          success: '[&_[data-icon]]:text-success',
+          error: '**:data-icon:text-destructive',
+          warning: '**:data-icon:text-warning',
+          success: '**:data-icon:text-success',
         },
       }}
     />

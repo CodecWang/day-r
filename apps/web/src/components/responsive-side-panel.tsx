@@ -120,7 +120,7 @@ export function ResponsiveSidePanel({
   if (desktop)
     return (
       <m.div
-        className="sticky top-0 h-dvh shrink-0 overflow-hidden has-[[data-slot=photo-filter-panel]]:z-45"
+        className="sticky top-0 h-dvh shrink-0 overflow-hidden has-data-[slot=photo-filter-panel]:z-45"
         initial={
           animateOnMount && open && !reducedMotion ? { x: SIDE_PANEL_WIDTH, opacity: 0 } : false
         }

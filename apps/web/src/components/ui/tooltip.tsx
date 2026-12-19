@@ -47,7 +47,7 @@ function TooltipContent({
         {...props}
       >
         {children}
-        <TooltipPrimitive.Arrow className="z-50 size-2.5 fill-[var(--material-background)]" />
+        <TooltipPrimitive.Arrow className="z-50 size-2.5 fill-(--material-background)" />
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
   );

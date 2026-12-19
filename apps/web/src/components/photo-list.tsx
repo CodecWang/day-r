@@ -451,7 +451,7 @@ function PhotoSections({
                       'flex size-4 shrink-0 items-center justify-center rounded-full border border-primary shadow-xs',
                       'motion-safe:transition-[margin-right,opacity,scale] motion-safe:ease-out',
                       grouped
-                        ? 'motion-safe:duration-[var(--date-duration,0ms)]'
+                        ? 'motion-safe:duration-(--date-duration,0ms)'
                         : 'motion-safe:duration-200',
                       selectedCount > 0 && 'bg-primary text-primary-foreground',
                       !selecting &&

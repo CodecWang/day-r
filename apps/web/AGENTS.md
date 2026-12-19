@@ -39,3 +39,6 @@ Before creating or modifying UI components, styles, layouts, or interactions:
   version. For example, use `wrap-break-word` instead of `break-words`.
 - When Tailwind reports a `suggestCanonicalClasses` diagnostic, use the
   suggested canonical class when it preserves the intended styling.
+- Run `pnpm nx run web:lint` after changing Tailwind classes, including
+  generated components. `oxlint-tailwindcss` checks utility syntax and scale
+  tokens; Oxfmt handles sorting.
