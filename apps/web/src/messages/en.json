@@ -407,6 +407,7 @@
     "failed": "Could not prepare the download. Try again."
   },
   "shortcutHelp": {
+    "enterSelection": "Enter selection mode",
     "fullscreen": "Toggle browser fullscreen",
     "zoom": "Toggle 1:1 preview and fit to window",
     "title": "Keyboard shortcuts",

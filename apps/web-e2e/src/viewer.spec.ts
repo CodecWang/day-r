@@ -7,6 +7,83 @@ import { date, mockApi, photo } from './support/mock-api';
 test.describe('preview zoom', () => {
   test.use({ deviceScaleFactor: 1, viewport: { width: 320, height: 480 } });
 
+  test('trackpad zoom follows the pointer, pans within bounds and resets on navigation', async ({
+    page,
+  }) => {
+    await mockApi(page, 3);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const image = page.locator('[data-viewer-image="p0000001"][data-fitted="true"]');
+    await expect(image).toHaveCSS('width', '320px');
+    const stage = page.locator('[data-slot="viewer-stage"]');
+    const pinch = (factor: number) =>
+      stage.dispatchEvent('wheel', {
+        ctrlKey: true,
+        deltaY: -100 * Math.log(factor),
+        clientX: 100,
+        clientY: 240,
+      });
+    const width = async () => (await image.boundingBox())!.width;
+    const left = async () => (await image.boundingBox())!.x;
+    await pinch(2);
+    await expect.poll(width).toBeCloseTo(640, 0);
+    await expect.poll(left).toBeCloseTo(-100, 0);
+    await expect(image.locator('img').last()).toHaveAttribute('src', /type=lg/);
+    await stage.dispatchEvent('wheel', { deltaX: 40, deltaY: 50 });
+    await expect.poll(left).toBeCloseTo(-140, 0);
+    expect((await image.boundingBox())!.y).toBeCloseTo((480 - 640 / 1.5) / 2, 0);
+    await page.mouse.move(160, 240);
+    await page.mouse.down();
+    await page.mouse.move(200, 240, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(left).toBeCloseTo(-100, 0);
+    await pinch(4);
+    await expect.poll(width).toBeCloseTo(1600, 0);
+    await stage.dispatchEvent('wheel', { deltaX: 3000, deltaY: 3000 });
+    await expect.poll(left).toBeCloseTo(-1280, 0);
+    await pinch(0.1);
+    await expect.poll(width).toBeCloseTo(320, 0);
+    await expect.poll(left).toBeCloseTo(0, 0);
+    await pinch(2);
+    await expect.poll(width).toBeCloseTo(640, 0);
+    await page.keyboard.press('ArrowRight');
+    const next = page.locator('[data-viewer-image="p0000002"][data-fitted="true"]');
+    await expect.poll(async () => (await next.boundingBox())?.width).toBe(320);
+    await expect(stage.locator('..')).toHaveAttribute('data-zoomed', 'false');
+  });
+
+  test('Safari gesture scale is cumulative and Z restores fit before switching to 1:1', async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const image = page.locator('[data-viewer-image="p0000001"][data-fitted="true"]');
+    await expect(image).toBeVisible();
+    const canceled = await page.locator('[data-slot="viewer-stage"]').evaluate((stage) =>
+      ['gesturestart', 'gesturechange', 'gesturechange', 'gestureend'].map((type, index) => {
+        const event = new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: 120,
+          clientY: 240,
+        });
+        Object.defineProperty(event, 'scale', { value: [1, 1.5, 2, 2][index] });
+        return !stage.dispatchEvent(event);
+      }),
+    );
+    expect(canceled.every(Boolean)).toBe(true);
+    await expect.poll(async () => (await image.boundingBox())!.width).toBeCloseTo(640, 0);
+    expect((await image.boundingBox())!.x).toBeCloseTo(-120, 0);
+    await page.keyboard.press('z');
+    await expect.poll(async () => (await image.boundingBox())!.width).toBe(320);
+    expect((await image.boundingBox())!.x).toBeCloseTo(0, 0);
+    await page.keyboard.press('z');
+    await expect.poll(async () => (await image.boundingBox())!.width).toBe(1440);
+    await page.keyboard.press('z');
+    await expect.poll(async () => (await image.boundingBox())!.width).toBe(320);
+  });
+
   test('viewer Z pans the largest preview at 1:1 and resets on navigation', async ({ page }) => {
     await mockApi(page, 3);
     await page.goto('/photos');

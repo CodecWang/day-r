@@ -97,6 +97,8 @@ type State = Preferences & {
   setViewerActive: (active: boolean) => void;
   selected: string[];
   selectionScope: string;
+  explicitSelection: boolean;
+  enterSelection: (scope: string) => void;
   setPreferences: (value: Partial<Preferences>) => void;
   togglePhoto: (id: string, scope: string) => void;
   selectPhotos: (ids: string[], scope: string) => void;
@@ -134,6 +136,9 @@ export const useAppStore = create<State>()(
       recentPhotoSearches: [],
       selected: [],
       selectionScope: '',
+      explicitSelection: false,
+      enterSelection: (scope) =>
+        set({ selected: [], selectionScope: scope, explicitSelection: true }),
       setPreferences: (value) =>
         set((state) =>
           value.arrangement === 'square' && state.arrangement !== 'square'
@@ -151,7 +156,7 @@ export const useAppStore = create<State>()(
           };
         }),
       selectPhotos: (ids, scope) => set({ selected: ids, selectionScope: scope }),
-      clearSelection: () => set({ selected: [], selectionScope: '' }),
+      clearSelection: () => set({ selected: [], selectionScope: '', explicitSelection: false }),
       notifyTasks: (tasks) =>
         set((state) => ({
           taskNotifications: [
@@ -268,6 +273,7 @@ export function resetPrivateState(sessionOwner: string | null) {
     recentPhotoSearches: [],
     selected: [],
     selectionScope: '',
+    explicitSelection: false,
     viewerActive: false,
   });
 }

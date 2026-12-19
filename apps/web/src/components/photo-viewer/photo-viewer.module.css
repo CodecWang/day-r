@@ -46,7 +46,20 @@
     user-select: none;
   }
 
-  .pan:active {
+  .pinch {
+    overflow: clip;
+    cursor: grab;
+    user-select: none;
+  }
+
+  .pinch .image[data-fitted='true'] {
+    pointer-events: none;
+    transform-origin: center !important;
+    transform: var(--pinch-transform, none) !important;
+  }
+
+  .pan:active,
+  .pinch:active {
     cursor: grabbing;
   }
 

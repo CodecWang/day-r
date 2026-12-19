@@ -7,6 +7,7 @@ import { useShortcut } from '@/hooks/use-shortcut';
 import {
   DOWNLOAD_SHORTCUT,
   SEARCH_SHORTCUT,
+  SELECT_ALL_SHORTCUTS,
   ShortcutContext,
   shortcutLabel,
 } from '@/lib/shortcuts';
@@ -23,9 +24,11 @@ const pageActions = [
   ['page', 'b', 'back'],
   ['page', 'n', 'createAlbum'],
   ['selection', 'Escape', 'clear'],
+  ['selection', SELECT_ALL_SHORTCUTS, 'selectAll'],
   ['selection', 'a', 'addToAlbum'],
   ['selection', 't', 'photoAttributes.editTags'],
   ['selection', 'd', 'shortcutHelp.delete'],
+  ['gallery', 'x', 'shortcutHelp.enterSelection'],
   ['gallery', 'u', 'upload'],
   ['gallery', 'l', 'layout'],
   ['gallery', 'g', 'shortcutHelp.square'],

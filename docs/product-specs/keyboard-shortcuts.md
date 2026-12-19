@@ -25,6 +25,9 @@ removed from tooltips and accessibility hints. Escape and arrows still work.
 | Gallery | `U` | Open the upload file picker in Photos or the current album. |
 | Gallery | `R` | Reset filters without clearing the search term. |
 | Gallery | `G` | Toggle Square and the previous non-square layout (including Fit), even after reload. |
+| Gallery | `X` | Enter selection mode without selecting a photo. |
+| Gallery or selection | `Space` | Toggle the focused photo. |
+| Selection | `Ctrl+A` / `Cmd+A` | Select loaded photos (up to 1,000). Leave text selection in editors alone. |
 | Selection | `Esc` | Exit multi-select without changing any photos. |
 | Selection | `A` | Add the selection to an album. |
 | Selection | `T` | Open the existing tag editor for the selected photos. |
@@ -32,7 +35,7 @@ removed from tooltips and accessibility hints. Escape and arrows still work.
 | Selection preview | `Space` | Toggle the displayed photo in the list or picker draft. Viewer navigation, details, fullscreen and zoom still work; editing shortcuts do not. |
 | Viewer | `B` | Close the preview without leaving its gallery. |
 | Viewer | `F` | Toggle native browser fullscreen where supported. Closing the viewer releases fullscreen it opened. |
-| Viewer | `Z` | Toggle between fitting the window and the largest available preview at 1:1. Drag or scroll to pan. |
+| Viewer | `Z` | From fit, show the largest available preview at 1:1. From any zoom level, restore fit and center the photo. |
 | Viewer | `A` | Open Add to album for the displayed photo. |
 | Viewer | `T` | Open details if needed and focus tag search. |
 | Viewer | `I` | Toggle photo details. |
@@ -56,7 +59,7 @@ removed from tooltips and accessibility hints. Escape and arrows still work.
   disable photo actions, not Back. See [ratings and tags](ratings-and-tags.md).
 - Text entry, editable content, IME composition, menus, popovers, listboxes
   and modal dialogs retain their own keyboard controls. This includes a
-  confirmation or mobile sheet opened over the viewer. Ignore modified,
+  confirmation or mobile sheet opened over the viewer. Ignore unassigned modified,
   repeated and already handled key presses.
 - Escape and arrow keys prioritize the focused interaction. For example,
   Escape can dismiss details before closing the viewer, while `B` closes the

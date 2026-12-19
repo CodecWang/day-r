@@ -180,9 +180,9 @@ export function PhotoViewer({
   const detailsId = useId();
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
   const [fullscreenError, setFullscreenError] = useState<Error | null>(null);
-  const [zoomedId, setZoomedId] = useState<string | null>(null);
-  if (zoomedId && zoomedId !== id) setZoomedId(null);
-  const zoomed = zoomedId === id;
+  const [zoom, setZoom] = useState<{ id: string; mode: 'actual' | 'pinch' } | null>(null);
+  if (zoom && zoom.id !== id) setZoom(null);
+  const zoomed = zoom?.id === id;
   const [idle, setIdle] = useState(false);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const scheduleHeaderHide = useCallback(() => {
@@ -495,7 +495,7 @@ export function PhotoViewer({
     'viewer',
     'z',
     () => {
-      setZoomedId(zoomed ? null : id);
+      setZoom(zoomed ? null : { id, mode: 'actual' });
       return true;
     },
     () => !actionsDisabled && !!frame && !!candidate,
@@ -681,7 +681,13 @@ export function PhotoViewer({
                       key={frame.id}
                       frame={frame}
                       bounds={bounds}
-                      zoomed={zoomed && decoded?.id === id}
+                      zoomMode={
+                        zoom?.id === id && (zoom.mode === 'pinch' || decoded?.id === id)
+                          ? zoom.mode
+                          : 'fit'
+                      }
+                      onPinch={(active) => setZoom(active ? { id, mode: 'pinch' } : null)}
+                      interactive={present && frame.id === id && !transitioning}
                       closingOrigin={closingOrigin}
                       onFitted={() => setOpening(false)}
                       onExitComplete={finishClose}
