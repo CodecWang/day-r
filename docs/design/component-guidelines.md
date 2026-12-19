@@ -804,7 +804,7 @@ Keep the ungrouped grid free of year controls.
   the border neutral and use a muted fill and the radio indicator for selection.
 - Keep server-backed task history at `/settings/tasks`, with expandable
   cards for indexing, uploads and capture metadata on the left, and previews
-  and recognition on the right. Always show all five cards with verb-first
+  recognition and semantic indexing on the right. Always show all six cards with verb-first
   titles, independent of the tools disclosure. Scanning includes indexing, basic preview generation,
   and missing-file reconciliation, not deletion of originals.
   Cards show the newest active task when present, otherwise the latest historical
@@ -873,11 +873,22 @@ Keep the ungrouped grid free of year controls.
   Size outline model toggles to their labels. Expand the selected toggle to
   reveal a green check before its label, respecting reduced motion.
   Explain disabling, uninstalling and clearing data in their confirmation dialogs.
-  For clearing face data or emptying the entire trash, enable confirmation
+  For clearing face data, resetting the semantic index or emptying the entire trash, enable confirmation
   only after the preview succeeds and the input matches `DELETE` exactly.
   Allow paste and discard the input when the dialog closes.
   Use text for model preparation
   and processed photo counts. Keep scan progress bars in Task center.
+  Use the same illustrated setup, offline file dialog and status layout for
+  semantic search. Show release source and size before an administrator owner
+  downloads. Show installation percentage and cancel while downloading.
+  Use one search field, with removable place, date, person and rating filters
+  above the grid. When semantic search is enabled, show the default action
+  first and offer keyword-only and visual-only shortcuts in suggestions, not
+  a mode toggle. Show keyword matches above a separate visual group.
+  Keep visual results in relevance order without date grouping, timeline
+  rail or date sort controls. When weaker results are available, offer an
+  explicit expansion beside the count even if no strong result matched.
+  Label the expanded results and provide a return to strong matches.
   Map (`/settings/map`) starts with a personal source selector for all members.
   Require explicit confirmation of the displayed host before activating an
   online provider. Only administrator owners see server packages. Separate Offline maps

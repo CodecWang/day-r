@@ -9,7 +9,6 @@ import { useState } from 'react';
 import { ConfirmationFooter } from '@/components/confirmation-footer';
 import { FaceProgress } from '@/components/face-progress';
 import { EmptyState, ErrorNotice } from '@/components/feedback';
-import { IconButton } from '@/components/icon-button';
 import { ActionButton, InlineLoading, SectionSkeleton } from '@/components/loading';
 import { useSession } from '@/components/session';
 import { Button } from '@/components/ui/button';
@@ -17,7 +16,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -29,6 +27,9 @@ import { useFaceAction, useFaceSettings } from '@/hooks/use-people';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { faceModelSchema, type FaceModel, type FaceSettings } from '@day-r/dto';
+
+import { OfflineModelSetup } from './offline-model-setup';
+import { SemanticSettings } from './semantic-settings';
 
 const source =
   'https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models';
@@ -221,52 +222,19 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
               {t('manual')}
             </Button>
           </DialogTrigger>
-          <DialogContent morphFrom="shell">
-            <DialogHeader>
-              <DialogTitle>{t('manual')}</DialogTitle>
-              <DialogDescription>
-                {t(model)} · {t('offline')}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="flex min-w-0 flex-col items-start gap-2 text-sm">
-              {[files.detector, files[model]].map(([directory, name, size]) => (
-                <div key={name} className="flex max-w-full items-center gap-1">
-                  <span className="wrap-anywhere">
-                    {name} · {size}
-                  </span>
-                  <IconButton
-                    asChild
-                    size="icon-xs"
-                    className="pointer-coarse:size-8"
-                    label={t('downloadFile', { name })}
-                  >
-                    <a
-                      href={`${source}/${directory}/${name}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Download aria-hidden />
-                    </a>
-                  </IconButton>
-                </div>
-              ))}
-              <p className="text-muted-foreground">
-                {t('source')}: OpenCV Zoo @ 48b10fa · YuNet 2023mar (MIT) + SFace 2021dec
-                (Apache-2.0)
-              </p>
-            </div>
-            <ErrorNotice error={mutation.error} />
-            <DialogFooter>
-              <ActionButton
-                className="h-auto min-h-9 max-w-full rounded-full whitespace-normal"
-                disabled={busy}
-                busy={pending?.action === 'enable' && !pending.download}
-                onClick={() => enable(false)}
-              >
-                {t('verify')}
-              </ActionButton>
-            </DialogFooter>
-          </DialogContent>
+          <OfflineModelSetup
+            description={`${t(model)} · ${t('offline')}`}
+            files={[files.detector, files[model]].map(([directory, name, size]) => ({
+              name,
+              size,
+              href: `${source}/${directory}/${name}`,
+            }))}
+            source="OpenCV Zoo @ 48b10fa · YuNet 2023mar (MIT) + SFace 2021dec (Apache-2.0)"
+            error={mutation.error}
+            disabled={busy}
+            busy={pending?.action === 'enable' && !pending.download}
+            onVerify={() => enable(false)}
+          />
         </Dialog>
       )}
     </div>
@@ -339,7 +307,9 @@ export default function AIModelsPage() {
           <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
           {settings.data && <ModelControls settings={settings.data} />}
         </Tabs.Content>
-        <Tabs.Content value="semantic" />
+        <Tabs.Content value="semantic" className="flex min-w-0 flex-col gap-5">
+          <SemanticSettings />
+        </Tabs.Content>
       </Tabs.Root>
     </section>
   );

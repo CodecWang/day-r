@@ -23,6 +23,41 @@ function searchName(place: Place) {
   return normalizedName([place.country, place.province, place.city, place.district].join(''));
 }
 
+function aliases(name: string) {
+  const parts = name
+    .split(/[()]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts
+    .flatMap((part) => [
+      part,
+      part.replace(
+        /(?:省|市|县|区|區|縣|都|府|自治区|特别行政区| province| city| prefecture)$/i,
+        '',
+      ),
+      part.replace(/shi$/i, ''),
+    ])
+    .filter((part) => part.length >= 2);
+}
+
+function exactMatcher(labels: Set<string>) {
+  const terms = new Set([...labels].map(foldedName));
+  return (term: string) => {
+    if (!terms.has(term)) return;
+    const matches = new Map<string, boolean>();
+    return (place: Place) =>
+      Object.values(place).some((value) => {
+        if (!value) return false;
+        if (!matches.has(value))
+          matches.set(
+            value,
+            aliases(value).some((alias) => foldedName(alias) === term),
+          );
+        return matches.get(value);
+      });
+  };
+}
+
 const crs = z
   .object({
     type: z.literal('name'),
@@ -147,9 +182,17 @@ export async function loadPlaces(path: string) {
   const { features } = collection(place).parse(JSON.parse(await readFile(path, 'utf8')));
   const lookup = indexFeatures(features, (properties) => Number(!!properties.district));
   const names = new Set(features.map(({ properties }) => searchName(properties)));
+  const labels = new Set(
+    features.flatMap(({ properties }) =>
+      Object.values(properties).flatMap((name) => (name ? aliases(name) : [])),
+    ),
+  );
+  const match = exactMatcher(labels);
 
   return {
-    search(query: string) {
+    labels,
+    search(query: string, exact = false) {
+      if (exact) return match(foldedName(query));
       const term = normalizedName(query);
       const matches = new Set([...names].filter((name) => name.includes(term)));
       return matches.size ? (place: Place) => matches.has(searchName(place)) : undefined;
@@ -229,6 +272,10 @@ export async function loadPlaceLayers(
     sizes.length === 3 ? ['CHN', '中国', 'China'] : ['JPN', '日本', 'Japan'];
   const countries = [group, country, english].map(foldedName);
   const names = new Set<string>();
+  const labels = new Set([group, country, english]);
+  const localCities = new Map(
+    chinaTiles.map(([, label, pinyin]) => [pinyin, label.split(' · ').at(-1)!]),
+  );
   let offset = 0;
   const [provinceAt, cityAt, districtAt] = sizes.map((size, i) => {
     const layer = collection(
@@ -259,11 +306,18 @@ export async function loadPlaceLayers(
         }
       }
       names.add(foldedName(properties.shapeName));
+      for (const label of aliases(properties.shapeName)) labels.add(label);
+      if (group === 'CHN' && i === 1) {
+        const local = localCities.get(foldedName(properties.shapeName));
+        if (local) for (const label of aliases(local)) labels.add(label);
+      }
     }
     return indexFeatures(features, ({ shapeName }) => Number(!!shapeName));
   });
   if (group === 'CHN') for (const city of cityNames.values()) names.add(city);
+  const match = exactMatcher(labels);
   return {
+    labels,
     lookup(lat, lng) {
       const province = provinceAt(lat, lng)?.shapeName;
       const original = cityAt(lat, lng)?.shapeName;
@@ -276,8 +330,13 @@ export async function loadPlaceLayers(
       const district = districtAt?.(lat, lng)?.shapeName;
       return district ? { country, province, city, district } : { country, province, city };
     },
-    search(query) {
+    search(query, exact = false) {
       const term = foldedName(query);
+      if (exact) {
+        if (countries.includes(term)) return (place) => place.country === country;
+        const includes = match(term);
+        return includes && ((place) => place.country === country && includes(place));
+      }
       const all = countries.some((alias) => alias.includes(term));
       const prefix = countries.find((alias) => term.startsWith(alias));
       const local = prefix ? term.slice(prefix.length) : term;

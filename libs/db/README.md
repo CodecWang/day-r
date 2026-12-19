@@ -26,6 +26,26 @@ existing installations. The changes below for older installations predate
 upgrade a single-user database to this schema. Use a new database and
 reselect sources to rescan originals. This does not recover old metadata.
 
+## Semantic search upgrade
+
+For a current multi-library database without `SemanticIndex` and
+`PhotoEmbedding`, back up MySQL, stop the API and worker, then apply
+[add-semantic-search.sql](prisma/changes/add-semantic-search.sql) once,
+even if search will stay disabled. Do not apply it to the fresh snapshot.
+
+```sh
+mysql -h 127.0.0.1 -P 3306 -u USER -p DATABASE < libs/db/prisma/changes/add-semantic-search.sql
+```
+
+Regenerate Prisma Client for source deployments. Upgrade API, worker and
+web together. [Model installation](../../apps/worker/tools/README.md) is optional.
+
+If you applied the early development version of the semantic schema, check
+`SHOW COLUMNS FROM SemanticIndex LIKE 'downloadBytes';` first. Only if the
+table exists but the column is missing, run
+`ALTER TABLE SemanticIndex ADD COLUMN downloadBytes INT NULL;` instead
+of replaying the table creation script.
+
 ## Source-local trash upgrade
 
 For an existing `PhotoExclusion` table, back up MySQL and stop the API and

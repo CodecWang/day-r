@@ -1,4 +1,12 @@
-import { ChevronDown, Images, RefreshCw, ScanFace, ScanLine, Upload } from 'lucide-react';
+import {
+  ChevronDown,
+  Images,
+  RefreshCw,
+  ScanFace,
+  ScanLine,
+  ScanSearch,
+  Upload,
+} from 'lucide-react';
 import { AnimatePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
@@ -19,6 +27,7 @@ const icons = {
   upload: Upload,
   'metadata-refresh': RefreshCw,
   'face-recognition': ScanFace,
+  'semantic-index': ScanSearch,
 };
 
 export function WaterLevel({ value }: { value: number }) {
@@ -66,6 +75,7 @@ function TaskCounts({ task }: { task: TaskDto }) {
   if (isTaskActive(task) && task.phase === 'discovering')
     return `${t('taskDiscovering')} · ${t('taskFilesProcessed', { count: task.processed })}`;
   if (isTaskActive(task) && task.phase === 'reconciling') return t('taskReconciling');
+  if (task.phase === 'downloading') return t('taskModelDownload');
   if (task.status === 'completed') return t('taskFilesProcessed', { count: task.processed });
   if (task.status === 'partial') {
     if (task.errorCode === 'animationLimit') return t('taskErrors.animationLimit');

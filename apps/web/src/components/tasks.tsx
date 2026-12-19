@@ -119,6 +119,9 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         ),
         client.invalidateQueries({ queryKey: ['tasks', 'history'] }),
         client.invalidateQueries({ queryKey: ['tasks', 'detail'] }),
+        ...(newResults.some((task) => task.type === 'semantic-index')
+          ? [client.invalidateQueries({ queryKey: ['semantic'] })]
+          : []),
         ...(newResults.some((task) => task.type === 'scan')
           ? ['content-sources', 'tags', 'people'].map((name) =>
               client.invalidateQueries({ queryKey: [name] }),
@@ -211,9 +214,11 @@ export function TaskProgress({
                 : `${percentage}%`}
         </span>
         <span className="text-muted-foreground">
-          {task.total === 0
-            ? t('taskFilesProcessed', { count: task.processed })
-            : t('taskProgress', { processed: task.processed, total: task.total })}
+          {task.phase === 'downloading'
+            ? t('taskModelDownload')
+            : task.total === 0
+              ? t('taskFilesProcessed', { count: task.processed })
+              : t('taskProgress', { processed: task.processed, total: task.total })}
         </span>
       </div>
       {(percentage !== null || isTaskActive(task)) && (

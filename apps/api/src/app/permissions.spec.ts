@@ -10,6 +10,14 @@ const owner: MemberScope = { ...viewer, role: 'OWNER' };
 const admin = { ...owner, systemAdmin: true };
 
 describe('library permissions', () => {
+  it('requires both administrator and owner for an outbound RN50 download', () => {
+    const download = { action: 'download' };
+    for (const member of [viewer, editor, owner, { ...editor, systemAdmin: true }]) {
+      expect(permitted(member, 'PATCH', '/api/v1/semantic', download)).toBe(false);
+    }
+    expect(permitted(admin, 'PATCH', '/api/v1/semantic', download)).toBe(true);
+    expect(permitted(owner, 'PATCH', '/api/v1/semantic', { action: 'enable' })).toBe(true);
+  });
   it('separates shared trash access, purge, and physical file permissions', () => {
     for (const member of [viewer, editor, owner, admin, { ...editor, systemAdmin: true }]) {
       const edit = member.role !== 'VIEWER';

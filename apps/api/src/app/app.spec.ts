@@ -31,6 +31,7 @@ import {
 
 import { app } from './app.ts';
 import type { ApiDaos, Database } from './database.ts';
+import { ServiceUnavailableError } from './http-errors.ts';
 import { createDownloads, streamArchive } from './services/downloads.ts';
 import type { IngestionOptions } from './services/ingestion.ts';
 
@@ -200,6 +201,12 @@ function createTestDatabase() {
     },
   };
   const database: Database = {
+    semantic: {
+      recordCount: vi.fn<Database['semantic']['recordCount']>().mockResolvedValue(0),
+      status: vi.fn<Database['semantic']['status']>(),
+      configure: vi.fn<Database['semantic']['configure']>(),
+      rank: vi.fn<Database['semantic']['rank']>(),
+    },
     membership: async () => ({ userId: 1, libraryId: 1, role: 'OWNER', systemAdmin: true }),
     deletion: {
       purgePreview: vi.fn<Database['deletion']['purgePreview']>(),
@@ -217,6 +224,7 @@ function createTestDatabase() {
       retry: vi.fn<Database['deletion']['retry']>(),
     },
     people: {
+      searchNames: vi.fn<Database['people']['searchNames']>().mockResolvedValue([]),
       settings: vi.fn<Database['people']['settings']>(),
       clearPreview: vi.fn<Database['people']['clearPreview']>(),
       configure: vi.fn<Database['people']['configure']>(),
@@ -522,6 +530,22 @@ describe('API', () => {
       points: [{ place }, { photoId: 'photo002' }],
     });
     expect(response.json().points[1]).not.toHaveProperty('place');
+    vi.mocked(database.people.searchNames).mockResolvedValue([
+      { name: '小陈', personId: 'person01' },
+    ]);
+    const parsed = await server.inject(
+      `/api/v1/semantic/parse?q=${encodeURIComponent('2025年小陈杭州四星以上的狗狗照片')}`,
+    );
+    expect(parsed.json()).toEqual({
+      place: '杭州',
+      q: '狗狗',
+      timelineFrom: '2025-01-01',
+      timelineTo: '2025-12-31',
+      personIds: ['person01'],
+      rating: ['4'],
+      ratingComparison: 'gte',
+    });
+    expect(database.semantic.rank).not.toHaveBeenCalled();
     const query = `?q=${encodeURIComponent('西湖')}`;
     expect((await server.inject(`/api/v1/photos${query}`)).statusCode).toBe(200);
     expect((await server.inject(`/api/v1/photos/timeline${query}`)).statusCode).toBe(200);
@@ -529,6 +553,20 @@ describe('API', () => {
     expect(database.daos.photo.list).toHaveBeenCalledWith(expect.objectContaining({ where }));
     expect(database.daos.photo.count).toHaveBeenCalledWith(where);
     expect(database.daos.photo.listDates).toHaveBeenCalledWith('timelineAt', where);
+    const city = `mode=semantic&place=${encodeURIComponent('杭州')}&timelineFrom=2025-01-01`;
+    expect((await server.inject(`/api/v1/photos?${city}`)).statusCode).toBe(200);
+    const byCity = {
+      photoId: { in: ['photo001'] },
+      AND: { timelineLocal: { gte: new Date('2025-01-01') } },
+    };
+    expect(database.daos.photo.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: byCity }),
+    );
+    expect(database.daos.photo.count).toHaveBeenLastCalledWith(byCity);
+    expect(database.semantic.rank).not.toHaveBeenCalled();
+    vi.mocked(database.semantic.rank).mockResolvedValue({ matches: [], broader: [] });
+    expect((await server.inject(`/api/v1/photos?${city}&q=dog`)).statusCode).toBe(200);
+    expect(database.semantic.rank).toHaveBeenCalledWith('dog', byCity.AND, ['photo001']);
   });
 
   it('returns ordered map points with personal ratings and counts all visible photos', async () => {
@@ -1891,6 +1929,89 @@ describe('API', () => {
     const rail = await server.inject(`/api/v1/photos/timeline?${query}`);
     expect(rail.json()).toEqual([{ month: '2026-01', offset: 0 }]);
     expect((await server.inject('/api/v1/photos?timeZone=not-a-zone')).statusCode).toBe(400);
+  });
+
+  it('keeps relevance order after pagination and never uses a semantic term as a filename filter', async () => {
+    const matches = ['photo003', 'photo002', photo.photoId];
+    vi.mocked(database.semantic.rank).mockResolvedValue({
+      matches,
+      broader: [...matches, 'photo004'],
+    });
+    vi.mocked(database.daos.photo.list).mockResolvedValue([
+      photo,
+      { ...photo, photoId: 'photo002' },
+    ]);
+    const result = await server.inject(
+      '/api/v1/photos?mode=semantic&q=dog&skip=1&take=2&timelineFrom=2025-01-01',
+    );
+    const page = photoListDtoSchema.parse(result.json());
+    expect(page.total).toBe(3);
+    expect(page.broaderTotal).toBe(4);
+    expect(page.groups.map((group) => group.photos.map((p) => p.photoId))).toEqual([
+      ['photo002', photo.photoId],
+    ]);
+    expect(database.semantic.rank).toHaveBeenCalledWith(
+      'dog',
+      { timelineLocal: { gte: new Date('2025-01-01') } },
+      undefined,
+    );
+    await server.inject('/api/v1/photos?mode=semantic&q=dog&place=unknown');
+    expect(database.semantic.rank).toHaveBeenLastCalledWith('dog', undefined, []);
+    const expanded = await server.inject('/api/v1/photos?mode=semantic&q=dog&broader=true');
+    expect(expanded.json().total).toBe(4);
+    expect((await server.inject('/api/v1/photos?q=dog&broader=true')).statusCode).toBe(400);
+    expect((await server.inject('/api/v1/photos?mode=semantic')).statusCode).toBe(400);
+    expect((await server.inject('/api/v1/photos?place=unknown')).statusCode).toBe(400);
+  });
+
+  it('keeps keyword matches with an explicit warning only in hybrid mode when inference is down', async () => {
+    vi.mocked(database.semantic.rank).mockRejectedValue(new ServiceUnavailableError('unavailable'));
+    vi.mocked(database.daos.photo.count).mockResolvedValue(1);
+    vi.mocked(database.daos.photo.list).mockResolvedValue([photo]);
+    const response = await server.inject('/api/v1/photos?mode=hybrid&q=dog');
+    expect(response.json()).toMatchObject({
+      visualUnavailable: true,
+      total: 1,
+      groups: [{ title: 'metadata', photos: [{ photoId: photo.photoId }] }],
+    });
+    expect((await server.inject('/api/v1/photos?mode=semantic&q=dog')).statusCode).toBe(503);
+  });
+
+  it('uses exact place and date filters without text inference for metadata-only queries', async () => {
+    const result = await server.inject(
+      '/api/v1/photos?mode=semantic&place=unknown&timelineFrom=2025-01-01',
+    );
+    expect(result.statusCode).toBe(200);
+    const where = { photoId: { in: [] }, AND: { timelineLocal: { gte: new Date('2025-01-01') } } };
+    expect(database.daos.photo.list).toHaveBeenCalledWith(expect.objectContaining({ where }));
+    expect(database.daos.photo.count).toHaveBeenCalledWith(where);
+    expect(database.semantic.rank).not.toHaveBeenCalled();
+  });
+
+  it('restricts shared semantic index changes to library owners', async () => {
+    const state = { enabled: false, paused: false, total: 1, indexed: 0, failed: 0, error: null };
+    vi.mocked(database.semantic.status).mockResolvedValue(state);
+    vi.mocked(database.semantic.configure).mockResolvedValue(state);
+    const update = () =>
+      server.inject({ method: 'PATCH', url: '/api/v1/semantic', payload: { action: 'reset' } });
+    const offline = await server.inject({
+      method: 'PATCH',
+      url: '/api/v1/semantic',
+      payload: { action: 'enable' },
+    });
+    expect(offline.statusCode).toBe(400);
+    expect(offline.json().error.code).toBe('INVALID_SEMANTIC_MODEL');
+    expect(database.semantic.configure).not.toHaveBeenCalled();
+    expect((await update()).json()).toEqual({ ...state, installed: false, records: 0 });
+    vi.spyOn(database, 'membership').mockResolvedValue({
+      userId: 1,
+      libraryId: 1,
+      role: 'EDITOR',
+      systemAdmin: true,
+    });
+    expect((await server.inject('/api/v1/semantic')).json()).toEqual(state);
+    expect((await update()).statusCode).toBe(403);
+    expect(database.semantic.configure).toHaveBeenCalledTimes(1);
   });
 
   it('groups photos by camera date across the UTC year boundary and coerces pagination', async () => {

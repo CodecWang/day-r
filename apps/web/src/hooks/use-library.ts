@@ -8,6 +8,7 @@ import {
 import { useTimeZone } from 'next-intl';
 
 import { api, ApiError, mergeAlbumPages, nextPageOffset, PAGE_SIZE, request } from '@/lib/api';
+import type { SearchQuery } from '@/lib/photo-search';
 import { useAppStore } from '@/lib/store';
 import {
   localMapSourceSchema,
@@ -44,22 +45,30 @@ function usePhotoSort() {
   return { orderBy, order, ...(orderBy === 'createdAt' && { timeZone }) };
 }
 
-export function usePhotos(albumId?: string, start = 0, filters: PhotoConditions = {}) {
+export type GalleryConditions = PhotoConditions & SearchQuery;
+
+export function usePhotos(albumId?: string, start = 0, filters: GalleryConditions = {}) {
   const timeline = useAppStore((state) => state.timeline);
   const sort = usePhotoSort();
   return useInfiniteQuery({
-    queryKey: ['photos', albumId ?? null, { timeline, ...sort, start, filters }],
+    queryKey: filters.mode
+      ? ['photos', 'semantic', filters]
+      : ['photos', albumId ?? null, { timeline, ...sort, start, filters }],
     initialPageParam: Math.max(0, start - PAGE_SIZE),
     queryFn: ({ pageParam, signal }) =>
       api.photos(
-        {
-          ...filters,
-          timeline,
-          ...sort,
-          skip: pageParam,
-          take:
-            start > 0 && pageParam === Math.max(0, start - PAGE_SIZE) ? PAGE_SIZE * 3 : PAGE_SIZE,
-        },
+        filters.mode
+          ? { ...filters, mode: filters.mode, q: filters.q, skip: pageParam, take: 100 }
+          : {
+              ...filters,
+              timeline,
+              ...sort,
+              skip: pageParam,
+              take:
+                start > 0 && pageParam === Math.max(0, start - PAGE_SIZE)
+                  ? PAGE_SIZE * 3
+                  : PAGE_SIZE,
+            },
         albumId,
         signal,
       ),
@@ -69,11 +78,11 @@ export function usePhotos(albumId?: string, start = 0, filters: PhotoConditions 
   });
 }
 
-export function usePhotoTimeline(albumId?: string, filters: PhotoConditions = {}) {
+export function usePhotoTimeline(albumId?: string, filters: GalleryConditions = {}) {
   const sort = usePhotoSort();
   const enabled = useAppStore((state) => state.showPhotoTimeline);
   return useQuery({
-    enabled,
+    enabled: enabled && !filters.mode,
     queryKey: ['photos', 'timeline', albumId ?? null, { ...sort, filters }],
     queryFn: ({ signal }) => api.photoTimeline({ ...filters, ...sort }, albumId, signal),
   });

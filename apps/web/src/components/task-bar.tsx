@@ -47,9 +47,11 @@ function TaskPreview({ task }: { task: TaskDto }) {
         ? t('taskDiscovering')
         : task.phase === 'reconciling'
           ? t('taskReconciling')
-          : percentage === null
-            ? t('taskPreparing')
-            : format.number(percentage / 100, { style: 'percent' });
+          : task.phase === 'downloading'
+            ? t('semantic.downloading', { percent: percentage ?? 0 })
+            : percentage === null
+              ? t('taskPreparing')
+              : format.number(percentage / 100, { style: 'percent' });
 
   return (
     <li className="min-w-0">

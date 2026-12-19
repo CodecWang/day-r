@@ -1,12 +1,29 @@
+import { join } from 'node:path';
+
 import multipart from '@fastify/multipart';
 import type { FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { currentMember, withMember } from '@day-r/db';
-import { cleanupResources, getAppDataPaths, type StorageConfig } from '@day-r/queue';
+import {
+  photoSuggestionsQuerySchema,
+  semanticQuerySchema,
+  semanticSettingsSchema,
+  semanticStatusSchema,
+  type SemanticStatus,
+} from '@day-r/dto';
+import {
+  cleanupResources,
+  getAppDataPaths,
+  type StorageConfig,
+  InvalidSemanticModel,
+  semanticFilesPresent,
+  verifySemanticModel,
+} from '@day-r/queue';
 
 import type { Database } from './database.ts';
-import { installErrorHandler } from './http-errors.ts';
+import { errorResponses, installErrorHandler } from './http-errors.ts';
 import { permitted } from './permissions.ts';
 import { albumRoutes } from './routes/album.ts';
 import { contentSourceRoutes } from './routes/content-sources.ts';
@@ -23,6 +40,7 @@ import { createContentSourceService } from './services/content-sources.ts';
 import { createIngestionService, type IngestionOptions } from './services/ingestion.ts';
 import { createMapData } from './services/map-data.ts';
 import { createPhotoService } from './services/photo.ts';
+import { parseSemanticQuery } from './services/semantic-query.ts';
 import { createStorageService } from './services/storage.ts';
 import { createTagService } from './services/tag.ts';
 
@@ -80,12 +98,69 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
     service: options.database.people,
     publish: options.ingestion?.publish,
   });
+  const semantic = options.database.semantic;
+  const models = join(paths.root, 'models');
+  async function modelStatus(status: SemanticStatus) {
+    if (currentMember().role !== 'OWNER') return status;
+    const [installed, records] = await Promise.all([
+      semanticFilesPresent(models),
+      semantic.recordCount(),
+    ]);
+    return { ...status, installed, records };
+  }
+  const response = { 200: semanticStatusSchema, ...errorResponses };
+  fastify
+    .withTypeProvider<ZodTypeProvider>()
+    .get('/api/v1/semantic', { schema: { response } }, async (_, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      return modelStatus(await semantic.status());
+    });
+  fastify
+    .withTypeProvider<ZodTypeProvider>()
+    .patch(
+      '/api/v1/semantic',
+      { schema: { body: semanticSettingsSchema, response } },
+      async (request, reply) => {
+        if (request.body.action === 'enable') {
+          try {
+            await verifySemanticModel(models);
+          } catch (error) {
+            if (!(error instanceof InvalidSemanticModel)) throw error;
+            return reply
+              .code(400)
+              .send({ error: { code: 'INVALID_SEMANTIC_MODEL', message: error.message } });
+          }
+        }
+        const status = await semantic.configure(request.body.action);
+        void options.ingestion?.publish?.();
+        return modelStatus(status);
+      },
+    );
   await fastify.register(tagRoutes, {
     prefix: '/api/v1/tags',
     service: createTagService(options.database),
   });
   fastify.get('/health', async () => ({ status: 'ok' }));
   const maps = await createMapData(paths.root);
+  fastify
+    .withTypeProvider<ZodTypeProvider>()
+    .get(
+      '/api/v1/semantic/parse',
+      {
+        schema: {
+          querystring: photoSuggestionsQuerySchema,
+          response: { 200: semanticQuerySchema, ...errorResponses },
+        },
+      },
+      async (request, reply) => {
+        reply.header('Cache-Control', 'no-store');
+        const [places, people] = await Promise.all([
+          maps.places(),
+          options.database.people.searchNames(),
+        ]);
+        return parseSemanticQuery(request.query.q, places?.labels ?? [], people);
+      },
+    );
   fastify.addHook('onClose', () => maps.packages.close());
   const photoService = createPhotoService(options.database, maps.places);
   await fastify.register(mapRoutes, { prefix: '/api/v1/map', service: photoService, maps });

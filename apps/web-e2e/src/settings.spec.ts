@@ -100,7 +100,7 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
     animations: 'disabled',
   });
   await navigation.getByRole('link', { name: '任务中心', exact: true }).click();
-  await expect(page.locator('[data-task-type]')).toHaveCount(5);
+  await expect(page.getByRole('region', { name: '任务中心', exact: true })).toBeVisible();
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   await preferences.click();
   await expect(page).toHaveURL(/\/settings\/appearance$/);

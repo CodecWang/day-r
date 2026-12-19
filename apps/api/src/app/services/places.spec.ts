@@ -65,6 +65,14 @@ it('prefers districts, breaks ties by input order, and falls back to the surroun
   expect(lookup(23.5, 114)).toEqual(city);
 });
 
+it('indexes names from custom boundaries and distinguishes exact locations from substrings', async () => {
+  const places = await load(feature(district, [shell]));
+  expect(places.labels).toContain('深圳');
+  expect(places.search('深圳', true)?.(district)).toBe(true);
+  expect(places.search('深圳', true)?.({ ...city, city: '新深圳市' })).toBe(false);
+  expect(places.search('深圳')?.(district)).toBe(true);
+});
+
 it.each([
   ['empty collection', []],
   ['missing province', [feature({ city: '深圳市' }, [shell])]],
@@ -128,6 +136,9 @@ it('joins byte-delimited Chinese layers at the lookup point and searches origina
     district: '雙臺子區 (Shuāngtáizi Qū)',
   };
   expect(places.lookup(22.75, 113.75)).toEqual(match);
+  expect(places.labels).toContain('盘锦');
+  expect(places.labels).not.toContain('合肥');
+  expect(places.search('Panjin', true)?.(match)).toBe(true);
   expect(places.lookup(23.5, 114)).toEqual({
     country: '中国',
     province: '辽宁省',

@@ -20,7 +20,7 @@ import type {
 import { containsPath } from '@day-r/queue';
 
 import type { ApiDaos, Database } from '../database.ts';
-import { NotFoundError } from '../http-errors.ts';
+import { NotFoundError, ServiceUnavailableError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
 import type { MapData } from './map-data.ts';
 import { photoFilterWhere } from './photo-filters.ts';
@@ -55,11 +55,11 @@ export function createPhotoService(database: Database, getPlaces?: MapData['plac
     return resolved.get(key);
   }
 
-  async function searchLocations(q?: string) {
+  async function searchLocations(q?: string, exact = false) {
     if (!q) return;
     await refreshPlaces();
     if (!places) return;
-    const includes = places.search(q);
+    const includes = places.search(q, exact);
     if (!includes) return;
     const matches: string[] = [];
     const photos = await database.daos.photo.locationCandidates();
@@ -178,9 +178,73 @@ export function createPhotoService(database: Database, getPlaces?: MapData['plac
     },
 
     async list(query: PhotoListQuery, albumId?: string): Promise<PhotoListDto> {
+      const locations = query.place
+        ? ((await searchLocations(query.place, true)) ?? [])
+        : undefined;
+      if (query.mode && query.q) {
+        await checkAlbum(albumId);
+        const hybrid = query.mode === 'hybrid';
+        const filter = photoFilterWhere({ ...query, q: undefined }, albumId);
+        const keyword = hybrid
+          ? photoFilterWhere(
+              { q: query.q },
+              undefined,
+              fileScope(await database.library.sources()),
+              await searchLocations(query.q),
+            )
+          : undefined;
+        const metadata = keyword && {
+          AND: [keyword, ...(filter ? [filter] : [])],
+          ...(locations && { photoId: { in: locations } }),
+        };
+        // Exclude metadata matches across the entire result set, not just this page.
+        const visual = keyword ? { AND: filter, NOT: keyword } : filter;
+        const [count, ranking] = await Promise.all([
+          metadata ? database.daos.photo.count(metadata) : 0,
+          database.semantic.rank(query.q, visual, locations).catch((error: unknown) => {
+            if (!hybrid || !(error instanceof ServiceUnavailableError)) throw error;
+            return null;
+          }),
+        ]);
+        const { matches, broader } = ranking ?? { matches: [], broader: [] };
+        const ranked = query.broader ? broader : matches;
+        const metadataTake = Math.max(0, Math.min(query.take, count - query.skip));
+        const start = Math.max(0, query.skip - count);
+        const page = ranked.slice(start, start + query.take - metadataTake);
+        const groups: PhotoListDto['groups'] = [];
+        if (metadata && metadataTake) {
+          const exact = await database.daos.photo.list({
+            where: metadata,
+            orderBy: [{ timelineLocal: 'desc' }, { photoId: 'desc' }],
+            skip: query.skip,
+            take: metadataTake,
+          });
+          if (exact.length) groups.push({ title: 'metadata', photos: exact.map(photoPreview) });
+        }
+        const items = page.length
+          ? await database.daos.photo.list({
+              where: { photoId: { in: page }, AND: visual },
+            })
+          : [];
+        const previews = new Map(items.map((photo) => [photo.photoId, photoPreview(photo)]));
+        const photos = page.flatMap((id) => previews.get(id) ?? []);
+        if (photos.length) groups.push({ title: hybrid ? 'visual' : '', photos });
+        return {
+          groups,
+          total: count + ranked.length,
+          broaderTotal: count + broader.length,
+          ...(!ranking && { visualUnavailable: true as const }),
+          skip: query.skip,
+          take: query.take,
+        };
+      }
       const files = query.q ? fileScope(await database.library.sources()) : undefined;
       const locationIds = await searchLocations(query.q);
-      const where = photoFilterWhere(query, undefined, files, locationIds);
+      function conditions(scope?: string) {
+        const filter = photoFilterWhere(query, scope, files, locationIds);
+        return locations ? { photoId: { in: locations }, AND: filter } : filter;
+      }
+      const where = conditions();
       const field = query.orderBy === 'timelineAt' ? 'timelineLocal' : 'createdAt';
       const options = {
         ...(where && { where }),
@@ -194,7 +258,7 @@ export function createPhotoService(database: Database, getPlaces?: MapData['plac
         albumId === undefined
           ? database.daos.photo.list(options)
           : database.daos.photo.listByAlbumId(albumId, options),
-        database.daos.photo.count(photoFilterWhere(query, albumId, files, locationIds)),
+        database.daos.photo.count(conditions(albumId)),
       ]);
 
       const groups = groupByDate(

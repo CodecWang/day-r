@@ -7,6 +7,7 @@ DayR is a self-hosted photo library. Browse your existing folders by date, organ
 | I want to… | Start here |
 | --- | --- |
 | Run DayR on a computer or NAS | [Docker Compose](#docker-compose) |
+| Search photo content offline | [Semantic search and model setup](docs/product-specs/semantic-search.md) |
 | Contribute or test changes | [Developer setup](#developer-setup) · [Development and CI](docs/development.md) |
 | Use my own MySQL, Redis and process manager | [Run without Docker](#run-without-docker) |
 | Manage an installation | [First sign-in](#first-sign-in) · [Account recovery](#password-changes-and-administrator-recovery) · [Operations](#operations) |

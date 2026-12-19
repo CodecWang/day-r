@@ -7,6 +7,7 @@ DayR 是自托管的照片管理应用。把已有的照片目录接入图库，
 | 目标 | 从这里开始 |
 | --- | --- |
 | 在电脑或 NAS 上试用，已有照片希望只读接入 | [Docker Compose 部署](#docker-compose) |
+| 在本地按画面内容搜索照片 | [智能搜索和模型安装](docs/product-specs/semantic-search.md) |
 | 修改代码、运行测试 | [开发者上手](#development) |
 | 已有 MySQL、Redis，用系统服务运行 | [非 Docker 部署](#native) |
 | 已启动服务 | [首次登录](#first-sign-in) · [账号恢复](#password-changes-and-administrator-recovery) · [运维与排错](#operations) |

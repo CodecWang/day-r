@@ -24,7 +24,7 @@ import type { TaskDto } from '@day-r/dto';
 
 const taskColumns = [
   ['scan', 'upload', 'metadata-refresh'],
-  ['preview', 'face-recognition'],
+  ['preview', 'face-recognition', 'semantic-index'],
 ] as const;
 
 function TaskTypeCard({ type }: { type: TaskDto['type'] }) {

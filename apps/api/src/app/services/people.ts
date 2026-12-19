@@ -316,5 +316,18 @@ export function createPeopleService(db: PrismaClient) {
       return { personId };
     });
   }
-  return { settings, clearPreview, configure, list, faces, forPhoto, change };
+  async function searchNames() {
+    return db.person.findMany({
+      where: {
+        indexId: libraryId(),
+        Index: { enabled: true },
+        name: { not: null },
+        mergedInto: null,
+        hidden: false,
+        Face: { some: { Photo: await visiblePhotos(db) } },
+      },
+      select: { personId: true, name: true },
+    });
+  }
+  return { settings, clearPreview, configure, list, faces, forPhoto, change, searchNames };
 }

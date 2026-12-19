@@ -27,11 +27,11 @@ import {
   searchHref,
   updateGalleryHistory,
   withSearchQuery,
+  type SearchSubmission,
 } from '@/lib/photo-search';
 import { createShortcuts, SEARCH_SHORTCUT, ShortcutContext } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
-import type { PhotoSearchQuery } from '@day-r/dto';
 
 import { IconButton } from './icon-button';
 import { SIDE_PANEL_WIDTH } from './responsive-side-panel';
@@ -243,8 +243,8 @@ function ShellDock({
     };
   }, [searching]);
 
-  const submit = (query: PhotoSearchQuery) => {
-    if (!onSearchPage && !query.q) return;
+  const submit = (query: SearchSubmission) => {
+    if (!onSearchPage && !query.q && !query.mode) return;
     const current = new URLSearchParams(onSearchPage ? window.location.search : '');
     const href = searchHref(withSearchQuery(current, query));
     if (href !== window.location.pathname + window.location.search) {
@@ -306,6 +306,7 @@ function ShellDock({
                   onSearchPage
                     ? {
                         q: params.get('q') ?? undefined,
+                        place: params.get('place') ?? undefined,
                       }
                     : {}
                 }

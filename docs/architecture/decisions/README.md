@@ -15,6 +15,7 @@ Decision, Alternatives Considered, and Consequences.
 | [0002](./0002-use-four-photo-preview-size-tiers.md) | Use four photo-preview size tiers | Accepted | 2026-12-11 |
 | [0003](./0003-local-face-index.md) | Keep face recognition in the local worker | Accepted | 2026-12-14 |
 | [0004](./0004-private-preview-cache.md) | Cache versioned previews privately and revalidate with ETags | Accepted | 2026-12-15 |
+| [0005](./0005-local-semantic-search.md) | Index previews locally for opt-in semantic search | Accepted | 2026-12-19 |
 
 ## Supporting evidence
 
@@ -26,3 +27,5 @@ accepted decision.
 - [2026-12-11: Photo-preview compression benchmark](../benchmarks/2026-12-11-photo-preview-compression.md)
 - [2026-12-15: Incremental ingestion and time to browse](../benchmarks/2026-12-15-ingestion.md)
 - [2026-12-15: Preview HTTP caching before and after ADR 0004](../benchmarks/2026-12-15-preview-http-cache.md)
+- [2026-12-19: CLIP model and index pilot](../benchmarks/2026-12-19-clip.md)
+- [2026-12-19: Semantic relevance, empty results and scan timing](../benchmarks/2026-12-19-semantic-relevance.md)

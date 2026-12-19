@@ -17,7 +17,8 @@ const lanes = [queueName, 'photo-uploads', 'photo-maintenance'] as const;
 const queuePrefix = 'day-r';
 
 // The database owns progress. Redis only wakes the scanner, never stores face data.
-export function createFaceWorker(
+export function createIndexWorker(
+  name: 'photo-faces' | 'photo-semantic',
   config: QueueConfig,
   scan: (libraryId: number) => Promise<void>,
   discover: () => Promise<{ id: number }[]>,
@@ -25,9 +26,9 @@ export function createFaceWorker(
 ) {
   const redis = connection(config, true, onError);
   const options = { connection: redis.client, prefix: queuePrefix };
-  const queue = new Queue('photo-faces', options);
+  const queue = new Queue(name, options);
   const worker = new Worker<{ libraryId: number }>(
-    'photo-faces',
+    name,
     (job) => scan(libraryIdSchema.parse(job.data.libraryId)),
     { ...options, concurrency: 1 },
   );

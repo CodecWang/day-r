@@ -42,6 +42,14 @@ export function permitted(
   }
 
   switch (`${method} ${path}`) {
+    case 'PATCH /api/v1/semantic':
+      return (
+        owner &&
+        !!body &&
+        typeof body === 'object' &&
+        'action' in body &&
+        (body.action !== 'download' || member.systemAdmin)
+      );
     case 'POST /api/v1/downloads':
       return true;
     case 'POST /api/v1/trash/photos/restore':
