@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { DecodedPhoto } from '@/hooks/use-viewer-image';
+import { selectedPreviewRadius } from '@/lib/photo-previews';
 
 import styles from './photo-viewer.module.css';
 
@@ -35,13 +36,27 @@ export function readImageOrigin(tile: HTMLElement, id: string, scroll: boolean):
   }
   const tileBounds = tile.getBoundingClientRect();
   const image = tile.querySelector('img');
-  // Selection scales the image inside the tile, not the tile itself.
   const bounds = image?.getBoundingClientRect() ?? tileBounds;
   const scale = tileBounds.width ? bounds.width / tileBounds.width : 1;
+  // clip-path doesn't change the measured box. The longer edge gives the visible inset.
+  const inset = Math.max(
+    0,
+    (tileBounds.width - bounds.width) / 2,
+    (tileBounds.height - bounds.height) / 2,
+  );
+  const cropped = inset > 0 && tileBounds.width !== tileBounds.height;
+  const radius = Number.parseFloat(getComputedStyle(tile).borderTopLeftRadius);
   return {
-    bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
-    fit: image && getComputedStyle(image).objectFit === 'cover' ? 'cover' : 'contain',
-    radius: Number.parseFloat(getComputedStyle(tile).borderTopLeftRadius) * scale,
+    bounds: {
+      x: tileBounds.x + inset,
+      y: tileBounds.y + inset,
+      width: tileBounds.width - 2 * inset,
+      height: tileBounds.height - 2 * inset,
+    },
+    fit: cropped || (image && getComputedStyle(image).objectFit === 'cover') ? 'cover' : 'contain',
+    radius: tile.hasAttribute('data-selected')
+      ? selectedPreviewRadius(radius, scale)
+      : radius * scale,
     tile,
     thumbnail:
       image?.complete && image.naturalWidth > 0

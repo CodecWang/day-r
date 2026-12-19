@@ -2,6 +2,10 @@ import type { ThumbnailDto } from '@day-r/dto';
 
 export type PreviewBounds = { width: number; height: number; dpr: number };
 
+export function selectedPreviewRadius(radius: number, scale: number) {
+  return Math.max(6, radius * scale);
+}
+
 export function selectPreview(
   thumbnails: readonly ThumbnailDto[],
   { width, height, dpr }: PreviewBounds,

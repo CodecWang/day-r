@@ -291,6 +291,39 @@ test('handles direct-link decode failures, missing close targets and narrow view
   await expect(dialog).toHaveCount(0);
 });
 
+test('gallery controls wait for the returning photo before fading back in', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  const tile = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  const header = page.locator('[data-slot="page-header"]');
+  const dock = page.locator('[data-slot="shell-dock"]');
+  const controls = header.locator(':scope > div');
+  await expect(controls).toHaveCount(3);
+  await tile.click();
+  const image = page.locator('[data-viewer-image]');
+  await expect(image).toHaveAttribute('data-fitted', 'true');
+  await expect(dock).toHaveCSS('opacity', '0');
+  await expect(header).toHaveCSS('pointer-events', 'none');
+  const returning = header.evaluate(async (header) => {
+    const dock = document.querySelector('[data-slot="shell-dock"]')!;
+    const controls = [dock, ...Array.from(header.children)];
+    const frames = [];
+    while (document.querySelector('[data-viewer-image]') && frames.length < 120) {
+      frames.push(controls.map((control) => getComputedStyle(control).opacity));
+      await new Promise(requestAnimationFrame);
+    }
+    return frames;
+  });
+  await page.keyboard.press('Escape');
+  const frames = await returning;
+  expect(frames.length).toBeGreaterThan(1);
+  expect(frames.flat().every((opacity) => opacity === '0')).toBe(true);
+  await expect(tile).toBeFocused();
+  await expect(dock).toHaveCSS('opacity', '1');
+  await expect(header).toHaveCSS('pointer-events', 'auto');
+  for (const control of await controls.all()) await expect(control).toHaveCSS('opacity', '1');
+});
+
 test('reverses an interrupted close and does not dismiss twice before history updates', async ({
   page,
 }) => {

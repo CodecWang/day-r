@@ -1,6 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 import { mockApi, photo } from './support/mock-api';
+
+function dateInset(section: Locator) {
+  return section.evaluate((node) => {
+    const date = node.querySelector('[data-slot="group-indicator"]')!.nextElementSibling!;
+    return date.getBoundingClientRect().left - node.getBoundingClientRect().left;
+  });
+}
 
 for (const arrangement of ['rows', 'columns', 'masonry', 'grid', 'square']) {
   test(`sparse date groups share a row and select independently in ${arrangement}`, async ({
@@ -43,6 +50,13 @@ for (const arrangement of ['rows', 'columns', 'masonry', 'grid', 'square']) {
     expect(second.top).toBe(first.top);
     expect(third.top).toBe(first.top);
     expect(second.left).toBeGreaterThan(first.right);
+    await expect.poll(() => dateInset(groups.nth(1))).toBeCloseTo(16, 0);
+    await expect.poll(() => dateInset(groups.nth(2))).toBeCloseTo(0, 0);
+    await page.setViewportSize({ width: 640, height: 800 });
+    await groups.nth(3).getByRole('heading').scrollIntoViewIfNeeded();
+    await expect.poll(() => dateInset(groups.nth(3))).toBeCloseTo(16, 0);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(() => dateInset(groups.nth(3))).toBeCloseTo(0, 0);
     const portrait = (await tiles.nth(7).boundingBox())!;
     if (arrangement === 'rows') {
       expect(portrait.height).toBeCloseTo(220, 0);
@@ -50,6 +64,14 @@ for (const arrangement of ['rows', 'columns', 'masonry', 'grid', 'square']) {
     } else expect(portrait.width).toBeCloseTo(220, 0);
     await groups.nth(1).getByRole('checkbox').click();
     await expect(groups.nth(1).getByRole('checkbox')).toBeChecked();
+    const nextGroup = groups.nth(2);
+    const indicator = nextGroup.locator('[data-slot="group-indicator"]');
+    await expect(indicator).toHaveCSS('opacity', '1');
+    const tileIndicator = nextGroup.locator('[data-slot="photo-selection-indicator"]');
+    expect((await indicator.boundingBox())!.x).toBeCloseTo(
+      (await tileIndicator.boundingBox())!.x,
+      0,
+    );
     await expect(groups.nth(2).getByRole('checkbox')).not.toBeChecked();
     await page.setViewportSize({ width: 320, height: 720 });
     await expect
@@ -60,6 +82,121 @@ for (const arrangement of ['rows', 'columns', 'masonry', 'grid', 'square']) {
       .toBeLessThanOrEqual(320);
   });
 }
+
+test('date headings stay aligned from the first frame after navigating to Photos', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route('**/api/v1/photos?**', (route) =>
+    route.fulfill({
+      json: {
+        total: 2,
+        skip: 0,
+        take: 10,
+        groups: [
+          { title: '2026-01', photos: [photo(1)] },
+          { title: '2025-12', photos: [photo(2)] },
+        ],
+      },
+    }),
+  );
+  await page.goto('/albums');
+  const photos = page.getByRole('link', { name: '照片', exact: true });
+  await expect(photos).toBeVisible();
+  const frames = page.evaluate(async () => {
+    const offsets: number[][] = [];
+    const deadline = performance.now() + 5000;
+    while (offsets.length < 20 && performance.now() < deadline) {
+      await new Promise(requestAnimationFrame);
+      const headings = document.querySelectorAll('[data-photo-group] h2');
+      if (headings.length !== 2) continue;
+      offsets.push(
+        Array.from(headings, (heading) => {
+          const title = heading.querySelector('[data-slot="group-indicator"]')!.nextElementSibling!;
+          return title.getBoundingClientRect().left - heading.getBoundingClientRect().left;
+        }),
+      );
+    }
+    return offsets;
+  });
+  await photos.click();
+  expect(await frames).toEqual(Array.from({ length: 20 }, () => [16, 0]));
+});
+
+test('offscreen dates align when scrolled into a rewrapped gallery', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await mockApi(page);
+  const groups = Array.from({ length: 60 }, (_, index) => ({
+    title: String(2026 - index),
+    photos: [photo(index + 1, 1)],
+  }));
+  await page.route('**/api/v1/photos?**', (route) =>
+    route.fulfill({ json: { total: 60, skip: 0, take: 60, groups } }),
+  );
+  await page.goto('/photos');
+  const sections = page.locator('[data-photo-group]');
+  const inset = (index: number) => dateInset(sections.nth(index));
+  await expect.poll(() => inset(1)).toBeCloseTo(0, 0);
+  await sections.last().scrollIntoViewIfNeeded();
+  await expect.poll(() => inset(55)).toBeCloseTo(16, 0);
+  await expect.poll(() => inset(56)).toBeCloseTo(0, 0);
+  await page.setViewportSize({ width: 800, height: 600 });
+  await sections.last().scrollIntoViewIfNeeded();
+  await expect.poll(() => inset(55)).toBeCloseTo(0, 0);
+  await expect.poll(() => inset(57)).toBeCloseTo(16, 0);
+  await sections.first().scrollIntoViewIfNeeded();
+  await expect.poll(() => inset(3)).toBeCloseTo(16, 0);
+  await expect.poll(() => inset(5)).toBeCloseTo(0, 0);
+});
+
+test('selection insets landscape and portrait previews without moving tiles or controls', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page, 3, [1.5, 0.75, 0.4]);
+  await page.goto('/photos');
+  const tiles = page.locator('[data-photo-id]');
+  await expect(tiles).toHaveCount(3);
+  for (const tile of await tiles.all()) {
+    const image = tile.getByRole('img');
+    await expect(image).toHaveCSS('opacity', '1');
+    const original = (await tile.boundingBox())!;
+    const indicator = tile.locator('[data-slot="photo-selection-indicator"]');
+    const position = await indicator.boundingBox();
+    await tile.getByRole('button', { name: /^选择 p/ }).click();
+    const inset = Math.min(12, Math.min(original.width, original.height) * 0.1);
+    await expect
+      .poll(() =>
+        image.evaluate((img) => {
+          const preview = img.parentElement!;
+          const tile = preview.parentElement!.getBoundingClientRect();
+          const rect = preview.getBoundingClientRect();
+          const clip = getComputedStyle(preview).clipPath.match(/inset\(([\d.]+)px ([\d.]+)px/);
+          if (!clip) return [];
+          const scale = rect.width / tile.width;
+          return [
+            rect.left - tile.left + Number(clip[2]) * scale,
+            rect.top - tile.top + Number(clip[1]) * scale,
+          ].map(Math.round);
+        }),
+      )
+      .toEqual([Math.round(inset), Math.round(inset)]);
+    expect(await tile.boundingBox()).toEqual(original);
+    expect(await indicator.boundingBox()).toEqual(position);
+    await expect(tile).toHaveCSS('border-radius', '0px');
+    await expect
+      .poll(() =>
+        image.evaluate((img) => {
+          const preview = img.parentElement!;
+          const style = getComputedStyle(preview);
+          const radius = style.clipPath.match(/round ([\d.]+)px/);
+          return Number(radius?.[1]) * Number(style.scale);
+        }),
+      )
+      .toBeCloseTo(6, 1);
+  }
+});
 
 test('preserves image ratios, customizes layout, and persists presentation preferences', async ({
   page,
@@ -113,7 +250,9 @@ test('preserves image ratios, customizes layout, and persists presentation prefe
   await indicator.click({ position: { x: 3, y: 3 } });
   await expect(select).toHaveAttribute('aria-pressed', 'true');
   const preview = tiles.first().getByRole('img').locator('..');
-  await expect(preview).toHaveCSS('scale', '0.86');
+  await expect
+    .poll(async () => (await preview.boundingBox())!.width)
+    .toBeCloseTo(square!.width - 24, 0);
   await expect(preview).toHaveCSS('border-radius', '48px');
   await page.reload();
   await page.getByRole('button', { name: '照片布局', exact: true }).click();

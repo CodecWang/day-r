@@ -260,7 +260,12 @@ for document scrolling with manually calculated toolbar transforms.
   actual radius and crop.
   Inset the photo selection control as the corner radius grows so the circle
   remains visible and clickable without changing the tile's crop or dimensions.
-  Keep the preview's corners rounded as it scales down during selection.
+  Keep the preview's corners rounded during selection. Inset selected previews
+  by 12px on all sides, capped at 10% of the shorter edge. Scale uniformly
+  and crop only the excess on the short axis. Give the selected image a minimum
+  visible radius of 6px after scaling, without changing the tile background or
+  unselected corners. Keep fit-grid photos uncropped.
+  Animate the image only near the viewport. Keep the tile and its controls fixed.
   In selection mode, place a 32px Maximize2 action at the bottom right,
   outside the scaling layer and inset for the same corners. Reveal it on
   hover or keyboard focus and keep it visible on touch devices.
@@ -272,6 +277,10 @@ for document scrolling with manually calculated toolbar transforms.
 
 - Use a back arrow to return to the originating photo collection, preserving
   the existing exit transition, URL behavior, and thumbnail focus restoration.
+- Fade the gallery header controls, scrim and Shell dock out over 120ms on
+  viewer entry. Keep them hidden until the photo has returned to its tile,
+  then fade them in over 150ms without moving the grid. Skip fades with
+  reduced motion.
 - Keep the fullscreen container's dimensions in sync with the viewport without
   CSS transitions, so rapid resizing cannot expose the underlying gallery.
   Animate the image and backdrop opacity independently.
@@ -383,7 +392,12 @@ for document scrolling with manually calculated toolbar transforms.
   not a full-row target. Reveal the indicator on hover or keyboard focus and
   keep it visible in selection mode. Show a minus for partial selection and
   a checkmark for full selection. Show the pill background only on hover.
-  Group selection toggles
+  Inset the resting date by 16px on the first group of each row. Align later
+  dates flush with their own group. Set the initial inset before first paint
+  without animating from the default. Recalculate alignment only for headings
+  in or near the viewport, regardless of the number of loaded groups.
+  Revealed indicators always align with
+  the first photo's selection indicator, including its corner inset. Group selection toggles
   only that group's loaded photos; later pages retain their original membership
   until explicitly edited. Group deselection still requires removal confirmation
   when saving changes to existing members.

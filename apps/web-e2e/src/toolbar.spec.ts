@@ -78,7 +78,7 @@ test('compact gallery preserves shortcuts and selection across the English toolb
   const more = toolbar.getByRole('button', { name: 'More actions' });
   const add = toolbar.getByRole('button', { name: 'Add to album' });
   const trash = toolbar.getByRole('button', { name: 'Move to trash' });
-  await expect(toolbar.getByText('Selected: 1')).toBeVisible();
+  await expect(toolbar.getByText('1 selected')).toBeVisible();
   await expect(trash).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   for (const [key, name, trigger] of [
@@ -98,7 +98,7 @@ test('compact gallery preserves shortcuts and selection across the English toolb
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 640, height: 800 });
   await expect(trash).toBeVisible();
-  await expect(toolbar.getByText('Selected: 1')).toBeVisible();
+  await expect(toolbar.getByText('1 selected')).toBeVisible();
 });
 
 test('compact album selection lets viewers select all and rate without edit actions', async ({
@@ -345,6 +345,8 @@ test('sorts from the independent toolbar dialog and selects an entire timeline g
   await page.getByRole('heading', { name: '照片', exact: true }).click();
   await expect(indicator).toHaveCSS('opacity', '0');
   const start = (await title.boundingBox())!;
+  const photoIndicator = page.locator('[data-slot="photo-selection-indicator"]').first();
+  expect(start.x - (await heading.boundingBox())!.x).toBeCloseTo(16, 0);
   const frames = indicator.evaluate(async (box) => {
     const title = box.nextElementSibling!;
     const samples = [];
@@ -361,6 +363,10 @@ test('sorts from the independent toolbar dialog and selects an entire timeline g
   await expect(indicator).toHaveCSS('opacity', '1');
   await expect(checkbox).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   const end = (await title.boundingBox())!;
+  expect((await indicator.boundingBox())!.x).toBeCloseTo(
+    (await photoIndicator.boundingBox())!.x,
+    0,
+  );
   expect(
     (await frames).some(({ opacity, x }) => opacity > 0 && opacity < 1 && x > start.x && x < end.x),
   ).toBe(true);
@@ -374,6 +380,10 @@ test('sorts from the independent toolbar dialog and selects an entire timeline g
   await page.mouse.move(0, 0);
   await expect(indicator).toHaveCSS('opacity', '1');
   await expect(checkbox).toBeChecked();
+  expect((await indicator.boundingBox())!.x).toBeCloseTo(
+    (await photoIndicator.boundingBox())!.x,
+    0,
+  );
   await expect(checkbox).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await checkbox.getByText('5', { exact: true }).click();
   await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
