@@ -9,6 +9,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ListTodo,
+  MapPinned,
   Tags,
   UserRound,
 } from 'lucide-react';
@@ -59,6 +60,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
         { title: 'contentSources', href: '/settings/sources', icon: FolderOpen },
         { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
         { title: 'aiModels', href: '/settings/people', icon: BrainCircuit },
+        { title: 'places.map', href: '/settings/map', icon: MapPinned },
         { title: 'tagManagement', href: '/settings/tags', icon: Tags },
         { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
       ],

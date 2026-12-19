@@ -29,6 +29,8 @@ import {
   photoDetailDtoSchema,
   photoFilterOptionsDtoSchema,
   photoListDtoSchema,
+  mapPointsDtoSchema,
+  type MapQuery,
   photoSuggestionsDtoSchema,
   photoTimelineDtoSchema,
   contentSourcesSchema,
@@ -225,7 +227,7 @@ async function deleteAndWait(path: string, body: unknown) {
   }
 }
 
-const queryString = (query: object) =>
+export const queryString = (query: object) =>
   new URLSearchParams(
     Object.entries(query)
       .filter(([, value]) => value !== undefined)
@@ -249,6 +251,10 @@ export const thumbnailUrl = (
   )}`;
 
 export const api = {
+  mapPoints: (query: MapQuery, signal?: AbortSignal) => {
+    const params = queryString(query);
+    return request(`/map/points${params.size ? `?${params}` : ''}`, mapPointsDtoSchema, { signal });
+  },
   checkOriginal: async (photoId: string) => {
     const path = `/photos/${encodeURIComponent(photoId)}/download`;
     await fetchResponse(path, { method: 'HEAD', cache: 'no-store' });

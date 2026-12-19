@@ -1,6 +1,6 @@
 # Photo filters
 
-Open the filter panel from the toolbar. It narrows the library on Photos, the current album, tag or person on detail pages, and the current query on [Search](search.md). The list and timeline use the same conditions. Reset never removes the page's subject. For example, selecting Bob or Carol on Alice's page shows photos of Alice with either of them. Outside Search, filters are local and legacy `/photos?tags=...` parameters are ignored.
+Open the filter panel from the toolbar. It narrows the library on Photos, the current album, tag or person on detail pages, and the current query on [Search](search.md). The list and timeline use the same conditions. Reset never removes the page's subject. For example, selecting Bob or Carol on Alice's page shows photos of Alice with either of them. Outside Search and the [map](places.md), filters are local and legacy `/photos?tags=...` parameters are ignored.
 
 | Group | Matching rules |
 | --- | --- |

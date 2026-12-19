@@ -51,6 +51,7 @@ import { ActionIcon, SectionSkeleton } from '../loading';
 import { PhotoPeople } from '../person-actions';
 import { PhotoAttributes } from '../photo-attributes';
 import { usePhotoDownload } from '../photo-download';
+import { PhotoLocation } from '../places';
 import { ResponsiveSidePanel } from '../responsive-side-panel';
 import { useSession } from '../session';
 import { ShortcutHelp } from '../shortcut-help';
@@ -1019,7 +1020,13 @@ export function PhotoViewer({
                           <div>
                             <dt className="mb-1 text-xs text-muted-foreground">{t('location')}</dt>
                             <dd>
-                              {photo.exif.gpsLatitude}, {photo.exif.gpsLongitude}
+                              <PhotoLocation
+                                key={photo.photoId}
+                                photoId={photo.photoId}
+                                place={photo.place}
+                                lat={photo.exif.gpsLatitude}
+                                lng={photo.exif.gpsLongitude}
+                              />
                             </dd>
                           </div>
                         )}

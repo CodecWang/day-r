@@ -18,6 +18,12 @@ export function permitted(
   const owner = member.role === 'OWNER';
   const editor = owner || member.role === 'EDITOR';
   const path = route.replace(/\/$/, '');
+  if (
+    path === '/api/v1/map/packages' ||
+    path === '/api/v1/map/packages/progress' ||
+    path === '/api/v1/map/import'
+  )
+    return member.systemAdmin && owner;
 
   if (method === 'GET' || method === 'HEAD') {
     if (path === '/api/v1/photos/:photoId/thumbnails/trash') return editor;

@@ -38,6 +38,27 @@ export const photoAttributesDtoSchema = z.strictObject({
 });
 
 export const photoParamsSchema = z.strictObject({ photoId: idSchema });
+export const placeSchema = z.strictObject({
+  country: z.string().optional(),
+  province: z.string(),
+  city: z.string(),
+  district: z.string().optional(),
+});
+export type PlaceDto = z.infer<typeof placeSchema>;
+export const mapPointsDtoSchema = z.strictObject({
+  total: z.number().int().nonnegative(),
+  placesEnabled: z.boolean().optional(),
+  points: z.array(
+    z.strictObject({
+      photoId: idSchema,
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+      place: placeSchema.optional(),
+      rating: ratingSchema,
+    }),
+  ),
+});
+
 function multiple<T extends z.ZodType<string>>(item: T) {
   return z
     .preprocess(
@@ -105,6 +126,10 @@ function validateFilterRanges(value: z.infer<typeof filterFields>, ctx: z.Refine
   }
 }
 export const photoFiltersSchema = filterFields.superRefine(validateFilterRanges);
+export const mapQuerySchema = filterFields
+  .extend({ albumId: idSchema.optional() })
+  .superRefine(validateFilterRanges);
+export type MapQuery = z.infer<typeof mapQuerySchema>;
 export const PHOTO_SEARCH_MAX_LENGTH = 255;
 export const photoSearchTermSchema = z
   .string()
@@ -189,6 +214,7 @@ export const photoGroupDtoSchema = z.strictObject({
 export const photoGroupsDtoSchema = z.array(photoGroupDtoSchema);
 export const photoListDtoSchema = paginationDtoSchema.extend({ groups: photoGroupsDtoSchema });
 export const photoDetailDtoSchema = photoDtoSchema.extend({
+  place: placeSchema.optional(),
   people: z.array(faceSchema).optional(),
   files: z.array(
     z.strictObject({
@@ -234,6 +260,7 @@ export type PhotoGroupDto = z.infer<typeof photoGroupDtoSchema>;
 export type PhotoListDto = z.infer<typeof photoListDtoSchema>;
 export type PhotoDetailDto = z.infer<typeof photoDetailDtoSchema>;
 export type Rating = z.infer<typeof ratingSchema>;
+export type MapPointsDto = z.infer<typeof mapPointsDtoSchema>;
 export type RatingFilter = z.infer<typeof ratingFilterSchema>;
 export type PhotoAttributesBody = z.infer<typeof photoAttributesBodySchema>;
 export type PhotoAttributesBatchBody = z.infer<typeof photoAttributesBatchBodySchema>;

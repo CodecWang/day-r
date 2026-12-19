@@ -95,6 +95,13 @@ All resource endpoints are under `/api/v1`.
 | Method | Path                                  | Purpose                                                   |
 | ------ | ------------------------------------- | --------------------------------------------------------- |
 | GET    | `/photos`                             | List/group photo summaries                                |
+| GET    | `/map/points`                        | Filtered photo count, [GPS points and optional place names](../../docs/product-specs/places.md) |
+| GET    | `/map/source`                         | Active local map metadata or null |
+| GET    | `/map/tiles/:sha256/:z/:x/:y`         | Read a tile from the active archive; 204 outside coverage |
+| GET    | `/map/packages`                       | Local catalog, installed packages, free bytes and job status (administrator owners) |
+| GET    | `/map/packages/progress`              | Current package transfer or null, without resending the catalog (administrator owners) |
+| POST   | `/map/packages`                       | Confirm download, cancel, select tiles or remove a package (administrator owners) |
+| POST   | `/map/import`                         | Stream a local file as application/octet-stream with package metadata in the query (administrator owners) |
 | GET    | `/photos/:photoId`                    | Photo metadata, EXIF, thumbnail metadata                  |
 | PATCH  | `/photos/:photoId/attributes`         | Set/clear rating or incrementally edit tags               |
 | PATCH  | `/photos/attributes`                  | Atomically edit attributes for `{ photoIds, ...changes }` |

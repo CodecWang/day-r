@@ -4,6 +4,8 @@ import { persist } from 'zustand/middleware';
 import { defaultLocale, type AppLocale } from '@/i18n/config';
 import type { AlbumListQuery, PhotoListQuery, TaskDto } from '@day-r/dto';
 
+import { restoreMapSource, type MapSource } from './map-source';
+
 type GalleryPreferences = {
   arrangement: 'rows' | 'columns' | 'masonry' | 'grid' | 'square';
   photoSize: number;
@@ -28,12 +30,43 @@ export type SearchCollection = {
 
 type RecentPhotoSearch = string | SearchCollection;
 
+export type MapView = {
+  query: string;
+  center: [number, number];
+  zoom: number;
+  panel: number;
+};
+
+function validMapView(value: unknown): value is MapView {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'query' in value &&
+    typeof value.query === 'string' &&
+    'center' in value &&
+    Array.isArray(value.center) &&
+    value.center.length === 2 &&
+    value.center.every(Number.isFinite) &&
+    Math.abs(value.center[0]) <= 180 &&
+    Math.abs(value.center[1]) <= 90 &&
+    'zoom' in value &&
+    typeof value.zoom === 'number' &&
+    value.zoom >= -2 &&
+    value.zoom <= 18 &&
+    'panel' in value &&
+    typeof value.panel === 'number' &&
+    [0, 1, 2].includes(value.panel)
+  );
+}
+
 export function photoSearchKey(item: RecentPhotoSearch) {
   return typeof item === 'string' ? `text:${item.toLowerCase()}` : `${item.kind}:${item.id}`;
 }
 
 type Preferences = GalleryPreferences & {
   sessionOwner: string | null;
+  mapView: MapView | null;
+  mapSource: MapSource;
   singleKeyShortcuts: boolean;
   immersiveBrowsing: boolean;
   showPhotoTimeline: boolean;
@@ -77,6 +110,8 @@ export const useAppStore = create<State>()(
   persist(
     (set) => ({
       sessionOwner: null,
+      mapView: null,
+      mapSource: 'offline',
       singleKeyShortcuts: true,
       immersiveBrowsing: true,
       showPhotoTimeline: true,
@@ -154,6 +189,8 @@ export const useAppStore = create<State>()(
         return {
           ...current,
           ...saved,
+          mapView: 'mapView' in saved && validMapView(saved.mapView) ? saved.mapView : null,
+          mapSource: restoreMapSource('mapSource' in saved ? saved.mapSource : undefined),
           ...('previousArrangement' in saved && saved.previousArrangement === 'square'
             ? { previousArrangement: current.previousArrangement }
             : {}),
@@ -169,6 +206,8 @@ export const useAppStore = create<State>()(
       },
       partialize: ({
         sessionOwner,
+        mapView,
+        mapSource,
         singleKeyShortcuts,
         immersiveBrowsing,
         showPhotoTimeline,
@@ -189,6 +228,8 @@ export const useAppStore = create<State>()(
         recentPhotoSearches,
       }) => ({
         sessionOwner,
+        mapView,
+        mapSource,
         singleKeyShortcuts,
         immersiveBrowsing,
         showPhotoTimeline,
@@ -215,6 +256,8 @@ export const useAppStore = create<State>()(
 export function resetPrivateState(sessionOwner: string | null) {
   useAppStore.setState({
     sessionOwner,
+    mapView: null,
+    mapSource: 'offline',
     collapsedAlbumYears: [],
     albumSlides: {},
     taskNotifications: [],

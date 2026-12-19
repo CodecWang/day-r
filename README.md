@@ -97,6 +97,9 @@ After step 1, add `DAYR_IMAGE=ghcr.io/codecwang/day-r:v0.1.3` to `.env` before s
 3. Add a [content source](docs/product-specs/content-sources.md). In Docker select `/photos` or a subfolder, not the host path. Mounting alone does not index photos. Check task progress and confirm a preview appears.
 4. Optional: install [local recognition models](docs/product-specs/people.md). See [worker processing behavior](apps/worker/README.md#processing-behavior) for image format limitations.
 
+Open **Explore → Places** to browse GPS photos. Choose a [map source](docs/product-specs/places.md#map-source-and-consent) in **Settings → Map**. Maps stay offline until you confirm an online provider. See [GPS backfill](apps/worker/README.md#one-off-gps-backfill) for photos scanned before upgrading.
+In **Settings → Map**, administrator owners can choose [built-in offline maps and administrative boundaries](docs/product-specs/places.md#built-in-downloads) or import local files. Only catalog metadata ships with DayR. Optional server-wide packages never download automatically. An administrator catalog replaces the defaults.
+
 ## Developer setup
 
 Use Node.js 26 (native Temporal), the [pinned pnpm version](package.json), MySQL 8.4 server and client, and a dedicated Redis instance (recommended: Redis 8 with `noeviction`).

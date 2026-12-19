@@ -25,6 +25,7 @@ import {
 } from '@day-r/db';
 import type { JobContext } from '@day-r/queue';
 
+import { backfillGps } from './backfill-gps.ts';
 import { collectImages } from './files.ts';
 import {
   captureTime,
@@ -372,6 +373,12 @@ describe('image ingestion', () => {
           DateTimeOriginal: '2020:05:06 00:30:00',
           OffsetTimeOriginal: '+05:45',
         },
+        IFD3: {
+          GPSLatitude: '10/1 15/1 0/1',
+          GPSLatitudeRef: 'S',
+          GPSLongitude: '22/1 30/1 0/1',
+          GPSLongitudeRef: 'W',
+        },
       })
       .toFile(source);
     const original = await readFile(source);
@@ -387,6 +394,8 @@ describe('image ingestion', () => {
       cameraModel: 'Test Model',
       exposureTime: 1 / 125,
       fNumber: 2.8,
+      gpsLatitude: -10.25,
+      gpsLongitude: -22.5,
       metadataVersion: 2,
     });
     expect(result.blurHash).toHaveLength(28);
@@ -404,6 +413,105 @@ describe('image ingestion', () => {
     expect(logger.warn).not.toHaveBeenCalled();
     const scan = await collectImages([directory], [join(directory, 'media', 'thumbnails')]);
     expect(scan.files).toEqual([source]);
+  });
+
+  it.each([
+    ['undefined GPS fractions', { GPSLatitude: '0/0 0/0 0/0', GPSLongitude: '0/0 0/0 0/0' }],
+    [
+      'out-of-range latitude',
+      {
+        GPSLatitude: '92/1 0/1 0/1',
+        GPSLatitudeRef: 'N',
+        GPSLongitude: '20/1 0/1 0/1',
+        GPSLongitudeRef: 'E',
+      },
+    ],
+  ] as const)('keeps valid EXIF on import and refresh despite %s', async (_, gps) => {
+    const source = join(directory, 'invalid-gps.jpg');
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } })
+      .withExif({
+        IFD0: { Make: 'Test Camera' },
+        IFD2: {
+          DateTimeOriginal: '2020:05:06 00:30:00',
+          OffsetTimeOriginal: '+08:00',
+          ExposureTime: '1/125',
+        },
+        IFD3: gps,
+      })
+      .jpeg()
+      .toFile(source);
+    const imported = await createImageProcessor(join(directory, 'media'), logger)(source);
+    const refreshed = await readImageMetadata(source, imported.hash, logger);
+    expect(imported.exif.shotTime).toEqual(new Date('2020-05-05T16:30:00Z'));
+    for (const { exif } of [imported, refreshed]) {
+      expect(exif).toMatchObject({
+        cameraMake: 'Test Camera',
+        exposureTime: 1 / 125,
+        gpsLatitude: null,
+        gpsLongitude: null,
+        metadataVersion: 2,
+      });
+    }
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.any(RangeError),
+      expect.stringContaining('GPS'),
+    );
+  });
+
+  it('backfills only missing GPS pairs from matching originals without rendering previews', async () => {
+    const source = join(directory, 'gps.jpg');
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } })
+      .withExif({
+        IFD0: { Make: 'Do not backfill this' },
+        IFD3: {
+          GPSLatitude: '0/1 0/1 0/1',
+          GPSLatitudeRef: 'N',
+          GPSLongitude: '3/1 30/1 0/1',
+          GPSLongitudeRef: 'E',
+        },
+      })
+      .jpeg()
+      .toFile(source);
+    const hash = await hashFile(source);
+    const plain = await image();
+    const file = (filePath: string) => ({ filePath, sourceId: root.id });
+    const findMany = vi
+      .fn<() => Promise<unknown[]>>()
+      .mockResolvedValueOnce([
+        {
+          id: 1,
+          photoId: 'photo001',
+          hash,
+          PhotoFile: [file(join(directory, 'gone')), file(source)],
+        },
+        { id: 2, photoId: 'photo002', hash: await hashFile(plain), PhotoFile: [file(plain)] },
+        { id: 3, photoId: 'photo003', hash: '0'.repeat(32), PhotoFile: [file(source)] },
+      ])
+      .mockResolvedValue([]);
+    const update = vi.fn<(input: unknown) => Promise<void>>();
+    const client = {
+      photo: { findMany, findUnique: async () => ({ id: 1 }), update },
+    } as unknown as PrismaClient;
+    const result = await backfillGps(
+      client,
+      repository().library,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    );
+    expect(result).toEqual({ updated: 1, skipped: 1, failed: 1 });
+    const gps = { gpsLatitude: 0, gpsLongitude: 3.5 };
+    expect(update).toHaveBeenCalledExactlyOnceWith({
+      where: expect.objectContaining({
+        libraryId: 1,
+        trashedAt: null,
+        photoId: 'photo001',
+        hash,
+        OR: [{ Exif: null }, { Exif: { gpsLatitude: null, gpsLongitude: null } }],
+      }),
+      data: { Exif: { upsert: { create: gps, update: gps } } },
+    });
+    expect(await hashFile(source)).toBe(hash);
+    expect((await readdir(directory)).sort()).toEqual(['gps.jpg', 'image.png']);
   });
 
   it('updates only metadata, tries another indexed original, and reports unreadable photos', async () => {

@@ -126,6 +126,33 @@ export function createPhotoDao(
       return client.photo.count({ where: await scope(where) });
     },
 
+    async locationCandidates() {
+      return client.photo.findMany({
+        where: await scope({ Exif: { gpsLatitude: { not: null }, gpsLongitude: { not: null } } }),
+        select: { photoId: true, Exif: { select: { gpsLatitude: true, gpsLongitude: true } } },
+      });
+    },
+
+    async mapPhotos(filters?: Prisma.PhotoWhereInput) {
+      const visible = await scope(filters);
+      const [total, photos] = await Promise.all([
+        client.photo.count({ where: visible }),
+        client.photo.findMany({
+          where: {
+            ...visible,
+            Exif: { gpsLatitude: { not: null }, gpsLongitude: { not: null } },
+          },
+          orderBy: [{ timelineAt: 'desc' }, { photoId: 'asc' }],
+          select: {
+            photoId: true,
+            Exif: { select: { gpsLatitude: true, gpsLongitude: true } },
+            Ratings: { where: { userId: userId() }, select: { rating: true } },
+          },
+        }),
+      ]);
+      return { total, photos };
+    },
+
     async listDates(field: 'timelineAt' | 'createdAt', filters?: Prisma.PhotoWhereInput) {
       const where = await scope(filters);
       return field === 'timelineAt'

@@ -84,18 +84,21 @@ export function useAlbums(
 }
 
 export function useScopedAlbums(
-  scope: NonNullable<AlbumListQuery['scope']>,
+  scope: AlbumListQuery['scope'],
   groupBy: AlbumListQuery['groupBy'],
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: ['albums', scope, groupBy],
+    queryKey: ['albums', scope ?? 'all', groupBy],
     enabled,
     queryFn: async ({ signal }) => {
       const pages: AlbumGroupDto[][] = [];
       let skip: number | undefined = 0;
       while (skip !== undefined) {
-        const page = await api.albums({ groupBy, scope, skip, take: 100 }, signal);
+        const page = await api.albums(
+          { groupBy, ...(scope && { scope }), skip, take: 100 },
+          signal,
+        );
         pages.push(page.groups);
         skip = nextPageOffset(page);
       }
