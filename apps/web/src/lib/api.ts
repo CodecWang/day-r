@@ -20,6 +20,7 @@ import {
   type DeletionPreview,
   type DeletionRequest,
   facesPageSchema,
+  faceClearPreviewSchema,
   faceSettingsSchema,
   peoplePageSchema,
   personSchema,
@@ -277,6 +278,8 @@ export const api = {
     request('/auth/change-password', { parse: () => undefined }, json('POST', body)),
   faceSettings: (signal?: AbortSignal) =>
     request('/people/settings', faceSettingsSchema, { signal }),
+  faceClearPreview: (signal: AbortSignal) =>
+    request('/people/settings/clear-preview', faceClearPreviewSchema, { signal }),
   changeFaceSettings: (body: FaceAction) =>
     request('/people/settings', faceSettingsSchema, json('POST', body)),
   people: (query: PeopleQuery, signal?: AbortSignal) =>

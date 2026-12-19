@@ -76,6 +76,7 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
   });
   await fastify.register(peopleRoutes, {
     prefix: '/api/v1/people',
+    dataRoot: paths.root,
     service: options.database.people,
     publish: options.ingestion?.publish,
   });

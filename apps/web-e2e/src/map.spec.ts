@@ -203,6 +203,21 @@ test('searching the local catalog reveals off-page regions without downloading',
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
+test('map settings show downloaded bytes against the package size', async ({ page }) => {
+  await mockApi(page);
+  const job = { id: 'region', received: 1000, bytes: 4000, state: 'downloading' };
+  await page.route('**/api/v1/map/packages', (route) =>
+    route.fulfill({
+      json: { catalogSource: 'custom', catalog: [], installed: [], freeBytes: 9000000, job },
+    }),
+  );
+  await page.route('**/api/v1/map/packages/progress', (route) => route.fulfill({ json: job }));
+  await page.goto('/settings/map');
+  const progress = page.getByRole('progressbar', { name: /region/ });
+  await expect(progress).toHaveAttribute('value', '1000');
+  await expect(progress).toHaveAttribute('max', '4000');
+});
+
 test('map settings require download consent and support local import on a compact screen', async ({
   page,
   browserName,

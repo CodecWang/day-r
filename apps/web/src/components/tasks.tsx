@@ -36,6 +36,7 @@ import {
   DialogTitle,
 } from './ui/dialog';
 import { FieldError } from './ui/field';
+import { Progress } from './ui/progress';
 import {
   Select,
   SelectContent,
@@ -216,16 +217,7 @@ export function TaskProgress({
         </span>
       </div>
       {(percentage !== null || isTaskActive(task)) && (
-        <progress
-          aria-label={t('processed')}
-          className={cn(
-            'h-1.5 w-full overflow-hidden rounded-full accent-primary',
-            percentage !== null &&
-              'appearance-none bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary',
-          )}
-          value={percentage ?? undefined}
-          max={100}
-        />
+        <Progress aria-label={t('processed')} value={percentage ?? undefined} max={100} />
       )}
     </div>
   );

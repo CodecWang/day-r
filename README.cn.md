@@ -2,7 +2,7 @@
 
 [English](README.md) · 简体中文
 
-DayR 是自托管的照片管理应用。把已有的照片目录接入图库，按时间浏览、整理相册、评分或开启本地人物识别。扫描不移动原片。**DayR 不是备份工具**，请另行备份原片和数据库。
+DayR 是自托管的照片管理应用。把已有的照片目录接入图库，按时间浏览、整理相册、评分或开启本地人脸识别。扫描不移动原片。**DayR 不是备份工具**，请另行备份原片和数据库。
 
 | 目标 | 从这里开始 |
 | --- | --- |
@@ -166,7 +166,7 @@ API 默认监听 `127.0.0.1:1225`。Web 默认端口为 `1224`，运行时读取
 1. 在服务器上运行 `docker compose exec api node apps/api/dist/setup.js`，非 Docker 使用 `pnpm auth:setup`。已生成设置码则无需重复运行。
 2. 在 **15 分钟**内输入设置码，创建管理员用户名和密码（12–128 个字符）。未使用的码可以重新生成，旧码立即失效。没有公开注册，请勿分享设置码。
 3. 在[内容源](docs/product-specs/content-sources.md)中选择目录（Docker 选 `/photos` 或其子目录，而非宿主机路径），查看任务进度并确认预览生成。挂载目录本身不会自动将其加入图库。
-4. 可选：[离线人物识别](docs/product-specs/people.md)需另行准备模型。图片格式限制见 [Worker 处理说明](apps/worker/README.md#processing-behavior)。
+4. 可选：[离线人脸识别](docs/product-specs/people.md)需另行准备模型。图片格式限制见 [Worker 处理说明](apps/worker/README.md#processing-behavior)。
 
 在「探索 → 地点」按拍摄位置浏览照片。默认离线。所有成员都可以在「设置 → 地图 → 地图来源」选择内置基础地图、离线地图或在线地图。在线地图提供 OpenStreetMap、OpenTopoMap 和自定义 HTTPS 服务。确认后，探索页、照片详情和完整地图将向所选服务请求瓦片，服务商可获知浏览区域。选择仅保存在当前浏览器，退出账号时清除。详见[地图来源与隐私](docs/product-specs/places.md#map-source-and-consent)。升级前扫描的照片可按图库执行一次 [GPS 补录](apps/worker/README.md#one-off-gps-backfill)。
 

@@ -98,6 +98,7 @@ it.skipIf(!url)(
           await db.face.create({ data: { ...box, faceId, personId: foreign, photoId } });
           await service.change(foreign, { action: 'rename', name: '林_100%' });
           expect(await service.settings()).toMatchObject({ total: 1, processed: 1 });
+          expect(await service.clearPreview()).toEqual({ faces: 1, people: 1 });
           expect(await service.forPhoto(photos[0])).toEqual([]);
           expect((await service.faces(a, page)).total).toBe(0);
           expect((await service.list({ ...page, group: 'all', personId: a })).total).toBe(0);
@@ -178,6 +179,7 @@ it.skipIf(!url)(
         expect(await search([a])).toBe(0);
         expect(await service.forPhoto(photos[0])).toEqual([]);
         await service.configure({ action: 'clear' });
+        expect(await service.clearPreview()).toEqual({ faces: 0, people: 0 });
         expect(await db.face.count({ where: { Photo: { libraryId: 1 } } })).toBe(0);
         expect(await db.photo.count({ where: { libraryId: 1 } })).toBe(2);
         await withLibrary(other.id, async () => {

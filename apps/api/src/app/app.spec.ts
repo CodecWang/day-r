@@ -218,6 +218,7 @@ function createTestDatabase() {
     },
     people: {
       settings: vi.fn<Database['people']['settings']>(),
+      clearPreview: vi.fn<Database['people']['clearPreview']>(),
       configure: vi.fn<Database['people']['configure']>(),
       list: vi
         .fn<Database['people']['list']>()
@@ -282,6 +283,36 @@ describe('API', () => {
         storageDirs: [storageDirectory],
       },
     });
+  });
+
+  it('only shows the face reset preview to library owners', async () => {
+    const path = '/api/v1/people/settings/clear-preview';
+    vi.spyOn(database, 'membership').mockResolvedValueOnce({
+      userId: 1,
+      libraryId: 1,
+      role: 'EDITOR',
+      systemAdmin: false,
+    });
+    expect((await server.inject(path)).statusCode).toBe(403);
+    expect(database.people.clearPreview).not.toHaveBeenCalled();
+    const counts = { faces: 5, people: 2 };
+    vi.mocked(database.people.clearPreview).mockResolvedValue(counts);
+    expect((await server.inject(path)).json()).toEqual(counts);
+  });
+
+  it('rejects missing or corrupt offline models before changing recognition settings', async () => {
+    const enable = () =>
+      server.inject({
+        method: 'POST',
+        url: '/api/v1/people/settings',
+        payload: { action: 'enable', model: 'light', download: false },
+      });
+    expect((await enable()).statusCode).toBe(400);
+    const directory = photoPath('.day-r', 'models');
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, 'face_detection_yunet_2023mar.onnx'), Buffer.alloc(232589));
+    expect((await enable()).json().error.code).toBe('INVALID_FACE_MODEL');
+    expect(database.people.configure).not.toHaveBeenCalled();
   });
 
   it('requires membership before reading map points', async () => {

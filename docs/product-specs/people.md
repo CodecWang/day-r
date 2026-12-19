@@ -12,6 +12,10 @@ When recognition is off, Explore shows an illustrated prompt linking to Settings
 4. Photo details show visible people. [Search](search.md) matches names directly. Avatars and IDs distinguish people with identical names. Selecting multiple people matches any of them, while date, tag and other filters still apply. An unavailable person must not turn a restricted query into an unrestricted one.
 5. Disabling stops processing and hides results while retaining the index. Re-enabling catches up. Confirming a reset disables recognition and removes people, names, groupings, features and scan records, not photos. Uninstalling weights is separate and requires disabling recognition first.
 
+Before clearing face data, show the owner the current library's face and
+unmerged person counts, including hidden results. Require an exact `DELETE`
+confirmation. Disabling recognition and uninstalling weights do not require typing.
+
 ## Deployment and offline installation
 
 Back up MySQL before upgrading. For an existing database, check the collation of `Photo.photoId` against the [database instructions](../../libs/db/README.md), apply the [additive SQL](../../libs/db/prisma/changes/add-people.sql) once, regenerate the Prisma client and update API, worker and web together. Do not reset an existing library. Keep the existing MySQL, Redis, worker and [shared paths](../storage.md). Persist `APP_DATA_ROOT/models/`.
@@ -24,7 +28,9 @@ Only an explicit download contacts the pinned [OpenCV Zoo revision](https://gith
 | Standard | `face_recognition_sface_2021dec.onnx` | 38696353 | [Apache-2.0](https://github.com/opencv/opencv_zoo/blob/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface/LICENSE) |
 | Light | `face_recognition_sface_2021dec_int8.onnx` | 9896933 | Apache-2.0 |
 
-See the [manifest](../../apps/worker/src/face-engine-models.ts) for sizes, SHA-256 hashes and source URLs. Check mounts, permissions, available space and file versions if verification fails. Models must pass validation and a trial inference before use. Light weights are smaller, not necessarily faster on every CPU. Weights are not bundled.
+See the [manifest](../../libs/queue/src/lib/face-engine-models.ts) for sizes, SHA-256 hashes and source URLs. The API verifies both offline files before changing settings or replacing a running task. If verification fails, the offline setup dialog stays open for retry. Check mounts, permissions, available space and file versions. The worker revalidates the files and runs a trial inference before use. Light weights are smaller, not necessarily faster on every CPU. Weights are not bundled.
+
+Installed models do not show setup options until verification fails. If an installed model is missing or damaged, keep the current recognition state, show the error and offer offline setup or an explicit administrator download for that model.
 
 ## Data and design decisions
 

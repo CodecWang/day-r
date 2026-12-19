@@ -12,6 +12,7 @@ import { fileLocations } from '@/lib/content-sources';
 import type { DeletionPreview } from '@day-r/dto';
 
 import { ConfirmDialog } from './album-dialogs';
+import { ConfirmationFooter } from './confirmation-footer';
 import { EmptyText, ErrorNotice } from './feedback';
 import {
   FileLocation,
@@ -235,35 +236,24 @@ export function PurgeDialog({
           busy={preview.isFetching}
           message={stale ? t('trash.emptyChanged') : undefined}
         />
-        <DialogFooter>
-          <Button
-            variant="outline"
-            className="rounded-full"
-            disabled={mutation.isPending}
-            onClick={() => changeOpen(false)}
-          >
-            {t('cancel')}
-          </Button>
-          <ActionButton
-            variant="destructive"
-            className="rounded-full"
-            busy={mutation.isPending}
-            disabled={
-              !plan?.count ||
-              preview.isFetching ||
-              preview.isError ||
-              stale ||
-              mutation.error instanceof DeletionTaskError ||
-              disabled ||
-              (!plan.eligible && !plan.orphaned)
-            }
-            onClick={() => {
-              if (plan) mutation.mutate(plan.snapshot);
-            }}
-          >
-            {title}
-          </ActionButton>
-        </DialogFooter>
+        <ConfirmationFooter
+          key={plan?.snapshot}
+          label={title}
+          requireDelete={!photoIds && !!plan && (plan.eligible > 0 || plan.orphaned > 0)}
+          busy={mutation.isPending}
+          disabled={
+            !plan?.count ||
+            preview.isFetching ||
+            preview.isError ||
+            stale ||
+            mutation.error instanceof DeletionTaskError ||
+            disabled ||
+            (!plan.eligible && !plan.orphaned)
+          }
+          onConfirm={() => {
+            if (plan) mutation.mutate(plan.snapshot);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
