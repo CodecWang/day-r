@@ -3,9 +3,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Ellipsis, Trash2 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { Suspense } from 'react';
 
+import { BrowseLink } from '@/components/browse-link';
 import { IconButton } from '@/components/icon-button';
 import { PhotoGridSkeleton } from '@/components/loading';
 import { PhotoGallery } from '@/components/photo-gallery';
@@ -29,7 +29,7 @@ function TrashMenuItem() {
   });
   return (
     <DropdownMenuItem asChild>
-      <Link href="/trash" prefetch={false}>
+      <BrowseLink href="/trash" prefetch={false}>
         <Trash2 />
         {t('title')}
         <span className="ml-auto text-xs text-muted-foreground tabular-nums">
@@ -39,7 +39,7 @@ function TrashMenuItem() {
               ? format.number(trash.data.count)
               : null}
         </span>
-      </Link>
+      </BrowseLink>
     </DropdownMenuItem>
   );
 }
@@ -54,7 +54,7 @@ export default function PhotosPage() {
           user.role !== 'VIEWER' && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <IconButton label={t('more')}>
+                <IconButton label={t('more')} data-return-key="/trash">
                   <Ellipsis />
                 </IconButton>
               </DropdownMenuTrigger>

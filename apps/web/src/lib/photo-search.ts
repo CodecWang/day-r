@@ -28,14 +28,30 @@ export function galleryHistoryDepth(key: GalleryDepthKey) {
   return typeof depth === 'number' && Number.isSafeInteger(depth) && depth > 0 ? depth : 0;
 }
 
-export function updateGalleryHistory(key: GalleryDepthKey, href: string, replace = false) {
+export function updateGalleryHistory(
+  key: GalleryDepthKey,
+  href: string,
+  replace = false,
+  viewer = false,
+) {
   const depth = galleryHistoryDepth(key);
   // Next copies its own router state; forwarding it here bypasses URL synchronization.
   const state = {
     [key]: depth ? depth + (replace ? 0 : 1) : undefined,
+    browseId: replace || viewer ? window.history.state?.browseId : undefined,
+    galleryViewer: replace ? window.history.state?.galleryViewer : viewer,
   };
   if (replace) window.history.replaceState(state, '', href);
   else window.history.pushState(state, '', href);
+}
+
+export function updateViewerHistory(key: GalleryDepthKey, href: string, photo: string | null) {
+  const viewing = new URLSearchParams(window.location.search).has('photo');
+  if (!photo && window.history.state?.galleryViewer) {
+    window.history.back();
+    return;
+  }
+  updateGalleryHistory(key, href, viewing, !!photo);
 }
 
 export function returnFromCollection() {
@@ -162,7 +178,7 @@ export function withSearchQuery(params: URLSearchParams, query: SearchSubmission
 
 export const SearchFilterContext = createContext<{
   markSearchEntry: () => void;
-  markCollectionEntry: (href: string) => void;
+  markCollectionEntry: (href: string, source?: string) => void;
   open: boolean;
   fromShell: boolean;
   shellTriggerRef: RefObject<HTMLButtonElement | null>;

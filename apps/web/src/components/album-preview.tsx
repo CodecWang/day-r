@@ -7,6 +7,8 @@ import type { AlbumDto, AlbumSummaryDto } from '@day-r/dto';
 
 import { PhotoImage } from './photo-image';
 
+import styles from './collection-card.module.css';
+
 export function AlbumDates({ album }: { album: Pick<AlbumDto, 'startDate' | 'endDate'> }) {
   const locale = useLocale();
   if (!album.startDate) return null;
@@ -77,6 +79,7 @@ export function AlbumPreview({
       <div
         className={cn(
           'relative overflow-hidden bg-muted',
+          (variant === 'regular' || variant === 'featured') && styles.cover,
           variant !== 'lead' && 'rounded-2xl',
           variant === 'lead' ? 'h-full' : featured ? 'aspect-8/5' : 'aspect-square',
         )}

@@ -75,7 +75,7 @@ export function DeletionResults() {
               </div>
               {file.status === 'failed' ? (
                 <div className="flex w-full items-center justify-between">
-                  <output className="text-xs text-destructive">{t('trash.failed')}</output>
+                  <output className="text-xs text-destructive-ink">{t('trash.failed')}</output>
                   <ConfirmDialog
                     morphFrom="shell"
                     label={t('trash.retry')}
@@ -431,7 +431,7 @@ export function DeletionDialog({
           </>
         )}
         {chosen.length > 0 && (
-          <output className="text-sm text-destructive">
+          <output className="text-sm text-destructive-ink">
             {t('trash.warning', { count: chosen.length })}
           </output>
         )}

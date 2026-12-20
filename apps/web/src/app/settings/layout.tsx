@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 
+import { BrowseLink } from '@/components/browse-link';
 import { IconButton } from '@/components/icon-button';
 import { PageHeader } from '@/components/page-header';
 import { useSession } from '@/components/session';
@@ -98,8 +99,9 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
                   pathname === href ||
                   pathname.startsWith(`${href}/`) ||
                   (desktop && isIndex && title === 'interfacePreferences');
+                const CategoryLink = desktop ? Link : BrowseLink;
                 const link = (
-                  <Link
+                  <CategoryLink
                     href={href}
                     prefetch={href === '/settings/map' ? false : null}
                     aria-current={active ? 'page' : undefined}
@@ -109,7 +111,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
                     {!desktop && (
                       <ChevronRight data-icon="inline-end" aria-hidden="true" className="ml-auto" />
                     )}
-                  </Link>
+                  </CategoryLink>
                 );
                 return compact ? (
                   <IconButton

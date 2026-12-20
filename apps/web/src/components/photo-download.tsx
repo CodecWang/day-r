@@ -57,30 +57,37 @@ async function prepare({ photoIds, albumId }: { photoIds: string[]; albumId?: st
 
 export function usePhotoDownload() {
   const t = useTranslations('downloads');
+  const notify = useNotify();
   const mutation = useMutation({ mutationFn: prepare, networkMode: 'always' });
-  const message = (error: Error) => {
+  const warning = (error: Error) => {
     if (error instanceof ApiError) {
       if (error.status === 413)
         return t('limit', { count: maxDownloadPhotos, gib: maxDownloadBytes / 1024 ** 3 });
       if (error.status === 404) return t('unavailable');
     }
-    return t('failed');
+    return undefined;
   };
   return {
     isPending: mutation.isPending,
     error: mutation.error,
     errorPhotoId: mutation.variables?.photoIds[0],
-    errorMessage: mutation.error ? message(mutation.error) : undefined,
+    errorMessage: mutation.error ? (warning(mutation.error) ?? t('failed')) : undefined,
     partial: mutation.data?.unavailable ? mutation.data : null,
     reset: mutation.reset,
-    start: (photoIds: string[], albumId?: string, onError?: (message: string) => void) =>
+    start: (photoIds: string[], albumId?: string, feedback: 'inline' | 'toast' = 'inline') =>
       mutation.mutate(
         { photoIds, albumId },
         {
           onSuccess: ({ unavailable, url }) => {
+            if (feedback === 'toast') notify.dismiss('download');
             if (!unavailable) save(url);
           },
-          onError: (error) => onError?.(message(error)),
+          onError: (error) => {
+            if (feedback === 'inline') return;
+            const message = warning(error);
+            if (message) notify.warning('download', message);
+            else notify.error('download', t('prepareError'), error);
+          },
         },
       ),
   };
@@ -105,10 +112,7 @@ export function PhotoSelectionMenu({
   const notify = useNotify();
   const download = usePhotoDownload();
   const { partial } = download;
-  const start = () => {
-    notify.dismiss('download');
-    download.start(photoIds, albumId, (message) => notify.warning('download', message));
-  };
+  const start = () => download.start(photoIds, albumId, 'toast');
   return (
     <>
       <DropdownMenu

@@ -442,7 +442,7 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   const confirmation = page.getByRole('dialog', { name: '移入回收站', exact: true });
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toHaveAccessibleDescription(
-    '所选照片将从图库和所有相册中移除，可在回收站恢复。',
+    '所选照片将从图库和所有相册中隐藏，影响所有图库成员。照片可从回收站恢复。',
   );
   await expect(header).toHaveCSS('opacity', '1');
   expect(deletions).toEqual([]);
@@ -477,6 +477,31 @@ test('trashing photos advances in order, falls back at the end and closes only w
   }
   await expect(viewer).toHaveCount(0);
   await expect(page).toHaveURL(/\/photos$/);
+});
+
+test('viewer replaces the next arrow with retry when pagination fails', async ({ page }) => {
+  const pagination = await mockApi(page, (take) => take + 1);
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto('/photos');
+  await expect(page.locator('[data-photo-id="p0000001"]')).toBeAttached();
+  const id = (position: number) => `p${String(position).padStart(7, '0')}`;
+  let fail = true;
+  await page.route('**/api/v1/photos?**', (route) => {
+    if (fail && Number(new URL(route.request().url()).searchParams.get('skip')) > 0) {
+      return route.fulfill({ status: 400, json: { error: { code: 'BAD_REQUEST' } } });
+    }
+    return route.fallback();
+  });
+  await page.goto(`/photos?photo=${id(pagination.pageSize)}`);
+  const navigation = page.locator('[data-slot="viewer-navigation"]');
+  const next = navigation.getByRole('button', { name: '下一张' });
+  await expect(next.locator('svg.lucide-chevron-right')).toHaveCount(1);
+  await next.click();
+  const retry = navigation.getByRole('button', { name: '重试' });
+  await expect(retry.locator('svg.lucide-rotate-cw')).toHaveCount(1);
+  fail = false;
+  await retry.click();
+  await expect(page.locator(`[data-viewer-image="${id(pagination.pageSize + 1)}"]`)).toBeVisible();
 });
 
 test('trashing the last loaded photo advances across the page boundary', async ({ page }) => {

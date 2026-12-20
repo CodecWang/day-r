@@ -5,6 +5,7 @@ import { RefreshCw } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import Link from 'next/link';
 
+import { BrowseLink } from '@/components/browse-link';
 import { ErrorNotice } from '@/components/feedback';
 import { ActionButton, SectionSkeleton } from '@/components/loading';
 import { useSession } from '@/components/session';
@@ -89,7 +90,9 @@ function StorageSummary({
             </dl>
             {stats.duplicateFiles > 0 && (
               <Button asChild variant="outline" className="self-start rounded-full">
-                <Link href="/settings/overview/duplicates">{t('duplicateFiles.manage')}</Link>
+                <BrowseLink href="/settings/overview/duplicates">
+                  {t('duplicateFiles.manage')}
+                </BrowseLink>
               </Button>
             )}
           </>

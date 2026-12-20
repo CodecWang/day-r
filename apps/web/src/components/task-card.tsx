@@ -138,7 +138,7 @@ export function TaskCard({
               aria-expanded={open}
               aria-controls={open ? id : undefined}
               onClick={onToggle}
-              className="text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+              className="text-left after:absolute after:inset-0 hover:after:bg-foreground/5 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset active:after:bg-foreground/10 motion-safe:after:transition-colors"
             >
               {t(taskLabels[type])}
             </button>

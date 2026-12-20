@@ -1,19 +1,10 @@
 'use client';
 
-import Link from 'next/link';
-import {
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-  type Ref,
-} from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 
-import { SearchFilterContext } from '@/lib/photo-search';
 import { cn } from '@/lib/utils';
 
+import { BrowseLink } from './browse-link';
 import { Badge } from './ui/badge';
 
 import styles from './tag-chip.module.css';
@@ -35,7 +26,6 @@ export function TagChip({
   actionCount: number;
   paddedActions?: boolean;
 }) {
-  const navigation = useContext(SearchFilterContext);
   const [hovering, setHovering] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const chipRef = useRef<HTMLSpanElement>(null);
@@ -76,15 +66,14 @@ export function TagChip({
     labelClassName,
   );
   const labelContent = href ? (
-    <Link
+    <BrowseLink
       ref={labelRef}
       href={href}
-      onNavigate={() => navigation?.markCollectionEntry(href)}
       data-tag-label
       className={cn(labelClass, 'hover:underline')}
     >
       {children}
-    </Link>
+    </BrowseLink>
   ) : (
     <span data-tag-label className={labelClass} tabIndex={-1} onFocus={() => setDismissed(false)}>
       {children}

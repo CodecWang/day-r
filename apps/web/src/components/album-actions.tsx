@@ -1,5 +1,6 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, ImageOff, Pencil, Pin, PinOff, Star, StarOff, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
@@ -36,6 +37,7 @@ export function AlbumActions({
 }) {
   const t = useTranslations();
   const notify = useNotify();
+  const client = useQueryClient();
   const canEdit = useSession().user.role !== 'VIEWER';
   const pinId = `pin:${album.albumId}`;
   const featureId = `feature:${album.albumId}`;
@@ -135,16 +137,21 @@ export function AlbumActions({
       )}
       {dialog === 'delete' && (
         <ConfirmDialog
-          label={t('delete')}
-          description={t('deleteAlbumHint')}
+          label={t('deleteAlbum')}
+          description={t('deleteAlbumHint', { title: album.title })}
           defaultOpen
           hideTrigger
           morphFrom={morphFrom}
           alignToolbar={morphFrom === 'toolbar'}
-          refreshAfterClose={morphFrom === 'shell'}
+          refreshAfterClose
           action={() => api.deleteAlbum(album.albumId)}
           onClose={closeDialog}
-          onDone={onDeleted}
+          onDone={() => {
+            client.removeQueries({ queryKey: ['album', album.albumId] });
+            client.removeQueries({ queryKey: ['photos', album.albumId] });
+            client.removeQueries({ queryKey: ['photos', 'timeline', album.albumId] });
+            onDeleted?.();
+          }}
         />
       )}
     </div>

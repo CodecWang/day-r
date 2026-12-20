@@ -112,6 +112,7 @@ it('rejects invalid metadata, size mismatches and insufficient space before vali
   ).rejects.toThrow(StorageAccessError);
   for (const bytes of [3, 5]) {
     await expect(maps.importFile({ ...meta, bytes }, chunks())).rejects.toThrow(BadRequestError);
+    expect(maps.progress()).toBeNull();
   }
   expect(check).not.toHaveBeenCalled();
   expect(await readdir(dir)).toEqual([]);

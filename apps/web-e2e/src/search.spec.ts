@@ -12,7 +12,7 @@ test('semantic search: enable, submit a place and description, restore relevance
   const install = page.waitForRequest(
     (request) => request.method() === 'PATCH' && request.url().endsWith('/semantic'),
   );
-  await page.getByRole('button', { name: '下载并开启' }).click();
+  await page.getByRole('button', { name: '下载并启用' }).click();
   expect((await install).postDataJSON()).toEqual({ action: 'download' });
   await expect(page.getByText('正在安装模型 · 49%')).toBeVisible();
   await page.getByRole('button', { name: '暂停索引' }).click();
@@ -199,7 +199,7 @@ test('photo search: submits from Shell, shares filters and restores results from
   await page.reload();
   await expect(page.getByRole('heading', { name: '没有找到匹配的照片' })).toBeVisible();
   await expect(page.getByRole('button', { name: '退出搜索', exact: true })).toHaveCount(1);
-  await page.getByRole('button', { name: '清除筛选', exact: true }).click();
+  await page.getByRole('button', { name: '重置筛选', exact: true }).click();
   await expect(page).toHaveURL(/\/search\?q=img_1$/);
   await matchingPhoto.click();
   await expect(page).toHaveURL(/q=img_1&photo=p0000001/);

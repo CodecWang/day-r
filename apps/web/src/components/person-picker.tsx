@@ -73,7 +73,9 @@ export function PersonPicker({
           >
             <FaceAvatar face={person.cover} />
             <span className="truncate">{person.name ?? t('unnamed')}</span>
-            <span className="ml-auto text-xs text-muted-foreground">{person.count}</span>
+            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+              {person.count}
+            </span>
           </Button>
         ))}
         <InfiniteScroll query={query} />

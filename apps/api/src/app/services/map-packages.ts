@@ -243,10 +243,13 @@ export async function createMapPackages(
         if (expected) return;
         throw new BadRequestError('Map installation cancelled');
       }
+      // Imports have a waiting caller; downloads report failure through status().
+      if (!expected) {
+        job = undefined;
+        throw error;
+      }
       progress.state = 'failed';
       progress.error = error instanceof BadRequestError ? error.message : 'Map installation failed';
-      // Imports have a waiting caller; downloads report failure through status().
-      if (!expected) throw error;
     } finally {
       controller = undefined;
     }

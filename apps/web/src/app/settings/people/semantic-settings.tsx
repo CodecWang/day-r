@@ -75,7 +75,6 @@ export function SemanticSettings() {
     });
   }
   function toggle(name: NonNullable<typeof dialog>, open: boolean) {
-    if (busy) return;
     mutation.reset();
     setDialog(open ? name : undefined);
   }
@@ -84,7 +83,11 @@ export function SemanticSettings() {
     const count = preview.isSuccess && !preview.isFetching ? preview.data.records : undefined;
     const ready = count !== undefined;
     return (
-      <Dialog open={dialog === action} onOpenChange={(open) => toggle(action, open)}>
+      <Dialog
+        open={dialog === action}
+        dismissDisabled={busy}
+        onOpenChange={(open) => toggle(action, open)}
+      >
         <DialogTrigger asChild>
           <Button
             className="rounded-full"
@@ -138,7 +141,11 @@ export function SemanticSettings() {
         </ActionButton>
       )}
       {!installed && (
-        <Dialog open={dialog === 'manual'} onOpenChange={(open) => toggle('manual', open)}>
+        <Dialog
+          open={dialog === 'manual'}
+          dismissDisabled={busy}
+          onOpenChange={(open) => toggle('manual', open)}
+        >
           <DialogTrigger asChild>
             <Button variant="outline" className="rounded-full" disabled={busy}>
               {model('manual')}
@@ -185,7 +192,7 @@ export function SemanticSettings() {
                     })
                   : t(!enabled ? 'disabled' : paused ? 'paused' : 'enabled')}
               </output>
-              <p className="text-muted-foreground">{progress}</p>
+              <p className="text-muted-foreground tabular-nums">{progress}</p>
               {error && <Alert>{t(error === 'download' ? 'downloadError' : error)}</Alert>}
               {enabled && !repair && (
                 <div className="flex flex-wrap gap-2">

@@ -166,6 +166,7 @@ function AlbumPhotoPicker({
   return (
     <Dialog
       open={open}
+      dismissDisabled={mutation.isPending}
       onOpenChange={(value) => {
         if (!value) requestClose();
       }}
@@ -188,7 +189,7 @@ function AlbumPhotoPicker({
           className="flex h-[calc(100dvh-6rem)] min-h-0 min-w-0 flex-col sm:h-[min(48rem,calc(100dvh-6rem))]"
         >
           {!confirmation && (
-            <DialogHeader className="shrink-0 p-6 pr-12">
+            <DialogHeader className="shrink-0 p-6">
               <DialogTitle>{t('addPhotosTo', { title: albumTitle })}</DialogTitle>
               <DialogDescription>{t('addPhotosHint')}</DialogDescription>
             </DialogHeader>
@@ -236,7 +237,7 @@ function AlbumPhotoPicker({
             {!confirmation && <ErrorNotice error={mutation.error} />}
             {overLimit && <Alert variant="warning">{t('albumPhotoChangeLimit')}</Alert>}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <output className="text-sm text-muted-foreground">
+              <output className="text-sm text-muted-foreground tabular-nums">
                 {t('albumPhotoChanges', {
                   added: addPhotoIds.length,
                   removed: removePhotoIds.length,

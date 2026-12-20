@@ -150,9 +150,9 @@ function AttributeFilters({ state, albumId }: { state: FilterState; albumId?: st
   };
   return (
     <FieldGroup>
-      <Field>
+      <Field className="min-w-0">
         <FieldLabel>{t('rating')}</FieldLabel>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <IconButton
             label={t(`ratingComparison.${comparison}`)}
             variant="outline"
@@ -215,7 +215,6 @@ function AttributeFilters({ state, albumId }: { state: FilterState; albumId?: st
             value={state.draft.tagMatch ?? 'any'}
             variant="outline"
             aria-label={t('matchMode')}
-            className="flex-wrap"
             onValueChange={(tagMatch) => {
               if (tagMatch) state.change({ ...state.draft, tagMatch });
             }}
@@ -262,16 +261,16 @@ function FilterFields({
             key={group.name}
             defaultOpen={changed || (!state.count && group.name === 'attributes')}
           >
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-end gap-1">
               <CollapsibleTrigger asChild>
                 <Button
                   variant="ghost"
-                  className="group min-w-0 flex-1 justify-between rounded-full"
+                  className="group min-w-0 flex-auto justify-between rounded-full"
                 >
                   <span>{groupLabel}</span>
                   <ChevronDown
                     data-icon="inline-end"
-                    className="transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+                    className="transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
                   />
                 </Button>
               </CollapsibleTrigger>
@@ -289,7 +288,7 @@ function FilterFields({
               )}
             </div>
             <CollapsibleContent>
-              <div className="px-3 pt-3 text-sm [&_:is(button,input,label,p,output,[role=alert])]:text-(length:--text-sm) [&_label:not([data-invalid=true]_*)]:text-muted-foreground">
+              <div className="px-3 pt-3 text-sm [&_:is(button,input[type=date],label,p,output,[role=alert])]:text-(length:--text-sm) [&_label:not([data-invalid=true]_*)]:text-muted-foreground">
                 {group.name === 'attributes' ? (
                   <AttributeFilters state={state} albumId={albumId} />
                 ) : (
@@ -318,6 +317,7 @@ function FilterFields({
                           data-invalid={invalid}
                           aria-labelledby={field.type === 'range' ? `${firstId}-label` : undefined}
                           className={cn(
+                            'min-w-0',
                             field.label === 'orientation' && '*:data-[slot=toggle-group]:w-fit',
                             field.type === 'range' && field.label !== 'iso' && 'mt-3',
                           )}
@@ -423,7 +423,7 @@ function FilterFields({
                                 )}
                             </>
                           ) : (
-                            <div className="grid min-w-0 grid-cols-2 gap-2">
+                            <div className="grid min-w-0 grid-cols-1 gap-2 @min-[15rem]/field-group:grid-cols-2">
                               {field.keys.map((key, index) => (
                                 <Field key={key} className="min-w-0 gap-1">
                                   <FieldLabel htmlFor={`${id}-${key}`}>

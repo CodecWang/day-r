@@ -1,21 +1,26 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronRight, Copy } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { useMemo, useState } from 'react';
 
+import { useBrowseHistory } from '@/hooks/use-browse-history';
 import { api } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import type { MapPointsDto, MapQuery } from '@day-r/dto';
 
+import { CopyButton } from './copy-button';
 import { ErrorNotice } from './feedback';
-import { IconButton } from './icon-button';
 import { InlineLoading } from './loading';
 import { cityLabel, MapLink } from './map-link';
+import { Alert } from './ui/alert';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
+
+import styles from './collection-card.module.css';
 
 export type MapPoint = MapPointsDto['points'][number];
 
@@ -47,8 +52,9 @@ export function useMapPoints(query: MapQuery = {}) {
 
 function CityCollections({ points }: { points: MapPoint[] }) {
   const t = useTranslations('places');
-  const [term, setTerm] = useState('');
-  const [limit, setLimit] = useState(8);
+  const { visit, remember } = useBrowseHistory();
+  const [term, setTerm] = useState(visit?.city ?? '');
+  const [limit, setLimit] = useState(visit?.cityLimit ?? 8);
   const cities = useMemo(() => {
     const groups = new Map<string, { label: string; cover: MapPoint; count: number }>();
     const search = term.trim().normalize('NFC').toLowerCase();
@@ -75,13 +81,19 @@ function CityCollections({ points }: { points: MapPoint[] }) {
         onChange={(event) => {
           setTerm(event.target.value);
           setLimit(8);
+          remember({ city: event.target.value, cityLimit: 8 });
         }}
       />
       {!cities.length && <p className="text-sm text-muted-foreground">{t('noCities')}</p>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
         {cities.slice(0, limit).map(({ label, cover, count }) => (
-          <MapLink key={label} className="min-w-0" city={label}>
-            <div className="relative aspect-video overflow-hidden rounded-lg bg-muted">
+          <MapLink key={label} className={cn(styles.link, 'min-w-0 rounded-xl')} city={label}>
+            <div
+              className={cn(
+                styles.cover,
+                'relative aspect-video overflow-hidden rounded-xl bg-muted',
+              )}
+            >
               <MapThumbnail id={cover.photoId} />
             </div>
             <p className="mt-1 text-sm font-medium wrap-anywhere">{label}</p>
@@ -93,7 +105,10 @@ function CityCollections({ points }: { points: MapPoint[] }) {
         <Button
           variant="ghost"
           className="self-start rounded-full"
-          onClick={() => setLimit(limit + 16)}
+          onClick={() => {
+            setLimit(limit + 16);
+            remember({ cityLimit: limit + 16 });
+          }}
         >
           {t('moreCities')}
         </Button>
@@ -141,7 +156,7 @@ export function PlacesPreview() {
 
 export function PhotoLocation({ lat, lng, photoId }: Pick<MapPoint, 'lat' | 'lng' | 'photoId'>) {
   const t = useTranslations('places');
-  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [copyFailed, setCopyFailed] = useState(false);
   const coordinates = `${lat}, ${lng}`;
   const points = useMemo(() => [{ lat, lng, photoId, rating: null }], [lat, lng, photoId]);
   return (
@@ -156,25 +171,17 @@ export function PhotoLocation({ lat, lng, photoId }: Pick<MapPoint, 'lat' | 'lng
           {Math.abs(lat).toFixed(4)}° {lat < 0 ? 'S' : 'N'}, {Math.abs(lng).toFixed(4)}°{' '}
           {lng < 0 ? 'W' : 'E'}
         </span>
-        <IconButton
-          size="icon-xs"
-          label={t(status === 'copied' ? 'copied' : 'copy')}
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(coordinates);
-              setStatus('copied');
-            } catch {
-              setStatus('failed');
-            }
-          }}
-        >
-          {status === 'copied' ? <Check /> : <Copy />}
-        </IconButton>
+        <CopyButton
+          text={coordinates}
+          label={t('copy')}
+          copiedLabel={t('copied')}
+          onFailureChange={setCopyFailed}
+        />
       </div>
-      {status === 'failed' && (
-        <p role="alert" className="text-xs wrap-anywhere">
+      {copyFailed && (
+        <Alert>
           {t('failed')} <span className="tabular-nums select-all">{coordinates}</span>
-        </p>
+        </Alert>
       )}
     </div>
   );

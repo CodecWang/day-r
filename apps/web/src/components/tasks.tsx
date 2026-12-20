@@ -150,6 +150,15 @@ export function useTaskActivity() {
   return query;
 }
 
+export const taskStatusIcons = {
+  pending: Clock3,
+  running: LoaderCircle,
+  completed: CircleCheck,
+  partial: TriangleAlert,
+  failed: CircleX,
+  cancelled: Ban,
+};
+
 export function TaskStatus({
   status,
   iconOnly = false,
@@ -160,14 +169,7 @@ export function TaskStatus({
   compact?: boolean;
 }) {
   const t = useTranslations();
-  const Icon = {
-    pending: Clock3,
-    running: LoaderCircle,
-    completed: CircleCheck,
-    partial: TriangleAlert,
-    failed: CircleX,
-    cancelled: Ban,
-  }[status];
+  const Icon = taskStatusIcons[status];
   return (
     <span
       title={iconOnly ? t(status) : undefined}
@@ -176,7 +178,7 @@ export function TaskStatus({
         compact ? 'gap-1 text-xs font-medium' : 'gap-2 text-sm',
         status === 'completed' && 'text-success',
         status === 'partial' && 'text-warning',
-        status === 'failed' && 'text-destructive',
+        status === 'failed' && 'text-destructive-ink',
       )}
     >
       <Icon aria-hidden="true" className={cn('shrink-0', compact ? 'size-3.5' : 'size-4')} />
@@ -256,7 +258,9 @@ export function TaskDetails({ task }: { task: TaskDto }) {
                     : key,
               )}
             </dt>
-            <dd>{format.number(task[key])}</dd>
+            <dd className="text-sm font-medium wrap-anywhere tabular-nums">
+              {format.number(task[key])}
+            </dd>
           </div>
         ))}
         {task.scanTrigger && (
@@ -439,8 +443,8 @@ export function UploadProvider({
       />
       <Dialog
         open={open}
+        dismissDisabled={mutation.isPending}
         onOpenChange={(value) => {
-          if (mutation.isPending) return;
           setOpen(value);
           if (!value) {
             setSelectedFiles([]);
@@ -495,7 +499,7 @@ export function UploadProvider({
               <SelectTrigger aria-label={t('uploadDirectory')} className="w-full min-w-0">
                 <SelectValue placeholder={t('chooseUploadDirectory')} />
               </SelectTrigger>
-              <SelectContent position="popper" className="max-w-[calc(100vw-2rem)]">
+              <SelectContent className="max-w-[calc(100vw-2rem)]">
                 <SelectGroup>
                   {directories.map(({ path, label }) => (
                     <SelectItem key={path} value={path} className="break-all">

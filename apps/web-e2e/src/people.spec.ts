@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Route } from '@playwright/test';
 
 import { expectCenteredIllustration } from './support/helpers';
 import { mockApi } from './support/mock-api';
@@ -62,13 +62,13 @@ test('AI models: missing installed files offer explicit download or offline repa
   await mockApi(page);
   await page.goto('/settings/people');
   const panel = page.getByRole('tabpanel');
-  const download = panel.getByRole('button', { name: '下载并开启' });
+  const download = panel.getByRole('button', { name: '下载并启用' });
   const offline = panel.getByRole('button', { name: '离线安装' });
   await expect(download).toBeVisible();
   await expect(offline).toBeVisible();
   await download.click();
-  await panel.getByRole('button', { name: '关闭识别' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: '关闭识别' }).click();
+  await panel.getByRole('button', { name: '停用人脸识别' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '停用人脸识别' }).click();
   const enable = panel.getByRole('button', { name: '启用所选模型' });
   await expect(enable).toBeVisible();
   await expect(offline).toHaveCount(0);
@@ -89,7 +89,7 @@ test('AI models: missing installed files offer explicit download or offline repa
   );
   await enable.click();
   await expect(panel.getByText(/模型文件缺失或校验失败/)).toBeVisible();
-  await expect(panel.getByText(/已关闭/)).toBeVisible();
+  await expect(panel.getByText(/已停用/)).toBeVisible();
   const repair = panel.getByRole('button', { name: '重新下载模型' });
   await expect(repair).toBeVisible();
   await offline.click();
@@ -104,14 +104,14 @@ test('AI models: missing installed files offer explicit download or offline repa
     model: 'standard',
     download: true,
   });
-  await expect(panel.getByRole('button', { name: '关闭识别' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '停用人脸识别' })).toBeVisible();
   await expect(offline).toHaveCount(0);
 });
 
 test('AI models: extra categories wrap without clipping on resize', async ({ page }) => {
   await mockApi(page);
   await page.goto('/settings/people');
-  const tabs = page.getByRole('tablist', { name: 'AI模型' });
+  const tabs = page.getByRole('tablist', { name: 'AI 模型' });
   await expect(tabs.getByRole('tab')).toHaveCount(2);
   // Stress the layout without exposing placeholder features in the application.
   await tabs.evaluate((list) => {
@@ -149,7 +149,7 @@ test('AI models: preparation and scanning use text instead of task progress bars
 }) => {
   await mockApi(page);
   await page.goto('/settings/people');
-  const download = page.getByRole('button', { name: '下载并开启' });
+  const download = page.getByRole('button', { name: '下载并启用' });
   await expect(download).toBeVisible();
   let installed = false;
   await page.route('**/people/settings', (route) =>
@@ -181,20 +181,20 @@ test('AI models: uninstall keeps the index until face data is cleared', async ({
   await mockApi(page);
   await page.goto('/settings/people');
   const panel = page.getByRole('tabpanel');
-  const setup = panel.getByRole('heading', { name: '尚未开启人脸识别' });
+  const setup = panel.getByRole('heading', { name: '尚未启用人脸识别' });
   const clear = panel.getByRole('button', { name: '清空人脸数据' });
   await expect(setup).toBeVisible();
   await expect(clear).toHaveCount(0);
-  await panel.getByRole('button', { name: '下载并开启' }).click();
-  await panel.getByRole('button', { name: '关闭识别' }).click();
+  await panel.getByRole('button', { name: '下载并启用' }).click();
+  await panel.getByRole('button', { name: '停用人脸识别' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: '取消' }).click();
   await expect(panel.getByText(/当前模型：SFace/)).toBeVisible();
-  await panel.getByRole('button', { name: '关闭识别' }).click();
-  await dialog.getByRole('button', { name: '关闭识别' }).click();
+  await panel.getByRole('button', { name: '停用人脸识别' }).click();
+  await dialog.getByRole('button', { name: '停用人脸识别' }).click();
   await panel.getByRole('button', { name: '卸载模型' }).click();
   await dialog.getByRole('button', { name: '卸载模型' }).click();
-  await expect(panel.getByRole('button', { name: '下载并开启' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '下载并启用' })).toBeVisible();
   await expect(setup).toHaveCount(0);
   await panel.getByRole('radio', { name: /INT8/ }).click();
   await expect(panel.getByText(/切换模型将在后台重建索引/)).toBeVisible();
@@ -228,13 +228,13 @@ for (const enabled of [false, true]) {
     await mockApi(page);
     await page.goto('/settings/people');
     if (enabled) {
-      await page.getByRole('button', { name: '下载并开启' }).click();
+      await page.getByRole('button', { name: '下载并启用' }).click();
       await expect(page.getByText(/当前模型：SFace（标准）/)).toBeVisible();
     }
     await page.getByRole('radio', { name: /INT8/ }).click();
     await page.getByRole('button', { name: '离线安装' }).click();
     const dialog = page.getByRole('dialog');
-    const verify = dialog.getByRole('button', { name: '校验离线文件并开启' });
+    const verify = dialog.getByRole('button', { name: '校验离线文件并启用' });
     let release!: () => void;
     const response = new Promise<void>((resolve) => {
       release = resolve;
@@ -260,7 +260,7 @@ for (const enabled of [false, true]) {
     await expect(dialog).not.toBeVisible();
     await expect(page.getByRole('radio', { name: /INT8/ })).toBeChecked();
     await expect(
-      page.getByText(enabled ? /当前模型：SFace（标准）/ : '尚未开启人脸识别'),
+      page.getByText(enabled ? /当前模型：SFace（标准）/ : '尚未启用人脸识别'),
     ).toBeVisible();
   });
 }
@@ -270,8 +270,8 @@ test('people: offline activation, person details, suggestion links, viewer names
 }) => {
   await mockApi(page, 3);
   await page.goto('/settings');
-  await page.getByRole('link', { name: 'AI模型' }).click();
-  const models = page.getByRole('region', { name: 'AI模型' });
+  await page.getByRole('link', { name: 'AI 模型' }).click();
+  const models = page.getByRole('region', { name: 'AI 模型' });
   const recognition = models.getByRole('tabpanel', { name: '人脸识别' });
   await expect(recognition.locator('[data-illustration="cat"]')).toBeVisible();
   const manual = recognition.getByRole('button', { name: '离线安装' });
@@ -313,7 +313,7 @@ test('people: offline activation, person details, suggestion links, viewer names
   const install = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/people/settings'),
   );
-  await page.getByRole('button', { name: '校验离线文件并开启' }).click();
+  await page.getByRole('button', { name: '校验离线文件并启用' }).click();
   expect((await install).postDataJSON()).toEqual({
     action: 'enable',
     model: 'light',
@@ -349,8 +349,8 @@ test('people: offline activation, person details, suggestion links, viewer names
   await page.getByRole('link', { name: '返回', exact: true }).click();
   await expect(page).toHaveURL(/\/people\/person01\?photo=p0000001$/);
   await page.goto('/settings/people');
-  await page.getByRole('button', { name: '关闭识别' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: '关闭识别' }).click();
+  await page.getByRole('button', { name: '停用人脸识别' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '停用人脸识别' }).click();
   await expect(page.getByRole('button', { name: '卸载模型' })).toBeVisible();
   await expect(recognition.locator('[data-illustration="cat"]')).toHaveCount(0);
   await expect(recognition.getByRole('button', { name: '启用所选模型' })).toBeVisible();
@@ -363,7 +363,7 @@ test('people: offline activation, person details, suggestion links, viewer names
   await expect(clearPeople).toBeFocused();
   await page.goto('/explore');
   await expect(page.getByRole('heading', { name: '探索' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '尚未开启人脸识别' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '尚未启用人脸识别' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '人物' })).toHaveCount(0);
   await page.getByRole('link', { name: '前往设置' }).click();
   await expect(page).toHaveURL(/\/settings\/people$/);
@@ -372,8 +372,8 @@ test('people: offline activation, person details, suggestion links, viewer names
 test('people: preview selected faces before moving or merging', async ({ page }) => {
   await mockApi(page);
   await page.goto('/settings/people');
-  await page.getByRole('button', { name: '下载并开启' }).click();
-  await expect(page.getByRole('button', { name: '关闭识别' })).toBeVisible();
+  await page.getByRole('button', { name: '下载并启用' }).click();
+  await expect(page.getByRole('button', { name: '停用人脸识别' })).toBeVisible();
   await page.goto('/explore');
   const manage = page.getByRole('button', { name: '管理人物：林' }).first();
   const card = page.getByRole('link', { name: /林/ }).first();
@@ -391,6 +391,15 @@ test('people: preview selected faces before moving or merging', async ({ page })
   await dialog.getByRole('button', { name: '选择人物' }).click();
   await expect(dialog.getByText('已选择 2 张人脸')).toBeVisible();
   await dialog.getByRole('button', { name: '新人物' }).click();
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(dialog.getByText('已选择 2 张人脸')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByRole('button', { name: '人脸 1' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await dialog.getByRole('button', { name: '选择人物' }).click();
+  await dialog.getByRole('button', { name: '新人物' }).click();
   const save = () =>
     page.waitForRequest(
       (request) => request.method() === 'POST' && request.url().endsWith('/people/person01'),
@@ -403,11 +412,30 @@ test('people: preview selected faces before moving or merging', async ({ page })
   });
   await expect(manage).toBeFocused();
   await manage.click();
-  await page.getByRole('menuitem', { name: '合并人物' }).click();
+  const mergeItem = page.getByRole('menuitem', { name: '合并人物' });
+  await expect(mergeItem).toHaveAttribute('data-variant', 'destructive');
+  await mergeItem.click();
+  await expect(dialog.getByRole('button', { name: '取消' })).toHaveAttribute(
+    'data-variant',
+    'outline',
+  );
   await dialog.getByRole('button', { name: /林/ }).click();
   await expect(dialog.getByText('保留此头像和姓名：林')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '返回' })).toHaveAttribute(
+    'data-variant',
+    'ghost',
+  );
+  const confirmMerge = dialog.getByRole('button', { name: '合并人物' });
+  await expect(confirmMerge).toHaveAttribute('data-variant', 'destructive');
+  await page.mouse.click(8, 100);
+  await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused();
+  await dialog.getByRole('searchbox').fill('林');
+  await dialog.getByRole('button', { name: /林/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByRole('searchbox')).toHaveValue('林');
+  await dialog.getByRole('button', { name: /林/ }).click();
   const merge = save();
-  await dialog.getByRole('button', { name: '合并人物' }).click();
+  await confirmMerge.click();
   expect((await merge).postDataJSON()).toEqual({ action: 'merge', targetId: 'person02' });
 });
 
@@ -416,8 +444,8 @@ test('people: mobile rename, hide and restore with keyboard', async ({ page }) =
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await mockApi(page);
   await page.goto('/settings/people');
-  await page.getByRole('button', { name: '下载并开启' }).click();
-  await expect(page.getByRole('button', { name: '关闭识别' })).toBeVisible();
+  await page.getByRole('button', { name: '下载并启用' }).click();
+  await expect(page.getByRole('button', { name: '停用人脸识别' })).toBeVisible();
   await page.goto('/explore');
   const manage = page.getByRole('button', { name: '管理人物：林' }).first();
   await expect(manage.locator('..')).toHaveCSS('opacity', '1');
@@ -425,7 +453,22 @@ test('people: mobile rename, hide and restore with keyboard', async ({ page }) =
   await page.getByRole('menuitem', { name: '设置姓名' }).press('Enter');
   await expect(page.locator('[data-shell-panel]')).toBeVisible();
   const input = page.getByRole('textbox', { name: '姓名' });
+  await input.fill('   ');
+  await expect(input).toHaveAccessibleDescription(/不能只有空白/);
+  await expect(page.getByRole('dialog').getByRole('button', { name: '保存' })).toBeDisabled();
+  const pending = new Promise<Route>((resolve) => {
+    void page.route('**/api/v1/people/person01', (route) => resolve(route), { times: 1 });
+  });
+  await input.fill('小林');
+  await input.press('Enter');
+  const request = await pending;
+  await expect(input).not.toBeEditable();
+  await request.fulfill({ status: 503 });
+  const failure = page.getByRole('dialog').getByRole('alert');
+  await expect(failure).toContainText('服务暂时不可用');
+  await expect(input).toHaveValue('小林');
   await input.fill('阿林');
+  await expect(failure).toHaveCount(0);
   await input.press('Enter');
   await page.getByRole('button', { name: '管理人物：阿林' }).click();
   await page.getByRole('menuitem', { name: '隐藏' }).click();

@@ -1,6 +1,28 @@
 import { expect, test, type Locator } from '@playwright/test';
 
+import { tabKey } from './support/helpers';
 import { mockApi, photo } from './support/mock-api';
+
+test('keyboard focus paints inside the photo without selecting or resizing it', async ({
+  page,
+  browserName,
+}) => {
+  await mockApi(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/photos');
+  const tile = page.locator('[data-photo-id="p0000001"]');
+  const photo = tile.getByRole('button', { name: '照片 p0000001', exact: true });
+  const select = tile.getByRole('button', { name: '选择 p0000001', exact: true });
+  await expect(tile.locator('img').first()).toBeVisible();
+  const bounds = await tile.boundingBox();
+  const before = await tile.screenshot({ animations: 'disabled' });
+  await select.focus();
+  await page.keyboard.press(`Shift+${tabKey(browserName)}`);
+  await expect(photo).toBeFocused();
+  await expect(select).toHaveAttribute('aria-pressed', 'false');
+  expect(await tile.boundingBox()).toEqual(bounds);
+  expect(before.equals(await tile.screenshot({ animations: 'disabled' }))).toBe(false);
+});
 
 function dateInset(section: Locator) {
   return section.evaluate((node) => {

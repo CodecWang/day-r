@@ -1,7 +1,25 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 import { tabKey } from './support/helpers';
 import { date, mockApi, photo } from './support/mock-api';
+
+async function openSelect(trigger: Locator) {
+  await trigger.scrollIntoViewIfNeeded();
+  const button = await trigger.boundingBox();
+  await trigger.click();
+  const list = trigger.page().getByRole('listbox');
+  await expect(list).toBeVisible();
+  await expect
+    .poll(async () => {
+      const popup = await list.boundingBox();
+      return (
+        !!button &&
+        !!popup &&
+        (popup.y >= button.y + button.height || popup.y + popup.height <= button.y)
+      );
+    })
+    .toBe(true);
+}
 
 test('switching offline updates an open details map even when both sources credit OpenStreetMap', async ({
   page,
@@ -126,7 +144,7 @@ test('online maps require consent, persist across all views and can be switched 
   await page.goto('/settings/map');
   await expect(page.getByRole('tab', { name: '行政区边界' })).toHaveCount(0);
   await page.getByRole('radio', { name: '在线地图', exact: true }).click();
-  await service.click();
+  await openSelect(service);
   await page.getByRole('option', { name: 'OpenStreetMap', exact: true }).click();
   await expect(page.getByText(/tile\.openstreetmap\.org/)).toBeVisible();
   expect(tiles).toEqual([]);
@@ -146,11 +164,22 @@ test('online maps require consent, persist across all views and can be switched 
   await page.getByRole('link', { name: '地图来源' }).click();
   await service.click();
   await page.getByRole('option', { name: '自定义地图服务' }).click();
-  await page.getByLabel('数据来源及署名').fill('Example attribution');
+  await expect(enable).toBeDisabled();
+  const credit = page.getByLabel('数据来源及署名');
   const url = page.getByLabel('瓦片地址');
+  await expect(url).toHaveAttribute('aria-invalid', 'false');
+  await credit.fill('   ');
+  await expect(credit).toHaveAccessibleDescription('请填写数据来源及署名。');
+  await credit.fill('Example attribution');
+  await url.fill('bad');
+  await expect(url).toHaveAccessibleDescription(/请输入有效的瓦片地址/);
   await url.fill('http://custom.example.invalid/{z}/{x}/{y}.png');
-  await expect(enable).toHaveCount(0);
+  await expect(url).toHaveAccessibleDescription(/请使用 HTTPS 地址/);
+  await url.fill('https://custom.example.invalid/{x}/{y}.png');
+  await expect(url).toHaveAccessibleDescription(/瓦片地址需包含/);
+  await expect(enable).toBeDisabled();
   await url.fill('https://custom.example.invalid/{z}/{x}/{y}.png');
+  await expect(url).toHaveAttribute('aria-invalid', 'false');
   await expect(enable).toBeEnabled();
   expect(tiles).not.toContain('custom.example.invalid');
   await enable.click();
@@ -244,6 +273,48 @@ test('map settings show downloaded bytes against the package size', async ({ pag
   await page.getByRole('radio', { name: '在线地图' }).click();
   await expect(page.getByRole('region', { name: '离线底图数据包' })).toHaveCount(0);
   await expect(progress).toBeVisible();
+  await page.route('**/api/v1/map/packages/progress', (route) =>
+    route.fulfill({
+      json: { ...job, state: 'failed', error: 'Map package checksum mismatch' },
+    }),
+  );
+  await expect(page.getByText(/地图数据包校验失败/)).toBeVisible();
+});
+
+test('long package titles wrap clear of the close control without narrowing the description', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockApi(page);
+  const item = {
+    id: 'region',
+    kind: 'tiles',
+    name: '华东地区离线底图超长名称省市区县测试数据包',
+    version: '2026',
+    bytes: 4000,
+    attribution: 'Provider',
+    sha256: 'c'.repeat(64),
+    active: true,
+  };
+  await page.route('**/api/v1/map/packages', (route) =>
+    route.fulfill({
+      json: { catalog: [], catalogSource: 'custom', installed: [item], freeBytes: 9000000 },
+    }),
+  );
+  await page.goto('/settings/map');
+  await page.getByRole('button', { name: '卸载', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('[data-shell-panel]')).toHaveCSS('transform', 'none');
+  const title = dialog.getByRole('heading');
+  const close = dialog.getByRole('button', { name: '关闭', exact: true });
+  const description = dialog.locator('[data-slot="dialog-description"]');
+  const heading = (await title.boundingBox())!;
+  const button = (await close.boundingBox())!;
+  const body = (await description.boundingBox())!;
+  expect(heading.height).toBeGreaterThanOrEqual(48);
+  expect(heading.x + heading.width).toBeLessThanOrEqual(button.x - 8);
+  expect(body.width).toBeGreaterThan(heading.width);
 });
 
 test('map settings require download consent and support local import on a compact screen', async ({
@@ -313,9 +384,27 @@ test('map settings require download consent and support local import on a compac
   await install.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText(/https:\/\/download.example.invalid/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(install).toBeFocused();
+  await install.press('Enter');
   await dialog.getByRole('button', { name: '取消' }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(install).toBeFocused();
   expect(actions).toEqual([]);
+  await page.route(
+    '**/api/v1/map/packages',
+    (route) =>
+      route.fulfill({
+        status: 400,
+        json: { error: { code: 'INVALID_REQUEST', message: 'Invalid map package metadata' } },
+      }),
+    { times: 1 },
+  );
+  await install.click();
+  await dialog.getByRole('button', { name: '确认下载并安装' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('地图数据包无效');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(page.getByText(/地图数据包无效/)).toHaveCount(0);
   await install.click();
   await dialog.getByRole('button', { name: '确认下载并安装' }).click();
   await expect(page.getByText('Region · 使用中')).toBeVisible();
@@ -324,6 +413,7 @@ test('map settings require download consent and support local import on a compac
   await expect(page.getByRole('button', { name: '使用', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '卸载', exact: true }).click();
   await dialog.getByRole('button', { name: '卸载' }).click();
+  await expect(page.locator('#map-packages')).toBeFocused();
   await expect(page.getByRole('combobox', { name: '搜索地区、拼音或行政区代码' })).toBeVisible();
   const local = page.getByRole('button', { name: '导入本地文件' });
   await local.click();
@@ -333,13 +423,18 @@ test('map settings require download consent and support local import on a compac
     mimeType: 'application/geo+json',
     buffer: Buffer.from('not a map'),
   });
-  await expect(dialog.getByText(/请选择非空/)).toBeVisible();
+  await expect(dialog.getByLabel('数据包文件')).toHaveAccessibleDescription(/请选择非空/);
+  await expect(dialog.getByLabel('数据包文件')).toHaveAttribute('aria-invalid', 'true');
   await dialog.getByRole('button', { name: '取消' }).click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole('tab', { name: '行政区边界' }).click();
   await local.click();
   await expect(dialog.getByLabel('数据包文件')).toHaveAttribute('accept', '.geojson');
   await expect(dialog.getByLabel('数据包文件')).toHaveValue('');
+  await dialog.getByLabel('数据来源及署名').fill('  ');
+  await expect(dialog.getByLabel('数据来源及署名')).toHaveAccessibleDescription(
+    '请填写数据来源及署名。',
+  );
   await dialog.getByLabel('数据包文件').setInputFiles({
     name: 'area.geojson',
     mimeType: 'application/geo+json',
@@ -443,7 +538,16 @@ test('city collection, album and date filters survive reopening the map', async 
   await page.goto('/explore');
   await page.getByRole('searchbox', { name: '搜索城市或省份' }).fill('杭州');
   await expect(page.getByRole('link', { name: /宁波市/ })).toHaveCount(0);
-  await page.getByRole('link', { name: /杭州市/ }).click();
+  const city = page.getByRole('link', { name: /杭州市/ });
+  const shade = () =>
+    city
+      .locator('img')
+      .evaluate((image) => getComputedStyle(image.parentElement!, '::after').opacity);
+  await city.hover();
+  await expect.poll(shade).toBe('0.06');
+  await page.mouse.down();
+  await expect.poll(shade).toBe('0.12');
+  await page.mouse.up();
   await expect(page.locator('[data-photo]')).toHaveCount(2);
   const filter = page.getByRole('button', { name: /^筛选照片/ });
   await expect(filter).toHaveText('1');
@@ -451,7 +555,7 @@ test('city collection, album and date filters survive reopening the map', async 
   await expect(filter).toHaveAttribute('aria-pressed', 'true');
   await expect(filter).toHaveAttribute('data-variant', 'secondary');
   const panel = page.locator('[data-slot="photo-filter-panel"]');
-  await panel.getByRole('combobox').first().click();
+  await openSelect(panel.getByRole('combobox').first());
   await page.getByRole('option', { name: 'Weekend' }).click();
   const dates = panel.getByRole('button', { name: '时间', exact: true });
   if ((await dates.getAttribute('aria-expanded')) === 'false') await dates.click();
@@ -462,6 +566,8 @@ test('city collection, album and date filters survive reopening the map', async 
   await expect(page.locator('.maplibregl-marker img')).toBeVisible();
   await page.getByRole('link', { name: '返回', exact: true }).click();
   await expect(page).toHaveURL(/\/explore$/);
+  await expect(page.getByRole('searchbox', { name: '搜索城市或省份' })).toHaveValue('杭州');
+  await expect(city).toBeFocused();
   await page.goto('/explore/map');
   await expect(page).toHaveURL(/albumId=album001/);
   await expect(page.locator('[data-photo]')).toHaveCount(1);
@@ -506,11 +612,23 @@ test('wide map scrolls only photos and returns to the originating viewer', async
   await expect(link).toBeVisible();
   await expect(details.getByText('拍摄位置')).toHaveCSS('font-variant-numeric', 'normal');
   const pathCopy = await details.getByRole('button', { name: '复制文件路径' }).boundingBox();
-  expect(await details.getByRole('button', { name: '复制坐标' }).boundingBox()).toMatchObject({
+  const copy = details.getByRole('button', { name: '复制坐标', exact: true });
+  expect(await copy.boundingBox()).toMatchObject({
     x: pathCopy?.x,
     width: pathCopy?.width,
     height: pathCopy?.height,
   });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => sessionStorage.setItem('copied', text) },
+    });
+  });
+  await copy.click();
+  await expect(details.getByRole('button', { name: '已复制坐标' })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toBe(
+    `${here.lat}, ${here.lng}`,
+  );
+  await expect(copy).toBeVisible();
   await expect(details.getByText('35.6762° S, 121.5000° W')).toHaveCSS(
     'font-variant-numeric',
     'tabular-nums',

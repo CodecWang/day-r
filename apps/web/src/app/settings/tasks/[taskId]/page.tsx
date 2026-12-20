@@ -1,28 +1,30 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Copy } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
+import { CopyButton } from '@/components/copy-button';
 import { ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { SectionSkeleton } from '@/components/loading';
 import { TaskDetails, TaskProgress, TaskStatus, useTaskActivity } from '@/components/tasks';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useNotify } from '@/components/ui/sonner';
 import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { api } from '@/lib/api';
+import { navigateBackFromCollection } from '@/lib/photo-search';
 import { isTaskActive, needsAcknowledgement, taskHints, taskLabels } from '@/lib/task-state';
 
 export default function TaskDetailPage() {
   const back = useButtonShortcut<HTMLAnchorElement>('page', 'b');
   const { taskId } = useParams<{ taskId: string }>();
   const t = useTranslations();
-  const notify = useNotify();
+  const [copyFailed, setCopyFailed] = useState(false);
   const { acknowledgeTasks, notifications } = useTaskActivity();
   const query = useQuery({
     queryKey: ['tasks', 'detail', taskId],
@@ -38,7 +40,7 @@ export default function TaskDetailPage() {
       <header className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <IconButton asChild label={t('backToTasks')} className="hidden sm:inline-flex">
-            <Link href="/settings/tasks" {...back}>
+            <Link href="/settings/tasks" replace onNavigate={navigateBackFromCollection} {...back}>
               <ArrowLeft />
             </Link>
           </IconButton>
@@ -48,23 +50,15 @@ export default function TaskDetailPage() {
         </div>
         <div className="group -ml-2 flex items-center gap-1 self-start rounded-full py-1 pr-1 pl-2 text-muted-foreground transition-colors duration-200 ease-out focus-within:bg-accent focus-within:text-accent-foreground hover:bg-accent hover:text-accent-foreground motion-reduce:transition-none sm:ml-9 dark:focus-within:bg-accent/50 dark:hover:bg-accent/50">
           <code className="text-sm break-all select-all">{taskId}</code>
-          <IconButton
-            size="icon-xs"
-            className="size-8 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none fine-hover:size-6 fine-hover:opacity-0"
+          <CopyButton
+            text={taskId}
             label={t('copyTaskId')}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(taskId);
-              } catch {
-                notify.warning('copy-task-id', t('taskIdCopyFailed'));
-                return;
-              }
-              notify.success('copy-task-id', t('taskIdCopied'));
-            }}
-          >
-            <Copy />
-          </IconButton>
+            copiedLabel={t('taskIdCopied')}
+            onFailureChange={setCopyFailed}
+            revealOnHover
+          />
         </div>
+        {copyFailed && <Alert>{t('taskIdCopyFailed')}</Alert>}
       </header>
       {query.isPending && <SectionSkeleton />}
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />

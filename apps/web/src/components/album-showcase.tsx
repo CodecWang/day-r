@@ -4,7 +4,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { AnimatePresence, useIsPresent, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { useRef, useState } from 'react';
 
 import { useAppStore } from '@/lib/store';
@@ -12,9 +11,12 @@ import { cn } from '@/lib/utils';
 import type { AlbumSummaryDto } from '@day-r/dto';
 
 import { AlbumDates, AlbumPreview } from './album-preview';
+import { BrowseLink } from './browse-link';
 import { IconButton } from './icon-button';
 import { Button } from './ui/button';
 import { morphTransition } from './ui/morph-origin';
+
+import styles from './collection-card.module.css';
 
 function Slide({ album, direction }: { album: AlbumSummaryDto; direction: number }) {
   const present = useIsPresent();
@@ -83,12 +85,15 @@ export function AlbumShowcase({ group, albums }: { group: string; albums: AlbumS
           </AnimatePresence>
         )}
       </div>
-      <Link
+      <BrowseLink
         onKeyDown={onKeyDown}
         href={`/albums/${album.albumId}`}
+        returnKey={`showcase:${group}:${album.albumId}`}
         draggable={false}
         className={cn(
-          'absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          styles.link,
+          styles.cover,
+          'absolute inset-0 rounded-2xl',
           count > 1 && 'touch-pan-y touch-pinch-zoom',
         )}
         onPointerDown={(event) => {
@@ -124,7 +129,7 @@ export function AlbumShowcase({ group, albums }: { group: string; albums: AlbumS
           )}
           {count > 1 && ` · ${index + 1} / ${count}`}
         </span>
-      </Link>
+      </BrowseLink>
       {count > 1 && (
         <>
           <IconButton

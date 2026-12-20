@@ -2,7 +2,7 @@
 
 import { Ellipsis, Pencil, Tags, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/album-dialogs';
 import { EmptyState, ErrorNotice } from '@/components/feedback';
@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { useBrowseHistory } from '@/hooks/use-browse-history';
 import { useLibraryMutation, useTagCreation, useTags } from '@/hooks/use-library';
 import { api, ApiError } from '@/lib/api';
 import { tagNameSchema, type TagListDto } from '@day-r/dto';
@@ -93,6 +94,7 @@ type TagDialogProps = {
 function TagNameDialog({ tag, onClose, toolbar = false }: TagDialogProps) {
   const t = useTranslations();
   const [name, setName] = useState(tag.name);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(true);
   const parsed = tagNameSchema.safeParse(name);
 
@@ -102,6 +104,9 @@ function TagNameDialog({ tag, onClose, toolbar = false }: TagDialogProps) {
   );
   const nameConflict =
     mutation.error instanceof ApiError && mutation.error.code === 'TAG_NAME_CONFLICT';
+  useLayoutEffect(() => {
+    if (nameConflict) nameRef.current?.focus();
+  }, [nameConflict]);
   const nameError = !parsed.success
     ? t('photoAttributes.invalidTagName')
     : nameConflict
@@ -129,16 +134,19 @@ function TagNameDialog({ tag, onClose, toolbar = false }: TagDialogProps) {
           <DialogDescription>{t('photoAttributes.tagNameHint')}</DialogDescription>
         </DialogHeader>
         <form
+          noValidate
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (parsed.success) mutation.mutate(parsed.data);
+            if (parsed.success && !nameConflict && !mutation.isPending)
+              mutation.mutate(parsed.data);
           }}
         >
           <FieldGroup>
             <Field data-invalid={!!nameError}>
               <FieldLabel htmlFor="tag-name">{t('photoAttributes.tagName')}</FieldLabel>
               <Input
+                ref={nameRef}
                 id="tag-name"
                 value={name}
                 maxLength={64}
@@ -148,7 +156,12 @@ function TagNameDialog({ tag, onClose, toolbar = false }: TagDialogProps) {
                 aria-describedby={nameError ? 'tag-name-error' : undefined}
                 onChange={(event) => {
                   setName(event.target.value);
-                  mutation.reset();
+                  if (
+                    mutation.isError &&
+                    (!nameConflict ||
+                      tagNameSchema.safeParse(event.target.value).data !== mutation.variables)
+                  )
+                    mutation.reset();
                 }}
               />
               {nameError && <FieldError id="tag-name-error">{nameError}</FieldError>}
@@ -165,11 +178,7 @@ function TagNameDialog({ tag, onClose, toolbar = false }: TagDialogProps) {
             >
               {t('cancel')}
             </Button>
-            <ActionButton
-              className="rounded-full"
-              busy={mutation.isPending}
-              disabled={!parsed.success}
-            >
+            <ActionButton className="rounded-full" busy={mutation.isPending} disabled={!!nameError}>
               {t('save')}
             </ActionButton>
           </DialogFooter>
@@ -244,7 +253,8 @@ export function TagActions({ tag, onDeleted }: { tag: ManagedTag; onDeleted: () 
 
 export function TagManagement() {
   const t = useTranslations();
-  const [search, setSearch] = useState('');
+  const { visit, remember } = useBrowseHistory();
+  const [search, setSearch] = useState(visit?.tags ?? '');
   const [searchOpen, setSearchOpen] = useState(false);
   const query = useTags(search);
   const suggestionsOnly = !search.trim();
@@ -265,10 +275,12 @@ export function TagManagement() {
     mutation: create,
   } = useTagCreation(search, tags, () => {
     setSearch('');
+    remember({ tags: '' });
     setSearchOpen(false);
   });
   const changeSearch = (value: string) => {
     setSearch(value);
+    remember({ tags: value });
     create.reset();
   };
 

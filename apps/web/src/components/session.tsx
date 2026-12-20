@@ -12,7 +12,6 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { toast } from 'sonner';
 
 import { localeNames } from '@/i18n/config';
 import { api, ApiError, sessionExpiredEvent, type Session, type SessionUser } from '@/lib/api';
@@ -22,8 +21,9 @@ import { ErrorNotice, ErrorState } from './feedback';
 import { ActionButton, InlineLoading } from './loading';
 import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from './ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from './ui/field';
 import { Input } from './ui/input';
+import { useNotify } from './ui/sonner';
 
 const signedOut: Session = { setupRequired: false, user: null, expiresAt: null };
 const SessionContext = createContext<{
@@ -52,6 +52,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
 
 function SessionBoundary({ children }: { children: ReactNode }) {
   const t = useTranslations('auth');
+  const { dismiss, success } = useNotify();
   const client = useQueryClient();
   const router = useRouter();
   const [session, setSession] = useState<Session>();
@@ -64,12 +65,12 @@ function SessionBoundary({ children }: { children: ReactNode }) {
       const owner = next.user?.username ?? null;
       if (!owner || useAppStore.getState().sessionOwner !== owner) {
         client.clear();
-        toast.dismiss();
+        dismiss();
         resetPrivateState(owner);
       }
       setSession(next);
     },
-    [client],
+    [client, dismiss],
   );
 
   useEffect(() => {
@@ -149,7 +150,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
         useAppStore.setState({ sessionOwner: next.user.username });
       }
       changed(next);
-      if (next.user) toast.success(t('usernameChanged'));
+      if (next.user) success('username-changed', t('usernameChanged'));
     } catch (reason) {
       if (!(reason instanceof ApiError && reason.status === 401)) throw reason;
       leave();
@@ -165,7 +166,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
       return;
     }
     changed(signedOut);
-    toast.success(t('passwordChanged'));
+    success('password-changed', t('passwordChanged'), 4000);
   }
 
   if (session?.user) {
@@ -203,12 +204,32 @@ function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: (session: Ses
   const status = error instanceof ApiError ? error.status : null;
   const [claimed, setClaimed] = useState(false);
   const isSetup = setup && !claimed;
+  const [invalid, setInvalid] = useState<{ field: string; empty: boolean } | null>(null);
+
+  function guidance(field: 'code' | 'username' | 'password') {
+    const hint = t(`${field}Hint`);
+    if (invalid?.field === field)
+      return (
+        <FieldError id={`${field}-hint`}>
+          {invalid.empty ? t('required', { field: t(field) }) : hint}
+        </FieldError>
+      );
+    return isSetup && <FieldDescription id={`${field}-hint`}>{hint}</FieldDescription>;
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
+    setError(null);
+    const firstInvalid = event.currentTarget.querySelector<HTMLInputElement>('input:invalid');
+    if (firstInvalid) {
+      setInvalid({ field: firstInvalid.name, empty: firstInvalid.validity.valueMissing });
+      firstInvalid.focus();
+      return;
+    }
+    setInvalid(null);
     const data = new FormData(event.currentTarget);
     setBusy(true);
-    setError(null);
     try {
       const next = await api.signIn({
         username: String(data.get('username')),
@@ -234,55 +255,71 @@ function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: (session: Ses
         <CardDescription>{t(isSetup ? 'setupHint' : 'loginHint')}</CardDescription>
       </CardHeader>
       <CardContent>
-        <form id="signin" method="post" onSubmit={submit}>
+        <form
+          id="signin"
+          method="post"
+          noValidate
+          onSubmit={submit}
+          onChange={(event) => {
+            if (event.target instanceof HTMLInputElement && invalid?.field === event.target.name)
+              setInvalid(null);
+            if (status !== 409) setError(null);
+          }}
+        >
           <FieldGroup>
             {isSetup && (
-              <Field>
+              <Field data-invalid={invalid?.field === 'code'}>
                 <FieldLabel htmlFor="code">{t('code')}</FieldLabel>
                 <Input
                   id="code"
                   name="code"
                   required
+                  readOnly={busy}
+                  aria-invalid={invalid?.field === 'code'}
                   type="password"
                   autoComplete="off"
                   pattern="[0-9a-fA-F]{32}"
                   aria-describedby="code-hint"
                 />
-                <FieldDescription id="code-hint">{t('codeHint')}</FieldDescription>
+                {guidance('code')}
               </Field>
             )}
-            <Field>
+            <Field data-invalid={invalid?.field === 'username'}>
               <FieldLabel htmlFor="username">{t('username')}</FieldLabel>
               <Input
                 id="username"
                 name="username"
                 required
+                readOnly={busy}
+                aria-invalid={invalid?.field === 'username'}
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
                 pattern="[A-Za-z0-9_.]{3,32}"
                 title={t('usernameHint')}
-                aria-describedby={isSetup ? 'username-hint' : undefined}
+                aria-describedby={
+                  isSetup || invalid?.field === 'username' ? 'username-hint' : undefined
+                }
               />
-              {isSetup && (
-                <FieldDescription id="username-hint">{t('usernameHint')}</FieldDescription>
-              )}
+              {guidance('username')}
             </Field>
-            <Field>
+            <Field data-invalid={invalid?.field === 'password'}>
               <FieldLabel htmlFor="password">{t('password')}</FieldLabel>
               <Input
                 id="password"
                 name="password"
                 type="password"
                 required
+                readOnly={busy}
+                aria-invalid={invalid?.field === 'password'}
                 autoComplete={isSetup ? 'new-password' : 'current-password'}
                 minLength={12}
                 maxLength={128}
-                aria-describedby={isSetup ? 'password-hint' : undefined}
+                aria-describedby={
+                  isSetup || invalid?.field === 'password' ? 'password-hint' : undefined
+                }
               />
-              {isSetup && (
-                <FieldDescription id="password-hint">{t('passwordHint')}</FieldDescription>
-              )}
+              {guidance('password')}
             </Field>
             <ErrorNotice
               error={error}

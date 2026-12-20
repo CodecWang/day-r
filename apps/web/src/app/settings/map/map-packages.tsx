@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFormatter, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Tabs } from 'radix-ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ErrorNotice } from '@/components/feedback';
 import { ActionButton, SectionSkeleton } from '@/components/loading';
@@ -28,7 +28,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
@@ -49,6 +49,24 @@ type CatalogItem = MapPackages['catalog'][number];
 type Confirmation =
   | { action: 'download'; item: CatalogItem }
   | { action: 'remove'; item: MapPackages['installed'][number] };
+
+function packageErrorKey(message?: string) {
+  switch (message) {
+    case 'Map package checksum mismatch':
+    case 'Incomplete map package':
+    case 'Map package exceeds declared size':
+    case 'Incomplete map layer':
+    case 'Oversized map layer':
+      return 'verificationFailed';
+    case 'Invalid PMTiles v3 file':
+    case 'Invalid administrative GeoJSON file':
+    case 'Invalid map package metadata':
+    case 'Expected a map file':
+      return 'invalidPackage';
+    default:
+      return undefined;
+  }
+}
 
 async function run(operation: Operation) {
   if (operation.action === 'import') {
@@ -77,9 +95,13 @@ export function MapPackagesPanel({
   const size = (bytes: number) => formatFileSize(bytes, format);
   const client = useQueryClient();
   const [confirm, setConfirm] = useState<Confirmation>();
+  const confirmTriggerRef = useRef<HTMLButtonElement>(null);
+  const packagesRef = useRef<HTMLElement>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [file, setFile] = useState<File>();
   const [credit, setCredit] = useState('');
+  const [creditTouched, setCreditTouched] = useState(false);
+  const invalidCredit = creditTouched && !credit.trim();
   const [category, setCategory] = useState<MapFile['kind']>('tiles');
   const [selectedId, setSelectedId] = useState<string>();
   const showPackages = category === 'boundaries' || showTiles;
@@ -91,6 +113,7 @@ export function MapPackagesPanel({
     setImportOpen(false);
     setFile(undefined);
     setCredit('');
+    setCreditTouched(false);
   }
   const query = useQuery<MapPackages>({
     queryKey: ['map-packages'],
@@ -141,25 +164,20 @@ export function MapPackagesPanel({
   const selected = available.find((item) => item.id === selectedId) ?? null;
   const extension = category === 'tiles' ? '.pmtiles' : '.geojson';
   const invalidFile = file && (!file.name.toLowerCase().endsWith(extension) || !file.size);
-  const error = (
-    <ErrorNotice
-      error={mutation.error}
-      message={
-        mutation.error instanceof ApiError && mutation.error.status === 400
-          ? mutation.error.message
-          : undefined
-      }
-    />
-  );
+  const errorKey =
+    mutation.error instanceof ApiError && mutation.error.status === 400
+      ? packageErrorKey(mutation.error.message)
+      : undefined;
+  const error = <ErrorNotice error={mutation.error} message={errorKey && t(errorKey)} />;
   const progress =
     job &&
     (job.state === 'failed' ? (
       <Alert>
-        {t('failure', { id: job.id })} {job.error}
+        {t('failure', { id: job.id })} {t(packageErrorKey(job.error) ?? 'installationHelp')}
       </Alert>
     ) : (
       <div className="flex flex-col items-start gap-2 text-sm">
-        <output>
+        <output className="tabular-nums">
           {t(job.state, { id: job.id })} · {size(job.received)} / {size(job.bytes)}
         </output>
         <Progress value={job.received} max={job.bytes} aria-label={t(job.state, { id: job.id })} />
@@ -175,6 +193,8 @@ export function MapPackagesPanel({
     ));
   const packages = (
     <section
+      ref={packagesRef}
+      tabIndex={-1}
       id="map-packages"
       aria-label={t(category === 'tiles' ? 'tilePackages' : 'boundaries')}
       className="flex scroll-mt-20 flex-col gap-5"
@@ -191,8 +211,8 @@ export function MapPackagesPanel({
         </Button>
         <Dialog
           open={importOpen}
+          dismissDisabled={mutation.isPending}
           onOpenChange={(open) => {
-            if (mutation.isPending) return;
             mutation.reset();
             if (open) setImportOpen(true);
             else closeImport();
@@ -213,6 +233,7 @@ export function MapPackagesPanel({
               </DialogHeader>
               <form
                 id="map-import"
+                noValidate
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (!file || busy || invalidFile || !credit.trim() || file.size > data.freeBytes)
@@ -232,12 +253,14 @@ export function MapPackagesPanel({
                 }}
               >
                 <FieldGroup>
-                  <Field>
+                  <Field data-invalid={!!invalidFile}>
                     <FieldLabel htmlFor="map-file">{t('file')}</FieldLabel>
                     <Input
                       id="map-file"
                       type="file"
                       accept={extension}
+                      aria-invalid={!!invalidFile}
+                      aria-describedby={file ? 'map-file-description' : undefined}
                       required
                       disabled={busy}
                       onChange={(event) => {
@@ -246,31 +269,47 @@ export function MapPackagesPanel({
                       }}
                     />
                     {file &&
-                      (invalidFile || file.size > data.freeBytes ? (
-                        <Alert>{invalidFile ? t('invalid', { extension }) : t('space')}</Alert>
+                      (invalidFile ? (
+                        <FieldError id="map-file-description">
+                          {t('invalid', { extension })}
+                        </FieldError>
+                      ) : file.size > data.freeBytes ? (
+                        <Alert>
+                          <span id="map-file-description">{t('space')}</span>
+                        </Alert>
                       ) : (
-                        <FieldDescription className="wrap-anywhere">
+                        <FieldDescription id="map-file-description" className="wrap-anywhere">
                           {file.name} · {t(category)} · {size(file.size)}
                         </FieldDescription>
                       ))}
                   </Field>
-                  <Field>
+                  <Field data-invalid={invalidCredit}>
                     <FieldLabel htmlFor="map-credit">{t('credit')}</FieldLabel>
                     <Input
                       id="map-credit"
                       required
+                      aria-invalid={invalidCredit}
+                      aria-describedby={invalidCredit ? 'map-credit-error' : undefined}
                       maxLength={500}
                       value={credit}
                       disabled={busy}
-                      onChange={(event) => setCredit(event.target.value)}
+                      onBlur={() => setCreditTouched(true)}
+                      onChange={(event) => {
+                        setCredit(event.target.value);
+                        setCreditTouched(true);
+                        if (mutation.isError) mutation.reset();
+                      }}
                     />
+                    {invalidCredit && (
+                      <FieldError id="map-credit-error">{t('creditRequired')}</FieldError>
+                    )}
                   </Field>
                 </FieldGroup>
               </form>
               {error}
               <DialogFooter>
                 <DialogClose asChild>
-                  <Button className="rounded-full" variant="ghost" disabled={mutation.isPending}>
+                  <Button className="rounded-full" variant="outline" disabled={mutation.isPending}>
                     {common('cancel')}
                   </Button>
                 </DialogClose>
@@ -329,7 +368,8 @@ export function MapPackagesPanel({
                     variant="ghost"
                     className="rounded-full"
                     disabled={busy}
-                    onClick={() => {
+                    onClick={(event) => {
+                      confirmTriggerRef.current = event.currentTarget;
                       mutation.reset();
                       setConfirm({ action: 'remove', item });
                     }}
@@ -414,7 +454,8 @@ export function MapPackagesPanel({
                   variant="outline"
                   className="rounded-full"
                   disabled={busy || selected.bytes > data.freeBytes}
-                  onClick={() => {
+                  onClick={(event) => {
+                    confirmTriggerRef.current = event.currentTarget;
                     mutation.reset();
                     setConfirm({ action: 'download', item: selected });
                   }}
@@ -428,12 +469,25 @@ export function MapPackagesPanel({
           </div>
           <Dialog
             open={!!confirm}
+            dismissDisabled={mutation.isPending}
             onOpenChange={(open) => {
-              if (!open && !mutation.isPending) setConfirm(undefined);
+              if (!open) {
+                mutation.reset();
+                setConfirm(undefined);
+              }
             }}
           >
             {confirm && (
-              <DialogContent morphFrom="shell">
+              <DialogContent
+                morphFrom="shell"
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  const trigger = confirmTriggerRef.current;
+                  const target =
+                    trigger?.isConnected && !trigger.disabled ? trigger : packagesRef.current;
+                  target?.focus({ preventScroll: true });
+                }}
+              >
                 <DialogHeader>
                   <DialogTitle className="wrap-anywhere">
                     {t(confirm.action)} · {confirm.item.name}
@@ -458,7 +512,11 @@ export function MapPackagesPanel({
                 {error}
                 <DialogFooter>
                   <DialogClose asChild>
-                    <Button className="rounded-full" variant="ghost" disabled={mutation.isPending}>
+                    <Button
+                      className="rounded-full"
+                      variant="outline"
+                      disabled={mutation.isPending}
+                    >
                       {common('cancel')}
                     </Button>
                   </DialogClose>

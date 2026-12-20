@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { loadAllPhotoPages } from './support/helpers';
+import { loadAllPhotoPages, tabKey } from './support/helpers';
 import { mockApi, savedSource, smallAvif } from './support/mock-api';
 
 async function dispatchFileDrag(
@@ -172,6 +172,45 @@ test('rejects non-image file drops without opening an upload dialog', async ({ p
   await toast.getByRole('button', { name: '关闭' }).click();
   await expect(toast).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('compact notifications skip hidden tab stops and preserve a covered drop warning', async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockApi(page);
+  await page.route('**/api/v1/photos/p0000001/download', (route) => route.fulfill({ status: 503 }));
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await dispatchFileDrag(page, { x: 8, y: 8 }, 'drop', {
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    base64: Buffer.from('text').toString('base64'),
+  });
+  const stack = page.locator('[data-sonner-toast]');
+  await expect(stack).toHaveAttribute('data-type', 'warning');
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: '下载', exact: true }).click();
+  await page.mouse.move(1, 1);
+  const front = page.locator('[data-sonner-toast][data-front="true"]');
+  await expect(front).toHaveAttribute('data-type', 'error');
+  const tab = tabKey(browserName);
+  await page.keyboard.press('Alt+t');
+  await page.keyboard.press(tab);
+  await expect(front).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(front.getByRole('button', { name: '关闭' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press(tab);
+  await expect(page.locator('[data-visible="false"]:focus-within')).toHaveCount(0);
+  await expect(front).toHaveAttribute('data-type', 'warning', { timeout: 10000 });
+  await expect(front).toContainText('请仅拖入图片文件');
+  const close = front.getByRole('button', { name: '关闭' });
+  const box = (await close.boundingBox())!;
+  await page.mouse.click(box.x + box.width + 4, box.y + box.height / 2);
+  await expect(stack).toHaveCount(0);
 });
 
 test('suppresses full-screen upload when a dialog or photo viewer is open', async ({ page }) => {

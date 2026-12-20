@@ -3,6 +3,131 @@ import { expect, test } from '@playwright/test';
 import { installMotionClock, sampleMotion } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
+test('selected layout and orientation remain distinct from hovering another choice', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片布局', exact: true }).click();
+  const layout = page.getByRole('dialog').locator('fieldset');
+  const selected = layout.locator('button[aria-pressed=true]');
+  const layoutColor = await selected.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await selected.hover();
+  await expect(selected).toHaveCSS('background-color', layoutColor);
+  const other = layout.locator('button[aria-pressed=false]').first();
+  await other.hover();
+  await expect(other).not.toHaveCSS('background-color', layoutColor);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  const panel = page.getByRole('complementary');
+  await panel.getByRole('button', { name: '画面', exact: true }).click();
+  const landscape = panel.getByRole('button', { name: '横图', exact: true });
+  const portrait = panel.getByRole('button', { name: '竖图', exact: true });
+  await landscape.click();
+  await portrait.hover();
+  const hover = await portrait.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect(landscape).not.toHaveCSS('background-color', hover);
+  await page.mouse.down();
+  await expect(portrait).not.toHaveCSS('background-color', hover);
+  await page.mouse.up();
+  await expect(portrait).toHaveAttribute('aria-pressed', 'true');
+  await expect(landscape).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('filter sheet and backdrop respect changes to the motion preference', async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/photos');
+  const trigger = page.getByRole('button', { name: '筛选照片', exact: true });
+  const panel = page.getByRole('dialog', { name: '筛选照片', exact: true });
+  const starts = await page.evaluateHandle(() => {
+    const events: string[] = [];
+    document.addEventListener('animationstart', (event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLElement) || !el.dataset['slot']?.startsWith('sheet-')) return;
+      events.push(
+        `${el.dataset['slot']}:${el.dataset['state']}:${getComputedStyle(el).animationDuration}`,
+      );
+    });
+    return events;
+  });
+  await trigger.click();
+  await expect(panel).toHaveCSS('transform', 'none');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  expect(await starts.jsonValue()).toEqual(
+    expect.arrayContaining(['sheet-content:open:0.3s', 'sheet-content:closed:0.2s']),
+  );
+
+  await starts.evaluate((events) => events.splice(0));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await trigger.click();
+  await expect(panel).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('[data-slot="sheet-overlay"]')).toHaveCSS('animation-name', 'none');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect(await starts.jsonValue()).toEqual([]);
+});
+
+for (const language of ['zh', 'en']) {
+  test(`enlarged ${language} filters fit the phone without horizontal scrolling`, async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript((language) => {
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { language }, version: 0 }),
+      );
+    }, language);
+    await page.goto('/photos');
+    await page
+      .getByRole('button', { name: language === 'zh' ? '筛选照片' : 'Filter photos', exact: true })
+      .click();
+    const panel = page.getByRole('dialog');
+    const triggers = panel.locator('[data-slot="collapsible"] button[aria-expanded]');
+    for (let i = 1; i < 5; i++) await triggers.nth(i).click();
+    const direction = panel.getByRole('toolbar', {
+      name: language === 'zh' ? '画面方向' : 'Orientation',
+    });
+    const last = direction.getByRole('button').last();
+    await expect(last).toHaveCSS('border-left-width', '0px');
+    await panel.getByRole('button', { name: '旅行', exact: true }).click();
+    await panel.getByRole('button', { name: '风景', exact: true }).click();
+    const matchAll = panel.getByRole('radio', {
+      name: language === 'zh' ? '匹配全部' : 'Match all',
+    });
+    await expect(matchAll).toBeVisible();
+    for (const size of [20, 24]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}px`;
+      }, size);
+      await expect(last).toHaveCSS('border-left-width', '1px');
+      await expect(last).not.toHaveCSS('border-top-left-radius', '0px');
+      const groupTitle = triggers.first();
+      expect(await groupTitle.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      const scroll = panel.locator('.overflow-y-auto').first();
+      expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      const stars = panel
+        .getByRole('radiogroup', { name: language === 'zh' ? '星级' : 'Rating' })
+        .getByRole('radio');
+      await expect(stars).toHaveCount(5);
+      expect(
+        await stars.evaluateAll(
+          (items) => new Set(items.map((el) => el.getBoundingClientRect().top)).size,
+        ),
+      ).toBe(1);
+    }
+    await matchAll.click();
+    await expect(matchAll).toHaveAttribute('aria-checked', 'true');
+  });
+}
+
 test('search opens active filter groups and persists an administrative area', async ({ page }) => {
   await mockApi(page);
   await page.goto('/search?cameraMake=Canon&timelineFrom=2026-01-01');
@@ -161,7 +286,7 @@ for (const appearance of [
           titleSize: getComputedStyle(title).fontSize,
           labelColor: getComputedStyle(label).color,
           contentSizes: Array.from(
-            content.querySelectorAll('button,input,label,p,output,[role=alert]'),
+            content.querySelectorAll('button,input[type=date],label,p,output,[role=alert]'),
             (element) => getComputedStyle(element).fontSize,
           ),
           aligned:
@@ -176,6 +301,10 @@ for (const appearance of [
             : null,
         };
       }),
+    );
+    await expect(panel.getByRole('searchbox', { name: '行政区域' })).toHaveCSS(
+      'font-size',
+      appearance.width < 768 ? '16px' : '14px',
     );
     for (const layout of groupLayouts) {
       expect(layout.titleSize).toBe('14px');

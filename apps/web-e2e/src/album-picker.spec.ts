@@ -262,7 +262,7 @@ test('album photo picker toggles loaded groups and confirms bulk removal without
   await picker.getByRole('button', { name: '保存更改', exact: true }).click();
   const position = await beforeConfirmation;
   expect(position).toBeGreaterThan(0);
-  const confirmation = page.getByRole('dialog', { name: '确认从相册移除照片？', exact: true });
+  const confirmation = page.getByRole('dialog', { name: '从相册移除照片', exact: true });
   await expect(confirmation).toContainText('已有的 8 张照片');
   await confirmation.getByRole('button', { name: '取消', exact: true }).click();
   await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(position);
@@ -359,7 +359,7 @@ test('album photo picker confirms removals only on save and retains edits after 
   expect(saves).toBe(0);
   const save = picker.getByRole('button', { name: '保存更改', exact: true });
   await save.click();
-  const confirmation = page.getByRole('dialog', { name: '确认从相册移除照片？', exact: true });
+  const confirmation = page.getByRole('dialog', { name: '从相册移除照片', exact: true });
   await expect(confirmation).toContainText('已有的 1 张照片');
   await expect(confirmation).toContainText('不会删除原始文件');
   await expect(confirmation).toHaveAttribute('data-morph-origin', 'toolbar');

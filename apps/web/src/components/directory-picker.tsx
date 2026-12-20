@@ -154,8 +154,8 @@ export function DirectoryPicker({
   return (
     <Dialog
       open={open}
+      dismissDisabled={add.isPending || create.isPending}
       onOpenChange={(value) => {
-        if (add.isPending || create.isPending) return;
         if (!value && creating) {
           cancelCreation();
         } else if (!value && replacement !== null) {
@@ -194,12 +194,16 @@ export function DirectoryPicker({
               </DialogDescription>
             </DialogHeader>
             <form
+              noValidate
               className="flex flex-col gap-5"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (create.isPending) return;
                 const result = directoryNameSchema.safeParse(nameRef.current?.value);
                 if (!result.success) {
-                  setNameError(t('invalidFolderName'));
+                  setNameError(
+                    t(nameRef.current?.value.trim() ? 'invalidFolderName' : 'folderNameRequired'),
+                  );
                   nameRef.current?.focus();
                   return;
                 }
@@ -478,6 +482,7 @@ export function DirectoryPicker({
               </Button>
               <ActionButton
                 className="rounded-full"
+                variant="destructive"
                 busy={add.isPending}
                 onClick={() => add.mutate(replacement)}
               >

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import {
   Field,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -30,7 +31,7 @@ import {
   type MapSource,
   streets,
   terrain,
-  validTileProvider,
+  tileUrlError,
   type TileProvider,
 } from '@/lib/map-source';
 import { useAppStore } from '@/lib/store';
@@ -150,11 +151,16 @@ function OnlineProvider({ online }: { online: TileProvider | null }) {
   );
   const [url, setUrl] = useState(service === 'custom' ? (online?.url ?? '') : '');
   const [credit, setCredit] = useState(service === 'custom' ? (online?.attribution ?? '') : '');
+  const [urlTouched, setUrlTouched] = useState(false);
+  const [creditTouched, setCreditTouched] = useState(false);
   const candidate = providers.find(({ id }) => id === service)?.value ?? {
     url: url.trim(),
     attribution: credit.trim(),
   };
-  const valid = validTileProvider(candidate);
+  const urlError = tileUrlError(candidate.url);
+  const invalidUrl = urlTouched && !!urlError;
+  const invalidCredit = creditTouched && !candidate.attribution;
+  const valid = !urlError && !!candidate.attribution;
   const unchanged = online?.url === candidate.url && online.attribution === candidate.attribution;
   return (
     <>
@@ -178,51 +184,65 @@ function OnlineProvider({ online }: { online: TileProvider | null }) {
       </Field>
       {service === 'custom' && (
         <>
-          <Field>
+          <Field data-invalid={invalidUrl}>
             <FieldLabel htmlFor="tile-url">{t('url')}</FieldLabel>
             <Input
               id="tile-url"
               type="url"
+              required
+              aria-invalid={invalidUrl}
+              aria-describedby={invalidUrl ? 'tile-url-error tile-url-hint' : 'tile-url-hint'}
               autoComplete="off"
               spellCheck={false}
               placeholder="https://tiles.example.org/{z}/{x}/{y}.png"
               value={url}
-              onChange={(event) => setUrl(event.target.value)}
+              onBlur={() => setUrlTouched(true)}
+              onChange={(event) => {
+                setUrl(event.target.value);
+                setUrlTouched(true);
+              }}
             />
-            <FieldDescription>{t('urlHint')}</FieldDescription>
+            {urlTouched && urlError && (
+              <FieldError id="tile-url-error">
+                {t(urlError, { z: '{z}', x: '{x}', y: '{y}' })}
+              </FieldError>
+            )}
+            <FieldDescription id="tile-url-hint">{t('urlHint')}</FieldDescription>
           </Field>
-          <Field>
+          <Field data-invalid={invalidCredit}>
             <FieldLabel htmlFor="tile-credit">{t('credit')}</FieldLabel>
             <Input
               id="tile-credit"
+              required
+              aria-invalid={invalidCredit}
+              aria-describedby={invalidCredit ? 'tile-credit-error' : undefined}
               maxLength={500}
               value={credit}
-              onChange={(event) => setCredit(event.target.value)}
+              onBlur={() => setCreditTouched(true)}
+              onChange={(event) => {
+                setCredit(event.target.value);
+                setCreditTouched(true);
+              }}
             />
+            {invalidCredit && <FieldError id="tile-credit-error">{t('creditRequired')}</FieldError>}
           </Field>
         </>
       )}
-      {valid ? (
-        <div className="flex flex-col items-start gap-3 text-sm">
-          <p className="wrap-anywhere">{candidate.attribution}</p>
-          {!unchanged && (
-            <p className="wrap-anywhere text-muted-foreground">
-              {t('onlineConsent', { host: new URL(candidate.url).host })}
-            </p>
-          )}
-          <Button
-            className="rounded-full"
-            disabled={unchanged}
-            onClick={() => save({ mapSource: candidate })}
-          >
-            {t(unchanged ? 'active' : 'enableOnline')}
-          </Button>
-        </div>
-      ) : (
-        <output className="text-sm text-muted-foreground">
-          {t('invalidSource', { z: '{z}', x: '{x}', y: '{y}' })}
-        </output>
-      )}
+      <div className="flex flex-col items-start gap-3 text-sm">
+        {valid && <p className="wrap-anywhere">{candidate.attribution}</p>}
+        {valid && !unchanged && (
+          <p className="wrap-anywhere text-muted-foreground">
+            {t('onlineConsent', { host: new URL(candidate.url).host })}
+          </p>
+        )}
+        <Button
+          className="rounded-full"
+          disabled={!valid || unchanged}
+          onClick={() => save({ mapSource: candidate })}
+        >
+          {t(unchanged ? 'active' : 'enableOnline')}
+        </Button>
+      </div>
     </>
   );
 }

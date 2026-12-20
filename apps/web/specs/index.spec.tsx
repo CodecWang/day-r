@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { photoListDtoSchema, type PhotoDto, type ThumbnailDto, type TaskDto } from '@day-r/dto';
 
@@ -11,6 +11,7 @@ import { FaceAvatar } from '../src/components/face-avatar';
 import { ActionButton, InlineLoading, SectionSkeleton } from '../src/components/loading';
 import { PhotoViewerLoading } from '../src/components/photo-viewer/photo-viewer-loading';
 import { TooltipProvider } from '../src/components/ui/tooltip';
+import { BrowseHistoryContext, createBrowseHistory } from '../src/hooks/use-browse-history';
 import { usePhotos, usePhotoTimeline } from '../src/hooks/use-library';
 import {
   countPhotoFilters,
@@ -435,8 +436,19 @@ describe('viewer loading feedback', () => {
 });
 
 describe('photo filter requests', () => {
+  function renderPhotoFilters() {
+    const history = createBrowseHistory();
+    const previousState = window.history.state;
+    onTestFinished(() => window.history.replaceState(previousState, ''));
+    return renderHook(() => usePhotoFilters(), {
+      wrapper: ({ children }) => (
+        <BrowseHistoryContext value={history}>{children}</BrowseHistoryContext>
+      ),
+    });
+  }
+
   it('normalizes fractional exposure filters and resets them with camera filters', () => {
-    const { result, unmount } = renderHook(() => usePhotoFilters());
+    const { result, unmount } = renderPhotoFilters();
     try {
       act(() =>
         result.current.change({
@@ -488,7 +500,7 @@ describe('photo filter requests', () => {
   );
 
   it('keeps comparison-only drafts unrestricted and resets the operator with the group', () => {
-    const { result, unmount } = renderHook(() => usePhotoFilters());
+    const { result, unmount } = renderPhotoFilters();
     try {
       act(() => result.current.change({ ratingComparison: 'lte' }));
       expect(result.current.count).toBe(0);
@@ -506,7 +518,7 @@ describe('photo filter requests', () => {
   });
 
   it('keeps organization as one group and resets ratings, tag matching and untagged together', () => {
-    const { result, unmount } = renderHook(() => usePhotoFilters());
+    const { result, unmount } = renderPhotoFilters();
     try {
       act(() =>
         result.current.change({
@@ -566,7 +578,7 @@ describe('photo filter requests', () => {
   });
 
   it('applies multiple selections immediately and keeps the last valid range on invalid input', () => {
-    const { result, unmount } = renderHook(() => usePhotoFilters());
+    const { result, unmount } = renderPhotoFilters();
     try {
       useAppStore.getState().selectPhotos(['photo001'], 'library');
       act(() => result.current.change({ cameraMake: ['Canon', 'Nikon'] }));
@@ -611,7 +623,7 @@ describe('photo filter requests', () => {
     expect(parsePhotoFilters({ isoMin: '800', isoMax: '100' }).success).toBe(false);
   });
   it('resets an entire group, including invalid edits, without changing other groups', () => {
-    const { result, unmount } = renderHook(() => usePhotoFilters());
+    const { result, unmount } = renderPhotoFilters();
     try {
       act(() =>
         result.current.change({

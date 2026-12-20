@@ -19,6 +19,11 @@ import {
   type Ref,
 } from 'react';
 
+import {
+  BrowseHistoryContext,
+  createBrowseHistory,
+  useRestoreOrigin,
+} from '@/hooks/use-browse-history';
 import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useShortcut } from '@/hooks/use-shortcut';
 import {
@@ -48,6 +53,7 @@ const navigationKeys = { photos: 'p', explore: 'e', settings: ',' };
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const [shortcuts] = useState(createShortcuts);
+  const [history] = useState(createBrowseHistory);
   const layoutId = useId();
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
@@ -89,39 +95,46 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <ShortcutContext value={shortcuts}>
       <TaskProvider>
         <ShellAnchorContext value={anchor}>
-          <SearchFilterContext
-            value={{
-              open: filterOpen,
-              fromShell: filter.fromShell && searchMode !== 'closed',
-              shellTriggerRef,
-              markSearchEntry: () => {
-                pendingSearchEntryRef.current = true;
-              },
-              markCollectionEntry: (href) => {
-                if (href !== pathname) pendingCollectionRef.current = href;
-              },
-              show: showFilter,
-              close: closeFilter,
-            }}
-          >
-            <main className="shell-main min-h-dvh">{children}</main>
-            <LayoutGroup>
-              <Suspense>
-                <ShellDock
-                  navigationRef={navigationRef}
-                  pendingCollectionRef={pendingCollectionRef}
-                  pendingSearchEntryRef={pendingSearchEntryRef}
-                  layoutId={layoutId}
-                  expanded={expanded}
-                  filterOpen={filterOpen}
-                  searchMode={searchMode}
-                  setSearchMode={setSearchMode}
-                  showFilter={showFilter}
-                  closeFilter={closeFilter}
-                />
-              </Suspense>
-            </LayoutGroup>
-          </SearchFilterContext>
+          <BrowseHistoryContext value={history}>
+            <SearchFilterContext
+              value={{
+                open: filterOpen,
+                fromShell: filter.fromShell && searchMode !== 'closed',
+                shellTriggerRef,
+                markSearchEntry: () => {
+                  pendingSearchEntryRef.current = true;
+                },
+                markCollectionEntry: (href, source) => {
+                  if (href !== pathname) {
+                    if (source && !new URLSearchParams(window.location.search).has('photo')) {
+                      history.markOrigin(source);
+                    }
+                    pendingCollectionRef.current = href;
+                  }
+                },
+                show: showFilter,
+                close: closeFilter,
+              }}
+            >
+              <main className="shell-main min-h-dvh">{children}</main>
+              <LayoutGroup>
+                <Suspense>
+                  <ShellDock
+                    navigationRef={navigationRef}
+                    pendingCollectionRef={pendingCollectionRef}
+                    pendingSearchEntryRef={pendingSearchEntryRef}
+                    layoutId={layoutId}
+                    expanded={expanded}
+                    filterOpen={filterOpen}
+                    searchMode={searchMode}
+                    setSearchMode={setSearchMode}
+                    showFilter={showFilter}
+                    closeFilter={closeFilter}
+                  />
+                </Suspense>
+              </LayoutGroup>
+            </SearchFilterContext>
+          </BrowseHistoryContext>
         </ShellAnchorContext>
       </TaskProvider>
     </ShortcutContext>
@@ -153,6 +166,7 @@ function ShellDock({
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
+  const history = useContext(BrowseHistoryContext);
   const router = useRouter();
   const onSearchPage = pathname === SEARCH_PATH;
   const desktop = useExpandedLayout();
@@ -160,6 +174,7 @@ function ShellDock({
   const iconId = useId();
   const dockRef = useRef<HTMLDivElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
+  useRestoreOrigin(searchButtonRef);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef(false);
   const previousPathRef = useRef(pathname);
@@ -193,13 +208,13 @@ function ShellDock({
   useLayoutEffect(() => {
     if (previousPathRef.current !== pathname) {
       if (pendingCollectionRef.current === pathname) {
-        window.history.replaceState({ collectionDepth: 1 }, '');
+        window.history.replaceState({ ...window.history.state, collectionDepth: 1 }, '');
       }
       pendingCollectionRef.current = null;
     }
     if (onSearchPage && pendingSearchEntryRef.current) {
       pendingSearchEntryRef.current = false;
-      window.history.replaceState({ photoSearchDepth: 1 }, '');
+      window.history.replaceState({ ...window.history.state, photoSearchDepth: 1 }, '');
     }
     const leavingGallery = previousPathRef.current !== pathname && !onSearchPage;
     if (leavingGallery) closeFilter();
@@ -255,6 +270,7 @@ function ShellDock({
         updateGalleryHistory('photoSearchDepth', href);
         window.scrollTo({ top: 0, behavior: 'instant' });
       } else {
+        history?.markOrigin('shell-search');
         pendingSearchEntryRef.current = true;
         router.push(href);
       }
@@ -319,12 +335,16 @@ function ShellDock({
                 }}
                 onCollection={(href) => {
                   setSearchMode('closed');
-                  if (href !== pathname) pendingCollectionRef.current = href;
+                  if (href !== pathname) {
+                    if (!onSearchPage) history?.markOrigin('shell-search');
+                    pendingCollectionRef.current = href;
+                  }
                   router.push(href);
                 }}
                 onFilter={() => {
                   showFilter(true);
                   if (!onSearchPage) {
+                    history?.markOrigin('shell-search');
                     pendingSearchEntryRef.current = true;
                     router.push(SEARCH_PATH);
                   }

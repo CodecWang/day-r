@@ -1,7 +1,17 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Ellipsis, Eye, EyeOff, Folder, FolderPlus, ScanLine, Trash2, X } from 'lucide-react';
+import {
+  Copy,
+  Ellipsis,
+  Eye,
+  EyeOff,
+  Folder,
+  FolderMinus,
+  ScanLine,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
@@ -91,7 +101,7 @@ function SourceMenu({
                 setPicking(true);
               }}
             >
-              <FolderPlus />
+              <FolderMinus />
               {t('ignoreDirectory')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />

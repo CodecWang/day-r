@@ -51,7 +51,8 @@ with `/photos`. Missing resources on known routes keep their contextual recovery
 
 Failed optimistic ratings roll back only the affected photo, with retry
 targeting that photo. Clipboard failure exposes the path for manual copying.
-Rating and copy confirmations remain local. Destructive-action confirmations
+Rating and inline copy confirmations remain local. Copying from a menu that
+closes uses a success toast instead. Destructive-action confirmations
 explain consequences before submission and are not failure messages.
 
 ## Toasts
@@ -60,7 +61,10 @@ One Sonner host displays up to three visible notices at the top right from
 640px. On compact screens show one notice above the bottom Shell, away from
 the first row of selection controls. Users can dismiss
 them manually. Repeated notifications with the same ID update one toast.
-Recovery actions remain available outside timed notices.
+Recovery actions remain available outside timed notices. Hidden notices and
+their controls are not tab stops. Keep a 32px close target around the compact
+close glyph. Warnings and errors get their full lifetime at the front of the
+stack. Routine success and information notices may expire while covered.
 
 | Tone | Lifetime | Examples |
 | --- | --- | --- |
@@ -69,10 +73,17 @@ Recovery actions remain available outside timed notices.
 | Warning | 5 s | Rejected file drop, such as a non-image file |
 | Error | 7 s | Pinning, unpinning, setting or clearing a cover failed |
 
+Username changes use the standard success duration; password changes use 4 s
+to explain the sign-out and next step. Gallery download limits, missing
+originals and expired links use warnings; request failures use errors. The
+viewer keeps its retry inline.
+
 Uploads that return to the album picker do not show an extra toast. Visible
 changes such as pinning, clearing a cover, selection, themes, layout, ratings
 and album creation do not produce success toasts. Modal failures stay in the
-modal.
+modal. Cancelling a maintenance or map package dialog clears its submission
+error without clearing independent background installation failures. Show
+localized recovery guidance instead of server diagnostics.
 
 ## Background notifications
 

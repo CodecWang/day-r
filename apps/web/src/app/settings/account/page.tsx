@@ -39,23 +39,31 @@ function AccountDialog({ kind }: { kind: keyof typeof fields }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const [invalid, setInvalid] = useState<{ field: AccountField; message: string } | null>(null);
+  const [invalid, setInvalid] = useState<{
+    field: AccountField;
+    message: string;
+    dependsOn?: AccountField;
+  } | null>(null);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const currentPassword = String(data.get('currentPassword'));
     const newUsername = String(data.get('newUsername'));
     const newPassword = String(data.get('newPassword'));
 
-    function reject(field: AccountField, message: string) {
-      setInvalid({ field, message });
+    function reject(field: AccountField, message: string, dependsOn?: AccountField) {
+      setInvalid({ field, message, dependsOn });
       form.querySelector<HTMLInputElement>(`#${field}`)?.focus();
     }
 
     setError(null);
     setInvalid(null);
+    for (const field of fields[kind]) {
+      if (!data.get(field)) return reject(field, t('required', { field: t(field) }));
+    }
     if (rename) {
       if (!/^[A-Za-z0-9_.]{3,32}$/.test(newUsername))
         return reject('newUsername', t('usernameHint'));
@@ -63,9 +71,10 @@ function AccountDialog({ kind }: { kind: keyof typeof fields }) {
     } else {
       if (newPassword.length < 12 || newPassword.length > 128)
         return reject('newPassword', t('passwordHint'));
-      if (currentPassword === newPassword) return reject('newPassword', t('differentPassword'));
+      if (currentPassword === newPassword)
+        return reject('newPassword', t('differentPassword'), 'currentPassword');
       if (data.get('confirmPassword') !== newPassword)
-        return reject('confirmPassword', t('passwordMismatch'));
+        return reject('confirmPassword', t('passwordMismatch'), 'newPassword');
     }
     if (currentPassword.length < 12 || currentPassword.length > 128)
       return reject('currentPassword', t('invalidCurrentPassword'));
@@ -91,8 +100,8 @@ function AccountDialog({ kind }: { kind: keyof typeof fields }) {
   return (
     <Dialog
       open={open}
+      dismissDisabled={busy}
       onOpenChange={(next) => {
-        if (busy) return;
         setInvalid(null);
         setError(null);
         setOpen(next);
@@ -103,21 +112,12 @@ function AccountDialog({ kind }: { kind: keyof typeof fields }) {
           {title}
         </Button>
       </DialogTrigger>
-      <DialogContent
-        morphFrom="shell"
-        showCloseButton={!busy}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-      >
+      <DialogContent morphFrom="shell" className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{t(rename ? 'usernameChangeHint' : 'changeHint')}</DialogDescription>
         </DialogHeader>
-        <form
-          method="post"
-          onSubmit={submit}
-          onChange={() => setInvalid(null)}
-          className="flex flex-col gap-5"
-        >
+        <form method="post" noValidate onSubmit={submit} className="flex flex-col gap-5">
           {!rename && (
             <input hidden readOnly name="username" autoComplete="username" value={user.username} />
           )}
@@ -138,6 +138,10 @@ function AccountDialog({ kind }: { kind: keyof typeof fields }) {
                     name={field}
                     required
                     readOnly={busy}
+                    onChange={() => {
+                      if (isInvalid || invalid?.dependsOn === field) setInvalid(null);
+                      setError(null);
+                    }}
                     type={username ? 'text' : 'password'}
                     defaultValue={username ? user.username : undefined}
                     autoCapitalize="none"
@@ -165,7 +169,7 @@ function AccountDialog({ kind }: { kind: keyof typeof fields }) {
           <ErrorNotice error={error} />
           <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="ghost" disabled={busy} className="rounded-full">
+              <Button type="button" variant="outline" disabled={busy} className="rounded-full">
                 {common('cancel')}
               </Button>
             </DialogClose>

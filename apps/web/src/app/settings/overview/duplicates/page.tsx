@@ -18,6 +18,7 @@ import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { api, PAGE_SIZE } from '@/lib/api';
 import { fileLocations } from '@/lib/content-sources';
 import { formatFileSize } from '@/lib/file-size';
+import { navigateBackFromCollection } from '@/lib/photo-search';
 
 export default function DuplicatesPage() {
   const back = useButtonShortcut<HTMLAnchorElement>('page', 'b');
@@ -59,7 +60,12 @@ export default function DuplicatesPage() {
       <header className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <IconButton asChild label={t('overview')} className="hidden sm:inline-flex">
-            <Link href="/settings/overview" {...back}>
+            <Link
+              href="/settings/overview"
+              replace
+              onNavigate={navigateBackFromCollection}
+              {...back}
+            >
               <ArrowLeft />
             </Link>
           </IconButton>
