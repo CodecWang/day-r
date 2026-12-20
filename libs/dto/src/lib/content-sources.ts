@@ -15,6 +15,7 @@ const version = { id: z.int().positive(), revision: z.int().positive() };
 export const sourceVersionsSchema = z.array(z.strictObject(version)).max(100);
 const contentSourceSchema = sourceFields.extend({
   ...version,
+  managed: z.boolean().optional(),
   displayPath: z.string().min(1).optional(),
   lastScannedAt: z.iso.datetime().nullable(),
 });

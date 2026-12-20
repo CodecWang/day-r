@@ -38,10 +38,11 @@ const historyPageSize = 30;
 
 export function DeletionResults() {
   const t = useTranslations();
+  const { user } = useSession();
   const client = useQueryClient();
   const [limit, setLimit] = useState(historyPageSize);
   const query = useQuery({
-    queryKey: ['deletions'],
+    queryKey: ['deletions', user.systemAdmin],
     staleTime: 0,
     queryFn: ({ signal }) => api.deletions(signal),
     refetchInterval: ({ state }) =>
@@ -56,15 +57,17 @@ export function DeletionResults() {
   const sources = useQuery({
     queryKey: ['content-sources'],
     queryFn: api.contentSources,
-    enabled: !!tasks?.length,
+    enabled: user.systemAdmin && !!tasks?.length,
   });
-  const locations = fileLocations(visible, sources.data?.sources ?? []);
+  const locations = fileLocations(visible, user.systemAdmin ? (sources.data?.sources ?? []) : []);
   return (
     <section className="flex min-w-0 flex-col gap-2">
       <p className="text-xs text-muted-foreground">{t('trash.resultsHint')}</p>
       {query.isPending && <InlineLoading />}
       <ErrorNotice error={query.error} retry={query.refetch} busy={query.isFetching} />
-      <ErrorNotice error={sources.error} retry={sources.refetch} busy={sources.isFetching} />
+      {user.systemAdmin && (
+        <ErrorNotice error={sources.error} retry={sources.refetch} busy={sources.isFetching} />
+      )}
       {tasks?.length === 0 && <EmptyText>{t('trash.noResults')}</EmptyText>}
       {visible.length > 0 && (
         <ul className="max-h-[55dvh] min-w-0 divide-y overflow-y-auto overscroll-contain px-1">
@@ -167,12 +170,14 @@ export function PurgeDialog({
     if (!plan) return t('trash.emptyChecking');
     if (!plan.count) return t('trash.empty');
     if (onlyMissing) return t('trash.noOriginals', { count: plan.count });
-    if (!plan.eligible && !plan.orphaned) return t('trash.unavailable');
+    if (!plan.eligible && !plan.orphaned)
+      return t(plan.restricted ? 'trash.restricted' : 'trash.unavailable');
     if (photoIds && plan.count === 1 && !hasCopies) return t('trash.purgeSingleHint');
     return t(photoIds ? 'trash.purgeBatchHint' : 'trash.emptyHint', { count: plan.count });
   }
   const error = mutation.error ?? preview.error;
   const stale = error instanceof ApiError && error.status === 409;
+  const denied = error instanceof ApiError && error.status === 403;
   function changeOpen(value: boolean) {
     if (mutation.isPending) return;
     if (value) {
@@ -213,6 +218,9 @@ export function PurgeDialog({
           <DialogDescription>{description()}</DialogDescription>
         </DialogHeader>
         {preview.isFetching && <InlineLoading />}
+        {plan?.restricted && (plan.eligible > 0 || plan.orphaned > 0) && (
+          <output>{t('trash.restricted')}</output>
+        )}
         {plan &&
           !onlyMissing &&
           (hasCopies || plan.orphaned > 0 || (plan.eligible > 0 && plan.skipped > 0)) && (
@@ -232,7 +240,7 @@ export function PurgeDialog({
           )}
         <ErrorNotice
           error={error}
-          retry={preview.error && !stale ? preview.refetch : undefined}
+          retry={preview.error && !stale && !denied ? preview.refetch : undefined}
           busy={preview.isFetching}
           message={stale ? t('trash.emptyChanged') : undefined}
         />
@@ -246,6 +254,7 @@ export function PurgeDialog({
             preview.isFetching ||
             preview.isError ||
             stale ||
+            denied ||
             mutation.error instanceof DeletionTaskError ||
             disabled ||
             (!plan.eligible && !plan.orphaned)
@@ -261,6 +270,7 @@ export function PurgeDialog({
 
 export function FileChoices({
   files,
+  retainedCopy = false,
   locations,
   selected,
   onChange,
@@ -268,6 +278,7 @@ export function FileChoices({
   legend,
 }: {
   files: DeletionPreview['files'];
+  retainedCopy?: boolean;
   locations: ReadonlyMap<string, LocatedFile>;
   selected: number[];
   onChange: (id: number, checked: boolean) => void;
@@ -276,7 +287,7 @@ export function FileChoices({
 }) {
   const t = useTranslations();
   const remaining = files.filter((file) => !selected.includes(file.id));
-  const retainedId = remaining.length === 1 ? remaining[0].id : undefined;
+  const retainedId = !retainedCopy && remaining.length === 1 ? remaining[0].id : undefined;
   return (
     <FieldSet className="min-w-0">
       <FieldLegend variant="label">{legend}</FieldLegend>
@@ -341,10 +352,11 @@ export function DeletionDialog({
   const [open, setOpen] = useState(false);
   const completedRef = useRef(false);
   const [selected, setSelected] = useState<number[]>([]);
+  const canManage = user.role === 'OWNER' && (user.systemAdmin || !!user.managed);
   const preview = useQuery({
-    queryKey: ['deletion-preview', photoIds],
+    queryKey: ['deletion-preview', photoIds, user.systemAdmin],
     queryFn: ({ signal }) => api.deletionPreview(photoIds, signal),
-    enabled: open && user.systemAdmin,
+    enabled: open && canManage,
     staleTime: Infinity,
     gcTime: 0,
   });
@@ -354,8 +366,10 @@ export function DeletionDialog({
     queryFn: api.contentSources,
     enabled: open && user.systemAdmin && files.length > 0,
   });
-  const locations = fileLocations(files, sources.data?.sources ?? []);
-  const single = photoIds.length === 1 && files.length === 1 ? files[0] : undefined;
+  const locations = fileLocations(files, user.systemAdmin ? (sources.data?.sources ?? []) : []);
+  const retainedCopy = preview.data?.retainedCopy;
+  const single =
+    !retainedCopy && photoIds.length === 1 && files.length === 1 ? files[0] : undefined;
   const chosen = !single
     ? files.filter((file) => selected.includes(file.id) && file.reason === null)
     : [];
@@ -368,7 +382,9 @@ export function DeletionDialog({
   });
   const title = t('trash.copies');
   const submitted = mutation.error instanceof DeletionTaskError;
-  const stale = mutation.error instanceof ApiError && mutation.error.status === 409;
+  const stale = mutation.error instanceof ApiError && [404, 409].includes(mutation.error.status);
+  const denied = mutation.error instanceof ApiError && mutation.error.status === 403;
+  if (!canManage) return null;
   return (
     <Dialog
       open={open}
@@ -399,36 +415,34 @@ export function DeletionDialog({
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="wrap-anywhere">{t('trash.copiesHint')}</DialogDescription>
+          <DialogDescription className="wrap-anywhere">
+            {t(retainedCopy ? 'trash.retainedCopy' : 'trash.copiesHint')}
+          </DialogDescription>
         </DialogHeader>
+        {preview.isPending && <InlineLoading />}
         {user.systemAdmin && (
-          <>
-            {preview.isPending && <InlineLoading />}
-            <ErrorNotice error={sources.error} retry={sources.refetch} busy={sources.isFetching} />
-            <ErrorNotice error={preview.error} retry={preview.refetch} busy={preview.isFetching} />
-            {single && (
-              <div className="flex flex-col gap-2 text-sm wrap-anywhere">
-                <FileWithLocation file={locations.get(single.path)!} />
-                {single.reason !== null && (
-                  <span>{t('trash.blocked', { reason: single.reason })}</span>
-                )}
-              </div>
-            )}
-            {!single && files.length > 0 && (
-              <FileChoices
-                files={files}
-                locations={locations}
-                selected={selected}
-                disabled={mutation.isPending || submitted}
-                legend={t('trash.disk')}
-                onChange={(id, checked) =>
-                  setSelected((ids) =>
-                    checked ? [...ids, id] : ids.filter((value) => value !== id),
-                  )
-                }
-              />
-            )}
-          </>
+          <ErrorNotice error={sources.error} retry={sources.refetch} busy={sources.isFetching} />
+        )}
+        <ErrorNotice error={preview.error} retry={preview.refetch} busy={preview.isFetching} />
+        {preview.isSuccess && !files.length && <EmptyText>{t('trash.noCopies')}</EmptyText>}
+        {single && (
+          <div className="flex flex-col gap-2 text-sm wrap-anywhere">
+            <FileWithLocation file={locations.get(single.path)!} />
+            {single.reason !== null && <span>{t('trash.blocked', { reason: single.reason })}</span>}
+          </div>
+        )}
+        {!single && files.length > 0 && (
+          <FileChoices
+            files={files}
+            retainedCopy={retainedCopy}
+            locations={locations}
+            selected={selected}
+            disabled={mutation.isPending || submitted}
+            legend={t('trash.disk')}
+            onChange={(id, checked) =>
+              setSelected((ids) => (checked ? [...ids, id] : ids.filter((value) => value !== id)))
+            }
+          />
         )}
         {chosen.length > 0 && (
           <output className="text-sm text-destructive-ink">
@@ -449,7 +463,13 @@ export function DeletionDialog({
             variant="destructive"
             className="rounded-full"
             busy={mutation.isPending}
-            disabled={stale || submitted || !chosen.length || chosen.length >= files.length}
+            disabled={
+              stale ||
+              denied ||
+              submitted ||
+              !chosen.length ||
+              (!retainedCopy && chosen.length >= files.length)
+            }
             onClick={() => mutation.mutate(chosen)}
           >
             {t('trash.deleteFiles')}

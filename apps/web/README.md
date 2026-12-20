@@ -109,15 +109,17 @@ container network. Existing PostgreSQL/Redis connection ports are unchanged.
 - Paginated photo timelines with date grouping, ordering, layout controls, selection,
   batch moves to trash, album membership management, and large-thumbnail viewing.
 - **Photos → More actions → Trash** lets editors and owners restore photos.
-  Trash never empties automatically. Only owners who are also system administrators
-  can purge a selection or empty trash. One confirmation covers all eligible
+  Trash never empties automatically. Owners can purge a selection or empty trash
+  for managed originals; external originals require an administrator owner.
+  One confirmation covers all eligible
   files. Photos and metadata are permanently removed only once no copies remain,
   including photos a scan has confirmed have no file locations. Read-only,
   paused, unavailable or failed copies stay in trash. Restore brings back only
   remaining copies. Wait for pending moves before restoring or purging again.
   Removing a photo from an album or deleting an album never trashes photos.
-- Mount protected storage read-only. Owners who are also system administrators can
-  delete selected duplicates from photo details or the dashboard while
+- Mount protected storage read-only. Owners can remove managed copies from
+  photo details. External copies and the dashboard require an administrator owner.
+  Remove only selected duplicates while
   retaining a usable copy. Confirmations wait for the operation, refresh
   the current view on success and show failures inline. Files move to `.dayr-trash`
   under each source, not the system trash. This does not free disk space.
@@ -156,7 +158,8 @@ container network. Existing PostgreSQL/Redis connection ports are unchanged.
   roots. System administrators can create a folder in a writable directory
   while adding a source. The picker opens the new folder; cancelling source
   selection leaves it on disk. Add/remove sources with immediate persistence, including removing the
-  last source. Removing a source keeps indexed photos and files; queued scans
+  last external source. Managed sources stay attached. Removing an external
+  source keeps its originals but can remove orphaned photo metadata; queued scans
   are not cancelled. Scan one source or all sources with global task progress.
   [Source names](../../docs/product-specs/content-sources.md#storage-locations-and-names)
   distinguish same-named folders. More shows or copies the full path.

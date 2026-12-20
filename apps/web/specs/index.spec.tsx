@@ -443,6 +443,16 @@ describe('viewer loading feedback', () => {
   });
 });
 
+it('ignores keydown events without a key, including modified events', () => {
+  const shortcuts = createShortcuts();
+  for (const ctrlKey of [false, true]) {
+    const event = new KeyboardEvent('keydown', { ctrlKey, cancelable: true });
+    Object.defineProperty(event, 'key', { value: undefined });
+    shortcuts.dispatch(event, false);
+    expect(event.defaultPrevented).toBe(false);
+  }
+});
+
 it('viewer shortcuts ignore modifiers, composition and repeats for actions and ratings', () => {
   const shortcuts = createShortcuts();
   const viewer = document.createElement('div');
@@ -567,6 +577,21 @@ describe('photo filter requests', () => {
     }
   });
 
+  it('sends only the favorite change and reads back the personal state', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ photoId: 'photo001', rating: 2, favorite: true, tags: [] })),
+      );
+    vi.stubGlobal('fetch', fetch);
+    const result = await api.photoAttributes('photo001', { favorite: true });
+    expect(result).toMatchObject({ favorite: true, rating: 2 });
+    expect(fetch.mock.calls[0]).toMatchObject([
+      '/api/v1/photos/photo001/attributes',
+      { method: 'PATCH', body: '{"favorite":true}' },
+    ]);
+  });
+
   it('sends incremental tag changes and explicit null ratings without replacing metadata', async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
@@ -683,6 +708,7 @@ describe('photo filter requests', () => {
     vi.stubGlobal('fetch', fetch);
     const filters = {
       cameraModel: ['a & b,100%', 'EOS'],
+      favorite: 'true' as const,
       cameraMake: [],
       isoMin: 100,
       timelineFrom: undefined,
@@ -696,6 +722,7 @@ describe('photo filter requests', () => {
       const url = new URL(String(path), 'http://localhost');
       expect(url.pathname).toContain('/albums/album001/photos');
       expect(url.searchParams.getAll('cameraModel')).toEqual(filters.cameraModel);
+      expect(url.searchParams.get('favorite')).toBe('true');
       expect(url.searchParams.has('cameraMake')).toBe(false);
       expect(url.searchParams.get('isoMin')).toBe('100');
       expect(url.searchParams.has('timelineFrom')).toBe(false);

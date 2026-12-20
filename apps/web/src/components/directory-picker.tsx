@@ -45,7 +45,7 @@ export function DirectoryPicker({
   onClose,
   onSelect,
 }: {
-  selectedSources?: ContentSourceDto[];
+  selectedSources?: Pick<ContentSourceDto, 'path' | 'displayPath' | 'managed'>[];
   source?: { path: string; label: string; exclusions: string[] };
   onClose: () => void;
   onSelect: (path: string, replacePaths: string[]) => Promise<unknown>;
@@ -144,6 +144,7 @@ export function DirectoryPicker({
   const coveredSources =
     path === null ? [] : sources.filter((source) => storagePathContains(path, source.path));
   const exceedsLimit = sources.length - coveredSources.length + 1 > 100;
+  const replacesManaged = !alreadyAdded && coveredSources.some(({ managed }) => managed);
   const canGoUp = trail.length > home.length;
   const canIgnore = source && path && canIgnoreDirectory(source.path, path, source.exclusions);
   function navigate(next: typeof trail) {
@@ -394,6 +395,11 @@ export function DirectoryPicker({
             {path !== null && exceedsLimit && (
               <output className="text-sm text-muted-foreground">{t('sourceLimit')}</output>
             )}
+            {replacesManaged && (
+              <output className="text-sm text-muted-foreground">
+                {t('storageSettings.protected')}
+              </output>
+            )}
             {source && path !== source.path && !canIgnore && (
               <output className="text-sm text-muted-foreground">{t('ignoreOverlap')}</output>
             )}
@@ -418,6 +424,7 @@ export function DirectoryPicker({
                   directory.isFetching ||
                   (!!source && !canIgnore) ||
                   coveringSource !== undefined ||
+                  replacesManaged ||
                   exceedsLimit
                 }
                 onClick={() => {

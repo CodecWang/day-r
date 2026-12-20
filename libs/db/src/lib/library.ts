@@ -9,6 +9,7 @@ import { libraryId } from './scope.js';
 import {
   fileScope,
   readSources,
+  reservedPath,
   sameSourceVersions,
   type SourceRecord,
   type SourceVersion,
@@ -26,13 +27,34 @@ function childPrefix(parent: string, path: string) {
 async function replaceSources(tx: Prisma.TransactionClient, inputs: SourceInput[]) {
   const reserved = await tx.contentSource.findMany({
     where: { libraryId: { not: libraryId() } },
-    select: { path: true },
+    select: { path: true, Library: { select: { managedPath: true } } },
   });
+  const previous = await readSources(tx);
+  const managed = previous.find((source) => source.managed);
+  if (
+    managed &&
+    !inputs.some(
+      (source) =>
+        source.path === managed.path &&
+        source.enabled &&
+        source.id === managed.id &&
+        source.revision === managed.revision,
+    )
+  )
+    throw new SourceChangedError('Managed storage cannot be removed, moved or disabled');
   for (const { path } of inputs) {
-    if (reserved.some((other) => childPrefix(other.path, path) || childPrefix(path, other.path)))
+    if (reservedPath(path) && path !== managed?.path)
+      throw new SourceChangedError('Reserved directories cannot be configured as sources');
+    if (
+      reserved.some((other) => {
+        if (other.path === path) return true;
+        if (path === managed?.path && !reservedPath(other.path)) return false;
+        if (other.Library.managedPath === other.path && !reservedPath(path)) return false;
+        return childPrefix(other.path, path) || childPrefix(path, other.path);
+      })
+    )
       throw new SourceChangedError('Directory overlaps an existing content source');
   }
-  const previous = await readSources(tx);
   for (const { path, enabled, exclusions, id, revision } of inputs) {
     const current = previous.find((source) => source.path === path);
     if (current?.id !== id || current?.revision !== revision)
@@ -70,6 +92,7 @@ async function replaceSources(tx: Prisma.TransactionClient, inputs: SourceInput[
   for (const old of removed) {
     // A confirmed parent/child replacement retains files still covered by a root.
     for (const source of next) {
+      if (source.managed) continue;
       const from = childPrefix(old.path, source.path);
       const to = childPrefix(source.path, old.path);
       if (!from && !to) continue;

@@ -1,9 +1,9 @@
 import { constants } from 'node:fs';
 import { access, lstat, opendir, realpath } from 'node:fs/promises';
-import { extname, relative, sep } from 'node:path';
+import { extname, relative, resolve, sep } from 'node:path';
 
 import type { SourceRecord } from '@day-r/db';
-import { containsPath, isTrashPath, resolveWithin } from '@day-r/queue';
+import { containsPath, isPrivatePath, isTrashPath, resolveWithin } from '@day-r/queue';
 
 import type { WorkerRepository } from './repository.ts';
 import { TaskFailure } from './task-error.ts';
@@ -24,7 +24,9 @@ const imageExtensions = new Set([
 export function eligible(source: SourceRecord, path: string) {
   return (
     source.enabled &&
+    resolve(path) === path &&
     !isTrashPath(path) &&
+    (!isPrivatePath(path) || (source.managed && !isPrivatePath(relative(source.path, path)))) &&
     containsPath(source.path, path) &&
     !source.exclusions.some((item) => containsPath(resolveWithin(source.path, item), path))
   );
@@ -43,10 +45,18 @@ export async function imageRoots(directories: string[]) {
   return roots;
 }
 
-export async function* discoverImages(roots: string[], excludedDirectories: string[]) {
+export async function* discoverImages(
+  roots: string[],
+  excludedDirectories: string[],
+  managedRoot?: string,
+) {
   async function* visit(directory: string): AsyncGenerator<string> {
     if (
       isTrashPath(directory) ||
+      (isPrivatePath(directory) &&
+        (!managedRoot ||
+          !containsPath(managedRoot, directory) ||
+          isPrivatePath(relative(managedRoot, directory)))) ||
       excludedDirectories.some((parent) => containsPath(parent, directory))
     )
       return;

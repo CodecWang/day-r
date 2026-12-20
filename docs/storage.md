@@ -4,7 +4,7 @@
 
 | Layer       | Configuration        | Meaning                                                                                                     |
 | ----------- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Deployment  | `APP_DATA_ROOT`      | One absolute **runtime** directory shared by API and worker; application cache and temporary upload staging |
+| Deployment  | `APP_DATA_ROOT`      | Persistent runtime data shared by API and worker, including cache, signing secret and temporary uploads |
 | Deployment  | `STORAGE_DIRS`       | JSON array of `{ "path": "/absolute/root" }`; the directory browsing and scanning allowlist                 |
 | Application | `/content-sources` | Zero or more absolute content-source paths visible to the API and worker, selected after startup            |
 | Application | Library | Logical ownership and membership boundary; each content source belongs to exactly one library |
@@ -12,10 +12,24 @@
 A library is not a mount or a mandatory folder. With `/photos` allowed,
 one library can select `/photos/family` and `/photos/travel`, another
 `/photos/private`. A library can also span mounts. Selecting `/photos`
-itself reserves the entire tree: sources cannot overlap across libraries,
+itself reserves the ordinary tree: external sources cannot overlap across libraries,
 even when disabled or excluded. Do not remove and re-add a source to move
 it between libraries: orphan cleanup can discard indexed metadata.
 `APP_DATA_ROOT` stays installation-wide. See [libraries and identity](product-specs/libraries.md).
+
+Every managed library starts with one protected, enabled content source at
+`<photo root>/.dayr-private/<safe name>-<short ID>`. The exact path is stored
+with the library. Renaming a library does not rename the directory. Ordinary
+sources, including a whole photo root, skip the reserved subtree. Do not
+create it by hand or reuse a conflicting user directory. An administrator
+can instead create a library from one or more existing external directories.
+
+The only writable root is used automatically unless a default was set.
+With multiple writable roots, select a default in **Settings → Storage locations**.
+An explicit choice applies only to new libraries. A missing, read-only or full
+default never causes a silent switch to another mount or application data.
+On a read-only installation use existing sources, or add a writable photo
+root to both services. See the [Chinese user guide](libraries.cn.md).
 
 API and worker must use the same runtime paths and mounts. `path` remains the
 identifier for directory browsing, source updates, scans, uploads, authorization
@@ -39,13 +53,15 @@ Changing a display path does not move data or require a rescan.
   models/               # optional face and semantic model files
   maps/                 # installed basemaps and administrative boundaries
 /volume1/photos/         # storage root; may be read-only
+  .dayr-private/         # permanent managed originals on writable roots
+    Travel-a8f32c17/
   school/               # enabled source; can receive uploads if writable
   2025/                 # another source
 /volume1/family/         # available storage root; need not be selected
 ```
 
-`.day-r` is application data, not the installed program directory, and does not
-archive photo originals. Uploads are staged there temporarily, then copied to
+**Include hidden `.dayr-private` directories in original photo backups.**
+Uploads are staged in `uploads` temporarily, then copied to
 the explicitly selected content-source directory. Do not clear staging while
 jobs are pending, failed or partial: it may contain files not yet persisted in
 the content source. Thumbnails can be regenerated. Back up the content sources;
@@ -166,7 +182,12 @@ responses are for display only. Deletion requests identify files by ID.
   resources are separate from the indexed originals in `GET /storage/summary`.
 - `GET /storage/roots` returns
   `{ "roots": [{ "path": "/volume1/photos" }, { "path": "/volume1/family" }] }`.
-  This reads deployment configuration, not `sources`, and omits the application data location.
+  Administrators see the deployment roots, never the private-library parent.
+  Non-administrator editors and owners see only enabled sources of the current
+  library, and can browse and create subdirectories only outside exclusions.
+  Their upload picker uses `GET /content-sources`, which also omits disabled
+  or unconfigured sources and exclusion names. Viewers cannot create directories
+  or change sources, including viewers with administrator privileges.
 - `GET /storage/directories?path=%2Fvolume1%2Fphotos` returns immediate child
   directories:
   `{ "path": "/volume1/photos", "parent": null, "directories": [{ "name": "2025", "path": "/volume1/photos/2025" }, { "name": "school", "path": "/volume1/photos/school" }] }`.
@@ -180,7 +201,8 @@ responses are for display only. Deletion requests identify files by ID.
   `lastScannedAt`), plus `sourceVersions`
   containing `{id, revision}` for every source from the last read (including
   removed entries). A stale snapshot returns 409; reload before retrying.
-  `sources: []` clears sources; `null` is invalid. See [content sources](product-specs/content-sources.md).
+  `sources: []` clears external-only sources; `null` is invalid. A managed
+  source cannot be removed, disabled or replaced. See [content sources](product-specs/content-sources.md).
   Saved sources must not overlap. The directory picker disables already-added
   directories and children covered by an existing parent, while keeping them
   browsable. Selecting a parent of existing sources requires confirmation and
@@ -214,7 +236,7 @@ responses are for display only. Deletion requests identify files by ID.
   when processing. There is no implicit default directory. Source removal or
   permission changes can cause queued uploads to fail; staging is then retained.
   Originals are saved directly as `<content-hash>.<format>` in the destination,
-  never under `APP_DATA_ROOT`. Client filenames are metadata only.
+  including the library's own managed source. Client filenames are metadata only.
   After file selection, the web upload dialog preselects the only configured
   content source or asks the user to choose one if there are multiple. It sends
   that path as `targetDir` only on confirmation. With no sources configured, it
@@ -332,8 +354,10 @@ remain deferred.
 A source may equal a root or be any existing readable descendant.
 `/volume1/photos-other` is not inside `/volume1/photos`. Traversal outside a root,
 directory symlinks below roots, and application data directories are rejected.
-Browsing omits symlinks and application data; scanning excludes all managed
-application data. Filesystem failures are not represented as an empty directory.
+Browsing omits symlinks, application data and reserved directories. The only
+`.dayr-private` exception is access inside the current library's exact managed
+source. It cannot be picked as a new source. Filesystem failures are
+not represented as an empty directory.
 
 Bad paths/types return 400, missing directories 404, and permission-denied
 directories 503 (`STORAGE_UNAVAILABLE`, logged). Unexpected I/O errors return a
@@ -346,8 +370,8 @@ root, but remains excluded from browsing and scanning.
 Deployment configuration is not editable through settings; changing mounts or
 roots requires restarting both backend processes.
 
-These endpoints reveal NAS directory names and require an authenticated
-system administrator with library membership. Keep the API private. Protect
+Deployment-wide directory browsing and source configuration require an
+authenticated system administrator with library membership. Keep the API private. Protect
 `APP_DATA_ROOT/auth.secret` (the default generated cookie signing key) from
 other users and do not expose application data as a content source.
 

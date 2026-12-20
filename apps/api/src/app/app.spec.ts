@@ -28,6 +28,7 @@ import {
   photoDetailDtoSchema,
   photoListDtoSchema,
 } from '@day-r/dto';
+import { PRIVATE_MARKER, PRIVATE_MARKER_CONTENT } from '@day-r/queue';
 
 import { app } from './app.ts';
 import type { ApiDaos, Database } from './database.ts';
@@ -45,6 +46,7 @@ const album = {
   endDate: null,
 };
 const photo = {
+  Favorites: [] as { userId: number }[],
   photoId: 'photo001',
   ratio: 1.5,
   blurHash: 'blurhash',
@@ -111,6 +113,7 @@ function createTestDatabase() {
         .fn<ApiDaos['photo']['lockByPhotoIds']>()
         .mockImplementation(async (ids) => ids.map((photoId) => ({ photoId }))),
       updateAttributes: vi.fn<ApiDaos['photo']['updateAttributes']>().mockResolvedValue(),
+      setFavorite: vi.fn<ApiDaos['photo']['setFavorite']>().mockResolvedValue(),
       addTags: vi.fn<ApiDaos['photo']['addTags']>().mockResolvedValue(),
       removeTags: vi.fn<ApiDaos['photo']['removeTags']>().mockResolvedValue({ count: 1 }),
       listCameraOptions: vi.fn<ApiDaos['photo']['listCameraOptions']>().mockResolvedValue({
@@ -132,6 +135,7 @@ function createTestDatabase() {
         libraryId: 1,
         previewVersion: 0,
         previewRequestedAt: null,
+        favorite: false,
         rating: null,
         PhotoTag: [],
         id: 1,
@@ -694,6 +698,25 @@ describe('API', () => {
       };
     }
 
+    it('checks managed ownership on every download and never accepts a normal parent source', async () => {
+      const managedPath = photoPath('.dayr-private', 'family-1234abcd');
+      await mkdir(managedPath, { recursive: true });
+      await writeFile(photoPath('.dayr-private', PRIVATE_MARKER), PRIVATE_MARKER_CONTENT);
+      const member = { userId: 1, libraryId: 1, role: 'OWNER' as const, systemAdmin: true };
+      const membership = vi
+        .spyOn(database, 'membership')
+        .mockResolvedValue({ ...member, managedPath });
+      const bytes = Buffer.from('photo');
+      const record = await original('.dayr-private/family-1234abcd/original.jpg', bytes);
+      vi.mocked(database.daos.photo.findOriginals).mockResolvedValue(record);
+      expect((await server.inject(url)).statusCode).toBe(404);
+      record.PhotoFile[0].Source.path = managedPath;
+      record.PhotoFile[0].relativePath = 'original.jpg';
+      expect((await server.inject(url)).rawPayload).toEqual(bytes);
+      membership.mockResolvedValue({ ...member, libraryId: 2 });
+      expect((await server.inject(url)).statusCode).toBe(404);
+    });
+
     it('keeps the original filename and bytes and resumes a single range', async () => {
       const bytes = Buffer.from([0xff, 0xd8, 0, 1, 2, 0xff, 0xd9]);
       vi.mocked(database.daos.photo.findOriginals).mockResolvedValue(
@@ -892,7 +915,13 @@ describe('API', () => {
       payload: { rating: null },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ photoId: 'photo001', rating: null, tags: [] });
+    expect(response.json()).toEqual({
+      photoId: 'photo001',
+      favorite: false,
+      rating: null,
+      tags: [],
+    });
+    expect(database.daos.photo.setFavorite).not.toHaveBeenCalled();
     expect(database.daos.photo.updateAttributes).toHaveBeenCalledWith(['photo001'], null);
     expect(database.daos.photo.removeTags).not.toHaveBeenCalled();
   });
@@ -930,6 +959,69 @@ describe('API', () => {
       expect(database.daos.photo.addTags).not.toHaveBeenCalled();
     },
   );
+
+  it('lets viewers change favorites without editing rating or tags, only for visible photos', async () => {
+    vi.spyOn(database, 'membership').mockResolvedValue({
+      userId: 7,
+      libraryId: 3,
+      role: 'VIEWER',
+      systemAdmin: false,
+    });
+    const stored = (await database.daos.photo.findByPhotoId('photo001'))!;
+    vi.mocked(database.daos.photo.findByPhotoId).mockResolvedValueOnce({
+      ...stored,
+      favorite: true,
+      rating: 2,
+    });
+    const patch = (favorite: boolean) =>
+      server.inject({
+        method: 'PATCH',
+        url: '/api/v1/photos/photo001/attributes',
+        payload: { favorite },
+      });
+    expect((await patch(true)).json()).toEqual({
+      photoId: 'photo001',
+      favorite: true,
+      rating: 2,
+      tags: [],
+    });
+    expect(database.daos.photo.setFavorite).toHaveBeenCalledWith(['photo001'], true);
+    expect((await patch(false)).json().favorite).toBe(false);
+    expect(database.daos.photo.setFavorite).toHaveBeenLastCalledWith(['photo001'], false);
+    vi.mocked(database.daos.photo.lockByPhotoIds).mockResolvedValueOnce([]);
+    expect((await patch(true)).statusCode).toBe(404);
+    expect(database.daos.photo.setFavorite).toHaveBeenCalledTimes(2);
+    expect(database.daos.photo.removeTags).not.toHaveBeenCalled();
+  });
+
+  it('scopes favorites to the member across list, count and timeline without exposing member IDs', async () => {
+    vi.spyOn(database, 'membership').mockResolvedValue({
+      userId: 7,
+      libraryId: 3,
+      role: 'VIEWER',
+      systemAdmin: false,
+    });
+    vi.mocked(database.daos.photo.list).mockResolvedValue([
+      { ...photo, Favorites: [{ userId: 7 }] },
+    ]);
+    const query = 'favorite=true&rating=3';
+    const result = await server.inject(`/api/v1/photos?${query}`);
+    const item = result.json().groups[0].photos[0];
+    expect(item.favorite).toBe(true);
+    expect(item).not.toHaveProperty('Favorites');
+    const where = {
+      AND: [
+        { Favorites: { some: { userId: 7 } } },
+        { OR: [{ Ratings: { some: { userId: 7, rating: 3 } } }] },
+      ],
+    };
+    expect(database.daos.photo.list).toHaveBeenCalledWith(expect.objectContaining({ where }));
+    expect(database.daos.photo.count).toHaveBeenCalledWith(where);
+    await server.inject(`/api/v1/photos/timeline?${query}`);
+    const sql = vi.mocked(database.daos.photo.listMonths).mock.lastCall?.[1];
+    expect(sql?.text).toContain('"PhotoFavorite"');
+    expect(sql?.values).toEqual([7, 7, 3]);
+  });
 
   it('shares rating and all-tag filters between list, count and timeline in an album', async () => {
     vi.spyOn(database, 'membership').mockResolvedValue({
@@ -1537,6 +1629,41 @@ describe('API', () => {
       expect(await readdir(join(root, 'uploads'))).toEqual([]);
     });
 
+    it('queues managed uploads only under their own source version, never the parent mount', async () => {
+      const managedPath = photoPath('.dayr-private', 'family-1234abcd');
+      await mkdir(managedPath, { recursive: true });
+      await writeFile(photoPath('.dayr-private', PRIVATE_MARKER), PRIVATE_MARKER_CONTENT);
+      vi.spyOn(database, 'membership').mockResolvedValue({
+        userId: 1,
+        libraryId: 1,
+        role: 'OWNER',
+        systemAdmin: true,
+        managedPath,
+      });
+      vi.mocked(options.queue.add).mockResolvedValue({ jobId: 'task0001' });
+      const upload = () =>
+        server.inject({
+          method: 'POST',
+          url: '/api/v1/photos/upload',
+          headers: { 'content-type': 'multipart/form-data; boundary=test-boundary' },
+          payload: multipart(1, '[]', managedPath),
+        });
+      vi.mocked(database.library.sources).mockResolvedValue([source(photoPath())]);
+      expect((await upload()).statusCode).toBe(400);
+      expect(options.queue.add).not.toHaveBeenCalled();
+      vi.mocked(database.library.sources).mockResolvedValue([
+        source(photoPath()),
+        source(managedPath, 2),
+      ]);
+      expect((await upload()).statusCode).toBe(202);
+      expect(options.queue.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          targetDir: managedPath,
+          sourceVersions: [{ id: 2, revision: 1 }],
+        }),
+      );
+    });
+
     it('retains task-owned staging after an ambiguous enqueue failure without using client filenames', async () => {
       vi.mocked(database.library.sources).mockResolvedValue([source(photoPath())]);
       const response = await server.inject({
@@ -1779,10 +1906,89 @@ describe('API', () => {
     await rm(storageDirectory, { recursive: true, force: true });
   });
 
+  it('does not let an administrator browse or allocate another library’s managed source', async () => {
+    const path = photoPath('.dayr-private', 'family-1234abcd');
+    await mkdir(path, { recursive: true });
+    const browse = (directory: string) =>
+      server.inject(`/api/v1/storage/directories?path=${encodeURIComponent(directory)}`);
+    expect((await browse(storageDirectory)).json().directories).toEqual([]);
+    expect((await browse(path)).statusCode).toBe(400);
+    const result = await server.inject({
+      method: 'PUT',
+      url: '/api/v1/content-sources',
+      payload: { sources: [newSource(path)], sourceVersions: [] },
+    });
+    expect(result.statusCode).toBe(400);
+    expect(database.library.configureSources).not.toHaveBeenCalled();
+  });
+
+  it('retains the managed source alongside an external root without allowing replacement or pause', async () => {
+    const managedPath = photoPath('.dayr-private', 'family-1234abcd');
+    const managed = { ...newSource(managedPath), id: 1, revision: 1 };
+    vi.spyOn(database, 'membership').mockResolvedValue({
+      userId: 1,
+      libraryId: 1,
+      role: 'OWNER',
+      systemAdmin: true,
+      managedPath,
+    });
+    vi.mocked(database.library.sources).mockResolvedValue([source(managedPath)]);
+    const url = '/api/v1/content-sources';
+    expect((await server.inject(url)).json().sources[0]).toMatchObject({ managed: true });
+    const save = (sources: unknown[]) =>
+      server.inject({
+        method: 'PUT',
+        url,
+        payload: { sources, sourceVersions: [{ id: 1, revision: 1 }] },
+      });
+    expect((await save([newSource(photoPath())])).statusCode).toBe(400);
+    expect((await save([{ ...managed, enabled: false }])).statusCode).toBe(400);
+    expect((await save([managed, newSource(photoPath())])).statusCode).toBe(200);
+    expect(database.library.configureSources).toHaveBeenCalledTimes(1);
+  });
+
+  it('only exposes eligible upload destinations to non-admin editors', async () => {
+    const member = { userId: 3, libraryId: 2, role: 'EDITOR' as const, systemAdmin: false };
+    const membership = vi.spyOn(database, 'membership').mockResolvedValue(member);
+    const path = photoPath('enabled');
+    const ignored = photoPath('enabled', 'ignored');
+    const disabled = photoPath('disabled');
+    const unrelated = photoPath('other');
+    await mkdir(ignored, { recursive: true });
+    await mkdir(disabled);
+    await mkdir(unrelated);
+    vi.mocked(database.library.sources).mockResolvedValue([
+      { ...source(path), exclusions: ['ignored'] },
+      { ...source(disabled, 2), enabled: false },
+      source(`${storageDirectory}-removed`, 3),
+    ]);
+    const browse = (path: string) =>
+      server.inject(`/api/v1/storage/directories?path=${encodeURIComponent(path)}`);
+    const create = (path: string) =>
+      server.inject({
+        method: 'POST',
+        url: '/api/v1/storage/directories',
+        payload: { path, name: 'trip' },
+      });
+    expect((await server.inject('/api/v1/storage/roots')).json()).toEqual({ roots: [{ path }] });
+    expect((await server.inject('/api/v1/content-sources')).json().sources).toEqual([
+      expect.objectContaining({ path, exclusions: [] }),
+    ]);
+    expect((await browse(path)).json()).toMatchObject({ parent: null, directories: [] });
+    for (const invalid of [storageDirectory, ignored, disabled, unrelated]) {
+      expect((await browse(invalid)).statusCode).toBe(400);
+      expect((await create(invalid)).statusCode).toBe(400);
+    }
+    expect((await create(path)).statusCode).toBe(201);
+    membership.mockResolvedValue({ ...member, role: 'VIEWER' });
+    expect((await create(path)).statusCode).toBe(403);
+  });
+
   it('browses configured directories and hides symlinks, files and application data', async () => {
     await mkdir(join(storageDirectory, 'school'));
     await mkdir(photoPath('.dayr-trash'));
     await mkdir(photoPath('school', '.DAYR-TRASH'));
+    await mkdir(photoPath('school', '.DAYR-PRIVATE'));
     await mkdir(join(storageDirectory, '.day-r'));
     await writeFile(join(storageDirectory, 'image.jpg'), 'image');
     await symlink('/etc', join(storageDirectory, 'escape'));
@@ -1817,6 +2023,7 @@ describe('API', () => {
       [photoPath('.day-r'), 400],
       [photoPath('.dayr-trash'), 400],
       [photoPath('school', '.DAYR-TRASH'), 400],
+      [photoPath('school', '.DAYR-PRIVATE'), 400],
       [photoPath('image.jpg'), 400],
       [photoPath('missing'), 404],
     ] as const) {
@@ -1841,6 +2048,7 @@ describe('API', () => {
       'a\\b',
       '.day-r',
       '.dayr-trash',
+      '.DAYR-PRIVATE',
       'a\0b',
       'x'.repeat(256),
     ]) {
@@ -2466,6 +2674,7 @@ describe('API', () => {
       PhotoFile: [
         { ...file, filePath: join(path, 'image.jpg') },
         { ...file, id: 2, filePath: photoPath('trip-old', 'hidden.jpg') },
+        { ...file, id: 3, filePath: join(path, '.DAYR-PRIVATE', 'other-1234abcd', 'hidden.jpg') },
       ],
     });
     expect((await server.inject('/api/v1/storage/roots')).json().roots).toEqual([

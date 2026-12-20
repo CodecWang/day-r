@@ -13,7 +13,7 @@ import {
   type Prisma,
   type PrismaClient,
 } from '@day-r/db';
-import { resolveStorageDirectory, type StorageConfig } from '@day-r/queue';
+import { libraryStorage, resolveStorageDirectory, type StorageConfig } from '@day-r/queue';
 
 import type { DetectedFace } from './face-engine.ts';
 import { FaceGroups } from './face-groups.ts';
@@ -54,7 +54,8 @@ async function sourceFile(config: StorageConfig, files: { filePath: string }[], 
     try {
       const directory = await resolveStorageDirectory(config, dirname(filePath));
       const path = join(directory, basename(filePath));
-      if (!(await lstat(path)).isFile() || (await hashFile(path)) !== hash)
+      const stat = await lstat(path);
+      if (!stat.isFile() || stat.nlink !== 1 || (await hashFile(path)) !== hash)
         throw new Error('Source changed since indexing');
       return path;
     } catch (error) {
@@ -80,6 +81,7 @@ export function createFaceScanner(
     const where = { id: indexId, revision: state.revision };
     const model = modelName.parse(state.model);
     const sources = (await readSources(db)).filter((source) => source.enabled);
+    const storage = libraryStorage(config, sources.find((source) => source.managed)?.path);
     const files = fileScope(sources);
     const visible = { ...scope, trashedAt: null, PhotoFile: { some: files } };
     const versions = sources.map(({ id, revision }) => ({ id, revision }));
@@ -197,7 +199,7 @@ export function createFaceScanner(
               faces = [];
             } else {
               try {
-                const path = await sourceFile(config, photo.PhotoFile, photo.hash);
+                const path = await sourceFile(storage, photo.PhotoFile, photo.hash);
                 faces = await engine.detect(path, existing.length ? existing : undefined);
               } catch (error) {
                 logger.warn(error, `Face analysis failed for ${photoId}`);

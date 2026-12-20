@@ -1,7 +1,8 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import { useTheme } from 'next-themes';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   createContext,
@@ -13,9 +14,17 @@ import {
   type ReactNode,
 } from 'react';
 
+import { changeLibrary } from '@/app/settings/libraries/api';
 import { localeNames } from '@/i18n/config';
-import { api, ApiError, sessionExpiredEvent, type Session, type SessionUser } from '@/lib/api';
-import { resetPrivateState, useAppStore } from '@/lib/store';
+import {
+  api,
+  ApiError,
+  sessionExpiredEvent,
+  setRequestLibrary,
+  type Session,
+  type SessionUser,
+} from '@/lib/api';
+import { resetPrivateState, selectAccountPreferences, useAppStore } from '@/lib/store';
 
 import { ErrorNotice, ErrorState } from './feedback';
 import { ActionButton, InlineLoading } from './loading';
@@ -28,6 +37,7 @@ import { useNotify } from './ui/sonner';
 const signedOut: Session = { setupRequired: false, user: null, expiresAt: null };
 const SessionContext = createContext<{
   user: SessionUser;
+  libraryChanged: () => void;
   logout: () => Promise<void>;
   changeUsername: (currentPassword: string, newUsername: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -41,6 +51,8 @@ export function useSession() {
 
 export function SessionGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  if (pathname === '/invite' || (pathname === '/shared' && !window.location.search))
+    return children;
   if (
     process.env.NODE_ENV === 'development' &&
     (pathname === '/dev/feedback' || pathname === '/dev/tasks' || pathname === '/dev/navigation')
@@ -54,6 +66,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
   const t = useTranslations('auth');
   const { dismiss, success } = useNotify();
   const client = useQueryClient();
+  const { setTheme } = useTheme();
   const router = useRouter();
   const [session, setSession] = useState<Session>();
   const [error, setError] = useState<Error | null>(null);
@@ -61,8 +74,14 @@ function SessionBoundary({ children }: { children: ReactNode }) {
   const channelRef = useRef<BroadcastChannel | null>(null);
   const applySession = useCallback(
     (next: Session) => {
-      if (next.user && Date.parse(next.expiresAt) <= Date.now()) next = signedOut;
-      const owner = next.user?.username ?? null;
+      if (next.expiresAt && Date.parse(next.expiresAt) <= Date.now()) next = signedOut;
+      const owner = next.user?.userId
+        ? `${next.user.userId}:${next.user.libraryId}`
+        : (next.user?.username ?? null);
+      setRequestLibrary(next.user?.libraryId);
+      if (!owner && useAppStore.getState().sessionOwner) resetPrivateState(null);
+      selectAccountPreferences(next.user?.userId, localStorage.getItem('theme') ?? 'system');
+      if (next.user?.userId) setTheme(useAppStore.getState().preferredTheme);
       if (!owner || useAppStore.getState().sessionOwner !== owner) {
         client.clear();
         dismiss();
@@ -70,7 +89,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
       }
       setSession(next);
     },
-    [client, dismiss],
+    [client, dismiss, setTheme],
   );
 
   useEffect(() => {
@@ -97,7 +116,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
   }, [applySession, router]);
 
   useEffect(() => {
-    if (!session?.user) return;
+    if (!session?.expiresAt) return;
     const deadline = Date.parse(session.expiresAt);
     let timeout: ReturnType<typeof setTimeout>;
     function checkExpiry() {
@@ -129,9 +148,14 @@ function SessionBoundary({ children }: { children: ReactNode }) {
   }, []);
 
   function changed(next: Session) {
-    if (next.user) applySession(next);
+    if (next.expiresAt) applySession(next);
     else leave();
     channelRef.current?.postMessage('changed');
+  }
+
+  function libraryChanged() {
+    channelRef.current?.postMessage('changed');
+    window.location.replace('/photos');
   }
 
   async function logout() {
@@ -171,7 +195,9 @@ function SessionBoundary({ children }: { children: ReactNode }) {
 
   if (session?.user) {
     return (
-      <SessionContext value={{ user: session.user, logout, changeUsername, changePassword }}>
+      <SessionContext
+        value={{ user: session.user, libraryChanged, logout, changeUsername, changePassword }}
+      >
         {children}
       </SessionContext>
     );
@@ -189,6 +215,8 @@ function SessionBoundary({ children }: { children: ReactNode }) {
         />
       ) : !session ? (
         <InlineLoading />
+      ) : 'unassigned' in session ? (
+        <NoLibrary username={session.unassigned} onCreated={libraryChanged} logout={logout} />
       ) : (
         <SignIn setup={session.setupRequired} onSuccess={changed} />
       )}
@@ -196,7 +224,70 @@ function SessionBoundary({ children }: { children: ReactNode }) {
   );
 }
 
-function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: (session: Session) => void }) {
+function NoLibrary({
+  username,
+  onCreated,
+  logout,
+}: {
+  username: string;
+  onCreated: () => void;
+  logout: () => Promise<void>;
+}) {
+  const t = useTranslations();
+  const create = useMutation({ mutationFn: changeLibrary, onSuccess: onCreated });
+  const signOut = useMutation({ mutationFn: logout });
+  return (
+    <Card className="w-full max-w-sm">
+      <CardHeader>
+        <CardTitle>{username}</CardTitle>
+        <CardDescription>{t('auth.noLibrary')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          id="create-library"
+          onSubmit={(event) => {
+            event.preventDefault();
+            create.mutate({ name: String(new FormData(event.currentTarget).get('name')).trim() });
+          }}
+        >
+          <Field>
+            <FieldLabel htmlFor="library-name">{t('libraries.name')}</FieldLabel>
+            <Input id="library-name" name="name" required maxLength={64} pattern=".*\S.*" />
+          </Field>
+          <ErrorNotice error={create.error ?? signOut.error} />
+        </form>
+      </CardContent>
+      <CardFooter className="flex flex-wrap justify-between gap-2">
+        <ActionButton
+          variant="ghost"
+          busy={signOut.isPending}
+          disabled={create.isPending}
+          onClick={() => signOut.mutate()}
+        >
+          {t('auth.logout')}
+        </ActionButton>
+        <ActionButton
+          type="submit"
+          form="create-library"
+          busy={create.isPending}
+          disabled={signOut.isPending}
+        >
+          {t('libraries.create')}
+        </ActionButton>
+      </CardFooter>
+    </Card>
+  );
+}
+
+export function SignIn({
+  setup,
+  onSuccess,
+  invitation,
+}: {
+  setup: boolean;
+  onSuccess: (session: Session, registered: boolean) => void;
+  invitation?: { token: string; label: string };
+}) {
   const t = useTranslations('auth');
   const language = useAppStore((state) => state.language);
   const alternate = language === 'en' ? 'zh' : 'en';
@@ -205,6 +296,8 @@ function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: (session: Ses
   const status = error instanceof ApiError ? error.status : null;
   const [claimed, setClaimed] = useState(false);
   const isSetup = setup && !claimed;
+  const [register, setRegister] = useState(!!invitation);
+  const creating = isSetup || register;
   const [invalid, setInvalid] = useState<{ field: string; empty: boolean } | null>(null);
 
   function guidance(field: 'code' | 'username' | 'password') {
@@ -215,7 +308,7 @@ function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: (session: Ses
           {invalid.empty ? t('required', { field: t(field) }) : hint}
         </FieldError>
       );
-    return isSetup && <FieldDescription id={`${field}-hint`}>{hint}</FieldDescription>;
+    return creating && <FieldDescription id={`${field}-hint`}>{hint}</FieldDescription>;
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -232,15 +325,21 @@ function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: (session: Ses
     const data = new FormData(event.currentTarget);
     setBusy(true);
     try {
-      const next = await api.signIn({
+      const credentials = {
         username: String(data.get('username')),
         password: String(data.get('password')),
-        ...(isSetup && { code: String(data.get('code')) }),
-      });
-      if (!next.user) throw new Error('Sign-in failed');
-      onSuccess(next);
+      };
+      const next =
+        invitation && register
+          ? await api.register(invitation.token, credentials)
+          : await api.signIn({
+              ...credentials,
+              ...(isSetup && { code: String(data.get('code')) }),
+            });
+      if (!next.expiresAt) throw new Error('Sign-in failed');
+      onSuccess(next, register);
     } catch (reason) {
-      if (reason instanceof ApiError && reason.status === 409) setClaimed(true);
+      if (isSetup && reason instanceof ApiError && reason.status === 409) setClaimed(true);
       setError(reason as Error);
     } finally {
       setBusy(false);
@@ -253,7 +352,9 @@ function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: (session: Ses
         <CardTitle>
           <h1>DayR</h1>
         </CardTitle>
-        <CardDescription>{t(isSetup ? 'setupHint' : 'loginHint')}</CardDescription>
+        <CardDescription>
+          {invitation?.label ?? t(isSetup ? 'setupHint' : 'loginHint')}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <form
@@ -299,7 +400,7 @@ function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: (session: Ses
                 pattern="[A-Za-z0-9_.]{3,32}"
                 title={t('usernameHint')}
                 aria-describedby={
-                  isSetup || invalid?.field === 'username' ? 'username-hint' : undefined
+                  creating || invalid?.field === 'username' ? 'username-hint' : undefined
                 }
               />
               {guidance('username')}
@@ -313,11 +414,11 @@ function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: (session: Ses
                 required
                 readOnly={busy}
                 aria-invalid={invalid?.field === 'password'}
-                autoComplete={isSetup ? 'new-password' : 'current-password'}
+                autoComplete={creating ? 'new-password' : 'current-password'}
                 minLength={12}
                 maxLength={128}
                 aria-describedby={
-                  isSetup || invalid?.field === 'password' ? 'password-hint' : undefined
+                  creating || invalid?.field === 'password' ? 'password-hint' : undefined
                 }
               />
               {guidance('password')}
@@ -325,11 +426,15 @@ function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: (session: Ses
             <ErrorNotice
               error={error}
               message={
-                status === 409
-                  ? t('claimed')
-                  : status === 401
-                    ? t(isSetup ? 'invalidCode' : 'invalidLogin')
-                    : undefined
+                invitation && status === 404
+                  ? t('invitationInvalid')
+                  : invitation && status === 409
+                    ? t('usernameTaken')
+                    : status === 409
+                      ? t('claimed')
+                      : status === 401
+                        ? t(isSetup ? 'invalidCode' : 'invalidLogin')
+                        : undefined
               }
             />
           </FieldGroup>
@@ -346,8 +451,22 @@ function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: (session: Ses
           {localeNames[alternate]}
         </Button>
         <ActionButton type="submit" form="signin" busy={busy} className="rounded-full">
-          {t(isSetup ? 'setup' : 'login')}
+          {t(register ? 'registerJoin' : isSetup ? 'setup' : 'login')}
         </ActionButton>
+        {invitation && (
+          <Button
+            type="button"
+            variant="link"
+            disabled={busy}
+            onClick={() => {
+              setRegister(!register);
+              setInvalid(null);
+              setError(null);
+            }}
+          >
+            {t(register ? 'existingAccount' : 'newAccount')}
+          </Button>
+        )}
       </CardFooter>
     </Card>
   );

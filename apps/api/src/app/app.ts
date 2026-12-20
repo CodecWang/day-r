@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
-import { currentMember, withMember } from '@day-r/db';
+import { currentMember, withMember, type PrismaClient } from '@day-r/db';
 import {
   photoSuggestionsQuerySchema,
   semanticQuerySchema,
@@ -24,6 +24,7 @@ import {
 
 import type { Database } from './database.ts';
 import { errorResponses, installErrorHandler } from './http-errors.ts';
+import { installLibraries } from './libraries.ts';
 import { permitted } from './permissions.ts';
 import { albumRoutes } from './routes/album.ts';
 import { contentSourceRoutes } from './routes/content-sources.ts';
@@ -43,22 +44,32 @@ import { createPhotoService } from './services/photo.ts';
 import { parseSemanticQuery } from './services/semantic-query.ts';
 import { createStorageService } from './services/storage.ts';
 import { createTagService } from './services/tag.ts';
+import { installShares } from './shares.ts';
 
 export interface AppOptions {
   database: Database;
+  client?: PrismaClient;
   storage: StorageConfig;
   ingestion?: IngestionOptions;
 }
 
+function publicRoute(method: string, route: string | undefined) {
+  return (
+    route === '/health' ||
+    (method === 'POST' &&
+      (route === '/api/v1/public/shared' || route === '/api/v1/public/shared/:photoId/preview'))
+  );
+}
+
 export async function app(fastify: FastifyInstance, options: AppOptions) {
-  const storageService = createStorageService(options.storage);
+  const storageService = createStorageService(options.storage, options.database.library);
   const paths = getAppDataPaths(options.storage.appDataRoot);
 
   fastify.setValidatorCompiler(validatorCompiler);
   fastify.setSerializerCompiler(serializerCompiler);
   installErrorHandler(fastify);
   fastify.addHook('onRequest', (request, reply, done) => {
-    if (request.routeOptions.url === '/health') return done();
+    if (publicRoute(request.method, request.routeOptions.url)) return done();
     void options.database.membership(request).then((member) => {
       if (!member) {
         reply.code(401).send({ error: { code: 'UNAUTHORIZED', message: 'Sign in required' } });
@@ -67,7 +78,12 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
       if (member === 'forbidden') {
         reply
           .code(403)
-          .send({ error: { code: 'FORBIDDEN', message: 'Library membership required' } });
+          .send({ error: { code: 'MEMBERSHIP_REQUIRED', message: 'Library membership required' } });
+        return;
+      }
+      const expected = request.headers['x-dayr-library'];
+      if (expected !== undefined && expected !== String(member.libraryId)) {
+        reply.code(409).send({ error: { code: 'LIBRARY_CHANGED', message: 'Library changed' } });
         return;
       }
       withMember(member, done);
@@ -75,10 +91,14 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
   });
   fastify.addHook('preHandler', async (request, reply) => {
     const route = request.routeOptions.url;
-    if (!route || route === '/health') return;
+    if (!route || publicRoute(request.method, route)) return;
     if (!permitted(currentMember(), request.method, route, request.body))
       return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'Permission denied' } });
   });
+  if (options.client) {
+    installLibraries(fastify, options.client, options.storage, options.database.library);
+    installShares(fastify, options.client, paths.root);
+  }
   await fastify.register(downloadRoutes, {
     prefix: '/api/v1',
     daos: options.database.daos,
@@ -142,25 +162,23 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
   });
   fastify.get('/health', async () => ({ status: 'ok' }));
   const maps = await createMapData(paths.root);
-  fastify
-    .withTypeProvider<ZodTypeProvider>()
-    .get(
-      '/api/v1/semantic/parse',
-      {
-        schema: {
-          querystring: photoSuggestionsQuerySchema,
-          response: { 200: semanticQuerySchema, ...errorResponses },
-        },
+  fastify.withTypeProvider<ZodTypeProvider>().get(
+    '/api/v1/semantic/parse',
+    {
+      schema: {
+        querystring: photoSuggestionsQuerySchema,
+        response: { 200: semanticQuerySchema, ...errorResponses },
       },
-      async (request, reply) => {
-        reply.header('Cache-Control', 'no-store');
-        const [places, people] = await Promise.all([
-          maps.places(),
-          options.database.people.searchNames(),
-        ]);
-        return parseSemanticQuery(request.query.q, places?.labels ?? [], people);
-      },
-    );
+    },
+    async (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const [places, people] = await Promise.all([
+        maps.places(),
+        options.database.people.searchNames(),
+      ]);
+      return parseSemanticQuery(request.query.q, places?.labels ?? [], people);
+    },
+  );
   fastify.addHook('onClose', () => maps.packages.close());
   const photoService = createPhotoService(options.database, maps.places, options.storage);
   await fastify.register(mapRoutes, { prefix: '/api/v1/map', service: photoService, maps });

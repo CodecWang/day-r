@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import {
   albumDtoSchema,
   albumDatesSchema,
@@ -93,15 +95,30 @@ export class DeletionTaskError extends Error {
 
 export const sessionExpiredEvent = 'dayr:session-expired';
 
-export type SessionUser = {
-  username: string;
-  role: 'OWNER' | 'EDITOR' | 'VIEWER';
-  systemAdmin: boolean;
-};
-
-export type Session =
-  | { setupRequired: boolean; user: null; expiresAt: null }
-  | { setupRequired: false; user: SessionUser; expiresAt: string };
+const sessionUserSchema = z.object({
+  username: z.string(),
+  role: z.enum(['OWNER', 'EDITOR', 'VIEWER']),
+  systemAdmin: z.boolean(),
+  managed: z.boolean().optional(),
+  userId: z.int().positive().optional(),
+  libraryId: z.int().positive().optional(),
+});
+const sessionSchema = z.union([
+  z.object({ setupRequired: z.boolean(), user: z.null(), expiresAt: z.null() }),
+  z.object({
+    setupRequired: z.literal(false),
+    user: sessionUserSchema,
+    expiresAt: z.iso.datetime(),
+  }),
+  z.object({
+    setupRequired: z.literal(false),
+    user: z.null(),
+    unassigned: z.string(),
+    expiresAt: z.iso.datetime(),
+  }),
+]);
+export type SessionUser = z.infer<typeof sessionUserSchema>;
+export type Session = z.infer<typeof sessionSchema>;
 
 // Older servers omit display labels and folder creation capability.
 const photoResponseSchema = photoDetailDtoSchema.extend({
@@ -120,47 +137,16 @@ const photoResponseSchema = photoDetailDtoSchema.extend({
 });
 const folderResponseSchema = storageBrowseDtoSchema.partial({ writable: true });
 
-const sessionSchema = {
-  parse(value: unknown): Session {
-    const invalid = new Error('Invalid session');
-    if (
-      !value ||
-      typeof value !== 'object' ||
-      !('user' in value) ||
-      !('expiresAt' in value) ||
-      !('setupRequired' in value)
-    )
-      throw invalid;
-    const { user, setupRequired, expiresAt } = value;
-    if (user === null && expiresAt === null && typeof setupRequired === 'boolean') {
-      return { user, setupRequired, expiresAt };
-    }
-    if (
-      setupRequired !== false ||
-      typeof expiresAt !== 'string' ||
-      !Number.isFinite(Date.parse(expiresAt)) ||
-      !user ||
-      typeof user !== 'object' ||
-      !('username' in user) ||
-      typeof user.username !== 'string' ||
-      !('role' in user) ||
-      (user.role !== 'OWNER' && user.role !== 'EDITOR' && user.role !== 'VIEWER') ||
-      !('systemAdmin' in user) ||
-      typeof user.systemAdmin !== 'boolean'
-    )
-      throw invalid;
-    return {
-      setupRequired,
-      expiresAt,
-      user: { username: user.username, role: user.role, systemAdmin: user.systemAdmin },
-    };
-  },
-};
+let currentLibrary: number | undefined;
+export function setRequestLibrary(libraryId?: number) {
+  currentLibrary = libraryId;
+}
 
 async function fetchResponse(path: string, init?: RequestInit) {
   const response = await fetch(`/api/v1${path}`, {
     ...init,
     headers: {
+      ...(currentLibrary && { 'X-DayR-Library': String(currentLibrary) }),
       ...(init?.body && !(init.body instanceof FormData)
         ? { 'Content-Type': 'application/json' }
         : {}),
@@ -193,6 +179,8 @@ async function fetchResponse(path: string, init?: RequestInit) {
         : response.statusText;
     const code =
       details && 'code' in details && typeof details.code === 'string' ? details.code : undefined;
+    if (code === 'LIBRARY_CHANGED' || code === 'MEMBERSHIP_REQUIRED')
+      window.location.replace('/photos');
     throw new ApiError(response.status, message || `HTTP ${response.status}`, code);
   }
 
@@ -286,6 +274,16 @@ export const api = {
     request('/downloads', preparedDownloadSchema, json('POST', input)),
   session: (signal?: AbortSignal) =>
     request('/auth/session', sessionSchema, { signal, cache: 'no-store' }),
+  invitation: (token: string) =>
+    request(
+      '/auth/invitation',
+      z.object({ name: z.string(), role: z.enum(['EDITOR', 'VIEWER']) }),
+      json('POST', { token }),
+    ),
+  register: (token: string, registration: { username: string; password: string }) =>
+    request('/auth/join', sessionSchema, json('POST', { token, registration })),
+  acceptInvitation: (token: string) =>
+    request('/auth/join', z.object({ libraryId: z.int().positive() }), json('POST', { token })),
   signIn: (credentials: { username: string; password: string; code?: string }) =>
     request(
       credentials.code === undefined ? '/auth/login' : '/auth/setup',

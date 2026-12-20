@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createLibrary, libraryId, type PrismaClient } from '@day-r/db';
+import { PRIVATE_MARKER, PRIVATE_MARKER_CONTENT } from '@day-r/queue';
 
 import { startDeletions } from './deletion.ts';
 
@@ -35,9 +36,10 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-async function setup() {
-  const directory = join(root, 'photos');
+async function setup(managed = false) {
+  const directory = managed ? join(root, '.dayr-private', 'photos-1234abcd') : join(root, 'photos');
   await mkdir(join(directory, 'album'), { recursive: true });
+  if (managed) await writeFile(join(dirname(directory), PRIVATE_MARKER), PRIVATE_MARKER_CONTENT);
   async function indexed(id: number, relativePath: string) {
     const filePath = join(directory, relativePath);
     await writeFile(filePath, 'photo');
@@ -77,7 +79,11 @@ async function setup() {
     revision: 4,
     Exclusions: [] as { relativePath: string }[],
   };
-  const owner = { role: 'OWNER', User: { systemAdmin: true } };
+  const owner = {
+    role: 'OWNER',
+    User: { systemAdmin: !managed },
+    Library: { managedPath: managed ? directory : null },
+  };
   const photo = { photoId: job.photoId, trashedAt: new Date() as Date | null };
   const commit = vi.fn<() => Promise<void>>();
   const db = {
@@ -163,6 +169,24 @@ async function setup() {
 }
 
 describe('disk deletion outbox', () => {
+  it('allows a non-admin owner to purge only their exact managed source under a shared mount', async () => {
+    const { run, db, source, movedPath } = await setup(true);
+    db.contentSource.findMany.mockResolvedValue([
+      source,
+      { ...source, id: 4, libraryId: 4, path: root },
+    ]);
+    await run();
+    expect(await readFile(movedPath, 'utf8')).toBe('photo');
+  });
+
+  it('rechecks the managed source assignment before moving a file', async () => {
+    const { run, owner, job } = await setup(true);
+    owner.Library.managedPath = join(root, '.dayr-private', 'other-1234abcd');
+    await run();
+    expect(await readFile(job.filePath, 'utf8')).toBe('photo');
+    expect(rename).not.toHaveBeenCalled();
+  });
+
   it('detaches only the moved path and preserves metadata while references remain', async () => {
     const { run, job, db, movedPath, remember } = await setup();
     const original = await lstat(job.filePath);

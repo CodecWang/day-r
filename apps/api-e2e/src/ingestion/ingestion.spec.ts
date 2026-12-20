@@ -419,6 +419,107 @@ it('does not expose another library through IDs, media URLs or client-supplied h
   }
 });
 
+it('uploads and rescans an invited member’s private library without exposing it to the administrator', async () => {
+  const originalCookie = cookie;
+  await configure(true);
+  const json = (value: object) => ({
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(value),
+  });
+  const invite = await request('/libraries/invitations', json({ role: 'VIEWER' }));
+  expect(invite.status).toBe(200);
+  const invitation = await invite.json();
+  if (
+    !invitation ||
+    typeof invitation !== 'object' ||
+    !('token' in invitation) ||
+    typeof invitation.token !== 'string'
+  )
+    throw new Error('Expected an invitation token');
+  cookie = '';
+  let libraryId: number | undefined;
+  let userId: number | undefined;
+  try {
+    const joined = await postAuth('join', {
+      token: invitation.token,
+      registration: { username: 'Private.User', password: randomUUID() },
+    });
+    expect(joined.status).toBe(200);
+    acceptCookie(joined);
+    userId = (await prisma.authUser.findUniqueOrThrow({ where: { username: 'private.user' } }))
+      .appUserId;
+    const created = await request('/libraries', json({ name: 'My photos' }));
+    expect(created.status).toBe(200);
+    libraryId = (await prisma.libraryMember.findFirstOrThrow({ where: { userId, role: 'OWNER' } }))
+      .libraryId;
+    expect(await created.json()).toEqual({ libraryId });
+    const { sources } = contentSourcesSchema.parse(
+      await (await request('/content-sources')).json(),
+    );
+    expect(sources).toHaveLength(1);
+    expect(sources[0].managed).toBe(true);
+    expect(dirname(sources[0].path)).toBe(join(scanRoot, '.dayr-private'));
+    const bytes = await sharp({
+      create: { width: 32, height: 32, channels: 3, background: '#22aa44' },
+    })
+      .png()
+      .toBuffer();
+    const body = new FormData();
+    body.append('files', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'private.png');
+    body.append('targetDir', sources[0].path);
+    expect(
+      await finish('upload', await request('/photos/upload', { method: 'POST', body })),
+    ).toMatchObject({ status: 'completed', success: 1 });
+    expect(await finish('scan', await request('/photos/scan', { method: 'POST' }))).toMatchObject({
+      status: 'completed',
+      total: 1,
+    });
+    const { groups } = photoListDtoSchema.parse(await (await request('/photos')).json());
+    const photoId = groups[0].photos[0].photoId;
+    expect((await request(`/photos/${photoId}`)).status).toBe(200);
+    const privateCookie = cookie;
+    cookie = originalCookie;
+    expect((await request(`/photos/${photoId}`)).status).toBe(404);
+    expect((await request('/libraries/switch', json({ libraryId }))).status).toBe(403);
+    expect(await finish('scan', await request('/photos/scan', { method: 'POST' }))).toMatchObject({
+      status: 'completed',
+      total: 0,
+    });
+    cookie = privateCookie;
+    const selection = { photoIds: [photoId] };
+    expect((await request('/photos', { ...json(selection), method: 'DELETE' })).status).toBe(200);
+    const plan = emptyTrashPreviewSchema.parse(
+      await (await request('/trash/photos/purge-preview', json(selection))).json(),
+    );
+    expect(plan.eligible).toBe(1);
+    const purge = deletionResultSchema.parse(
+      await (
+        await request('/trash/photos/purge', json({ ...selection, snapshot: plan.snapshot }))
+      ).json(),
+    );
+    if (!purge.taskId) throw new Error('Expected private file move');
+    const taskId = purge.taskId;
+    const moved = await waitFor(async () => {
+      const record = await prisma.fileDeletion.findFirstOrThrow({ where: { taskId } });
+      return record.status === 'pending' ? undefined : record;
+    }, 'private file recycling');
+    expect(moved.status).toBe('moved');
+    expect(moved.movedPath?.startsWith(join(sources[0].path, '.dayr-trash') + '/')).toBe(true);
+  } finally {
+    cookie = originalCookie;
+    await replaceSources([]);
+    if (libraryId && libraryId > 1) {
+      await prisma.fileDeletion.deleteMany({ where: { libraryId } });
+      await prisma.photo.deleteMany({ where: { libraryId } });
+      await prisma.queueTask.deleteMany({ where: { libraryId } });
+      await prisma.contentSource.deleteMany({ where: { libraryId } });
+      await prisma.library.delete({ where: { id: libraryId } });
+    }
+    if (userId && userId > 1) await prisma.user.delete({ where: { id: userId } });
+  }
+});
+
 it('refreshes exposure metadata without regenerating previews and preserves failures for retry', async () => {
   await configure(true);
   const bytes = await sharp({
@@ -675,7 +776,9 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
   expect(
     (await prisma.album.findUniqueOrThrow({ where: { albumId: album.albumId } })).coverId,
   ).not.toBeNull();
-  expect(await readdir(scanRoot)).toHaveLength(3);
+  const sourceFiles = async () =>
+    (await readdir(scanRoot)).filter((name) => name !== '.dayr-private');
+  expect(await sourceFiles()).toHaveLength(3);
   expect(await readdir(mediaRoot)).not.toContain('originals');
   expect(await readdir(join(mediaRoot, 'uploads'))).toEqual([]);
 
@@ -760,7 +863,7 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
     skipped: 2,
   });
 
-  const originals = await readdir(scanRoot);
+  const originals = await sourceFiles();
   const originalBytes = await Promise.all(originals.map((name) => readFile(join(scanRoot, name))));
   const indexed = await prisma.photo.findMany({
     where: { PhotoFile: { some: { filePath: { startsWith: scanRoot + '/' } } } },
@@ -785,7 +888,7 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
       );
     }
   }
-  expect(await readdir(scanRoot)).toEqual(originals);
+  expect(await sourceFiles()).toEqual(originals);
   for (const [index, name] of originals.entries())
     expect(await readFile(join(scanRoot, name))).toEqual(originalBytes[index]);
 });

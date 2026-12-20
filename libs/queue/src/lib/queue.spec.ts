@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, realpath, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,6 +8,10 @@ import { z } from 'zod';
 import {
   ingestionJobSchema,
   getAppDataPaths,
+  isPrivatePath,
+  libraryStorage,
+  PRIVATE_MARKER,
+  PRIVATE_MARKER_CONTENT,
   resolveDataDirectory,
   resolveStorageDirectory,
   resolveUploadDirectory,
@@ -140,6 +144,58 @@ describe('job and storage contracts', () => {
         kind: 'invalid',
       });
       expect(await resolveStorageDirectory(config, ordinary)).toBe(ordinary);
+    });
+
+    it('authorizes only the assigned private tree and verifies its marker and ancestors', async () => {
+      temporary = await realpath(await mkdtemp(join(process.cwd(), '.day-r-storage-')));
+      const config = { appDataRoot: join(temporary, 'data'), storageDirs: [temporary] };
+      const parent = join(temporary, '.dayr-private');
+      const root = join(parent, 'family-1234abcd');
+      const child = join(root, 'child');
+      const other = join(parent, 'else-1234abcd');
+      const scoped = libraryStorage(config, root);
+      await mkdir(child, { recursive: true });
+      await mkdir(other);
+      const marker = join(parent, PRIVATE_MARKER);
+      await expect(resolveStorageDirectory(scoped, root)).rejects.toMatchObject({
+        kind: 'invalid',
+      });
+      await writeFile(marker, 'foreign marker');
+      await expect(resolveStorageDirectory(scoped, root)).rejects.toMatchObject({
+        kind: 'invalid',
+      });
+      await writeFile(marker, PRIVATE_MARKER_CONTENT);
+      expect(await resolveUploadDirectory(scoped, child, [root])).toBe(child);
+      await expect(resolveUploadDirectory(scoped, child, [temporary])).rejects.toMatchObject({
+        kind: 'invalid',
+      });
+      await expect(resolveStorageDirectory(config, root)).rejects.toMatchObject({
+        kind: 'invalid',
+      });
+      expect(isPrivatePath('C:\\photos\\.DAYR-PRIVATE\\hidden')).toBe(true);
+      expect(isPrivatePath('.dayr-private-copy')).toBe(false);
+      for (const path of [
+        parent,
+        other,
+        `${other}/../family-1234abcd`,
+        join(root, '.DAYR-PRIVATE'),
+        join(root, '.dayr-trash'),
+      ]) {
+        await expect(resolveStorageDirectory(scoped, path)).rejects.toMatchObject({
+          kind: 'invalid',
+        });
+      }
+      const alias = join(temporary, 'alias');
+      await symlink(root, alias);
+      await expect(
+        resolveStorageDirectory({ ...config, storageDirs: [alias] }, alias),
+      ).rejects.toMatchObject({ kind: 'invalid' });
+      await rm(marker);
+      await writeFile(join(temporary, 'fake'), PRIVATE_MARKER_CONTENT);
+      await symlink(join(temporary, 'fake'), marker);
+      await expect(resolveStorageDirectory(scoped, root)).rejects.toMatchObject({
+        kind: 'invalid',
+      });
     });
 
     it('maps only complete mount boundaries and never authorizes a display root', async () => {

@@ -1,7 +1,17 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { Ellipsis, ImageOff, Pencil, Pin, PinOff, Star, StarOff, Trash2 } from 'lucide-react';
+import {
+  Ellipsis,
+  ImageOff,
+  Pencil,
+  Pin,
+  PinOff,
+  Share2,
+  Star,
+  StarOff,
+  Trash2,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
@@ -24,6 +34,7 @@ import {
 import type { MorphOrigin } from '../ui/morph-origin';
 import { useNotify } from '../ui/sonner';
 import { AlbumTitleDialog } from './album-dialogs';
+import { ShareDialog } from './shares';
 
 export function AlbumActions({
   album,
@@ -39,11 +50,12 @@ export function AlbumActions({
   const t = useTranslations();
   const notify = useNotify();
   const client = useQueryClient();
-  const canEdit = useSession().user.role !== 'VIEWER';
+  const { role } = useSession().user;
+  const canEdit = role !== 'VIEWER';
   const pinId = `pin:${album.albumId}`;
   const featureId = `feature:${album.albumId}`;
   const coverId = `cover:${album.albumId}`;
-  const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'delete' | 'share' | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeDialog = () => {
     setDialog(null);
@@ -103,6 +115,12 @@ export function AlbumActions({
                 <Pencil />
                 {t('editAlbum')}
               </DropdownMenuItem>
+              {role === 'OWNER' && (
+                <DropdownMenuItem onSelect={() => setDialog('share')}>
+                  <Share2 />
+                  {t('shares.manage')}
+                </DropdownMenuItem>
+              )}
               {album.coverId && (
                 <DropdownMenuItem
                   disabled={cover.isPending}
@@ -126,6 +144,9 @@ export function AlbumActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {dialog === 'share' && role === 'OWNER' && (
+        <ShareDialog album={album} morphFrom={morphFrom} onClose={closeDialog} />
+      )}
       {dialog === 'edit' && (
         <AlbumTitleDialog
           album={album}

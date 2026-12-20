@@ -9,6 +9,14 @@ function hasOnly(body: unknown, ...fields: string[]): boolean {
   );
 }
 
+function personalAttributes(body: unknown, ...required: string[]) {
+  return (
+    hasOnly(body, ...required, 'rating') ||
+    hasOnly(body, ...required, 'favorite') ||
+    hasOnly(body, ...required, 'rating', 'favorite')
+  );
+}
+
 export function permitted(
   member: MemberScope,
   method: string,
@@ -16,6 +24,7 @@ export function permitted(
   body: unknown,
 ): boolean {
   const owner = member.role === 'OWNER';
+  const canDeleteFiles = owner && (member.systemAdmin || !!member.managedPath);
   const editor = owner || member.role === 'EDITOR';
   const path = route.replace(/\/$/, '');
   if (
@@ -26,23 +35,44 @@ export function permitted(
     return member.systemAdmin && owner;
 
   if (method === 'GET' || method === 'HEAD') {
+    if (path === '/api/v1/libraries/members') return owner;
+    if (path === '/api/v1/libraries/deletion-preview') return owner && member.libraryId !== 1;
+    if (path === '/api/v1/albums/:albumId/shares') return owner;
     if (path === '/api/v1/people/settings/clear-preview') return owner;
     if (path === '/api/v1/photos/:photoId/thumbnails/trash') return editor;
     if (path === '/api/v1/trash/photos' || path === '/api/v1/trash/photos/count') return editor;
+    if (path === '/api/v1/deletions' || path === '/api/v1/deletions/:taskId') return canDeleteFiles;
     if (
-      path === '/api/v1/deletions' ||
-      path === '/api/v1/deletions/:taskId' ||
       path === '/api/v1/storage/duplicates' ||
       path === '/api/v1/storage/resources' ||
       path === '/api/v1/storage/summary'
     )
       return owner && member.systemAdmin;
+    if (path === '/api/v1/storage/roots' || path === '/api/v1/storage/directories')
+      return editor || member.systemAdmin;
     if (path.startsWith('/api/v1/storage/')) return member.systemAdmin;
     if (path === '/api/v1/content-sources') return editor || member.systemAdmin;
     return true;
   }
 
   switch (`${method} ${path}`) {
+    case 'PATCH /api/v1/libraries/current':
+      return owner;
+    case 'DELETE /api/v1/libraries/current':
+    case 'POST /api/v1/libraries/transfer':
+      return owner && member.libraryId !== 1;
+    case 'POST /api/v1/libraries/leave':
+      return !owner;
+    case 'PUT /api/v1/storage/locations':
+      return member.systemAdmin;
+    case 'POST /api/v1/albums/:albumId/shares':
+    case 'DELETE /api/v1/albums/:albumId/shares/:shareId':
+      return owner;
+    case 'POST /api/v1/libraries/invitations':
+    case 'DELETE /api/v1/libraries/invitations/:id':
+    case 'PATCH /api/v1/libraries/members/:userId':
+    case 'DELETE /api/v1/libraries/members/:userId':
+      return owner;
     case 'PATCH /api/v1/semantic':
       return (
         owner &&
@@ -62,10 +92,11 @@ export function permitted(
     case 'POST /api/v1/trash/photos/deletion-preview':
     case 'POST /api/v1/photos/delete-copies':
     case 'POST /api/v1/deletions/retry':
-      return owner && member.systemAdmin;
+      return canDeleteFiles;
     case 'POST /api/v1/storage/directories':
+      return editor;
     case 'PUT /api/v1/content-sources':
-      return member.systemAdmin;
+      return editor && member.systemAdmin;
     case 'POST /api/v1/photos/scan':
     case 'POST /api/v1/photos/metadata-refresh':
     case 'POST /api/v1/photos/preview':
@@ -86,9 +117,9 @@ export function permitted(
           return false;
       }
     case 'PATCH /api/v1/photos/:photoId/attributes':
-      return editor || hasOnly(body, 'rating');
+      return editor || personalAttributes(body);
     case 'PATCH /api/v1/photos/attributes':
-      return editor || hasOnly(body, 'photoIds', 'rating');
+      return editor || personalAttributes(body, 'photoIds');
     case 'PUT /api/v1/albums/:albumId':
       return editor || hasOnly(body, 'pinned');
     case 'POST /api/v1/photos/upload':

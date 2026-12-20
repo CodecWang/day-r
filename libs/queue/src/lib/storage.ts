@@ -1,10 +1,23 @@
 import { constants } from 'node:fs';
-import { access, lstat, realpath } from 'node:fs/promises';
-import { isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path';
+import { access, lstat, open, realpath } from 'node:fs/promises';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  posix,
+  relative,
+  resolve,
+  sep,
+  win32,
+} from 'node:path';
 
 import { z } from 'zod';
 
 export const TRASH_DIRECTORY = '.dayr-trash';
+export const PRIVATE_DIRECTORY = '.dayr-private';
+export const PRIVATE_MARKER = '.dayr-owner';
+export const PRIVATE_MARKER_CONTENT = 'day-r:private:v1\n';
 
 export async function fetchReleaseAsset(url: string, signal: AbortSignal) {
   const options = { signal, credentials: 'omit' } as const;
@@ -23,6 +36,10 @@ export async function fetchReleaseAsset(url: string, signal: AbortSignal) {
 
 export function isTrashPath(path: string) {
   return path.split(/[\\/]/).some((part) => part.toLowerCase() === TRASH_DIRECTORY);
+}
+
+export function isPrivatePath(path: string) {
+  return path.split(/[\\/]/).some((part) => part.toLowerCase() === PRIVATE_DIRECTORY);
 }
 
 const absolutePath = z
@@ -81,6 +98,8 @@ export const storageEnvSchema = z
   .transform(({ APP_DATA_ROOT, STORAGE_DIRS, ...env }) => {
     const displayRoots: Record<string, string> = {};
     for (const { path, displayPath, displayPathEnv } of STORAGE_DIRS) {
+      if (isPrivatePath(path) || isTrashPath(path))
+        throw new Error('Reserved directories cannot be storage roots');
       if (displayPath && displayPathEnv) throw new Error('Specify only one display path per root');
       let display = displayPath;
       if (displayPathEnv) {
@@ -96,7 +115,6 @@ export const storageEnvSchema = z
       ...(Object.keys(displayRoots).length && { displayRoots }),
     };
     for (const [index, root] of config.storageDirs.entries()) {
-      if (isTrashPath(root)) throw new Error('Trash directories cannot be storage roots');
       if (containsPath(config.appDataRoot, root)) {
         throw new Error('Storage roots must not be inside APP_DATA_ROOT');
       }
@@ -115,7 +133,54 @@ export const storageEnvSchema = z
     }
     return config;
   });
-export type StorageConfig = z.output<typeof storageEnvSchema>;
+export type StorageConfig = z.output<typeof storageEnvSchema> & { managedRoot?: string };
+
+export function libraryStorage(
+  config: StorageConfig,
+  managedPath: string | null | undefined,
+): StorageConfig {
+  const managedRoot =
+    managedPath &&
+    isAbsolute(managedPath) &&
+    resolve(managedPath) === managedPath &&
+    /^[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_ -]*-[0-9a-f]{8}$/u.test(basename(managedPath)) &&
+    config.storageDirs.some((root) => dirname(managedPath) === join(root, PRIVATE_DIRECTORY))
+      ? managedPath
+      : undefined;
+  return { ...config, managedRoot };
+}
+
+export function storageRoot(config: StorageConfig, path: string) {
+  if (
+    !isAbsolute(path) ||
+    path.includes('\0') ||
+    resolve(path) !== path ||
+    isTrashPath(path) ||
+    containsPath(config.appDataRoot, path)
+  )
+    return;
+  const root = config.storageDirs.find((root) => containsPath(root, path));
+  if (!root || isPrivatePath(root) || isTrashPath(root)) return;
+  if (!isPrivatePath(path)) return root;
+  const managed = config.managedRoot;
+  if (
+    managed &&
+    (path === managed || path.startsWith(managed + sep)) &&
+    !isPrivatePath(relative(managed, path))
+  )
+    return managed;
+  return undefined;
+}
+
+export function storageSourceContains(config: StorageConfig, source: string, path: string) {
+  const root = storageRoot(config, source);
+  return (
+    !!root &&
+    (root !== config.managedRoot || source === root) &&
+    storageRoot(config, path) === root &&
+    containsPath(source, path)
+  );
+}
 
 // Presentation only. Never use this result for filesystem access or authorization.
 export function storageDisplayPath(config: StorageConfig, path: string) {
@@ -134,6 +199,39 @@ export class StorageAccessError extends Error {
     options?: ErrorOptions,
   ) {
     super(message, options);
+  }
+}
+
+export async function validatePrivateDirectory(parent: string): Promise<void> {
+  try {
+    if (
+      basename(parent) !== PRIVATE_DIRECTORY ||
+      (await realpath(parent)) !== parent ||
+      !(await lstat(parent)).isDirectory()
+    )
+      throw new Error('Invalid private directory');
+    const marker = join(parent, PRIVATE_MARKER);
+    const stat = await lstat(marker);
+    if (
+      !stat.isFile() ||
+      stat.nlink !== 1 ||
+      stat.size !== Buffer.byteLength(PRIVATE_MARKER_CONTENT)
+    )
+      throw new Error('Invalid private directory marker');
+    const file = await open(
+      marker,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    try {
+      if ((await file.readFile('utf8')) !== PRIVATE_MARKER_CONTENT)
+        throw new Error('Invalid private directory marker');
+    } finally {
+      await file.close();
+    }
+  } catch (cause) {
+    throw new StorageAccessError('invalid', 'Private storage ownership could not be verified', {
+      cause,
+    });
   }
 }
 
@@ -156,16 +254,19 @@ export async function resolveStorageDirectory(
     throw new StorageAccessError('invalid', 'An absolute storage path is required');
   }
 
-  const resolvedPath = resolve(path);
-  const root = config.storageDirs.find((root) => containsPath(root, resolvedPath));
-  if (!root || isTrashPath(resolvedPath) || containsPath(config.appDataRoot, resolvedPath)) {
+  const root = storageRoot(config, path);
+  if (!root) {
     throw new StorageAccessError('invalid', 'Directory is outside the available storage roots');
   }
 
   try {
-    const canonicalRoot = await realpath(root);
-    let candidate = canonicalRoot;
-    const child = relative(root, resolvedPath);
+    // Walk from the trusted deployment root, including the managed directory itself.
+    const base = root === config.managedRoot ? dirname(dirname(root)) : root;
+    if ((await realpath(base)) !== base || (await lstat(base)).isSymbolicLink())
+      throw new StorageAccessError('invalid', 'Storage roots must be canonical directories');
+    if (root === config.managedRoot) await validatePrivateDirectory(dirname(root));
+    let candidate = base;
+    const child = relative(base, path);
     for (const part of child ? child.split(sep) : []) {
       candidate = join(candidate, part);
       if ((await lstat(candidate)).isSymbolicLink()) {
@@ -174,11 +275,7 @@ export async function resolveStorageDirectory(
     }
 
     const canonical = await realpath(candidate);
-    if (
-      isTrashPath(canonical) ||
-      !containsPath(canonicalRoot, canonical) ||
-      containsPath(await resolveDataDirectory(config), canonical)
-    ) {
+    if (canonical !== path || containsPath(await resolveDataDirectory(config), canonical)) {
       throw new StorageAccessError('invalid', 'Directory is outside the available storage roots');
     }
 
@@ -210,7 +307,10 @@ export async function resolveUploadDirectory(
   photoDirs: unknown,
 ) {
   const parsed = z.array(absolutePath).min(1).max(100).safeParse(photoDirs);
-  if (!parsed.success || !parsed.data.some((directory) => containsPath(directory, path))) {
+  if (
+    !parsed.success ||
+    !parsed.data.some((directory) => storageSourceContains(config, directory, path))
+  ) {
     throw new StorageAccessError(
       'invalid',
       'targetDir must be inside a configured photoDirs directory',

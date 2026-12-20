@@ -100,7 +100,8 @@ export async function storeUpload(filePath: string, uploadDirectory: string, has
     await copyFile(filePath, storedPath, constants.COPYFILE_EXCL);
   } catch (error) {
     if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
-    if (!(await lstat(storedPath)).isFile() || (await hashFile(storedPath)) !== hash) {
+    const existing = await lstat(storedPath);
+    if (!existing.isFile() || existing.nlink !== 1 || (await hashFile(storedPath)) !== hash) {
       throw new TaskFailure(
         'uploadConflict',
         'Upload destination already exists with different content',

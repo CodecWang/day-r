@@ -8,6 +8,7 @@ export function previewVersion(filePath: string) {
 
 export function photoPreview(photo: {
   photoId: string;
+  Favorites?: { userId: number }[];
   blurHash: string;
   ratio: number;
   timelineAt: Date;
@@ -40,6 +41,7 @@ export function photoPreview(photo: {
   });
   return {
     photoId: photo.photoId,
+    ...(photo.Favorites && { favorite: photo.Favorites.length > 0 }),
     blurHash: photo.blurHash,
     ratio: photo.ratio,
     timelineAt: photo.timelineAt.toISOString(),

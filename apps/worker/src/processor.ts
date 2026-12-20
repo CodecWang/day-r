@@ -4,6 +4,7 @@ import { basename, dirname, join, relative, sep } from 'node:path';
 import { SourceChangedError, withLibrary } from '@day-r/db';
 import {
   getAppDataPaths,
+  libraryStorage,
   resolveDataDirectory,
   resolveStorageDirectory,
   resolveUploadDirectory,
@@ -36,10 +37,10 @@ function blockedUpload() {
 
 export function createProcessor(
   repository: WorkerRepository,
-  storageConfig: StorageConfig,
+  config: StorageConfig,
   logger: WorkerLogger,
 ) {
-  const paths = getAppDataPaths(storageConfig.appDataRoot);
+  const paths = getAppDataPaths(config.appDataRoot);
   const prepareImage = createImageProcessor(paths.root, logger, (thumbnail, temporary) =>
     repository.library.rememberPreviews(thumbnail, temporary),
   );
@@ -86,6 +87,7 @@ export function createProcessor(
       const assertSources = () =>
         repository.library.assertSources(sourcePaths, data.sourceVersions);
       const selected = await repository.library.exclusive(assertSources);
+      const storageConfig = libraryStorage(config, selected.find((source) => source.managed)?.path);
       if (data.type === 'metadata-refresh' || data.type === 'preview') {
         const ids = selected.map(({ id }) => id);
         const candidates =
@@ -208,6 +210,7 @@ export function createProcessor(
             ...source,
             path,
             async checkIdentity() {
+              await resolveStorageDirectory(storageConfig, path);
               const current = await lstat(path);
               if (current.dev !== identity.dev || current.ino !== identity.ino)
                 throw new SourceChangedError('Source identity changed during ingestion');

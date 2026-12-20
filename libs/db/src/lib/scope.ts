@@ -6,14 +6,22 @@ export async function resolveMembership(
   client: PrismaClient,
   identity: { userId: number; libraryId: number },
 ) {
-  const { User, ...member } = await client.libraryMember.findUniqueOrThrow({
+  const { User, Library, ...member } = await client.libraryMember.findUniqueOrThrow({
     where: { userId_libraryId: identity },
-    select: { userId: true, libraryId: true, role: true, User: { select: { systemAdmin: true } } },
+    select: {
+      userId: true,
+      libraryId: true,
+      role: true,
+      User: { select: { systemAdmin: true } },
+      Library: { select: { managedPath: true } },
+    },
   });
-  return { ...member, systemAdmin: User.systemAdmin };
+  return { ...member, systemAdmin: User.systemAdmin, managedPath: Library.managedPath };
 }
 
-export type MemberScope = Awaited<ReturnType<typeof resolveMembership>>;
+export type MemberScope = Omit<Awaited<ReturnType<typeof resolveMembership>>, 'managedPath'> & {
+  managedPath?: string | null;
+};
 const scope = new AsyncLocalStorage<MemberScope | { libraryId: number }>();
 
 export function withMember<T>(member: MemberScope, work: () => T): T {

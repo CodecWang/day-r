@@ -19,10 +19,19 @@ describe('library permissions', () => {
     expect(permitted(owner, 'PATCH', '/api/v1/semantic', { action: 'enable' })).toBe(true);
   });
   it('separates shared trash access, purge, and physical file permissions', () => {
-    for (const member of [viewer, editor, owner, admin, { ...editor, systemAdmin: true }]) {
+    const managedPath = '/storage/.dayr-private/library';
+    for (const member of [
+      viewer,
+      editor,
+      owner,
+      admin,
+      { ...owner, managedPath },
+      { ...editor, managedPath },
+      { ...editor, systemAdmin: true, managedPath },
+    ]) {
       const edit = member.role !== 'VIEWER';
       const own = member.role === 'OWNER';
-      const disk = own && member.systemAdmin;
+      const disk = own && (member.systemAdmin || !!member.managedPath);
       expect(permitted(member, 'HEAD', '/api/v1/trash/photos', undefined)).toBe(edit);
       expect(permitted(member, 'GET', '/api/v1/trash/photos/count', undefined)).toBe(edit);
       for (const method of ['GET', 'HEAD']) {
@@ -33,10 +42,11 @@ describe('library permissions', () => {
       expect(permitted(member, 'POST', '/api/v1/trash/photos/restore', {})).toBe(edit);
       expect(permitted(member, 'GET', '/api/v1/deletions', undefined)).toBe(disk);
       expect(permitted(member, 'GET', '/api/v1/deletions/:taskId', undefined)).toBe(disk);
-      expect(permitted(member, 'GET', '/api/v1/storage/summary', undefined)).toBe(disk);
-      expect(permitted(member, 'GET', '/api/v1/storage/resources', undefined)).toBe(disk);
-      expect(permitted(member, 'HEAD', '/api/v1/storage/resources', undefined)).toBe(disk);
-      expect(permitted(member, 'HEAD', '/api/v1/storage/duplicates', undefined)).toBe(disk);
+      for (const route of ['summary', 'resources', 'duplicates'])
+        for (const method of ['GET', 'HEAD'])
+          expect(permitted(member, method, `/api/v1/storage/${route}`, undefined)).toBe(
+            own && member.systemAdmin,
+          );
       for (const route of [
         'trash/photos/empty-preview',
         'trash/photos/empty',
@@ -63,6 +73,10 @@ describe('library permissions', () => {
   ] as const)('checks the entire attribute patch for %s', (route, target) => {
     const tags = { operation: 'clear' };
     expect(permitted(viewer, 'PATCH', route, { ...target, rating: null })).toBe(true);
+    expect(permitted(viewer, 'PATCH', route, { ...target, favorite: false })).toBe(true);
+    expect(permitted(viewer, 'PATCH', route, { ...target, favorite: true, rating: 2 })).toBe(true);
+    expect(permitted(viewer, 'PATCH', route, { ...target, favorite: true, tags })).toBe(false);
+    expect(permitted(viewer, 'PATCH', route, { ...target, favorite: true, userId: 9 })).toBe(false);
     expect(permitted(viewer, 'PATCH', route, { ...target, tags })).toBe(false);
     expect(permitted(viewer, 'PATCH', route, { ...target, rating: 4, tags })).toBe(false);
     expect(permitted(editor, 'PATCH', route, { ...target, rating: 4, tags })).toBe(true);
@@ -82,7 +96,9 @@ describe('library permissions', () => {
 
   it.each(['GET', 'HEAD'])('protects storage and upload destinations on %s', (method) => {
     for (const path of ['/api/v1/storage/roots', '/api/v1/storage/directories']) {
-      expect(permitted(owner, method, path, undefined)).toBe(false);
+      expect(permitted(viewer, method, path, undefined)).toBe(false);
+      expect(permitted(editor, method, path, undefined)).toBe(true);
+      expect(permitted(owner, method, path, undefined)).toBe(true);
       expect(permitted(admin, method, path, undefined)).toBe(true);
     }
     const sources = '/api/v1/content-sources/';
@@ -90,11 +106,14 @@ describe('library permissions', () => {
     expect(permitted(editor, method, sources, undefined)).toBe(true);
   });
 
-  it('reserves source allocation for system administrators', () => {
-    expect(permitted(owner, 'POST', '/api/v1/storage/directories', {})).toBe(false);
-    expect(permitted(admin, 'POST', '/api/v1/storage/directories', {})).toBe(true);
-    expect(permitted(owner, 'PUT', '/api/v1/content-sources', {})).toBe(false);
-    expect(permitted(admin, 'PUT', '/api/v1/content-sources/', {})).toBe(true);
+  it('allows editors to create directories but reserves source allocation for administrators', () => {
+    for (const member of [viewer, { ...viewer, systemAdmin: true }, editor, owner, admin]) {
+      const edit = member.role !== 'VIEWER';
+      expect(permitted(member, 'POST', '/api/v1/storage/directories', {})).toBe(edit);
+      expect(permitted(member, 'PUT', '/api/v1/content-sources/', {})).toBe(
+        edit && member.systemAdmin,
+      );
+    }
   });
 
   it.each(['scan', 'metadata-refresh', 'preview'])('requires ownership for %s', (task) => {

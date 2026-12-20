@@ -13,7 +13,7 @@ import {
   type StorageConfig,
 } from '@day-r/queue';
 
-import { discoverImages, eligible, imageRoots, missingFiles } from './files.ts';
+import { discoverImages, eligible, missingFiles } from './files.ts';
 import {
   createImageProcessor,
   hashOriginal,
@@ -31,7 +31,8 @@ export async function fileStamp(path: string) {
   const file = await lstat(path, { bigint: true }).catch((cause: unknown) => {
     throw new ImageInputError('Could not inspect original', { cause });
   });
-  if (!file.isFile()) throw new ImageInputError('Expected a regular image file');
+  if (!file.isFile() || file.nlink !== 1n)
+    throw new ImageInputError('Expected a single regular image file');
   return { indexedSize: file.size, indexedMtimeNs: file.mtimeNs };
 }
 
@@ -70,17 +71,16 @@ export async function scanFiles(
   const check = () => repo.library.assertSources(photoDirs, sourceVersions);
   const prepare = createImageProcessor(appData, logger, repo.library.rememberPreviews);
   const thumbnails = getAppDataPaths(appData).thumbnails;
-  const roots = await imageRoots(sources.map((s) => s.path));
-  const excluded = [
-    appData,
-    ...sources.flatMap((s) => s.exclusions.map((x) => resolveWithin(s.path, x))),
-  ];
   const seen = new Set<string>();
   let discovered = false;
   async function* discover() {
-    for await (const file of discoverImages(roots, excluded)) {
-      counts.total++;
-      yield file;
+    // A storage root and its separately authorized managed source must both be scanned.
+    for (const { path, exclusions } of sources) {
+      const ignored = [appData, ...exclusions.map((x) => resolveWithin(path, x))];
+      for await (const file of discoverImages([path], ignored, config.managedRoot)) {
+        counts.total++;
+        yield file;
+      }
     }
     discovered = true;
   }

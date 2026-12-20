@@ -8,7 +8,7 @@ import {
   prepareDownloadSchema,
   preparedDownloadSchema,
 } from '@day-r/dto';
-import type { StorageConfig } from '@day-r/queue';
+import { libraryStorage, type StorageConfig } from '@day-r/queue';
 
 import type { ApiDaos } from '../database.ts';
 import { errorResponses, NotFoundError } from '../http-errors.ts';
@@ -76,7 +76,8 @@ export const downloadRoutes: FastifyPluginAsyncZod<{
   function resolver(reply: FastifyReply) {
     const controller = new AbortController();
     reply.raw.once('close', () => controller.abort());
-    return (id: string) => openOriginal(daos, id, storage, controller.signal);
+    const scoped = libraryStorage(storage, currentMember().managedPath);
+    return (id: string) => openOriginal(daos, id, scoped, controller.signal);
   }
   const active = new Map<number, number>();
   let total = 0;
