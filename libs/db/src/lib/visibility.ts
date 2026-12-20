@@ -7,7 +7,6 @@ export interface SourceRecord {
   id: number;
   path: string;
   enabled: boolean;
-  allowFileDeletion?: boolean;
   revision: number;
   lastScannedAt: Date | null;
   lastScannedRevision: number | null;
@@ -25,7 +24,6 @@ export async function readSources(
       id: true,
       path: true,
       enabled: true,
-      allowFileDeletion: true,
       revision: true,
       lastScannedAt: true,
       lastScannedRevision: true,

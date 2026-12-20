@@ -281,7 +281,9 @@ test('loads album cover candidates without an extra photo-details request', asyn
       },
     ],
   };
-  await page.route('**/api/v1/albums?**', (route) =>
+  const albumList = (url: URL) =>
+    url.pathname === '/api/v1/albums' && !url.searchParams.has('scope');
+  await page.route(albumList, (route) =>
     route.fulfill({
       json: {
         groups: [

@@ -7,6 +7,8 @@ source. Upstream documentation changes do not automatically update local code.
 
 See the [design principles](./design-principles.md) for product direction and
 [design tokens](./design-tokens.md) for theme configuration and extensions.
+Follow [responsive design](./responsive-design.md) for breakpoints, input
+capabilities, available space and cross-device checks.
 Add rules here only when DayR deliberately differs from or extends upstream.
 
 ## Shape Rules
@@ -28,7 +30,27 @@ Text action buttons include save, cancel, retry, reset, create, and load-more
 actions. This rule does not turn every semantic `button` into a pill: menu
 items, photo hit areas, and specialized selection controls retain their roles.
 Inputs, cards, menus, and dialogs are not covered by the pill-button rule.
+
+- Use `default` for the primary action, including confirmation of long-running
+  maintenance. Requiring confirmation alone does not make an action destructive.
+- Use `destructive` for actions that delete or overwrite user data or settings,
+  including merging people and replacing content sources. Mark destructive menu
+  items and final confirmations, but keep toolbar icon triggers neutral.
+- Use `outline` for Cancel in standard dialogs and `ghost` for Back in multi-step
+  flows. If one button serves both roles, change its style with its label.
+
+Use `CopyButton` for inline file paths, coordinates and task IDs. Show a checkmark
+and updated accessible name for 1.8 seconds after each successful copy, even
+after hover or focus leaves. Show failures inline with selectable text. A copy
+action in a menu that closes can still use a success toast.
+
+Open single-select lists below or above the trigger (`popper`) rather than
+aligning the selected item over it. Keep compact and full-width trigger shapes.
 An expanded toolbar panel is a dialog surface, not a pill-shaped action bar.
+
+In morphing dialogs, reserve 4px inside the scrolling body for the 3px
+keyboard focus ring. Offset that padding with negative margins so the panel's
+content alignment and resting dimensions stay unchanged.
 
 Reserve the resting Shell bar's height and bottom offset in `main` so the
 last controls can scroll above it. Photo galleries keep only device safe-area
@@ -68,6 +90,16 @@ typing, IME composition, modified shortcuts, dialogs and the viewer alone.
 `B` activates the visible back control, including Exit search, rather than
 stepping through browser history. Use the shared [keyboard shortcut bindings](../product-specs/keyboard-shortcuts.md)
 for page, gallery and viewer controls. The viewer's `B` only closes the preview.
+Return to a known origin using its history entry, not a new link to the same
+list. Without a recorded origin, replace the current entry with the designated
+parent. Opening a photo adds one entry; changing photos replaces it. Closing a
+direct photo link removes only its photo parameter.
+
+Restore the originating card and scroll position on return, or focus the page
+heading if the item disappeared. Keep valid local gallery filters and list
+queries in memory per visit, not in shared URLs or user preferences. Reloading
+or entering from primary navigation starts fresh. Search and map filters still
+follow their URLs. Do not restore selections, open menus or edit dialogs.
 Shared icon button tooltips append the enabled shortcut from `aria-keyshortcuts`
 without changing the accessible button name or repeating the key to screen readers.
 Shortcut help has no spatial trigger. Use the default centered dialog rather
@@ -80,7 +112,7 @@ Both search and the result toolbar use the same filter panel.
 Selecting a tag, person or album suggestion saves the selected collection
 by type and ID, not the typed prefix. Show its name and type in recent searches.
 Selecting it again opens its detail page without changing the committed search.
-Only the search results page syncs filters to the URL.
+Only search results and the full Places map sync filters to the URL.
 Outside search results, a pointer action outside the search surface cancels
 the temporary search mode and discards its unsubmitted draft. On search
 results it only hides suggestions, keeping the input and draft available.
@@ -110,16 +142,119 @@ Place the selection button in the upper-left corner of each photo thumbnail.
 Clear the selection when leaving its gallery so returning starts in browsing mode.
 Keep bulk photo-selection actions in the sticky `ActionToolbar`, not in conditional
 rows above the photo list. In albums, show "Set as cover" only for a single
-selected photo. On small screens, keep add-to-album and clear-selection actions
-visible and collect select-all, cover, remove, and delete in the toolbar's
-overflow menu without reducing their hit areas. Rating and tag editing are in
-More on every screen size, in both library and album selection toolbars.
+selected photo. When space is tight, keep clear selection, the count and the
+contextual action visible: add to album in galleries, remove from album in
+albums, restore in trash. Collect select-all, cover and destructive actions
+in More. Inside albums keep Add to album in More at every width. Download,
+rating and tag editing are in More on every screen size in both library and
+album selection toolbars. Confirm partial downloads from the same toolbar,
+preserving selection and scroll.
 
 ### Collapsible Sections
 
 Shared Collapsible content animates height and opacity on toggle (200ms open,
 160ms close), not on initial render or with reduced motion. Put vertical padding
 inside the animated element so it can shrink to zero.
+
+### Spacing, corners and elevation
+
+- Use 4px gaps inside compact bars, 8px between closely related controls,
+  12px for rows and fields, 16–20px inside groups and 24px between sections.
+  Use 16px settings group padding (24px from `sm`). Align the task card
+  summary, history heading, rows and errors to the same 20px inset.
+- Use `rounded-md` for fields and menus, `rounded-xl` for information cards
+  and `rounded-2xl` for settings groups and task cards. Preserve the pill,
+  photo and Motion exceptions below.
+- Joined outline toggles share borders only in a single row. Give the group
+  a query container (a `FieldGroup` already provides one). Below 15.25rem
+  of available width, allow wrapping with separate rounded borders and 8px
+  gaps. Keep the five rating stars together; the comparison control may sit
+  above them. Never hide overflowing choices or reduce label size to fit.
+- Keep structural borders quiet. Use `shadow-xs` for subtle control depth,
+  `shadow-sm` for information cards, expanded task cards and transient
+  overlays, and no drop shadow for settings groups, resting bars or docked
+  panels. Map markers may use `shadow-md` over detailed map imagery.
+
+### Control states
+
+- A hovered choice must not look selected. Outlined toggles and layout choices
+  keep a neutral fill and inset outline while selected, including on hover.
+  Press feedback is temporary and does not resize controls. Preserve the
+  dedicated bar states, tab underline, rating fills and selection checkmarks.
+- Keep keyboard focus distinct from selection. Use a high-contrast ring on
+  buttons and switches. Photos use an inset white and black outline following
+  the tile radius so neither clipping nor image brightness hides focus.
+- Keep the off switch track visible and distinguish on/off by thumb position.
+  Disabled controls retain their state but do not respond to hover or press.
+
+### Typography
+
+- Keep the system sans-serif stack and Tailwind's existing type scale. Use
+  medium 20px page and settings titles, 18px settings groups and 16px content
+  groups. Compact page headers use 16px to leave room for actions.
+- Use semibold 18px dialog and 16px card titles with `leading-snug`. Wrap long
+  titles rather than truncating them. Where a close button is present, keep
+  the title at least 8px clear of its hit area without narrowing the body.
+- Use 14px regular body text, medium labels and actions, and 12px secondary
+  details. Prefer `FieldLabel` for standard form labels. Allow long material
+  names to wrap beside the radio without shrinking it or stacking the cards.
+- Use monospace for task IDs, paths, checksums and shortcut keys. Use tabular
+  figures for changing counts, progress and comparable statistics. Task details
+  pair muted 12px labels with medium 14px values. Keep overview totals and
+  decorative task percentages at their dedicated display sizes.
+- Reserve single-line truncation for constrained navigation and list previews.
+  Keep full paths, errors and confirmation text readable across lines.
+
+### Interface copy
+
+- Name the action in the dialog title and submit button. Use the description
+  for consequences, not a second “Are you sure?” question. Identify the item
+  or count, who is affected, and what stays available. Keep explicit consent
+  labels for downloads, network access and bulk changes.
+- Use “This cannot be undone.” / “此操作无法撤销。” for irreversible changes.
+  When only some data is lost, name what cannot be restored instead. Distinguish
+  removing an album membership, moving to library-wide Trash, and deleting
+  originals. Keep manual recovery instructions in the [Trash footnote](../product-specs/deletion.md).
+- Name the failed action and give a useful next step. Keep specific causes
+  instead of replacing them with a generic failure.
+- In Chinese use 启用/停用 for features, 打开/关闭 for panels, 星级 for the
+  attribute and 评分 for the act of rating. Use 原图 for viewing and downloading,
+  原始文件 for storage. 清空 empties a collection, 清除 removes a value and
+  重置 restores defaults. Space Latin terms such as AI 模型 and 任务 ID.
+- Quote names with 「」 in Chinese and “ ” in English. Keep both locales aligned
+  on consequences and scope; localize counts and plurals rather than copying syntax.
+
+### Form validation
+
+- Keep labels, required semantics and autocomplete. Show localized `FieldError`
+  text next to the affected input, with `data-invalid` on its field and
+  `aria-invalid` and `aria-describedby` on the control. Focus the first invalid
+  input on submission, including after a name conflict. Preserve the draft.
+- Validate accounts on submit. Clear a field error when its value or a value
+  it depends on changes, not on unrelated edits. Keep sign-in failures generic.
+- Do not mark a pristine empty form as invalid. Check names and date ranges
+  during editing. Block repeat submissions of a known duplicate until its
+  normalized value changes. Keep transient failures retryable. Prevent edits
+  to values being saved.
+- Keep map consent visible but disabled until the URL and attribution are
+  valid. Show file format problems at the file input; use an alert for
+  insufficient disk space. Keep live search, filters and confirmation keywords
+  independent of submit-time validation.
+
+### Icons
+
+- Use Lucide's default strokes. Let buttons and menus size their icons (normally
+  16px); use 12px for compact inline actions and 14px for compact statuses.
+  Larger heading and placeholder icons need not change the size of action icons.
+  Keep touch targets independent of glyph size.
+- Prefer outlines. Fill stars for selected ratings and featured albums, using
+  the current foreground. Keep translated names on icon-only controls.
+- Use `FolderMinus` to ignore a directory and `FolderPlus` to create one.
+  Distinguish refresh (`RefreshCw`), retry (`RotateCw`) and reset (`RotateCcw`).
+  When viewer pagination fails, change the next arrow and its label to retry.
+- Share `taskStatusIcons` between the task pill and task rows. Cancellation
+  uses `Ban`, not the failure `CircleX`. Spin the running icon in the pill,
+  keep rows static and respect reduced motion.
 
 ### Reset Actions
 
@@ -135,6 +270,27 @@ inside the animated element so it can shrink to zero.
 - Resetting presentation or a draft is not clearing saved photo metadata,
   clearing selection, or confirming discarded edits; retain those distinct actions.
 
+### Motion timing
+
+Use these ranges as guidance, not a single duration for every interaction:
+
+- 100–150ms for hover, tooltips and small feedback; 150–200ms for menus,
+  selection and disclosures. Standard disclosure arrows rotate over 200ms.
+  Buttons transition colors, borders, shadows and opacity only. Opt in to
+  movement or resizing where the interaction calls for it.
+- 200–320ms for panel changes. Sheets ease out over 300ms on entry and close
+  over 200ms; the backdrop fades over 150ms. Use the shared `morphTransition`
+  spring for shared layouts rather than imposing a fixed duration.
+- 320–480ms for viewer entry and album slides; 500–1000ms for temporary
+  emphasis such as locating a date. Keep illustration and progress timing
+  independent.
+
+Gate CSS entry and exit animations with `motion-safe` on the animation itself:
+state selectors can override a plain `motion-reduce:animate-none`. With reduced
+motion, show the final panel, overlay, menu, tooltip, suggestion list or
+selection state immediately. Preserve interaction delays such as tooltip
+dwell time, keyboard navigation and focus restoration.
+
 ### Accepted Motion Exceptions
 
 Centered dialogs without a morph anchor use a small upward spring and fade
@@ -146,7 +302,7 @@ Numeric radii on the existing animated surfaces are accepted exceptions:
 
 - [ActionToolbar](../../apps/web/src/components/ui/action-toolbar.tsx) and the
   [Shell bar](../../apps/web/src/components/shell.tsx), and its adjacent
-  [task bar](../../apps/web/src/components/task-bar.tsx) use an
+  [task bar](../../apps/web/src/components/tasks/task-bar.tsx) use an
   inline `borderRadius: 24` on their visible shared-layout surfaces. Retain it for
   the current Motion implementation; it is not a defect to remove merely
   because the wrapper and `.glass` class use `rounded-full`.
@@ -159,9 +315,10 @@ elements. They are implementation exceptions, not new global radius tokens.
 Changes must preserve shared-layout scale correction, the resting shape, and
 open/close transitions without stretching content.
 Keep toolbar-panel dismiss controls anchored to the fixed dialog frame, outside
-the morphing surface and scrolling body. Shell panels grow upward, so their
-dismiss control follows the surface with position-only layout correction,
-outside the scrolling body, without scaling or floating above the expanding panel.
+the morphing surface and scrolling body. As Shell panels expand upward, keep
+the content and dismiss control anchored to the surface's top edge with
+position-only layout correction. Keep the dismiss control outside the
+scrolling body. Neither should stretch or lag behind the panel.
 On dismissal, overlap the toolbar content fade-in with the surface shrinking
 back. Drive content visibility from the dialog's open state, not its eventual
 unmount, and skip the fade delay when reduced motion is requested.
@@ -170,6 +327,21 @@ pre-update layout snapshots so child projections cancel document-scroll changes,
 including scroll clamping when gallery loading temporarily shortens the page.
 Keep toolbar-to-dialog shared-layout transitions enabled; do not compensate
 for document scrolling with manually calculated toolbar transforms.
+
+### Dialog dismissal
+
+- Keep a visible close control in place during submission. Use `dismissDisabled`
+  to disable it and block Escape and outside dismissal until the request settles.
+  Disable footer actions too. Keep failed submissions open for correction or retry.
+  This includes adding photos to an existing album, not just creating one.
+- Use a 32px round ghost target for the dialog's 16px close icon. Keep the
+  icon inset 16px from the top and right and anchored while the body scrolls.
+  Confirmation dialogs with Cancel need not add a redundant close button.
+- In multi-step person edits, Back, Escape, outside dismissal and the close
+  button return one step at a time. Preserve selected faces and the destination
+  search when returning from confirmation. Dismiss the dialog at the first step.
+- Restore focus to the triggering control. When a map package operation removes
+  or disables that control, focus the package section without scrolling.
 
 ### Explicit Dialog Origins
 
@@ -189,9 +361,10 @@ for document scrolling with manually calculated toolbar transforms.
   than applying a fixed sidebar offset; preserve the closing morph and focus.
   Apply this to selection-mode album picking, deletion and removal dialogs too,
   in both the library and album galleries. New album is a `morphResize` step
-  inside the album picker. Focus the title input on entry; on dismissal or
-  successful creation return to the grid and focus New album. Keep New album
-  above the scrolling grid. Show pinned albums first, then newest first, with
+  inside the album picker. Focus the title input on entry. On cancellation
+  focus New album; on success highlight and focus the new tile. Keep New album
+  above the scrolling grid. Show pins by most recent pin first, then other
+  albums by newest creation first, with
   square covers, names and photo counts. Use two or three columns depending
   on panel space, up to a 480px panel. Selecting a tile adds photos directly.
   Resolve the toolbar offset before mounting the morph frame, so the first
@@ -250,7 +423,14 @@ for document scrolling with manually calculated toolbar transforms.
   actual radius and crop.
   Inset the photo selection control as the corner radius grows so the circle
   remains visible and clickable without changing the tile's crop or dimensions.
-  Keep the preview's corners rounded as it scales down during selection.
+  Keep the preview's corners rounded during selection. Inset selected previews
+  by 12px on all sides, capped at 10% of the shorter edge. Scale uniformly
+  and crop only the excess on the short axis. Give the selected image a minimum
+  visible radius of 6px after scaling, without changing the tile background or
+  unselected corners. Keep fit-grid photos uncropped.
+  Animate only selection changes near the viewport. Apply initial album
+  membership and layout-driven crop changes immediately, including during
+  picker opening and resizing. Keep the tile and its controls fixed.
   In selection mode, place a 32px Maximize2 action at the bottom right,
   outside the scaling layer and inset for the same corners. Reveal it on
   hover or keyboard focus and keep it visible on touch devices.
@@ -262,6 +442,10 @@ for document scrolling with manually calculated toolbar transforms.
 
 - Use a back arrow to return to the originating photo collection, preserving
   the existing exit transition, URL behavior, and thumbnail focus restoration.
+- Fade the gallery header controls, scrim and Shell dock out over 120ms on
+  viewer entry. Keep them hidden until the photo has returned to its tile,
+  then fade them in over 150ms without moving the grid. Skip fades with
+  reduced motion.
 - Keep the fullscreen container's dimensions in sync with the viewport without
   CSS transitions, so rapid resizing cannot expose the underlying gallery.
   Animate the image and backdrop opacity independently.
@@ -288,16 +472,20 @@ for document scrolling with manually calculated toolbar transforms.
   or its toolbar dialog is expanded. Initially focus the viewer itself so
   autofocus does not pin the header. Hidden controls remain keyboard reachable
   and reveal on focus.
-- In the viewer, `I` toggles photo details and `D` opens the existing delete
-  confirmation, never deleting immediately. These actions wake the header and
+- In the viewer, `I` toggles photo details, `Shift+D` downloads the displayed
+  original outside selection previews and trash, and `D` opens the “Move to trash”
+  confirmation, matching the gallery action. These actions wake the header and
   restart its idle timer. Ignore shortcuts while editing text, composing input,
-  holding a modifier, repeating a held key, or waiting for the requested photo
+  holding an unassigned modifier, repeating a held key, or waiting for the requested photo
   to become the displayed photo. Nested dialogs retain their own keyboard scope.
   Handle viewer Escape once: dismiss details first, then leave the preview on
   the next press. Holding Escape must not dismiss both layers.
 - Keep fullscreen and zoom independent. Fullscreen includes the viewer's
   nested dialogs. At 1:1, center the largest decoded preview, allow panning
   without scrolling the gallery, and restore fit on photo navigation.
+  Trackpad pinch zoom is relative to fit (1–5×) and anchored at the pointer.
+  Center axes that fit and clamp panning on larger axes. Keep gesture handling
+  inside the preview and leave the details panel and dialogs alone.
 - Place the current/total photo count at the bottom center of the preview,
   following the header's exact visibility, focus/hover exceptions, and fades.
   Keep it inside the resized preview and above the bottom safe area.
@@ -307,8 +495,9 @@ for document scrolling with manually calculated toolbar transforms.
   of header auto-hide, and remove it when waiting ends. Keep navigation chevrons
   unchanged; disable only the direction awaiting a page. Do not blank the
   current photo or block returning and closing.
-- Number keys `1`–`5` set the displayed photo's rating; repeating its current
-  rating clears it. Reuse the details editor's save/cache behavior and pending
+- Number keys `1`–`5` set the displayed photo's rating; `0` clears it.
+  Repeating the current value shows feedback without saving again.
+  Reuse the details editor's save/cache behavior and pending
   protection. Update the rating optimistically, without a loading spinner;
   roll back only that photo's rating on failure and show a retryable error.
 - Only rating shortcuts show a read-only five-star feedback pill in place of
@@ -371,7 +560,12 @@ for document scrolling with manually calculated toolbar transforms.
   not a full-row target. Reveal the indicator on hover or keyboard focus and
   keep it visible in selection mode. Show a minus for partial selection and
   a checkmark for full selection. Show the pill background only on hover.
-  Group selection toggles
+  Inset the resting date by 16px on the first group of each row. Align later
+  dates flush with their own group. Set the initial inset before first paint
+  without animating from the default. Recalculate alignment only for headings
+  in or near the viewport, regardless of the number of loaded groups.
+  Revealed indicators always align with
+  the first photo's selection indicator, including its corner inset. Group selection toggles
   only that group's loaded photos; later pages retain their original membership
   until explicitly edited. Group deselection still requires removal confirmation
   when saving changes to existing members.
@@ -404,28 +598,69 @@ for document scrolling with manually calculated toolbar transforms.
 
 ## Context Side Panels
 
+The [Places map](../product-specs/places.md) has a dedicated results list,
+not a modal details panel: at widths below 1024px its handle can collapse,
+partially reveal or expand the list without leaving the map. Support button
+activation as well as dragging. Map pins are thumbnail hit areas, not
+toolbar buttons. Limit geographic water and land colors to the map canvas.
+Extend the map behind the standard full-width page header at every width.
+Keep its shared scrim visible because only the results scroll. At 1024px
+and above, extend the results scroll area behind the toolbar and dock. Show the area or
+cluster count in the toolbar, keeping overall coverage below the page title.
+Use this count as the wide toggle for the 320px list. Slide the list out
+to the right while the map fills the space. On crossing 1024px, fade the list
+in from its new edge without scaling thumbnails. Keep wide visibility and
+compact list height independent and skip motion for reduced motion.
+When switching to a collapsed wide list, keep it hidden from the first frame
+instead of replaying the manual collapse animation.
+Keep the square map thumbnails independent of gallery preferences: use
+square corners and a 2px gap. Match the gallery's top clearance under the
+toolbar and keep 4px side gutters in the wide layout. Below 1024px, let the
+list reach both sides and the bottom of the viewport. At all widths, let the
+last photo row scroll flush to the bottom. Reserve dock clearance only for
+the collapsed handle and the load-more button. Both layouts share a ghost trigger with a
+middle dot and muted count at the label's font size. Use horizontal chevrons
+in the wide toolbar and vertical ones in the centered compact handle.
+Keep hover and focus feedback around the label while the full row accepts
+taps and drags. Slide the boundary without scaling thumbnails. Rotate the
+trailing chevron down when fully expanded and back up otherwise. Skip both
+transitions when reduced motion is requested.
+Show a keyboard focus ring, not a persistent outline after pointer activation.
+
 - Filters and viewer details share `ResponsiveSidePanel`. At 1024px and above,
   use a non-modal, full-height 320px right sidebar with an animated width.
   The content, title and toolbar make room together without scaling.
   Below 640px, use a full-screen modal Sheet; at 640–1023px, use a 384px drawer.
   Keep a fixed title and internal close control, independent content scrolling,
   safe-area padding, and focus restoration to the toolbar trigger.
-- Viewer details retain their flat metadata list and viewer-local dark material,
-  including when portaled into a mobile Sheet. Keep the image and navigation
+- Keep open gallery filters inactive while viewing a photo. Resizing below
+  1024px must not open their modal Sheet until the viewer exits.
+- Slide restored desktop details in from the right. Reserve the sidebar width
+  from the first frame so the opening photo has a stable destination. Do not
+  replay the entrance when navigating between photos.
+- Viewer details use tabular digits only for numeric metadata and an
+  edge-to-edge location preview. Show modification time and preview dimensions
+  inline with the other fields, without a disclosure.
+  Link capture time, camera and location values directly with a shared hover
+  and focus background. Keep the map preview directly accessible and rating
+  and tag controls editable in place. Preserve the viewer-local dark
+  material when portaled into a mobile Sheet. Keep the image and navigation
   inside the resized preview area. Escape closes details before closing the
   viewer; nested dialogs dismiss independently.
 
 ## Photo Filters
 
-- Library and album galleries share a toolbar filter toggle and context side panel.
+- Library and album galleries and the map share the toolbar filter toggle,
+  its active count, F (toggle), R (reset), and the context side panel.
   Keep the time rail at the photo content's right edge throughout the transition.
   Filtering does not morph or hide the toolbar. Hide the filter toggle in
   selection mode at every viewport width; clear selection to access it again.
-- Order collapsible sections as organization, camera, image, then capture date.
-  Only organization starts expanded; the other three start collapsed.
+- Order collapsible sections as organization, camera, image, capture date, then map.
+  Open all groups with active filters when the panel opens. If there are no
+  filters, open only organization. Allow manual collapse while filtering.
   Animate chevron rotation as in the album date section unless motion is reduced.
-  Date range
-  endpoints share a row; include both [local photo dates](../product-specs/time.md).
+  Date range endpoints share a row when at least 15rem is available and stack
+  below that. Include both [local photo dates](../product-specs/time.md).
   Omit a global time zone label. Keep ISO ranges, but no import/modified dates, metadata-presence,
   file-path or album-membership filters in the UI or API.
 - Separate filter groups only between sections, with 12px of space on either
@@ -433,7 +668,8 @@ for document scrolling with manually calculated toolbar transforms.
   the trigger's 12px horizontal inset and leave 12px below the header.
   Keep group titles at the default 14px medium button typography. Expanded
   option content uses `text-sm` (14px), including labels, control text, values,
-  and feedback; retain existing control hit areas and icon sizes. Use muted
+  and feedback. Editable text and search inputs retain the shared 16px size
+  below `md`; date controls stay compact. Retain existing control hit areas and icon sizes. Use muted
   foreground for field labels except when they indicate a validation error.
 - Preserve sorting and date grouping as a separate toolbar dialog with its
   existing toolbar morph. Use multiple-selection ToggleGroups for orientation,
@@ -675,8 +911,10 @@ Keep controls fixed and move the active marker between clickable dots
 through five slides and a position counter above five. Respect reduced motion
 and remember each group's active album for the current browsing session.
 Keep the add-to-album picker uniform.
-Give pinned albums a separate, horizontally
-scrollable row of landscape covers with titles and photo counts. Label the
+Give pinned albums a separate horizontally scrollable row of landscape
+covers with titles and photo counts, most recently pinned first. Reserve
+20px below the cards inside the scroll area for native overlay scrollbars
+without increasing the gap to the grid. Label the
 region for assistive technology without a visible heading or tinted container.
 Keep them in their original year as well. Show existing pins without an
 entrance animation on load. Expand or collapse the row and its spacing on
@@ -690,6 +928,20 @@ rest of the row inert and the divider full width. Rotate the chevron unless
 motion is reduced and use the shared Collapsible animation for the whole grid.
 Label the last year's count as loaded while more pages may extend that year.
 Keep the ungrouped grid free of year controls.
+
+## Card interactions
+
+- Album, person and city links share a 2px theme focus outline, inset for
+  clipped showcases. Shade the cover by 6% on hover and 12% on press without
+  scaling or moving it. Fade over 150ms unless reduced motion is requested.
+  Keep circular portraits, `rounded-xl` city covers and `rounded-2xl` albums.
+- Keep album and person menus visible on compact screens and touch devices.
+  On wider fine-pointer screens reveal them on card hover or focus within,
+  keep them visible while open, and prevent hidden controls intercepting clicks.
+- Only the expandable task header responds to hover and press. Preserve the
+  progress layer and independent history links. Static summaries and settings
+  groups have no whole-card interaction. Material radios, album pickers and
+  photo tiles retain their selection and preview behavior.
 
 ## Incremental Lists
 
@@ -743,7 +995,8 @@ Keep the ungrouped grid free of year controls.
   `secondary` variant for the current page, and `ghost` for other pages.
   Expose the current link with `aria-current="page"`.
 - At the `sm` breakpoint (640px) and above, place category navigation to the left
-  of the content, with an explicit expand/collapse IconButton. Collapse to an icon rail, retaining
+  of the content, with an explicit expand/collapse IconButton. Default to an
+  icon rail below `lg` and expanded navigation from `lg` up, retaining
   accessible link names and tooltips. Preserve the collapse state while
   navigating between settings pages. Keep the sidebar stationary during page
   scroll; on short screens the navigation scrolls independently beneath its toggle.
@@ -758,7 +1011,7 @@ Keep the ungrouped grid free of year controls.
   the border neutral and use a muted fill and the radio indicator for selection.
 - Keep server-backed task history at `/settings/tasks`, with expandable
   cards for indexing, uploads and capture metadata on the left, and previews
-  and recognition on the right. Always show all five cards with verb-first
+  recognition and semantic indexing on the right. Always show all six cards with verb-first
   titles, independent of the tools disclosure. Scanning includes indexing, basic preview generation,
   and missing-file reconciliation, not deletion of originals.
   Cards show the newest active task when present, otherwise the latest historical
@@ -798,8 +1051,9 @@ Keep the ungrouped grid free of year controls.
   and error information. Keep the task-center category selected on detail routes;
   the detail page's back link returns to the task center. Place its icon
   beside the detail title on desktop and in the settings header on mobile.
-  Reveal the small task ID copy action on hover or keyboard focus; keep it
-  visible on touchscreens.
+  Highlight the task ID and copy action together on hover or keyboard focus,
+  using the same rounded background as photo group headings. Reveal the copy
+  action in both states and keep it visible on touchscreens.
 - Show active task count in a separate material pill to the right of Shell
   navigation. Both share a responsive dock, not a navigation surface. The task
   pill itself morphs upward into a modal; navigation is not its visual origin.
@@ -818,15 +1072,60 @@ Keep the ungrouped grid free of year controls.
   partial and failed results in the panel or on their detail page. The first activity
   snapshot establishes a baseline and does not replay historical results.
   Closing never deletes server history or cancels background work.
-- Order Library links as Content sources, Task center, AI models, Tags,
+- Order Library links as Content sources, Task center, AI models, Map, Tags,
   Dashboard (`/settings/overview`). Keep AI models at `/settings/people`, with
   Face recognition and Semantic understanding tabs instead of stacked cards.
   Open Face recognition by default and retain the model selection across tab changes.
+  Wrap underlined AI tabs to the available width without an enclosing settings frame.
+  Size outline model toggles to their labels. Expand the selected toggle to
+  reveal a green check before its label, respecting reduced motion.
+  Explain disabling, uninstalling and clearing data in their confirmation dialogs.
+  For clearing face data, resetting the semantic index or emptying the entire trash, enable confirmation
+  only after the preview succeeds and the input matches `DELETE` exactly.
+  Allow paste and discard the input when the dialog closes.
+  Use text for model preparation
+  and processed photo counts. Keep scan progress bars in Task center.
+  Use the same illustrated setup, offline file dialog and status layout for
+  semantic search. Show release source and size before an administrator owner
+  downloads. Show installation percentage and cancel while downloading.
+  Use one search field, with removable place, date, person and rating filters
+  above the grid. When semantic search is enabled, show the default action
+  first and offer keyword-only and visual-only shortcuts in suggestions, not
+  a mode toggle. Show keyword matches above a separate visual group.
+  Keep visual results in relevance order without date grouping, timeline
+  rail or date sort controls. When weaker results are available, offer an
+  explicit expansion beside the count even if no strong result matched.
+  Label the expanded results and provide a return to strong matches.
+  Map (`/settings/map`) starts with a description. For administrator owners,
+  use the same top-level tabs as AI models: Map source (personal selection
+  and server basemaps) and Administrative boundaries. Do not repeat the
+  boundary title inside its panel. Wrap long attributions in the text column
+  while keeping package actions aligned to the right of the name.
+  Other members see just the personal selector. Reuse the face model selector's
+  wrapping outline toggles and selected checkmark. Preserve the source selection
+  and online provider draft across tab changes.
+  Describe the affected views in the page introduction. Explain the selected
+  source's capabilities and limits beside the selector. Show the effective
+  basemap separately, including fallback and pending online consent. Avoid
+  repeating the offline package heading and instructions below the selector.
+  Require explicit confirmation of the displayed host before activating an
+  online provider. Show basemap management only for Offline map or a direct
+  Dashboard management link, which must not change the selected source.
+  Show installed packages inline and use a searchable combobox for downloads.
+  Each tab links to Dashboard storage usage and accepts only its own file format.
+  Keep transfer progress visible across tabs and source changes.
+  Use the AI offline setup dialog pattern for file selection,
+  attribution and explicit upload. Show
+  source, version, size and checksum before confirming a download. Picking
+  a file is not consent to upload it.
   Display total photo and album
   counts in text-only shadcn Cards, using `total` from the photo and album
   paginated list responses (`take=1`), not list lengths or a dedicated overview
   endpoint. Keep loading and errors distinct from a genuine zero count.
-  Show storage estimates in a separate card for administrator owners.
+  Only administrator owners see the indexed disk file count on the Photos
+  card and the Storage usage card. Separate library originals and duplicate
+  estimates from server-wide model and map storage in that card. Refresh
+  both sections together and link back to the respective management pages.
   Open duplicate selection and disk confirmation on `/settings/overview/duplicates`,
   keeping Dashboard active and returning there from the detail page.
 
@@ -847,18 +1146,23 @@ Keep the ungrouped grid free of year controls.
   without a drop shadow. Keep focus and task status rings.
 - Respect the user's glass/solid preference, including preview cards that show
   each material independently.
-- Use one backdrop scrim for sticky gallery and album list headers regardless
-  of material. Keep it strongest behind the title and back action, taper to a
+- Use one backdrop scrim on every sticky page header, including Explore and
+  Settings, regardless of material. Do not layer another scrim on section
+  headings or the settings sidebar. Keep it strongest behind the title and back action, taper to a
   faint tint on the right and fade out below the header. Ramp its strength over
   the first 36px of scroll; with reduced motion, show it immediately after
   scrolling. Leave it clear at the top and on short pages. Fade the scrim and
-  controls in sync, not their parent, so blur can sample photos throughout.
+  controls in sync, not their parent, so blur can sample the content throughout.
 - For changes to these surfaces, check both glass and solid materials, including
   the viewer's local dark theme and nested overlays. Exercise toolbar-to-panel
   transitions when changing their geometry.
 - Photo details pair each file name with its muted, source-relative directory.
-  Show a single file as labeled fields. For multiple copies, preserve duplicate
+  Show a single file as labeled fields with a single-line truncated filename.
+  For multiple copies, preserve duplicate
   names and show the first three pairs with a disclosure for additional files.
+  Use a single source › folders › filename row for each copy, including in
+  confirmations, history and retries. Truncate long labels before the copy
+  button and center checkboxes on the first line, not on expanded details.
   Prefix folders with the [source name](../product-specs/content-sources.md#storage-locations-and-names).
   Hover or keyboard focus shows the full path in a tooltip without reflow;
   activating the location toggles an inline path. Only the location row

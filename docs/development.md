@@ -1,0 +1,77 @@
+# Development and CI
+
+Start with [developer setup](../README.md#developer-setup) or [开发者上手](../README.cn.md#development). For self-hosting without a checkout, use [Docker Compose](../README.md#docker-compose).
+
+## Workspace map
+
+| Nx project | Responsibility |
+| --- | --- |
+| [web](../apps/web/README.md) | Next.js photo library, upload and scan progress, bilingual settings, themes and same-origin proxy. Read the [UI guidelines](../apps/web/AGENTS.md) before editing UI. |
+| [api](../apps/api/README.md) | Fastify routes, authentication, albums and content sources |
+| [worker](../apps/worker/README.md) | BullMQ jobs, image processing and offline recognition |
+| [dto](../libs/dto/README.md) | Shared Zod request and response contracts |
+| [db](../libs/db/README.md) | MySQL schema, Prisma Client and data access |
+| [queue](../libs/queue/README.md) | Job validation, Redis connections and shared storage rules |
+
+Nx names are unscoped; npm packages retain `@day-r/`. `api-e2e` and `web-e2e` use `projectType: "application"` and the `-e2e` suffix so Nx Graph groups them under E2E Tests. Targets can be inferred by plugins as well as explicitly configured.
+
+```sh
+pnpm nx graph
+pnpm nx show project api
+pnpm nx test dto
+pnpm nx run-many -t lint typecheck
+pnpm nx run-many -t build -p api worker web
+pnpm nx start web   # after a production build
+```
+
+Nx's Oxlint module-boundary rule checks JavaScript and TypeScript imports. Web and server projects can import their own platform or `platform:shared`; shared libraries can import only shared libraries. These rules do not change E2E task dependencies.
+
+Oxfmt groups `@day-r/` and `@/` imports as internal. It sorts Tailwind classes in `class`, `className`, `@apply`, `cn`, `clsx`, `cva` and `twMerge` using the [Tailwind v4 stylesheet](../apps/web/src/app/global.css). VS Code supports format-on-save.
+
+Web lint uses [oxlint-tailwindcss](https://oxlint-tailwindcss.pages.dev/) with the same stylesheet to check canonical classes, CSS variable shorthand, scale tokens and deprecated utilities. Oxfmt remains responsible for sorting. Review scale suggestions before applying them: replacing pixels with a theme token can change sizing at other root font sizes. Tailwind CSS IntelliSense may suggest additional rewrites, especially for arbitrary selectors.
+
+```sh
+pnpm exec oxfmt path/to/file.ts
+pnpm exec oxfmt --check 'apps/web/src/**/*.{tsx,css}'
+pnpm nx run web:lint
+pnpm exec oxlint --fix apps/web/src/path/to/component.tsx
+```
+
+## Tests and continuous integration
+
+The [PR quality gate](architecture/quality-gate.md) compares production bundles, page loads and dependencies against `main` and checks critical side effects. See the guide for budgets, approvals and branch protection.
+
+[Daily CI](../.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatch. New runs supersede older runs on the same ref. The baseline is the PR base or last successful `main` push, so cancellations and failures don't lose coverage. With a baseline, docs-only changes skip installation and testing. Without one, or when workspace-wide files change, CI selects all projects.
+
+For `apps/` and `libs/` changes, `pnpm nx show projects --affected` selects projects and dependents. Only `api-e2e` starts MySQL and Redis; only `web-e2e` starts Chromium. Shared DTO changes typically affect both. The checks job summarizes the selection.
+
+[Full regression](../.github/workflows/regression.yml) runs without change filtering on `v*` tags, Sundays at 03:00 Asia/Shanghai (Saturday 19:00 UTC), or via **Actions → Full regression → Run workflow**. Neither CI path requires Nx Cloud.
+
+- CI verifies Node 26's native Temporal and ONNX Runtime's bundled CPU bindings, not the optional GPU installer. Install with `pnpm install --frozen-lockfile`, then validate and generate Prisma Client before checking and building.
+- [MySQL integration tests](../libs/db/README.md) load the snapshot into four isolated databases and check Prisma drift. These databases and Redis cover photo attributes, API and worker recognition state, and [ingestion E2E](../apps/api-e2e/README.md#ingestion-e2e). The latter starts its own API and worker and checks HTTP health. Never use a production library, database or queue for tests. No external model weights are required.
+- Separate Chromium, Firefox and WebKit jobs exercise the production Web app. Failed browser jobs retain Playwright diagnostics for seven days.
+
+## Build a local image
+
+Use BuildKit with the Dockerfile 1.19+ frontend (`COPY --exclude`). From the checkout root, build once and use a separate deployment directory. This avoids confusing the development `.env` with the Compose configuration.
+
+```sh
+docker build -t dayr:local .
+mkdir ../dayr-local
+cp compose.yaml ../dayr-local/
+cd ../dayr-local
+```
+
+Follow [the Compose configuration steps](../README.md#1-choose-your-photos-and-generate-passwords). Before starting, set `DAYR_IMAGE=dayr:local` in `.env`. Skip `docker compose pull` and run `docker compose up -d --wait`. MySQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
+
+For a trusted npm mirror, add `--build-arg npm_config_registry=https://registry.example.org/` to `docker build`, substituting a credential-free URL. Never pass tokens in build arguments.
+
+See the [image size benchmark](architecture/benchmarks/2026-12-18-docker-image.md) for before/after measurements, runtime dependency selection and checks to run after upgrading pnpm, Next.js, Prisma, Sharp or ONNX Runtime.
+
+## Publish a version
+
+Pushing a stable `vMAJOR.MINOR.PATCH` tag to `CodecWang/day-r` runs full regression first. On success, the publish job builds a Linux `amd64`/`arm64` manifest and pushes `ghcr.io/codecwang/day-r:<tag>` with the workflow token. Prisma generation and Nx builds run on the builder's native architecture; production dependencies are installed separately for each target architecture. Scheduled runs, manual runs and prerelease tags do not publish. Nothing deploys to a running server.
+
+The publish job creates a GitHub Release with generated notes and the tagged `compose.yaml` as an asset. Only the highest published stable version updates both `ghcr.io/codecwang/day-r:latest` and the [latest Compose download](https://github.com/CodecWang/day-r/releases/latest/download/compose.yaml). The image alias reuses the multi-platform digest without rebuilding. Publishing is serialized so older runs cannot race a newer release. A rerun can finish an interrupted release without replacing a successfully uploaded asset.
+
+Actions needs package and repository contents write access. Ensure the GHCR package is public and verify an anonymous pull. Use a new tag for each release. The app image includes the SQL snapshot, so users need only the matching Compose file and their own `.env`, not the repository.

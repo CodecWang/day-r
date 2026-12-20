@@ -50,4 +50,4 @@ After installing compatible binaries, restart the worker and rescan failed files
   transcode. Prefer inline MP4 with H.264 and optional AAC for playback. Keep
   audio muted initially and return to the still after motion playback.
 - Standalone video, seeking, HDR fidelity and hardware acceleration are separate
-  work. See [ADR 0005](../architecture/decisions/0005-media-decoders.md).
+  work. See [ADR 0006](../architecture/decisions/0006-media-decoders.md).

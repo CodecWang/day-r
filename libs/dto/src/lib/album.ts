@@ -10,7 +10,7 @@ export const albumListQuerySchema = paginationSchema
   .extend({
     groupBy: z.enum(['none', 'year']).default('none'),
     sort: z.literal('pinned').optional(),
-    scope: z.literal('featured').optional(),
+    scope: z.enum(['featured', 'pinned']).optional(),
   })
   .strict();
 const albumDate = z.iso

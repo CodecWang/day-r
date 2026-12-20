@@ -15,6 +15,7 @@ export function photoFilterWhere(
   filters: PhotoConditions,
   albumId?: string,
   files?: Prisma.PhotoFileWhereInput,
+  locationIds?: string[],
 ): Prisma.PhotoWhereInput | undefined {
   const and: Prisma.PhotoWhereInput[] = [];
   const visible = { hidden: false, Index: { enabled: true } };
@@ -22,6 +23,7 @@ export function photoFilterWhere(
     and.push({
       OR: [
         { PhotoFile: { some: { ...files, fileName: { contains: literalLike(filters.q) } } } },
+        ...(locationIds?.length ? [{ photoId: { in: locationIds } }] : []),
         {
           Face: {
             some: {

@@ -56,6 +56,15 @@ export function createPeopleService(db: PrismaClient) {
     };
   }
 
+  async function clearPreview() {
+    const indexId = libraryId();
+    const [faces, people] = await db.$transaction([
+      db.face.count({ where: { Person: { indexId } } }),
+      db.person.count({ where: { indexId, mergedInto: null } }),
+    ]);
+    return { faces, people };
+  }
+
   async function configure(action: FaceAction) {
     const id = libraryId();
     await db.$transaction(
@@ -307,5 +316,18 @@ export function createPeopleService(db: PrismaClient) {
       return { personId };
     });
   }
-  return { settings, configure, list, faces, forPhoto, change };
+  async function searchNames() {
+    return db.person.findMany({
+      where: {
+        indexId: libraryId(),
+        Index: { enabled: true },
+        name: { not: null },
+        mergedInto: null,
+        hidden: false,
+        Face: { some: { Photo: await visiblePhotos(db) } },
+      },
+      select: { personId: true, name: true },
+    });
+  }
+  return { settings, clearPreview, configure, list, faces, forPhoto, change, searchNames };
 }

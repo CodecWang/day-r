@@ -10,6 +10,7 @@ import {
   trashListSchema,
   deletionPreviewSchema,
   deletionHistorySchema,
+  deletionProgressSchema,
   deletionResultSchema,
   emptyTrashPreviewSchema,
   type EmptyTrashRequest,
@@ -19,7 +20,11 @@ import {
   type DeletionPreview,
   type DeletionRequest,
   facesPageSchema,
+  faceClearPreviewSchema,
   faceSettingsSchema,
+  semanticStatusSchema,
+  semanticQuerySchema,
+  type SemanticAction,
   peoplePageSchema,
   personSchema,
   type FaceAction,
@@ -28,6 +33,8 @@ import {
   photoDetailDtoSchema,
   photoFilterOptionsDtoSchema,
   photoListDtoSchema,
+  mapPointsDtoSchema,
+  type MapQuery,
   photoSuggestionsDtoSchema,
   photoTimelineDtoSchema,
   contentSourcesSchema,
@@ -57,6 +64,8 @@ import {
   type TagListQuery,
   type PhotoAttributesBody,
   type PhotoAttributesBatchBody,
+  type PrepareDownloadInput,
+  preparedDownloadSchema,
 } from '@day-r/dto';
 
 export class ApiError extends Error {
@@ -71,6 +80,15 @@ export class ApiError extends Error {
 }
 
 export class NetworkError extends Error {}
+
+export class DeletionTaskError extends Error {
+  constructor(
+    public failed: number | null,
+    options?: ErrorOptions,
+  ) {
+    super(failed === null ? 'File deletion status unknown' : 'File deletion failed', options);
+  }
+}
 
 export const sessionExpiredEvent = 'dayr:session-expired';
 
@@ -138,11 +156,7 @@ const sessionSchema = {
   },
 };
 
-export async function request<T>(
-  path: string,
-  schema: { parse: (value: unknown) => T },
-  init?: RequestInit,
-): Promise<T> {
+async function fetchResponse(path: string, init?: RequestInit) {
   const response = await fetch(`/api/v1${path}`, {
     ...init,
     headers: {
@@ -181,6 +195,15 @@ export async function request<T>(
     throw new ApiError(response.status, message || `HTTP ${response.status}`, code);
   }
 
+  return response;
+}
+
+export async function request<T>(
+  path: string,
+  schema: { parse: (value: unknown) => T },
+  init?: RequestInit,
+): Promise<T> {
+  const response = await fetchResponse(path, init);
   return schema.parse(response.status === 204 ? undefined : await response.json());
 }
 
@@ -189,7 +212,27 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-const queryString = (query: object) =>
+async function deleteAndWait(path: string, body: unknown) {
+  const { taskId } = await request(path, deletionResultSchema, json('POST', body));
+  if (!taskId) return;
+  // The worker runs asynchronously. Never repeat a submitted operation if polling fails.
+  const signal = AbortSignal.timeout(90_000);
+  for (;;) {
+    const status = await request(`/deletions/${taskId}`, deletionProgressSchema, {
+      signal,
+      cache: 'no-store',
+    }).catch((cause: unknown) => {
+      throw new DeletionTaskError(null, { cause });
+    });
+    if (!status.pending) {
+      if (status.failed) throw new DeletionTaskError(status.failed);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+}
+
+export const queryString = (query: object) =>
   new URLSearchParams(
     Object.entries(query)
       .filter(([, value]) => value !== undefined)
@@ -213,6 +256,17 @@ export const thumbnailUrl = (
   )}`;
 
 export const api = {
+  mapPoints: (query: MapQuery, signal?: AbortSignal) => {
+    const params = queryString(query);
+    return request(`/map/points${params.size ? `?${params}` : ''}`, mapPointsDtoSchema, { signal });
+  },
+  checkOriginal: async (photoId: string) => {
+    const path = `/photos/${encodeURIComponent(photoId)}/download`;
+    await fetchResponse(path, { method: 'HEAD', cache: 'no-store' });
+    return `/api/v1${path}`;
+  },
+  prepareDownload: (input: PrepareDownloadInput) =>
+    request('/downloads', preparedDownloadSchema, json('POST', input)),
   session: (signal?: AbortSignal) =>
     request('/auth/session', sessionSchema, { signal, cache: 'no-store' }),
   signIn: (credentials: { username: string; password: string; code?: string }) =>
@@ -228,6 +282,13 @@ export const api = {
     request('/auth/change-password', { parse: () => undefined }, json('POST', body)),
   faceSettings: (signal?: AbortSignal) =>
     request('/people/settings', faceSettingsSchema, { signal }),
+  faceClearPreview: (signal: AbortSignal) =>
+    request('/people/settings/clear-preview', faceClearPreviewSchema, { signal }),
+  semanticStatus: (signal?: AbortSignal) => request('/semantic', semanticStatusSchema, { signal }),
+  parseSemanticQuery: (q: string, signal: AbortSignal) =>
+    request(`/semantic/parse?${queryString({ q })}`, semanticQuerySchema, { signal }),
+  changeSemantic: (action: SemanticAction) =>
+    request('/semantic', semanticStatusSchema, json('PATCH', { action })),
   changeFaceSettings: (body: FaceAction) =>
     request('/people/settings', faceSettingsSchema, json('POST', body)),
   people: (query: PeopleQuery, signal?: AbortSignal) =>
@@ -265,7 +326,15 @@ export const api = {
       photoFilterOptionsDtoSchema,
       { signal },
     ),
-  photos: (query: PhotoListQuery, albumId?: string, signal?: AbortSignal) =>
+  photos: (
+    query:
+      | PhotoListQuery
+      | (Omit<PhotoListQuery, 'orderBy' | 'order' | 'timeline'> & {
+          mode: 'semantic' | 'hybrid';
+        }),
+    albumId?: string,
+    signal?: AbortSignal,
+  ) =>
     request(
       `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos?${queryString(query)}`,
       photoListDtoSchema,
@@ -286,13 +355,20 @@ export const api = {
   deletePhotos: (photoIds: string[]) =>
     request('/photos', batchResultSchema, json('DELETE', { photoIds })),
   trash: (signal: AbortSignal) => request('/trash/photos', trashListSchema, { signal }),
-  emptyTrashPreview: (deleteFiles: boolean, signal: AbortSignal) =>
-    request('/trash/photos/empty-preview', emptyTrashPreviewSchema, {
-      ...json('POST', { deleteFiles }),
-      signal,
-    }),
-  emptyTrash: (body: EmptyTrashRequest) =>
-    request('/trash/photos/empty', deletionResultSchema, json('POST', body)),
+  purgePreview: (photoIds: string[] | undefined, signal: AbortSignal) =>
+    request(
+      photoIds ? '/trash/photos/purge-preview' : '/trash/photos/empty-preview',
+      emptyTrashPreviewSchema,
+      {
+        ...json('POST', photoIds ? { photoIds } : {}),
+        signal,
+      },
+    ),
+  purge: (photoIds: string[] | undefined, { snapshot }: EmptyTrashRequest) =>
+    deleteAndWait(
+      photoIds ? '/trash/photos/purge' : '/trash/photos/empty',
+      photoIds ? { photoIds, snapshot } : { snapshot },
+    ),
   trashCount: (signal: AbortSignal) =>
     request('/trash/photos/count', batchResultSchema, { signal }),
   restore: (photoIds: string[]) =>
@@ -306,21 +382,17 @@ export const api = {
     request('/storage/summary', storageSummarySchema, { signal }),
   duplicates: (query: DuplicatesQuery, signal: AbortSignal) =>
     request(`/storage/duplicates?${queryString(query)}`, duplicatesPageSchema, { signal }),
-  deletePermanently: (photoIds: string[], copies: boolean, files: DeletionPreview['files']) => {
+  deleteCopies: (photoIds: string[], files: DeletionPreview['files']) => {
     const sources = new Map(files.map((file) => [file.sourceId, file.revision]));
-    return request(
-      copies ? '/photos/delete-copies' : '/trash/photos/purge',
-      deletionResultSchema,
-      json('POST', {
-        photoIds,
-        deleteFileIds: files.map((file) => file.id),
-        sourceVersions: Array.from(sources, ([id, revision]) => ({ id, revision })),
-      } satisfies DeletionRequest),
-    );
+    return deleteAndWait('/photos/delete-copies', {
+      photoIds,
+      deleteFileIds: files.map((file) => file.id),
+      sourceVersions: Array.from(sources, ([id, revision]) => ({ id, revision })),
+    } satisfies DeletionRequest);
   },
   deletions: (signal: AbortSignal) => request('/deletions', deletionHistorySchema, { signal }),
   retryDeletion: (taskId: string, fileId: number) =>
-    request('/deletions/retry', batchResultSchema, json('POST', { taskId, fileIds: [fileId] })),
+    deleteAndWait('/deletions/retry', { taskId, fileIds: [fileId] }),
   albums: (query: AlbumListQuery, signal?: AbortSignal) =>
     request(
       `/albums?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`,

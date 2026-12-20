@@ -10,6 +10,7 @@ import { chromium, expect } from '@playwright/test';
 
 import { mockApi } from '../../apps/web-e2e/src/support/mock-api.ts';
 import budgets from './budgets.json' with { type: 'json' };
+import { deferredIndexes, dynamicFiles } from './chunks.mjs';
 import { contracts } from './contracts.mjs';
 
 const [root, output, mode] = process.argv.slice(2);
@@ -23,8 +24,16 @@ for (const file of readdirSync(dir, { recursive: true })) {
   const data = readFileSync(join(dir, file));
   assets.set(`/_next/static/${file}`, gzipSync(data, { level: 9 }).length);
 }
-const sizes = (ext) => [...assets].filter(([name]) => name.endsWith(ext)).map(([, size]) => size);
-const snapshot = { sha, js: sizes('.js'), css: sizes('.css'), pages: {}, contracts: {} };
+const jsUrls = [...assets.keys()].filter((name) => name.endsWith('.js'));
+const cssUrls = [...assets.keys()].filter((name) => name.endsWith('.css'));
+const requested = new Set();
+const snapshot = {
+  sha,
+  js: jsUrls.map((url) => assets.get(url)),
+  css: cssUrls.map((url) => assets.get(url)),
+  pages: {},
+  contracts: {},
+};
 const port = mode === 'base' ? '3211' : '3212';
 const origin = `http://127.0.0.1:${port}`;
 
@@ -58,6 +67,8 @@ async function visit(browser, path, contract) {
     page.on('pageerror', (error) => failures.push(error.message));
     page.on('request', (request) => {
       const url = new URL(request.url());
+      if (!contract && url.origin === origin && assets.has(url.pathname))
+        requested.add(url.pathname);
       if (
         url.pathname.startsWith('/api/') &&
         !['GET', 'HEAD', 'OPTIONS'].includes(request.method())
@@ -85,6 +96,7 @@ async function visit(browser, path, contract) {
           .filter((name) => name.startsWith('/_next/static/') && /\.(js|css)$/.test(name)),
       );
       const unique = [...new Set(urls)];
+      for (const url of unique) requested.add(url);
       for (const ext of ['.js', '.css'])
         assert(
           unique.some((name) => name.endsWith(ext)),
@@ -114,6 +126,11 @@ try {
   const browser = await chromium.launch();
   try {
     for (const path of Object.keys(budgets.pagesKiB)) await visit(browser, path);
+    snapshot.deferredJs = deferredIndexes(
+      jsUrls,
+      dynamicFiles(join(cwd, '.next/server/app')),
+      requested,
+    );
     if (mode === 'merge') {
       for (const [name, contract] of Object.entries(contracts)) {
         try {

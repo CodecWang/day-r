@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
-import { loadAllPhotoPages, sampleSurfaceMorph } from './support/helpers';
+import {
+  installMotionClock,
+  loadAllPhotoPages,
+  sampleSurfaceMorph,
+  tabKey,
+} from './support/helpers';
 import { albumDefaults, date, mockApi, photo } from './support/mock-api';
 
 test('first pin and last unpin move the year smoothly without resizing the cover', async ({
@@ -13,6 +18,7 @@ test('first pin and last unpin move the year smoothly without resizing the cover
   const pinned = page.getByRole('region', { name: '已置顶' });
   const top = (await year.boundingBox())!.y;
   async function toggle(label: string) {
+    await page.getByRole('heading', { name: 'Weekend' }).hover();
     await page.getByRole('button', { name: '更多操作', exact: true }).click();
     const frames = year.evaluate(async (heading) => {
       const samples = [];
@@ -64,8 +70,18 @@ test('pinned album shortcuts remain visible when individual album years collapse
     createdAt: index === 2 ? '2025-05-01T00:00:00.000Z' : date,
     photosCount: index === 0 ? 12 : 0,
   }));
-  await page.route('**/api/v1/albums?**', (route) =>
-    route.fulfill({
+  await page.route('**/api/v1/albums?**', (route) => {
+    if (new URL(route.request().url()).searchParams.get('scope') === 'pinned') {
+      return route.fulfill({
+        json: {
+          total: 2,
+          skip: 0,
+          take: 100,
+          groups: [{ title: '', albums: [albums[1], albums[0]] }],
+        },
+      });
+    }
+    return route.fulfill({
       json: {
         total: 3,
         skip: 0,
@@ -75,10 +91,11 @@ test('pinned album shortcuts remain visible when individual album years collapse
           { title: '2025', albums: albums.slice(2) },
         ],
       },
-    }),
-  );
+    });
+  });
   await page.goto('/albums');
   const pinned = page.getByRole('region', { name: '已置顶' });
+  await expect(pinned.getByRole('link').first()).toHaveAccessibleName(/旅行/);
   await expect(pinned.getByRole('heading')).toHaveCount(0);
   await expect(pinned.getByText('Weekend')).toBeVisible();
   await expect(pinned.getByText('12 张照片')).toBeVisible();
@@ -114,7 +131,18 @@ test('pinned album shortcuts remain visible when individual album years collapse
   await year.click();
   await expect(content).toBeHidden();
   await expect(content).toHaveCSS('animation-name', 'none');
-  await pinned.getByRole('link').last().scrollIntoViewIfNeeded();
+  const lastPin = pinned.getByRole('link').last();
+  await lastPin.scrollIntoViewIfNeeded();
+  await expect(lastPin).toBeInViewport({ ratio: 1 });
+  const clearance = await lastPin.evaluate((link) => {
+    const scroller = link.closest('.overflow-x-auto')!;
+    return (
+      scroller.getBoundingClientRect().top +
+      scroller.clientHeight -
+      link.getBoundingClientRect().bottom
+    );
+  });
+  expect(clearance).toBeCloseTo(20, 0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
@@ -135,7 +163,7 @@ test('album lead covers alternate across full years without shifting on collapse
       cover: null,
     })),
   }));
-  await page.route('**/api/v1/albums?**', (route) =>
+  await page.route('**/api/v1/albums?**groupBy=year**', (route) =>
     route.fulfill({
       json: { groups, total: 10, skip: 0, take: 10 },
     }),
@@ -180,7 +208,7 @@ test('one manual showcase switches albums without moving any normal cards', asyn
     startDate: '2020-02-01',
     endDate: '2020-02-09',
   }));
-  await page.route('**/api/v1/albums?**', (route) =>
+  await page.route('**/api/v1/albums?**groupBy=year**', (route) =>
     route.fulfill({
       json: {
         total: 6,
@@ -233,6 +261,7 @@ test('one manual showcase switches albums without moving any normal cards', asyn
   await expect(page).toHaveURL(/\/albums\/album001$/);
   await page.goBack();
   await expect(current).toHaveAttribute('href', '/albums/album001');
+  await expect(current).toBeFocused();
 });
 
 touchTest(
@@ -260,6 +289,7 @@ touchTest(
     }));
     await page.route('**/api/v1/albums?**', (route) => {
       const params = new URL(route.request().url()).searchParams;
+      if (params.get('scope') === 'pinned') return route.fallback();
       const items =
         params.get('scope') === 'featured' ? albums.filter((item) => item.featured) : albums;
       const skip = Number(params.get('skip'));
@@ -298,6 +328,41 @@ touchTest(
   },
 );
 
+test('album editor keeps keyboard focus rings inside the scrolling panel', async ({
+  page,
+  browserName,
+}) => {
+  await mockApi(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/albums');
+  await page.getByRole('button', { name: '新建相册', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const title = dialog.getByLabel('相册名称');
+  await title.fill('Weekend trip');
+  const tab = tabKey(browserName);
+  for (const control of [
+    title,
+    dialog.getByRole('button', { name: /^日期范围/ }),
+    dialog.getByRole('button', { name: '取消', exact: true }),
+    dialog.getByRole('button', { name: '保存', exact: true }),
+  ]) {
+    if (control !== title) await page.keyboard.press(tab);
+    await expect(control).toBeFocused();
+    const clearance = await control.evaluate((element) => {
+      const body = element.closest('[data-slot="toolbar-panel-body"]')!;
+      const bounds = body.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      return Math.min(
+        box.left - bounds.left,
+        bounds.right - box.right,
+        box.top - bounds.top,
+        bounds.bottom - box.bottom,
+      );
+    });
+    expect(clearance).toBeGreaterThanOrEqual(3);
+  }
+});
+
 test('album editor preserves duplicate drafts, validates ranges and fills capture dates on request', async ({
   page,
 }) => {
@@ -314,6 +379,7 @@ test('album editor preserves duplicate drafts, validates ranges and fills captur
   const checkDates = async () => {
     await dates.click();
     await expect(start).toBeVisible();
+    await expect(dates.locator('svg')).toHaveCSS('transition-duration', '0.2s');
     await expect(dialog.locator('[data-slot="collapsible-content"]')).toHaveCSS(
       'animation-duration',
       '0.2s',
@@ -342,8 +408,15 @@ test('album editor preserves duplicate drafts, validates ranges and fills captur
   await expect(end).toBeHidden();
   await dialog.getByLabel('相册名称').fill(' Weekend ');
   await checkDates();
-  await start.fill('2020-05-04');
   await end.fill('2020-05-01');
+  await expect(start).toHaveAccessibleDescription(/请填写开始日期/);
+  await expect(end).toHaveAttribute('aria-invalid', 'false');
+  await start.fill('0999-01-01');
+  await expect(start).toHaveAccessibleDescription(/1000 年至 9999 年/);
+  await expect(save).toBeDisabled();
+  await start.fill('2020-05-04');
+  await expect(start).toHaveAttribute('aria-invalid', 'false');
+  await expect(end).toHaveAccessibleDescription(/结束日期不能早于开始日期/);
   await expect(save).toBeDisabled();
   await dates.click();
   await expect(dialog.getByRole('alert')).toContainText('结束日期不能早于开始日期');
@@ -351,9 +424,13 @@ test('album editor preserves duplicate drafts, validates ranges and fills captur
   await end.fill('2020-05-06');
   await save.click();
   await expect(dialog.getByRole('alert')).toContainText('已存在');
+  await expect(dialog.getByLabel('相册名称')).toBeFocused();
+  await dialog.getByLabel('相册名称').fill('Weekend');
+  await expect(save).toBeDisabled();
   await expect(start).toHaveValue('2020-05-04');
   await dialog.getByRole('button', { name: '取消' }).click();
   const more = page.getByRole('button', { name: '更多操作' });
+  await page.getByRole('link', { name: /Weekend/ }).hover();
   await more.click();
   await page.getByRole('menuitem', { name: '设为精选' }).click();
   await expect(page.getByRole('menu')).toHaveCount(0);
@@ -430,7 +507,7 @@ test('paginates albums using the response total and merges boundary groups', asy
     const url = new URL(route.request().url());
     const skip = Number(url.searchParams.get('skip'));
     const take = Number(url.searchParams.get('take'));
-    if (url.searchParams.get('scope') === 'featured')
+    if (url.searchParams.has('scope'))
       return route.fulfill({ json: { total: 0, skip, take, groups: [] } });
     if (!albums.length) albums = createAlbums(take + 1);
     return route.fulfill({
@@ -509,12 +586,12 @@ test('paginates albums using the response total and merges boundary groups', asy
     await expect(picker.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
     await expect
       .poll(() =>
-        choices.evaluateAll(
-          (items) =>
-            items.filter(
-              (item) => item.getBoundingClientRect().top === items[0].getBoundingClientRect().top,
-            ).length,
-        ),
+        picker.evaluate((dialog) => {
+          const items = Array.from(dialog.querySelectorAll('button[title^="Album "]'));
+          return items.filter(
+            (item) => item.getBoundingClientRect().top === items[0].getBoundingClientRect().top,
+          ).length;
+        }),
       )
       .toBe(columns);
     await expect(create).toBeInViewport();
@@ -611,7 +688,9 @@ test('keeps album selection actions reachable at 320px and disables cover while 
   expect(
     (await page.getByRole('link', { name: '返回', exact: true }).boundingBox())!.x,
   ).toBeGreaterThanOrEqual(0);
-  for (const label of ['移出相册', '移入回收站']) {
+  await expect(toolbar.getByRole('button', { name: '移出相册' })).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: '加入相册' })).toHaveCount(0);
+  for (const label of ['加入相册', '移入回收站']) {
     await more.focus();
     await page.keyboard.press('Enter');
     await page.getByRole('menuitem', { name: label, exact: true }).click();
@@ -644,11 +723,21 @@ test('keeps album selection actions reachable at 320px and disables cover while 
   } finally {
     releaseCover?.();
   }
+  const saved = page.locator('[data-sonner-toast]').filter({ hasText: '已设为相册封面' });
+  await expect(saved).toBeVisible();
+  const dock = (await page.locator('[data-slot="shell-dock"]').boundingBox())!;
+  await expect
+    .poll(async () => {
+      const toast = (await saved.boundingBox())!;
+      return toast.y > 320 && toast.y + toast.height < dock.y;
+    })
+    .toBe(true);
+  await saved.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(saved).toHaveCount(0);
   await expect(toolbar.getByText(/^已选择/)).toHaveCount(0);
   await expect(toolbar.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
-  await more.click();
-  await page.getByRole('menuitem', { name: '移出相册', exact: true }).click();
+  await toolbar.getByRole('button', { name: '移出相册', exact: true }).click();
   const removed = page.waitForRequest(
     (request) => request.method() === 'DELETE' && request.url().endsWith('/albums/album001/photos'),
   );
@@ -666,7 +755,10 @@ test('creates an album and manages membership and covers', async ({ page }) => {
   await page.getByRole('button', { name: '新建相册', exact: true }).click();
   await page.getByLabel('相册名称', { exact: true }).fill('Trip');
   await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page).toHaveURL(/\/albums\/album002$/);
   await expect(page.getByRole('heading', { name: 'Trip', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/albums$/);
   await page.getByRole('link', { name: /Weekend/ }).click();
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
   await page.getByRole('button', { name: '设为封面', exact: true }).click();
@@ -699,12 +791,48 @@ test('creates an album and manages membership and covers', async ({ page }) => {
   await page.getByRole('button', { name: '更多操作', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: '取消置顶', exact: true })).toBeVisible();
   await page.getByRole('menuitem', { name: '删除', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '删除相册', exact: true }).click();
   await expect(page).toHaveURL(/\/albums$/);
   await expect(page.getByRole('heading', { name: 'Journey', exact: true })).toHaveCount(0);
 });
 
-test('creates an album in the same picker and returns to the refreshed list', async ({ page }) => {
+test('adding to an album blocks dismissal until failure and allows retry', async ({ page }) => {
+  await mockApi(page);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    '**/api/v1/albums/album001/photos',
+    async (route) => {
+      await pending;
+      await route.fulfill({ status: 400, json: { error: { code: 'BAD_REQUEST' } } });
+    },
+    { times: 1 },
+  );
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '加入相册', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '加入相册' });
+  const close = picker.getByRole('button', { name: '关闭' });
+  const album = picker.getByRole('button', { name: /Weekend/ });
+  try {
+    await album.click();
+    await expect(close).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await page.mouse.click(8, 300);
+  } finally {
+    release();
+  }
+  await expect(picker.getByRole('alert')).toContainText('请求无效');
+  await expect(close).toBeEnabled();
+  await album.click();
+  await expect(picker).toHaveCount(0);
+});
+
+test('creates an album in the same picker and focuses it for adding selected photos', async ({
+  page,
+}) => {
   await mockApi(page);
   await page.goto('/photos');
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
@@ -717,18 +845,33 @@ test('creates an album in the same picker and returns to the refreshed list', as
   await expect(create).toHaveId(pickerId);
   await create.getByLabel('相册名称').fill('Holidays');
   await create.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(picker.getByRole('button', { name: /Holidays/ })).toBeVisible();
-  await expect(trigger).toBeFocused();
+  await expect(picker.getByRole('button', { name: /Holidays/ })).toBeFocused();
+  await expect(page).toHaveURL(/\/photos$/);
+  const add = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/albums/album002/photos'),
+  );
+  await page.keyboard.press('Enter');
+  expect((await add).postDataJSON()).toEqual({ photoIds: ['p0000001'] });
+  await expect(picker).toHaveCount(0);
 });
 
 test('morphs album-list rename and delete dialogs from the shell', async ({ page }) => {
+  await installMotionClock(page);
   await mockApi(page);
   await page.goto('/albums');
   const shell = page.locator('[data-slot="shell-bar"]');
   const content = page.locator('[data-slot="shell-content"]');
   const trigger = page.getByRole('button', { name: '更多操作', exact: true });
 
+  const card = page.getByRole('link', { name: /Weekend/ });
+  await page.mouse.move(0, 0);
+  await expect(trigger).toHaveCSS('pointer-events', 'none');
+  await card.focus();
+  await expect(trigger).toHaveCSS('pointer-events', 'auto');
+  await expect(trigger.locator('../..')).toHaveCSS('opacity', '1');
   await trigger.click();
+  await page.mouse.move(0, 0);
+  await expect(trigger.locator('../..')).toHaveCSS('opacity', '1');
   await page.getByRole('menuitem', { name: '编辑相册', exact: true }).click();
   const renameDialog = page.getByRole('dialog', { name: '编辑相册', exact: true });
   await expect(renameDialog).toHaveAttribute('data-morph-origin', 'shell');
@@ -744,14 +887,17 @@ test('morphs album-list rename and delete dialogs from the shell', async ({ page
   const sourceHeight = (await source.boundingBox())!.height;
   await trigger.click();
   await page.getByRole('menuitem', { name: '删除', exact: true }).click();
-  const deleteDialog = page.getByRole('dialog', { name: '删除', exact: true });
+  const deleteDialog = page.getByRole('dialog', { name: '删除相册', exact: true });
+  await expect(deleteDialog).toHaveAccessibleDescription(
+    '删除后，相册「Weekend」将无法恢复。相册中的照片仍会保留在图库中。',
+  );
   await expect(deleteDialog).toHaveAttribute('data-morph-origin', 'shell');
   const panel = deleteDialog.locator('[data-shell-panel]');
   await expect(panel).toHaveCSS('transform', 'none');
   const panelHeight = (await panel.boundingBox())!.height;
   const closing = await sampleSurfaceMorph(
     page,
-    () => deleteDialog.getByRole('button', { name: '删除', exact: true }).click(),
+    () => deleteDialog.getByRole('button', { name: '删除相册', exact: true }).click(),
     {
       surfaceSelector: '[data-slot="shell-surface"]',
       panelSelector: '[data-shell-panel]',
@@ -790,13 +936,14 @@ test('a failed cover update keeps selection and replaces the error toast on succ
   await expect(cover).toHaveCount(0);
 });
 
-for (const [action, label] of [
-  ['edit', '编辑相册'],
-  ['delete', '删除'],
+for (const [action, label, title] of [
+  ['edit', '编辑相册', '编辑相册'],
+  ['delete', '删除', '删除相册'],
 ] as const) {
   test(`album ${action} dialog follows its toolbar with filters open and closed`, async ({
     page,
   }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1280, height: 800 });
     await mockApi(page, 5);
     await page.goto('/albums/album001');
@@ -813,18 +960,11 @@ for (const [action, label] of [
           return initial.x + initial.width - (bounds.x + bounds.width);
         })
         .toBeCloseTo(filtersOpen ? 320 : 0, 0);
-      await expect
-        .poll(async () => {
-          const first = (await toolbar.boundingBox())!.x;
-          await page.waitForTimeout(100);
-          return Math.abs(first - (await toolbar.boundingBox())!.x);
-        })
-        .toBeLessThan(0.1);
       const bounds = (await toolbar.boundingBox())!;
 
       await trigger.click();
       await page.getByRole('menuitem', { name: label, exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: label, exact: true });
+      const dialog = page.getByRole('dialog', { name: title, exact: true });
       await expect(dialog).toHaveAttribute('data-morph-origin', 'toolbar');
       await expect(dialog.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
       const panel = (await dialog.boundingBox())!;

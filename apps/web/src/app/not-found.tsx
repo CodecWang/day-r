@@ -13,6 +13,7 @@ export default function NotFound() {
   const back = useButtonShortcut<HTMLAnchorElement>('page', 'b');
   return (
     <div className="empty-page">
+      <title>{`${t('pageMissing')} · DayR`}</title>
       <EmptyState
         heading="h1"
         illustration="not-found"

@@ -1,15 +1,14 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Check, Ellipsis, Pencil } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
-import { useContext, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 import { usePersonAction } from '@/hooks/use-people';
 import { api, nextPageOffset } from '@/lib/api';
-import { SearchFilterContext } from '@/lib/photo-search';
 import { cn } from '@/lib/utils';
 import type { FaceDto, PersonAction, PersonDto } from '@day-r/dto';
 
+import { BrowseLink } from './browse-link';
 import { FaceAvatar } from './face-avatar';
 import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
@@ -32,8 +31,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
-import { Field, FieldGroup, FieldLabel } from './ui/field';
+import { Field, FieldError, FieldGroup, FieldLabel } from './ui/field';
 import { Input } from './ui/input';
+
+import styles from './collection-card.module.css';
 
 export function PersonLink({
   face,
@@ -44,19 +45,16 @@ export function PersonLink({
   children: React.ReactNode;
   card?: boolean;
 }) {
-  const context = useContext(SearchFilterContext);
-  const href = `/people/${face.personId}`;
   return (
-    <Link
+    <BrowseLink
       className={cn(
         'rounded-lg',
-        card ? 'block' : 'flex min-w-0 items-center gap-2 hover:underline',
+        card ? [styles.link, 'block'] : 'flex min-w-0 items-center gap-2 hover:underline',
       )}
-      href={href}
-      onNavigate={() => context?.markCollectionEntry(href)}
+      href={`/people/${face.personId}`}
     >
       {children}
-    </Link>
+    </BrowseLink>
   );
 }
 
@@ -146,9 +144,13 @@ function PersonEditor({
   const common = useTranslations();
   const id = useId();
   const [name, setName] = useState(face.name ?? '');
+  const [nameEdited, setNameEdited] = useState(false);
+  const invalidName = nameEdited && !name.trim();
   const [selected, setSelected] = useState<FaceDto[]>(fromPhoto ? [face] : []);
   const [picking, setPicking] = useState(mode === 'merge' || (fromPhoto && mode === 'move'));
   const [target, setTarget] = useState<PersonDto | 'new'>();
+  const canGoBack = !!target || (mode === 'move' && !fromPhoto && picking);
+  const backRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(true);
   const refreshRef = useRef<() => void>(undefined);
   const mutation = usePersonAction(face.personId, (refresh) => {
@@ -169,16 +171,30 @@ function PersonEditor({
       faceIds: selected.map((item) => item.faceId),
       targetId: target === 'new' ? undefined : target.personId,
     };
+  function dismiss() {
+    if (!canGoBack) {
+      setOpen(false);
+      return;
+    }
+    mutation.reset();
+    if (target) setTarget(undefined);
+    else setPicking(false);
+    backRef.current?.focus({ preventScroll: true });
+  }
   return (
     <Dialog
       open={open}
+      dismissDisabled={mutation.isPending}
       onOpenChange={(open) => {
-        if (!open && !mutation.isPending) setOpen(false);
+        if (!open) dismiss();
       }}
     >
       <DialogContent
         morphFrom={morphFrom}
         morphResize={mode === 'move' || mode === 'merge'}
+        onEscapeKeyDown={(event) => {
+          if (event.repeat) event.preventDefault();
+        }}
         alignToolbar={morphFrom === 'toolbar'}
         className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto"
         onCloseAutoFocus={(event) => {
@@ -200,21 +216,30 @@ function PersonEditor({
         {mode === 'rename' && (
           <form
             id={id}
+            noValidate
             onSubmit={(event) => {
               event.preventDefault();
               if (action && !mutation.isPending) mutation.mutate(action);
             }}
           >
             <FieldGroup>
-              <Field>
+              <Field data-invalid={invalidName}>
                 <FieldLabel htmlFor={`${id}-name`}>{t('name')}</FieldLabel>
                 <Input
                   id={`${id}-name`}
                   maxLength={64}
                   required
+                  readOnly={mutation.isPending}
+                  aria-invalid={invalidName}
+                  aria-describedby={invalidName ? `${id}-name-error` : undefined}
                   value={name}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(event) => {
+                    setNameEdited(true);
+                    setName(event.target.value);
+                    if (mutation.isError) mutation.reset();
+                  }}
                 />
+                {invalidName && <FieldError id={`${id}-name-error`}>{t('invalidName')}</FieldError>}
               </Field>
             </FieldGroup>
           </form>
@@ -237,15 +262,15 @@ function PersonEditor({
             </div>
           </>
         )}
-        {picking && !target && (
-          <>
+        {picking && (
+          <div hidden={!!target} className="flex flex-col gap-4">
             {mode === 'move' && (
               <Button className="rounded-full" variant="outline" onClick={() => setTarget('new')}>
                 {t('new')}
               </Button>
             )}
             <PersonPicker exclude={[face.personId]} onPick={setTarget} />
-          </>
+          </div>
         )}
         {target && (
           <output className="flex flex-wrap items-center gap-2 wrap-anywhere">
@@ -264,16 +289,13 @@ function PersonEditor({
         <ErrorNotice error={mutation.error} />
         <DialogFooter className="flex-wrap">
           <Button
+            ref={backRef}
             className="rounded-full"
-            variant="ghost"
+            variant={canGoBack ? 'ghost' : 'outline'}
             disabled={mutation.isPending}
-            onClick={() => {
-              if (target) setTarget(undefined);
-              else if (mode === 'move' && !fromPhoto && picking) setPicking(false);
-              else setOpen(false);
-            }}
+            onClick={dismiss}
           >
-            {common(target || (mode === 'move' && !fromPhoto && picking) ? 'back' : 'cancel')}
+            {common(canGoBack ? 'back' : 'cancel')}
           </Button>
           {mode === 'move' && !picking ? (
             <Button
@@ -286,6 +308,7 @@ function PersonEditor({
           ) : (
             <ActionButton
               className="rounded-full"
+              variant={mode === 'merge' ? 'destructive' : 'default'}
               busy={mutation.isPending}
               disabled={!action}
               form={mode === 'rename' ? id : undefined}
@@ -348,7 +371,11 @@ export function PersonActions({
         >
           <DropdownMenuGroup>
             {modes.map((option) => (
-              <DropdownMenuItem key={option} onSelect={() => setMode(option)}>
+              <DropdownMenuItem
+                key={option}
+                variant={option === 'merge' ? 'destructive' : 'default'}
+                onSelect={() => setMode(option)}
+              >
                 {t(option)}
               </DropdownMenuItem>
             ))}

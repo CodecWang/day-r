@@ -24,6 +24,14 @@
   }
 }
 
+/* The viewer root stays mounted until the photo has returned to its tile. */
+:global(body:has([data-viewer-root])) .header,
+:global(body:has([data-viewer-root])) .dock {
+  --chrome-opacity: 0;
+  --chrome-duration: 120ms;
+  pointer-events: none;
+}
+
 :global(html[data-immersive]:not([data-reveal-header]))
   .header:not(:has(:focus-visible, [data-expanded='true'], [aria-expanded='true'])),
 :global(html[data-immersive]:not([data-reveal-dock], [data-reveal-issue]))

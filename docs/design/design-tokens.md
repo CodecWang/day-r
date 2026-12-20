@@ -30,9 +30,14 @@ These are application behavior, not shadcn/ui default tokens:
 | --- | --- |
 | `--material-background` | Surface fill for the selected glass/solid material |
 | `--material-border` | Shared edge for both materials: 8% black in light, 12% white in dark |
+| `--field-edge` | Resting field borders, unchecked switch tracks and inset choice outlines, independent of structural borders |
+| `--destructive-ink` | Error text and destructive menu labels, adjusted for the surface underneath |
+| `--destructive-fill` | Destructive button background; hover and pressed fills darken it without making it translucent |
+| `.choice-control` | Neutral hover, selected inset outline and press states for layout choices and outlined toggles |
 | `--material-backdrop` | Material-specific backdrop filtering |
 | `.glass` | Shared material plus pill shape, 1px border and padding, without a drop shadow |
 | `--bar-shadow` | Optional light (12%) and dark (32%) shadow presets for the navigation playground |
+| `--shell-bottom`, `--shell-clearance`, `--shell-gutter` | Safe bottom offset, height reserved above the dock, and symmetric horizontal clearance for the dock and compact notices |
 | `.bar-controls` | Resting bar hover, selection and press feedback via `--bar-hover`, `--bar-selected` and `--bar-pressed` |
 | `.material-surface` | Shared material appearance without prescribing shape |
 | `--background-light` / `--background-dark` | Browser chrome color hints when viewer and app themes differ |
@@ -44,11 +49,18 @@ reimplementing transparency or blur. Keep browser hint colors aligned with
 the corresponding theme backgrounds if the palette changes; they cannot simply
 reference the active background when the viewer and app themes differ.
 
-Inside light glass surfaces, `--input`, `--ring` and `--border` use translucent
-edges instead of the page's fixed grays. Form boundaries must maintain at least
-3:1 contrast against the composited surface, with stronger focus indicators
-and quieter dividers. Keep `--material-border` separate. Solid surfaces and
-dark scopes, including the local viewer theme, retain their normal tokens.
+Use `border-field-edge` for outlined fields in both themes and materials.
+Maintain at least 3:1 contrast against the composited surface, with stronger
+focus indicators and quieter dividers. Keep `--material-border` separate.
+Inside light glass surfaces, `--input`, `--ring` and `--border` also use
+translucent edges instead of the page's fixed grays. Solid surfaces and
+dark scopes retain their normal fill and divider tokens.
+
+Check regular-size text against its composited background at 4.5:1 or better,
+including errors and highlighted menu items. Glass adjusts secondary and error
+text locally for both dark and bright backdrops. Keep icon/status colors
+separate from button fills. Verify switch tracks and keyboard indicators at
+3:1 or better against the surrounding surface.
 
 ## Purpose-Specific Colors
 

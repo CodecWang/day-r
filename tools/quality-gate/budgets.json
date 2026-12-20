@@ -1,6 +1,9 @@
 {
   "growthKiB": {
     "js": [8, 20, 50],
+    "deferredJs": [30, 60],
+    "allJs": [8, 20],
+    "total": [8, 20],
     "css": [2, 5, 15],
     "page": [5, 15, 35],
     "chunk": [30, 60, 120]
@@ -9,7 +12,7 @@
   "percentFloorKiB": 3,
   "reviewPackages": ["sharp", "onnxruntime-node", "better-sqlite3", "canvas"],
   "assetKiB": 1024,
-  "totalKiB": 680,
+  "coreTotalKiB": 680,
   "pagesKiB": {
     "/photos": 550,
     "/search?q=img_1": 530,

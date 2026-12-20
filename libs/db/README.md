@@ -26,6 +26,45 @@ existing installations. The changes below for older installations predate
 upgrade a single-user database to this schema. Use a new database and
 reselect sources to rescan originals. This does not recover old metadata.
 
+## Semantic search upgrade
+
+For a current multi-library database without `SemanticIndex` and
+`PhotoEmbedding`, back up MySQL, stop the API and worker, then apply
+[add-semantic-search.sql](prisma/changes/add-semantic-search.sql) once,
+even if search will stay disabled. Do not apply it to the fresh snapshot.
+
+```sh
+mysql -h 127.0.0.1 -P 3306 -u USER -p DATABASE < libs/db/prisma/changes/add-semantic-search.sql
+```
+
+Regenerate Prisma Client for source deployments. Upgrade API, worker and
+web together. [Model installation](../../apps/worker/tools/README.md) is optional.
+
+If you applied the early development version of the semantic schema, check
+`SHOW COLUMNS FROM SemanticIndex LIKE 'downloadBytes';` first. Only if the
+table exists but the column is missing, run
+`ALTER TABLE SemanticIndex ADD COLUMN downloadBytes INT NULL;` instead
+of replaying the table creation script.
+
+## Source-local trash upgrade
+
+For an existing `PhotoExclusion` table, back up MySQL and stop the API and
+worker. Run [move-first-trash.sql](prisma/changes/move-first-trash.sql)
+**once**, skipping the `ADD COLUMN` statement if `FileDeletion.movedPath`
+already exists. This drops the obsolete exclusion table. Previously ignored
+originals may reappear on the next scan. Old pending disk operations are
+stopped rather than replayed.
+Keep existing `deleted` history. Regenerate Prisma Client and rebuild API,
+worker and web together. Do not run this script on a fresh installation.
+
+## Album pin order upgrade
+
+For an existing library with `AlbumPin` but no `pinnedAt`, back up MySQL,
+stop the API and apply [add-album-pin-time.sql](prisma/changes/add-album-pin-time.sql)
+once before deploying the updated API. Regenerate Prisma Client and rebuild as
+above. Existing pins retain a null timestamp; new pins use database time.
+Fresh snapshot installations do not need this upgrade.
+
 ## Phase 2 upgrade
 
 For a Phase 1 database with the default administrator and library, stop
@@ -208,8 +247,9 @@ album membership. IDs, timestamps, and database constraints retain their
 schema-defined behavior.
 
 `photo.deleteByPhotoIds` is a low-level hard delete, not the user deletion
-workflow. Trash keeps cover references. Purge records exclusions and any
-file jobs, clears matching covers and removes trashed rows atomically.
+workflow. Trash keeps cover references. Purge queues file moves and keeps
+the photo until its last indexed copy is gone. Final cleanup clears matching
+covers and removes the trashed row in the same transaction.
 
 ## Testing
 

@@ -11,20 +11,23 @@ export function FaceProgress({ settings }: { settings: FaceSettings }) {
   const t = useTranslations('recognition');
   const common = useTranslations();
   const retry = useFaceAction();
+  const working = scanning(settings);
+  const preparing =
+    settings.enabled && settings.busy && !settings.installed.includes(settings.model);
+  const progress = t('progress', {
+    done: settings.processed,
+    total: settings.total,
+    empty: settings.empty,
+    failed: settings.failed,
+  });
+  const status = preparing ? t('preparing', { model: t(settings.model) }) : progress;
   return (
-    <div className="flex flex-col items-start gap-3 text-sm">
+    <div className="flex min-w-0 flex-auto flex-col items-start gap-3 text-sm">
       <output className="tabular-nums">
-        {t(scanning(settings) ? 'working' : settings.enabled ? 'enabled' : 'disabled')}
+        {t(working ? 'working' : settings.enabled ? 'enabled' : 'disabled')}
         {settings.active && ` · ${t('active', { model: t(settings.active) })}`}
       </output>
-      <p className="text-muted-foreground">
-        {t('progress', {
-          done: settings.processed,
-          total: settings.total,
-          empty: settings.empty,
-          failed: settings.failed,
-        })}
-      </p>
+      <p className="text-muted-foreground">{status}</p>
       {settings.error && !retry.error && <Alert>{common('errors.recognition')}</Alert>}
       <ErrorNotice error={retry.error} />
       {settings.enabled && (settings.error || settings.failed > 0) && (

@@ -30,7 +30,7 @@ import { fileStamp, scanFiles, verifyStamp } from './scan.ts';
 import { TaskFailure, taskErrorCode, taskIssue } from './task-error.ts';
 
 function blockedUpload() {
-  const message = 'Upload matches a trashed or excluded photo';
+  const message = 'Upload matches a trashed photo';
   return new ImageInputError(message, { cause: new TaskFailure('uploadConflict', message) });
 }
 
@@ -244,7 +244,7 @@ export function createProcessor(
             const hash = await hashOriginal(file);
             const publish: Array<() => Promise<void>> = [];
             const state = await repository.photoState(hash);
-            if (state === 'excluded' || state === 'trashed') throw blockedUpload();
+            if (state === 'trashed') throw blockedUpload();
             const prepared =
               state === 'active'
                 ? { hash }

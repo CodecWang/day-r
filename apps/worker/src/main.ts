@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // @nx-target-name: serve
 import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { z } from 'zod';
 
 import { createLibrary, PrismaClient, utcDatabaseUrl, withLibrary } from '@day-r/db';
 import {
-  createFaceWorker,
+  createIndexWorker,
+  createSemanticResponder,
   createIngestionQueue,
   createTaskPublisher,
   createIngestionWorker,
@@ -22,6 +24,8 @@ import { createFaceScanner } from './face-scanner.ts';
 import { checkMediaTools } from './media.ts';
 import { createProcessor } from './processor.ts';
 import { createWorkerRepository } from './repository.ts';
+import { createSemanticEngine } from './semantic-engine.ts';
+import { createSemanticScanner } from './semantic-scanner.ts';
 
 async function main() {
   const config = z
@@ -63,7 +67,8 @@ async function main() {
   );
   const pending = new Set<Promise<void>>();
   let stopping = false;
-  const faces = createFaceWorker(
+  const faces = createIndexWorker(
+    'photo-faces',
     { redisUrl: config.REDIS_URL },
     createFaceScanner(prisma, config.storage, logger, () => stopping, events.publish),
     () =>
@@ -73,12 +78,56 @@ async function main() {
       }),
     (error) => logger.error(error, 'Face worker error'),
   );
+  const models = join(paths.root, 'models');
+  let text: Awaited<ReturnType<typeof createSemanticEngine>> | undefined;
+  async function releaseText() {
+    const engine = text;
+    text = undefined;
+    await engine?.release();
+  }
+  let idle: NodeJS.Timeout | undefined;
+  const responder = createSemanticResponder(
+    config.REDIS_URL,
+    async (q) => {
+      clearTimeout(idle);
+      try {
+        text ??= await createSemanticEngine(models, 'text');
+        return await text.text(q);
+      } finally {
+        idle = setTimeout(
+          () =>
+            void releaseText().catch((error) => logger.error(error, 'Text model release failed')),
+          60000,
+        );
+      }
+    },
+    redisError,
+  );
+  const semantic = createIndexWorker(
+    'photo-semantic',
+    { redisUrl: config.REDIS_URL },
+    createSemanticScanner(prisma, paths.root, logger, () => stopping, events.publish),
+    () =>
+      prisma.semanticIndex.findMany({
+        where: {
+          OR: [{ enabled: true }, { downloadBytes: { not: null } }],
+          paused: false,
+          error: null,
+        },
+        select: { id: true },
+      }),
+    (error) => logger.error(error, 'Semantic worker error'),
+  );
   for (const worker of runner.workers) {
     worker.on('completed', (job) => {
-      if (!stopping && ['scan', 'upload'].includes(job.data.type))
+      if (!stopping && ['scan', 'upload'].includes(job.data.type)) {
         void faces
           .wake(job.data.libraryId)
           .catch((error) => logger.error(error, 'Face scan scheduling failed'));
+        void semantic
+          .wake(job.data.libraryId)
+          .catch((error) => logger.error(error, 'Semantic scan scheduling failed'));
+      }
     });
     worker.on('failed', (job, error) => {
       logger.error(error, `Job ${job?.id} failed`);
@@ -106,7 +155,15 @@ async function main() {
     stopping = true;
     try {
       await Promise.all([automation?.close(), deletions?.close()]);
-      await Promise.all([runner.close(), faces.close(), queue.close()]);
+      await Promise.all([
+        runner.close(),
+        faces.close(),
+        semantic.close(),
+        responder.close(),
+        queue.close(),
+      ]);
+      clearTimeout(idle);
+      await releaseText();
       await Promise.all(pending);
     } finally {
       await Promise.all([events.close(), prisma.$disconnect()]);
@@ -131,6 +188,7 @@ async function main() {
     await Promise.all([events.ready(), queue.ready()]);
     await runner.ready();
     await faces.ready();
+    await Promise.all([semantic.ready(), responder.ready()]);
     if (stopping) return;
     automation = startAutomation(prisma, config.storage, queue, (error) =>
       logger.error(error, 'Background scheduler failed'),

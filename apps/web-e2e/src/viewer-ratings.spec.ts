@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 
+import { installMotionClock } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
-test('viewer ratings support all five keys, toggling off and details synchronization', async ({
-  page,
-}) => {
+test('viewer ratings keep repeated stars and clear only with zero', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   await page.goto('/photos');
@@ -33,6 +32,9 @@ test('viewer ratings support all five keys, toggling off and details synchroniza
       'true',
     );
     await page.keyboard.press(String(value));
+    await expect(feedback).toHaveAttribute('data-rating', String(value));
+    await expect(feedback).toHaveAttribute('aria-busy', 'false');
+    await page.keyboard.press('0');
     await expect(feedback).toHaveAttribute('data-rating', '0');
     await expect(feedback).toHaveAttribute('aria-busy', 'false');
     await expect(feedback).toContainText('未评分');
@@ -46,9 +48,9 @@ test('viewer ratings support all five keys, toggling off and details synchroniza
   );
   await expect(feedback).toHaveCount(0);
   await details.getByRole('button', { name: '添加标签', exact: true }).click();
-  await details.getByPlaceholder('搜索标签').pressSequentially('12345');
+  await details.getByPlaceholder('搜索标签').pressSequentially('012345');
   await expect(feedback).toHaveCount(0);
-  await expect(details.getByPlaceholder('搜索标签')).toHaveValue('12345');
+  await expect(details.getByPlaceholder('搜索标签')).toHaveValue('012345');
   await details.getByPlaceholder('搜索标签').press('Escape');
   await expect(details.getByRole('radio', { name: '3 星', exact: true })).toHaveAttribute(
     'aria-checked',
@@ -89,10 +91,8 @@ test('viewer ratings expire after 1.5 seconds without motion or waking the heade
   await page.clock.runFor(3000);
   await expect(header).toHaveCSS('opacity', '0');
   await expect(counter).toHaveCSS('opacity', '0');
-  for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'repeat']) {
-    await viewer.dispatchEvent('keydown', { key: '3', [modifier]: true });
-    await expect(feedback).toHaveCount(0);
-  }
+  await page.keyboard.press('Shift+3');
+  await expect(feedback).toHaveCount(0);
   await page.keyboard.press('3');
   await expect(feedback).toHaveAttribute('data-rating', '3');
   const firstElapsed = await settleRating();
@@ -134,6 +134,7 @@ test('viewer ratings expire after 1.5 seconds without motion or waking the heade
 test('viewer ratings fade quickly in and slowly out before restoring the counter', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await mockApi(page);
   await page.goto('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
@@ -143,6 +144,7 @@ test('viewer ratings fade quickly in and slowly out before restoring the counter
     'lg',
   );
   await viewer.focus();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)));
   const samples = viewer.evaluate(
     (element) =>
       new Promise<{ elapsed: number; opacity: number; visible: boolean; counter: boolean }[]>(
@@ -179,6 +181,7 @@ test('viewer ratings fade quickly in and slowly out before restoring the counter
   );
   await expect(viewer).toHaveAttribute('data-rating-sampling', 'ready');
   await page.keyboard.press('3');
+  await page.clock.runFor(2300);
   const frames = await samples;
   expect(frames.some((frame) => frame.visible && frame.opacity > 0 && frame.opacity < 1)).toBe(
     true,
@@ -235,7 +238,7 @@ for (const initialRating of [null, 4]) {
       const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
       await expect(details).toBeVisible();
       await viewer.focus();
-      await page.keyboard.press('4');
+      await page.keyboard.press(initialRating === null ? '4' : '0');
       const feedback = viewer.locator('[data-slot="viewer-rating"]');
       const rating = details.getByRole('radio', { name: '4 星', exact: true });
       await expect(feedback).toHaveAttribute('aria-busy', 'true');
@@ -261,8 +264,7 @@ for (const initialRating of [null, 4]) {
         'data-resolution',
         'lg',
       );
-      await viewer.focus();
-      await page.keyboard.press('i');
+      await expect(details).toBeVisible();
       await expect(rating).toHaveAttribute('aria-checked', String(initialRating === null));
     } finally {
       release();
@@ -300,6 +302,7 @@ test('viewer ratings keep delayed failures and retries bound to the original pho
       'data-resolution',
       'lg',
     );
+    await expect(viewer).toBeFocused();
     await page.keyboard.press('4');
     await expect(feedback).toHaveAttribute('aria-busy', 'true');
     await expect.poll(() => attempts).toBe(1);

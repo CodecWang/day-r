@@ -6,19 +6,43 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { useTimeZone } from 'next-intl';
+import { useMemo } from 'react';
 
-import { api, ApiError, mergeAlbumPages, nextPageOffset, PAGE_SIZE } from '@/lib/api';
+import {
+  api,
+  ApiError,
+  mergeAlbumPages,
+  mergePhotoPages,
+  nextPageOffset,
+  PAGE_SIZE,
+  request,
+} from '@/lib/api';
+import type { SearchQuery } from '@/lib/photo-search';
 import { useAppStore } from '@/lib/store';
 import {
+  localMapSourceSchema,
   tagNameSchema,
   type AlbumGroupDto,
   type AlbumListQuery,
   type PhotoAttributesBody,
   type PhotoDetailDto,
+  type PhotoGroupDto,
   type PhotoConditions,
   type TagDto,
   type TagListQuery,
 } from '@day-r/dto';
+
+export function usePhotoGroups(pages: { groups: PhotoGroupDto[] }[] | undefined) {
+  return useMemo(() => mergePhotoPages(pages?.map((page) => page.groups) ?? []), [pages]);
+}
+
+export function useLocalMap(enabled = true) {
+  return useQuery({
+    queryKey: ['map-source'],
+    queryFn: ({ signal }) => request('/map/source', localMapSourceSchema, { signal }),
+    enabled,
+  });
+}
 
 export function usePhotoFilterOptions(albumId: string | undefined, enabled: boolean) {
   return useQuery({
@@ -35,22 +59,30 @@ function usePhotoSort() {
   return { orderBy, order, ...(orderBy === 'createdAt' && { timeZone }) };
 }
 
-export function usePhotos(albumId?: string, start = 0, filters: PhotoConditions = {}) {
+export type GalleryConditions = PhotoConditions & SearchQuery;
+
+export function usePhotos(albumId?: string, start = 0, filters: GalleryConditions = {}) {
   const timeline = useAppStore((state) => state.timeline);
   const sort = usePhotoSort();
   return useInfiniteQuery({
-    queryKey: ['photos', albumId ?? null, { timeline, ...sort, start, filters }],
+    queryKey: filters.mode
+      ? ['photos', 'semantic', filters]
+      : ['photos', albumId ?? null, { timeline, ...sort, start, filters }],
     initialPageParam: Math.max(0, start - PAGE_SIZE),
     queryFn: ({ pageParam, signal }) =>
       api.photos(
-        {
-          ...filters,
-          timeline,
-          ...sort,
-          skip: pageParam,
-          take:
-            start > 0 && pageParam === Math.max(0, start - PAGE_SIZE) ? PAGE_SIZE * 3 : PAGE_SIZE,
-        },
+        filters.mode
+          ? { ...filters, mode: filters.mode, q: filters.q, skip: pageParam, take: 100 }
+          : {
+              ...filters,
+              timeline,
+              ...sort,
+              skip: pageParam,
+              take:
+                start > 0 && pageParam === Math.max(0, start - PAGE_SIZE)
+                  ? PAGE_SIZE * 3
+                  : PAGE_SIZE,
+            },
         albumId,
         signal,
       ),
@@ -60,11 +92,11 @@ export function usePhotos(albumId?: string, start = 0, filters: PhotoConditions 
   });
 }
 
-export function usePhotoTimeline(albumId?: string, filters: PhotoConditions = {}) {
+export function usePhotoTimeline(albumId?: string, filters: GalleryConditions = {}) {
   const sort = usePhotoSort();
   const enabled = useAppStore((state) => state.showPhotoTimeline);
   return useQuery({
-    enabled,
+    enabled: enabled && !filters.mode,
     queryKey: ['photos', 'timeline', albumId ?? null, { ...sort, filters }],
     queryFn: ({ signal }) => api.photoTimeline({ ...filters, ...sort }, albumId, signal),
   });
@@ -83,15 +115,22 @@ export function useAlbums(
   });
 }
 
-export function useFeaturedAlbums(groupBy: AlbumListQuery['groupBy'], enabled: boolean) {
+export function useScopedAlbums(
+  scope: AlbumListQuery['scope'],
+  groupBy: AlbumListQuery['groupBy'],
+  enabled: boolean,
+) {
   return useQuery({
-    queryKey: ['albums', 'featured', groupBy],
+    queryKey: ['albums', scope ?? 'all', groupBy],
     enabled,
     queryFn: async ({ signal }) => {
       const pages: AlbumGroupDto[][] = [];
       let skip: number | undefined = 0;
       while (skip !== undefined) {
-        const page = await api.albums({ groupBy, scope: 'featured', skip, take: 100 }, signal);
+        const page = await api.albums(
+          { groupBy, ...(scope && { scope }), skip, take: 100 },
+          signal,
+        );
         pages.push(page.groups);
         skip = nextPageOffset(page);
       }

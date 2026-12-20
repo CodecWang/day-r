@@ -102,7 +102,6 @@ CREATE TABLE `Exif` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `ContentSource` (
-  `allowFileDeletion` boolean NOT NULL DEFAULT false,
   `libraryId` int NOT NULL DEFAULT 1,
   CONSTRAINT `ContentSource_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   `id` int NOT NULL AUTO_INCREMENT,
@@ -117,14 +116,6 @@ CREATE TABLE `ContentSource` (
   UNIQUE KEY `ContentSource_path_key` (`path`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE `PhotoExclusion` (
-  `libraryId` int NOT NULL,
-  `hash` char(32) NOT NULL,
-  `createdById` int NOT NULL,
-  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`libraryId`, `hash`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE `FileDeletion` (
   `id` int NOT NULL AUTO_INCREMENT,
   `taskId` char(36) NOT NULL,
@@ -136,6 +127,7 @@ CREATE TABLE `FileDeletion` (
   `revision` int NOT NULL,
   `fileId` int NOT NULL,
   `filePath` varchar(255) COLLATE utf8mb4_bin NOT NULL,
+  `movedPath` text,
   `relativePath` varchar(255) COLLATE utf8mb4_bin NOT NULL,
   `indexedSize` bigint NOT NULL,
   `indexedMtimeNs` bigint NOT NULL,
@@ -146,6 +138,7 @@ CREATE TABLE `FileDeletion` (
   `updatedAt` datetime(3) NOT NULL,
   PRIMARY KEY (`id`),
   INDEX `FileDeletion_status_id_idx` (`status`, `id`),
+  INDEX `FileDeletion_libraryId_status_photoId_idx` (`libraryId`, `status`, `photoId`),
   INDEX `FileDeletion_libraryId_taskId_idx` (`libraryId`, `taskId`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -203,6 +196,7 @@ CREATE TABLE `Album` (
 CREATE TABLE `AlbumPin` (
   `userId` int NOT NULL,
   `albumId` char(8) NOT NULL,
+  `pinnedAt` datetime(3) DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`userId`,`albumId`),
   CONSTRAINT `AlbumPin_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `AlbumPin_albumId_fkey` FOREIGN KEY (`albumId`) REFERENCES `Album` (`albumId`) ON DELETE CASCADE ON UPDATE CASCADE
@@ -241,6 +235,25 @@ CREATE TABLE `PhotoTag` (
   KEY `PhotoTag_tagId_photoId` (`tagId`,`photoId`),
   CONSTRAINT `PhotoTag_photoId_fkey` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `PhotoTag_tagId_fkey` FOREIGN KEY (`tagId`) REFERENCES `Tag` (`tagId`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `SemanticIndex` (
+  `id` int NOT NULL,
+  `enabled` tinyint(1) NOT NULL DEFAULT '0',
+  `paused` tinyint(1) NOT NULL DEFAULT '0',
+  `downloadBytes` int DEFAULT NULL,
+  `error` varchar(16) DEFAULT NULL,
+  `revision` int NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  CONSTRAINT `SemanticIndex_id_fkey` FOREIGN KEY (`id`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `PhotoEmbedding` (
+  `photoId` char(8) NOT NULL,
+  `model` varchar(32) NOT NULL,
+  `vector` blob,
+  PRIMARY KEY (`photoId`),
+  CONSTRAINT `PhotoEmbedding_photoId_fkey` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `FaceIndex` (

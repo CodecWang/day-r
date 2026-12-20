@@ -49,6 +49,7 @@ export async function mockApi(
   count: number | ((take: number) => number) = 2,
   ratios?: readonly number[],
   sourcePaths = ['/photos'],
+  locations: Record<string, { lat: number; lng: number }> = {},
 ) {
   const createPhotos = (count: number) =>
     Array.from({ length: count }, (_, index) => ({
@@ -88,6 +89,7 @@ export async function mockApi(
   };
   let nextId = sourcePaths.length + 1;
   let contentSources = { sources: sourcePaths.map((path, index) => savedSource(path, index + 1)) };
+  let semantic = { enabled: false, paused: false, installed: false, records: 0 };
   let recognition = {
     enabled: false,
     model: 'standard',
@@ -96,7 +98,7 @@ export async function mockApi(
     error: null,
     busy: false,
     total: 2,
-    processed: 2,
+    processed: 0,
     failed: 0,
     empty: 0,
   };
@@ -146,6 +148,50 @@ export async function mockApi(
       });
     }
     if (path === '/trash/photos/count') return respond({ count: 0 });
+    if (path === '/map/points') return respond({ total: photos.length, points: [] });
+    if (path === '/map/source') return respond(null);
+    if (path === '/people/settings/clear-preview') {
+      return respond({ faces: 4, people: 2 });
+    }
+    if (path === '/semantic/parse') {
+      const q = url.searchParams.get('q');
+      if (q?.startsWith('去年在合肥'))
+        return respond({
+          ...(q.includes('狗狗') && { q: '狗狗' }),
+          place: '合肥',
+          timelineFrom: '2025-01-01',
+          timelineTo: '2025-12-31',
+        });
+      return respond({ q });
+    }
+    if (path === '/semantic') {
+      if (method === 'PATCH') {
+        const { action } = request.postDataJSON();
+        semantic = {
+          enabled: !['disable', 'reset'].includes(action),
+          paused: action === 'pause',
+          installed: true,
+          records: action === 'reset' ? 0 : photos.length,
+        };
+        if (action === 'download')
+          return respond({
+            enabled: false,
+            paused: false,
+            downloadBytes: 153000000,
+            total: photos.length,
+            indexed: 0,
+            failed: 0,
+            error: null,
+          });
+      }
+      return respond({
+        ...semantic,
+        total: photos.length,
+        indexed: semantic.records,
+        failed: 0,
+        error: null,
+      });
+    }
     if (path === '/people/settings') {
       if (method === 'POST') {
         const body = request.postDataJSON();
@@ -155,6 +201,12 @@ export async function mockApi(
           recognition.model = body.model;
           recognition.active = body.model;
           recognition.installed = [body.model];
+          recognition.processed = recognition.total;
+        } else if (body.action === 'uninstall') {
+          recognition.installed = [];
+        } else if (body.action === 'clear') {
+          recognition.active = null;
+          recognition.processed = 0;
         }
       }
       return respond(recognition);
@@ -390,13 +442,19 @@ export async function mockApi(
       }
       return respond(contentSources);
     }
+    if (path === '/storage/resources') {
+      return respond({
+        models: { detector: 232589, standard: 38696353, light: 0, semantic: 308418015 },
+        maps: { tiles: 64000000, boundaries: 3000000, freeBytes: 8000000000 },
+      });
+    }
     if (path === '/storage/summary') {
       return respond({
         files: 12,
         bytes: 12000000,
         duplicateFiles: 2,
         duplicateBytes: 2000000,
-        reclaimableBytes: 1000000,
+        movableBytes: 1000000,
       });
     }
     if (path === '/storage/roots') {
@@ -447,9 +505,13 @@ export async function mockApi(
       }
       const skip = Number(url.searchParams.get('skip') || 0);
       const take = Number(url.searchParams.get('take') || 50);
-      const items = albums.slice(skip, skip + take);
+      const scoped =
+        url.searchParams.get('scope') === 'pinned'
+          ? albums.filter((album) => album.pinned)
+          : albums;
+      const items = scoped.slice(skip, skip + take);
       return respond({
-        total: albums.length,
+        total: scoped.length,
         skip,
         take,
         groups: items.length
@@ -509,6 +571,9 @@ export async function mockApi(
         for (const item of photos) membership.add(item.photoId);
         generated = true;
       }
+      const hybrid = url.searchParams.get('mode') === 'hybrid' && url.searchParams.has('q');
+      const ranked =
+        (hybrid || url.searchParams.get('mode') === 'semantic') && url.searchParams.has('q');
       const filtered = (
         path.startsWith('/albums/') && !picker
           ? photos.filter((item) => membership.has(item.photoId))
@@ -525,7 +590,8 @@ export async function mockApi(
         const attrs = getAttributes(item.photoId);
         const q = url.searchParams.get('q')?.toLowerCase();
         return (
-          (!q ||
+          (ranked ||
+            !q ||
             `img_${Number(item.photoId.slice(1))}.jpg`.includes(q) ||
             tags.some(
               (tag) => attrs.tagIds.includes(tag.tagId) && tag.name.toLowerCase().includes(q),
@@ -553,8 +619,17 @@ export async function mockApi(
           (!models.length || models.includes(canon ? 'EOS' : 'Z 6'))
         );
       });
+      if (hybrid && !semantic.enabled)
+        return respond({
+          groups: [],
+          total: 0,
+          skip,
+          take,
+          visualUnavailable: true,
+        });
+      if (ranked) filtered.reverse();
       const items = filtered.slice(skip, skip + take);
-      const timeline = url.searchParams.get('timeline');
+      const timeline = ranked ? 'none' : url.searchParams.get('timeline');
       return respond({
         total: filtered.length,
         skip,
@@ -567,8 +642,9 @@ export async function mockApi(
         groups: items.length
           ? [
               {
-                title:
-                  timeline === 'none'
+                title: hybrid
+                  ? 'visual'
+                  : timeline === 'none'
                     ? ''
                     : timeline === 'day'
                       ? '2026-01-02'
@@ -609,8 +685,8 @@ export async function mockApi(
               iso: 100,
               exposureTime: 0.008,
               fNumber: 2.8,
-              gpsLatitude: 0,
-              gpsLongitude: 0,
+              gpsLatitude: locations[item.photoId]?.lat ?? 0,
+              gpsLongitude: locations[item.photoId]?.lng ?? 0,
             },
           })
         : respond({ error: { code: 'NOT_FOUND', message: 'Photo not found' } }, 404);

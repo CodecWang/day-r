@@ -1,6 +1,12 @@
 # Photo filters
 
-Open the filter panel from the toolbar. It narrows the library on Photos, the current album, tag or person on detail pages, and the current query on [Search](search.md). The list and timeline use the same conditions. Reset never removes the page's subject. For example, selecting Bob or Carol on Alice's page shows photos of Alice with either of them. Outside Search, filters are local and legacy `/photos?tags=...` parameters are ignored.
+In photo details, select the location name to open the city map, or select
+the capture time or camera to start a library-wide Search for the recorded
+local day or model (including its make when available). Do not
+substitute the file modification date when capture time is missing. Exit
+Search returns to the originating gallery photo.
+
+Open the filter panel from the toolbar. It narrows the library on Photos, the current album, tag or person on detail pages, and the current query on [Search](search.md). The list and timeline use the same conditions. Reset never removes the page's subject. For example, selecting Bob or Carol on Alice's page shows photos of Alice with either of them. Outside Search and the [map](places.md), filters are local and legacy `/photos?tags=...` parameters are ignored.
 
 | Group | Matching rules |
 | --- | --- |
@@ -9,6 +15,7 @@ Open the filter panel from the toolbar. It narrows the library on Photos, the cu
 | Camera | Select multiple makes and models. Model choices follow the selected makes. ISO, shutter speed and aperture accept inclusive bounds. Missing values do not match a bounded field. |
 | Image | Select landscape, portrait or square in any combination. |
 | Date | Use inclusive [local photo dates](time.md), even when sorting by import time. |
+| Map | `region` matches administrative names (including province, city and district) using the active [boundary packages](places.md). Unresolved locations never match. Unlike keyword search, a matching file name is not sufficient. |
 
 Different fields must all match. Multiple choices in one field match any unless noted above. The toolbar counts active groups, not individual choices. For example, at least four stars, a Travel tag and landscape orientation count as two groups. Resetting attributes leaves landscape selected.
 

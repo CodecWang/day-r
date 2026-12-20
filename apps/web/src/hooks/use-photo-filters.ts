@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { useAppStore } from '@/lib/store';
 import { photoFiltersSchema, type PhotoFilters, type PhotoFilterOptionsDto } from '@day-r/dto';
 
+import { useBrowseHistory } from './use-browse-history';
+
 export type FilterDraft = {
   [K in keyof PhotoFilters]?: NonNullable<PhotoFilters[K]> extends string[] ? string[] : string;
 } & { ratingComparison?: 'gte' | 'eq' | 'lte' };
@@ -44,6 +46,10 @@ export const filterGroups = [
     name: 'dates',
     fields: [{ label: 'timelineAt', keys: ['timelineFrom', 'timelineTo'], type: 'date' }],
   },
+  {
+    name: 'map',
+    fields: [{ label: 'region', keys: ['region'], type: 'search' }],
+  },
 ] as const;
 
 export function countPhotoFilters(draft: FilterDraft) {
@@ -77,7 +83,8 @@ export function parsePhotoFilters(draft: FilterDraft) {
 }
 
 export function usePhotoFilters(url?: { key: string; draft: FilterDraft }) {
-  const initialDraft: FilterDraft = url?.draft ?? {};
+  const { visit, remember } = useBrowseHistory();
+  const initialDraft: FilterDraft = url?.draft ?? visit?.filters ?? {};
   const initialFilters = parsePhotoFilters(initialDraft);
   const [draft, setDraft] = useState<FilterDraft>(initialFilters.success ? initialDraft : {});
   const [filters, setFilters] = useState<PhotoFilters>(
@@ -95,6 +102,7 @@ export function usePhotoFilters(url?: { key: string; draft: FilterDraft }) {
     useAppStore.getState().clearSelection();
     const result = parsePhotoFilters(next);
     if (!result.success) return;
+    if (!url) remember({ filters: next });
     setFilters(result.data);
   };
   return {

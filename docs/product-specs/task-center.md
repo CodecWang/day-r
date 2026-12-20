@@ -15,6 +15,7 @@ infer a trigger for older records.
 | Upload | Import one to ten local photos per submission, each at most 50 MiB, and generate previews. |
 | Capture metadata update | Fill outdated metadata without regenerating previews or changing originals, photo dates, ratings or tags. Keep existing metadata if the original is unreadable. |
 | Face recognition | Run [local recognition](people.md) when enabled, switched, retried, rebuilt or when import finishes with outstanding work. No empty recognition run for an unchanged library. |
+| Semantic indexing | Install the optional [semantic model](semantic-search.md) and index outstanding visible photos for search by description. |
 
 Submission does not mean completion. Queued tasks and unknown totals have indeterminate progress. Otherwise progress measures processed items, not success. Completed tasks show 100%, including runs with nothing new to process. Partial failure, failure and cancellation remain distinct. Details show successful, failed and skipped counts. For recognition, skipped means no face was detected.
 
@@ -22,9 +23,17 @@ The task bar beside navigation appears for active tasks, unread results or activ
 
 Recognition settings show cumulative coverage of the selected model. Task records count only the work for that run. Routine idle checks and capture metadata updates do not create recognition tasks. Disabling recognition, clearing results or replacing a run cancels pending and running recognition work without deleting task history.
 
+The semantic task reports download progress in bytes during installation,
+then counts photos for this run only. AI models shows cumulative coverage.
+Scans and uploads wake the separate index worker on completion; ingestion never
+waits for it. The worker yields between batches during imports and checks for
+newly visible photos every five seconds. Idle checks do not create tasks.
+Restarts continue the current record. Pause, disable, reset or replacement
+cancel unfinished work without deleting history. Resume creates a new run
+only for outstanding work. Failed previews wait for **Retry** under AI models.
+
 Use **Advanced maintenance** for deep verification, preview rebuilding,
-capture information updates or recognition repair. The capture card appears
-only while maintenance is expanded or a capture update is queued or running.
+capture information updates or recognition repair. All six task cards remain visible.
 Rebuilding recognition requires an enabled, initialized
 model: visible photos become pending, existing face locations are reused,
 features are replaced on success and person assignments remain intact.

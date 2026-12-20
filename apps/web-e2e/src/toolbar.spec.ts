@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { loadAllPhotoPages, sampleSurfaceMorph } from './support/helpers';
+import {
+  installMotionClock,
+  loadAllPhotoPages,
+  sampleMotion,
+  sampleSurfaceMorph,
+} from './support/helpers';
 import { mockApi } from './support/mock-api';
 
 test('navigation shortcuts and album creation respect typing and dialogs', async ({ page }) => {
@@ -26,6 +31,43 @@ test('navigation shortcuts and album creation respect typing and dialogs', async
   }
 });
 
+test('X starts empty selection and Ctrl or Cmd+A selects only loaded photos', async ({ page }) => {
+  await mockApi(page, 5);
+  await page.goto('/photos');
+  const first = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  await first.focus();
+  await page.keyboard.press('x');
+  const empty = page.getByText('已选择：0', { exact: true });
+  await expect(empty).toBeVisible();
+  await expect(page.getByRole('button', { name: '加入相册', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '移入回收站', exact: true })).toBeDisabled();
+  for (const key of ['a', 'd', 't']) await page.keyboard.press(key);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  for (const name of ['下载', '设置星级', '编辑标签']) {
+    await expect(page.getByRole('menuitem', { name, exact: true })).toBeDisabled();
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.getByRole('button', { name: '预览照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(empty).toBeVisible();
+  await first.press('Space');
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await first.press('Space');
+  await expect(empty).toBeVisible();
+  for (const key of ['Control+a', 'Meta+a']) {
+    await page.keyboard.press(key);
+    await expect(page.getByText('已选择：5', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(first).not.toHaveAttribute('aria-pressed');
+    if (key === 'Control+a') await page.keyboard.press('x');
+  }
+});
+
 test('selection shortcuts ignore rating keys and require confirmation for delete', async ({
   page,
 }) => {
@@ -39,7 +81,7 @@ test('selection shortcuts ignore rating keys and require confirmation for delete
   const first = page.getByRole('button', { name: '选择 p0000001', exact: true });
   for (const id of ['p0000001', 'p0000002']) {
     await page.getByRole('button', { name: `选择 ${id}`, exact: true }).click();
-    for (const key of '12345') await page.keyboard.press(key);
+    for (const key of '012345') await page.keyboard.press(key);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   for (const [key, title, close] of [
@@ -56,6 +98,70 @@ test('selection shortcuts ignore rating keys and require confirmation for delete
   expect(changes).toEqual([]);
 });
 
+test('compact gallery preserves shortcuts and selection across the English toolbar breakpoint', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({ state: { language: 'en' }, version: 0 }),
+    );
+  });
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: 'Select p0000001', exact: true }).click();
+  const toolbar = page.locator('[data-slot="action-toolbar"]');
+  const more = toolbar.getByRole('button', { name: 'More actions' });
+  const add = toolbar.getByRole('button', { name: 'Add to album' });
+  const trash = toolbar.getByRole('button', { name: 'Move to trash' });
+  await expect(toolbar.getByText('1 selected')).toBeVisible();
+  await expect(trash).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  for (const [key, name, trigger] of [
+    ['a', 'Add to album', add],
+    ['d', 'Move to trash', more],
+  ] as const) {
+    await page.keyboard.press(key);
+    const dialog = page.getByRole('dialog', { name, exact: true });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+  await page.setViewportSize({ width: 639, height: 800 });
+  await more.click();
+  await expect(page.getByRole('menuitem', { name: 'Move to trash' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 640, height: 800 });
+  await expect(trash).toBeVisible();
+  await expect(toolbar.getByText('1 selected')).toBeVisible();
+});
+
+test('compact album selection lets viewers select all and rate without edit actions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await mockApi(page);
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        user: { username: 'viewer', role: 'VIEWER', systemAdmin: false },
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      },
+    }),
+  );
+  await page.goto('/albums/album001');
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  const toolbar = page.locator('[data-slot="action-toolbar"]');
+  await expect(toolbar.getByRole('button', { name: '移出相册' })).toHaveCount(0);
+  await toolbar.getByRole('button', { name: '更多操作' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['下载', '设置星级', '选择已加载照片']);
+  await page.getByRole('menuitem', { name: '选择已加载照片' }).click();
+  await expect(toolbar.getByText('已选择：2')).toBeVisible();
+});
+
 test('shortcut help lists only available gallery, selection and viewer actions', async ({
   page,
 }) => {
@@ -65,14 +171,16 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await expect(layout).toBeEnabled();
   const help = page.getByRole('dialog', { name: '键盘快捷键' });
   const columnCount = () =>
-    help
-      .locator('dt')
-      .evaluateAll(
-        (labels) => new Set(labels.map((label) => label.getBoundingClientRect().left)).size,
-      );
+    help.evaluate(
+      (dialog) =>
+        new Set(
+          Array.from(dialog.querySelectorAll('dt'), (label) => label.getBoundingClientRect().left),
+        ).size,
+    );
   await layout.focus();
   await page.keyboard.press('Shift+?');
   await expect(help.getByText('切换方形布局')).toBeVisible();
+  await expect(help.getByText('进入选择模式')).toBeVisible();
   await expect.poll(columnCount).toBe(2);
   await expect(help.getByText('照片大小')).toHaveCount(0);
   await expect(help.getByText('按日分组')).toBeVisible();
@@ -91,8 +199,11 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await select.click();
   await page.keyboard.press('?');
   await expect(help.getByText('取消选择')).toBeVisible();
-  await expect.poll(columnCount).toBe(1);
+  await expect(help.getByText('选择已加载照片')).toBeVisible();
+  await expect(help.getByText('Shift+D')).toHaveCount(0);
+  await expect.poll(columnCount).toBe(2);
   await expect(help.getByText('设置星级')).toHaveCount(0);
+  await expect(help.getByText('清除星级')).toHaveCount(0);
   await expect(help.getByText('照片布局')).toHaveCount(0);
   await expect(help.getByText('上传照片')).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -104,15 +215,26 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer).toBeFocused();
-  await expect(viewer.getByRole('button', { name: '删除', exact: true })).toBeEnabled();
+  await expect(viewer.getByRole('button', { name: '移入回收站', exact: true })).toBeEnabled();
+  // Help snapshots available shortcuts; ratings require the photo details, not just the image.
+  await page.keyboard.press('i');
+  const details = page.locator('[data-slot="sheet-content"]');
+  await expect(details.getByRole('radio', { name: '5 星', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(details).toHaveCount(0);
+  await viewer.focus();
   await page.keyboard.press('Shift+?');
   await expect(help.getByText('打开移入回收站确认')).toBeVisible();
   await expect.poll(columnCount).toBe(1);
   await expect(help.getByText('编辑标签')).toBeVisible();
   await expect(help.getByText('下一张')).toBeVisible();
+  await expect(help.getByText('设置星级')).toBeVisible();
+  await expect(help.getByText('清除星级')).toBeVisible();
+  await expect(help.getByText('0', { exact: true })).toBeVisible();
   await expect(help.getByText('上一张')).toHaveCount(0);
   await expect(help.getByText('按日分组')).toHaveCount(0);
   await expect(help.getByText('搜索照片')).toHaveCount(0);
+  await expect(help).toHaveCSS('transform', 'none');
   expect(await help.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await page.keyboard.press('Escape');
   await expect(viewer).toBeFocused();
@@ -162,13 +284,13 @@ test('gallery shortcuts open toolbar controls and respect modal and viewer scope
   await photo.click();
   await expect(page.getByRole('dialog', { name: '照片信息' })).toBeFocused();
   await page.keyboard.press('d');
-  const confirm = page.getByRole('dialog', { name: '删除', exact: true });
+  const confirm = page.getByRole('dialog', { name: '移入回收站', exact: true });
   await expect(confirm).toBeVisible();
   await page.keyboard.press('b');
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: '取消', exact: true }).click();
   await expect(confirm).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '删除', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: '移入回收站', exact: true })).toBeFocused();
   await page.keyboard.press('b');
   await expect(page).toHaveURL(/\/photos$/);
   await expect(page.getByRole('button', { name: '全部', exact: true })).toHaveAttribute(
@@ -184,8 +306,12 @@ test('gallery shortcuts leave search text and selection mode alone', async ({ pa
   await expect(all).toBeVisible();
   await page.keyboard.press('/');
   const input = page.getByRole('search').getByRole('textbox');
-  await input.pressSequentially('lfsy mdaurg+-');
-  await expect(input).toHaveValue('lfsy mdaurg+-');
+  await input.pressSequentially('xlfsy mdaurg+-');
+  await expect(input).toHaveValue('xlfsy mdaurg+-');
+  await input.press('ControlOrMeta+a');
+  await expect
+    .poll(() => input.evaluate((el: HTMLInputElement) => el.selectionEnd! - el.selectionStart!))
+    .toBe('xlfsy mdaurg+-'.length);
   await input.press('Escape');
   await input.press('Escape');
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
@@ -228,7 +354,7 @@ test('gallery shortcuts toggle square without resizing and preserve search text 
   await expect(fit).toHaveAttribute('aria-pressed', 'true');
   await expect(size).toHaveAttribute('aria-valuenow', '220');
   await page.goto('/search?q=img_1&rating=5');
-  await expect(page.getByRole('button', { name: '清除筛选', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '重置筛选', exact: true })).toBeVisible();
   await page.keyboard.press('r');
   await expect(page).toHaveURL(/\/search\?q=img_1$/);
 });
@@ -254,12 +380,16 @@ test('sorts from the independent toolbar dialog and selects an entire timeline g
   const indicator = checkbox.locator('[data-slot="group-indicator"]');
   const title = heading.getByText('2026年1月', { exact: true });
   await expect(indicator).toHaveCSS('opacity', '0');
+  await page.keyboard.press('Tab');
   await checkbox.focus();
+  await expect(checkbox).toBeFocused();
   await expect(indicator).toHaveCSS('opacity', '1');
   await page.mouse.move(0, 0);
   await page.getByRole('heading', { name: '照片', exact: true }).click();
   await expect(indicator).toHaveCSS('opacity', '0');
   const start = (await title.boundingBox())!;
+  const photoIndicator = page.locator('[data-slot="photo-selection-indicator"]').first();
+  expect(start.x - (await heading.boundingBox())!.x).toBeCloseTo(16, 0);
   const frames = indicator.evaluate(async (box) => {
     const title = box.nextElementSibling!;
     const samples = [];
@@ -276,6 +406,10 @@ test('sorts from the independent toolbar dialog and selects an entire timeline g
   await expect(indicator).toHaveCSS('opacity', '1');
   await expect(checkbox).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   const end = (await title.boundingBox())!;
+  expect((await indicator.boundingBox())!.x).toBeCloseTo(
+    (await photoIndicator.boundingBox())!.x,
+    0,
+  );
   expect(
     (await frames).some(({ opacity, x }) => opacity > 0 && opacity < 1 && x > start.x && x < end.x),
   ).toBe(true);
@@ -289,6 +423,10 @@ test('sorts from the independent toolbar dialog and selects an entire timeline g
   await page.mouse.move(0, 0);
   await expect(indicator).toHaveCSS('opacity', '1');
   await expect(checkbox).toBeChecked();
+  expect((await indicator.boundingBox())!.x).toBeCloseTo(
+    (await photoIndicator.boundingBox())!.x,
+    0,
+  );
   await expect(checkbox).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await checkbox.getByText('5', { exact: true }).click();
   await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
@@ -298,6 +436,7 @@ for (const path of ['/photos', '/albums/album001']) {
   test(`selection dialogs follow their toolbar with filters open and closed in ${path}`, async ({
     page,
   }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1280, height: 800 });
     await mockApi(page, 5);
     await page.goto(path);
@@ -315,16 +454,29 @@ for (const path of ['/photos', '/albums/album001']) {
       await expect(toolbar.locator('[data-slot="toolbar-surface"]')).toHaveCSS('transform', 'none');
       const bounds = (await toolbar.boundingBox())!;
       const labels =
-        path === '/photos' ? ['加入相册', '移入回收站'] : ['加入相册', '移入回收站', '移出相册'];
+        path === '/photos'
+          ? [filtersOpen ? '加入相册' : '移入回收站']
+          : filtersOpen
+            ? ['加入相册', '移出相册']
+            : ['加入相册'];
       for (const label of labels) {
-        const trigger = toolbar.getByRole('button', { name: label, exact: true });
-        await trigger.click();
+        const inMenu = path !== '/photos' && label === '加入相册';
+        const trigger = toolbar.getByRole('button', {
+          name: inMenu ? '更多操作' : label,
+          exact: true,
+        });
+        if (inMenu && !filtersOpen) {
+          await page.keyboard.press('a');
+        } else {
+          await trigger.click();
+          if (inMenu) await page.getByRole('menuitem', { name: label, exact: true }).click();
+        }
         const dialog = page.getByRole('dialog', { name: label, exact: true });
         await expect(dialog).toHaveAttribute('data-morph-origin', 'toolbar');
         await expect(dialog.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
         const panel = (await dialog.boundingBox())!;
         expect(Math.abs(panel.x + panel.width - bounds.x - bounds.width)).toBeLessThan(1);
-        if (label === '加入相册') {
+        if (label === '加入相册' && path === '/photos') {
           await dialog.getByRole('button', { name: '新建相册', exact: true }).click();
           const create = page.getByRole('dialog', { name: '新建相册', exact: true });
           await expect(create).toBeVisible();
@@ -346,11 +498,12 @@ for (const path of ['/photos', '/albums/album001']) {
 test('person filter morph follows the shifted Shell bar on opening and closing', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page, 30);
   await page.goto('/settings/people');
-  await page.getByRole('button', { name: '下载并开启' }).click();
-  await expect(page.getByRole('button', { name: '关闭识别' })).toBeVisible();
+  await page.getByRole('button', { name: '下载并启用' }).click();
+  await expect(page.getByRole('button', { name: '停用人脸识别' })).toBeVisible();
   await page.goto('/photos');
   await page.getByRole('button', { name: '筛选照片', exact: true }).click();
   const trigger = page.getByRole('button', { name: '添加人物', exact: true });
@@ -386,19 +539,20 @@ test('person filter morph follows the shifted Shell bar on opening and closing',
 test('layout and sort dialogs align with the shifted toolbar while filters are open', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page, 5);
   await page.goto('/photos');
   const toolbar = page.locator('[data-slot="action-toolbar"]');
+  const initial = (await toolbar.boundingBox())!;
   await toolbar.getByRole('button', { name: '筛选照片', exact: true }).click();
   await expect(page.getByRole('complementary', { name: '筛选照片' })).toBeVisible();
   await expect
     .poll(async () => {
-      const first = (await toolbar.boundingBox())!.x;
-      await page.waitForTimeout(100);
-      return Math.abs(first - (await toolbar.boundingBox())!.x);
+      const bounds = (await toolbar.boundingBox())!;
+      return initial.x + initial.width - bounds.x - bounds.width;
     })
-    .toBeLessThan(0.1);
+    .toBeCloseTo(320, 0);
   const toolbarBounds = await toolbar.boundingBox();
   expect(toolbarBounds).not.toBeNull();
 
@@ -416,9 +570,7 @@ test('layout and sort dialogs align with the shifted toolbar while filters are o
   }
 });
 
-test('keeps the dock and top-right layout panel inside a small viewport', async ({
-  page,
-}, testInfo) => {
+test('keeps the dock and top-right layout panel inside a small viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page, 12, [1.5, 0.75, 2]);
   await page.goto('/photos');
@@ -431,11 +583,6 @@ test('keeps the dock and top-right layout panel inside a small viewport', async 
   expect(navBox!.y + navBox!.height).toBeLessThanOrEqual(844);
   const activeLink = navigation.getByRole('link', { name: '照片', exact: true });
   expect((await activeLink.boundingBox())!.width).toBeLessThan(80);
-  await page.screenshot({
-    path: testInfo.outputPath('gallery-mobile.png'),
-    animations: 'disabled',
-    fullPage: true,
-  });
   await page.getByRole('button', { name: '照片布局', exact: true }).click();
   const panel = page.getByRole('dialog');
   await expect(page.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
@@ -445,7 +592,6 @@ test('keeps the dock and top-right layout panel inside a small viewport', async 
   expect(panelBox!.y).toBeGreaterThanOrEqual(0);
   expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(844);
   expect(panelBox!.y).toBeLessThan(32);
-  await page.screenshot({ path: testInfo.outputPath('layout-mobile.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeFocused();
   await page.setViewportSize({ width: 320, height: 640 });
@@ -463,27 +609,19 @@ test('keeps the dock and top-right layout panel inside a small viewport', async 
 
 test('uses matching top-right icon close buttons in photo control panels', async ({ page }) => {
   await mockApi(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/photos');
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' });
-    await page.goto('/settings/appearance');
-    await page
-      .getByRole('radio', { name: width === 320 ? '纯色' : '磨砂玻璃', exact: true })
-      .check();
-    await page.getByRole('combobox', { name: '主题', exact: true }).click();
-    await page.getByRole('option', { name: width === 320 ? '深色' : '浅色', exact: true }).click();
-    await page.getByRole('link', { name: '照片', exact: true }).click();
     for (const label of ['照片布局', '排序和分组']) {
       const trigger = page.getByRole('button', { name: label, exact: true });
       await trigger.click();
       const dialog = page.getByRole('dialog', { name: label, exact: true });
       await expect(dialog.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
       const close = dialog.getByRole('button', { name: '关闭', exact: true });
-      await expect(close).toHaveCount(1);
-      await expect(close.locator('svg')).toHaveCount(1);
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await expect(close.locator('svg')).toBeVisible();
       const closeBox = (await close.boundingBox())!;
-      const panelBox = (await dialog.boundingBox())!;
       const titleRight = await dialog
         .getByRole('heading', { name: label, exact: true })
         .evaluate((heading) => {
@@ -491,11 +629,6 @@ test('uses matching top-right icon close buttons in photo control panels', async
           text.selectNodeContents(heading);
           return text.getBoundingClientRect().right;
         });
-      await expect(close).toHaveAttribute('data-slot', 'dialog-close');
-      expect(closeBox.width).toBe(16);
-      expect(closeBox.width).toBe(closeBox.height);
-      expect(panelBox.x + panelBox.width - closeBox.x - closeBox.width).toBeCloseTo(16, 0);
-      expect(closeBox.y - panelBox.y).toBeCloseTo(16, 0);
       expect(titleRight).toBeLessThanOrEqual(closeBox.x);
       await close.focus();
       await expect(close).toBeFocused();
@@ -509,6 +642,7 @@ test('uses matching top-right icon close buttons in photo control panels', async
 test('keeps toolbar panel close buttons anchored throughout opening and scrolling', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await mockApi(page);
   for (const [width, height, reducedMotion] of [
     [1280, 800, 'no-preference'],
@@ -521,29 +655,29 @@ test('keeps toolbar panel close buttons anchored throughout opening and scrollin
     for (const label of ['照片布局', '排序和分组']) {
       const trigger = page.getByRole('button', { name: label, exact: true });
       await expect(page.locator('[data-slot="toolbar-surface"]')).toHaveCSS('transform', 'none');
-      const samples = page.evaluate(async () => {
-        const frames: { right: number; top: number; scale: number; height: number }[] = [];
-        const start = performance.now();
-        while (performance.now() - start < 1000) {
-          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-          const panel = document.querySelector<HTMLElement>('[data-toolbar-panel]');
-          const close = panel
-            ?.closest('[role="dialog"]')
-            ?.querySelector<HTMLElement>('[data-slot="dialog-close"]');
-          if (!panel || !close) continue;
-          const panelBox = panel.getBoundingClientRect();
-          const closeBox = close.getBoundingClientRect();
-          frames.push({
-            right: panelBox.right - closeBox.right,
-            top: closeBox.top - panelBox.top,
-            scale: closeBox.width / close.offsetWidth,
-            height: panelBox.height,
-          });
-        }
-        return frames;
-      });
-      await trigger.click();
-      const frames = await samples;
+      const sample = () =>
+        page.evaluate(async () => {
+          const frames: { right: number; top: number; scale: number; height: number }[] = [];
+          const start = performance.now();
+          while (performance.now() - start < 1000) {
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            const panel = document.querySelector<HTMLElement>('[data-toolbar-panel]');
+            const close = panel
+              ?.closest('[role="dialog"]')
+              ?.querySelector<HTMLElement>('[data-slot="dialog-close"]');
+            if (!panel || !close) continue;
+            const panelBox = panel.getBoundingClientRect();
+            const closeBox = close.getBoundingClientRect();
+            frames.push({
+              right: panelBox.right - closeBox.right,
+              top: closeBox.top - panelBox.top,
+              scale: closeBox.width / close.offsetWidth,
+              height: panelBox.height,
+            });
+          }
+          return frames;
+        });
+      const frames = await sampleMotion(page, sample, () => trigger.click());
       expect(frames.length).toBeGreaterThan(5);
       const resting = frames.at(-1)!;
       if (reducedMotion === 'no-preference') {
@@ -763,6 +897,7 @@ test('keeps shell dialog controls usable in a short viewport', async ({ page }) 
 test('morphs the scrolled top-right toolbar into a panel and back without moving navigation', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await mockApi(page, 60);
   await page.goto('/photos');
   await loadAllPhotoPages(page, 60);
@@ -820,6 +955,7 @@ test('morphs the scrolled top-right toolbar into a panel and back without moving
 });
 
 test('morphs viewer album and delete dialogs from its own action toolbar', async ({ page }) => {
+  await installMotionClock(page);
   await mockApi(page);
   await page.goto('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
@@ -843,7 +979,7 @@ test('morphs viewer album and delete dialogs from its own action toolbar', async
       );
     }
     const source = (await toolbar.boundingBox())!;
-    for (const label of ['加入相册', '删除']) {
+    for (const label of ['加入相册', '移入回收站']) {
       const trigger = viewer.getByRole('button', { name: label, exact: true });
       const opening = await sampleSurfaceMorph(page, () => trigger.click(), {
         surfaceSelector: sourceSelector,

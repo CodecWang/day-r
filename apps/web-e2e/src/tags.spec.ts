@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { tabKey } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
 test('photo attributes: searches and creates tags in the settings dropdown, then manages their names', async ({
@@ -94,6 +95,10 @@ test('photo attributes: searches and creates tags in the settings dropdown, then
   await expect(rename.getByRole('alert')).toHaveText('该标签名称已存在，请换一个名称。');
   await expect(rename.getByRole('textbox')).toHaveValue(' 风景 ');
   await expect(rename.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
+  await expect(rename.getByRole('textbox')).toBeFocused();
+  await expect(rename.getByRole('button', { name: '保存' })).toBeDisabled();
+  await rename.getByRole('textbox').fill('风景');
+  await expect(rename.getByRole('button', { name: '保存' })).toBeDisabled();
   await rename.getByRole('textbox').fill('家人');
   await expect(rename.getByRole('alert')).toHaveCount(0);
   await expect(rename.getByRole('textbox')).toHaveAttribute('aria-invalid', 'false');
@@ -102,7 +107,7 @@ test('photo attributes: searches and creates tags in the settings dropdown, then
   await settings.getByText('家人', { exact: true }).hover();
   await page.getByRole('button', { name: '删除标签「家人」' }).click();
   const deletion = page.getByRole('dialog', { name: '删除标签', exact: true });
-  await expect(deletion).toContainText('删除标签「家人」，并从图库的 0 张照片中移除此标签？');
+  await expect(deletion).toContainText('将删除标签「家人」。此操作无法撤销。');
   await deletion.getByRole('button', { name: '删除标签', exact: true }).click();
   await expect(deletion).toHaveCount(0);
   await expect(page.getByRole('button', { name: '删除标签「家人」' })).toHaveCount(0);
@@ -158,6 +163,9 @@ test('managed tag links keep the detail scope through viewer navigation and filt
   fixture.setPhotoTags('p0000003', ['tag00001']);
   await page.goto('/settings/tags');
 
+  const search = page.getByPlaceholder('搜索标签');
+  await search.fill('旅');
+  await search.press('Escape');
   await page.getByRole('link', { name: /旅行/ }).click();
   await expect(page).toHaveURL('/tags/tag00001');
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
@@ -166,6 +174,9 @@ test('managed tag links keep the detail scope through viewer navigation and filt
 
   await page.goBack();
   await expect(page).toHaveURL(/\/settings\/tags$/);
+  await expect(search).toHaveValue('旅');
+  await expect(page.getByRole('link', { name: /旅行/ })).toBeFocused();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
   await page.getByRole('link', { name: /旅行/ }).click();
   await expect(page).toHaveURL('/tags/tag00001');
   await page.reload();
@@ -292,8 +303,8 @@ for (const [width, theme, material] of [
     const heading = settings.getByRole('heading', { name: '标签管理', exact: true });
     const listBounds = (await settings.getByRole('list').boundingBox())!;
     const chipPositions = () =>
-      chips.evaluateAll((elements) =>
-        elements.map((element) => {
+      settings.evaluate((region) =>
+        Array.from(region.querySelectorAll('li'), (element) => {
           const { x, y, width, height } = element.getBoundingClientRect();
           return { x, y, width, height };
         }),
@@ -368,11 +379,12 @@ for (const [width, theme, material] of [
     await heading.hover();
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
-    await page.keyboard.press('Tab');
+    // Tab from the document can open the search combobox and hide the tag list.
+    await page.keyboard.press('ArrowRight');
     await trigger.focus();
     await expect(actions).toHaveCSS('opacity', '1');
     await expect(actions).toHaveCSS('transition-duration', '0s');
-    const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+    const tab = tabKey(browserName);
     await page.keyboard.press(tab);
     await expect(edit).toBeFocused();
     await page.keyboard.press(tab);

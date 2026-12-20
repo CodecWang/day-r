@@ -8,6 +8,21 @@ pnpm install
 pnpm exec nx dev web
 ```
 
+## Production loading
+
+The main and settings navigation links disable viewport prefetch so a single
+visit does not download every visible destination. Gallery routes include
+the viewer and selection toolbar so preview and keyboard actions are ready
+immediately. Photo details, bulk attribute editing, filters, search suggestions,
+album pickers and directory browsing load on demand. A smaller Turbopack minimum chunk size trades
+more requests for less duplicated code across routes and dynamic imports.
+Recheck both page loads and total output with the [quality gate](../../docs/architecture/quality-gate.md)
+when changing these boundaries or upgrading Next.js. See the
+[production loading benchmark](../../docs/architecture/benchmarks/2026-12-20-web-loading.md)
+for the prefetch comparison, tradeoffs and regression checks.
+
+## Development playgrounds
+
 Open [Feedback Playground](http://localhost:1224/dev/feedback) in development
 to exercise real empty states, delayed loading, progress, retries, alerts, toasts, field validation and
 media errors without the API or worker. Theme, language and material use the
@@ -30,6 +45,8 @@ D and F morph into dialogs; the others expand within their own column.
 H and I initially show partial and failed results. Replay animates their
 transitions to partial completion at 100% and failure at 42%.
 The preview uses simulated history and never starts a scan.
+
+## API connection
 
 Start the API and worker as described in the [root README](../../README.md).
 The browser uses same-origin `/api/v1` requests. A server-side Route Handler
@@ -92,13 +109,21 @@ container network. Existing MySQL/Redis connection ports are unchanged.
 - Paginated photo timelines with date grouping, ordering, layout controls, selection,
   batch moves to trash, album membership management, and large-thumbnail viewing.
 - **Photos → More actions → Trash** lets editors and owners restore photos.
-  Trash never empties automatically. Only owners can purge photos, permanently
-  removing their metadata and excluding the content from future scans.
+  Trash never empties automatically. Only owners who are also system administrators
+  can purge a selection or empty trash. One confirmation covers all eligible
+  files. Photos and metadata are permanently removed only once no copies remain,
+  including photos a scan has confirmed have no file locations. Read-only,
+  paused, unavailable or failed copies stay in trash. Restore brings back only
+  remaining copies. Wait for pending moves before restoring or purging again.
   Removing a photo from an album or deleting an album never trashes photos.
-- Disk deletion is off by default. Use **Settings → Content sources → More → Allow deleting files from disk** for each source. Only
-  enable it on trusted storage. Owners who are also system administrators can
-  select individual files during purge or delete duplicates from photo details
-  while retaining a usable copy. Review results and confirm retries in Trash.
+- Mount protected storage read-only. Owners who are also system administrators can
+  delete selected duplicates from photo details or the dashboard while
+  retaining a usable copy. Confirmations wait for the operation, refresh
+  the current view on success and show failures inline. Files move to `.dayr-trash`
+  under each source, not the system trash. This does not free disk space.
+  Use a file manager to recover files manually; this does not restore purged
+  metadata. Review results and confirm retries under **Trash → More actions →
+  File operation history**, including when trash is empty.
 - Viewer URLs use `?photo=PHOTO_ID`, support reload/direct links, Escape and
   left/right arrows. Navigation covers currently loaded photos. The API exposes
   thumbnails, not original downloads.
@@ -158,6 +183,13 @@ container network. Existing MySQL/Redis connection ports are unchanged.
 
 ## State and UI
 
+Keep shared controls and cross-feature components in [components](src/components/).
+Group related components and their dedicated CSS together:
+[gallery](src/components/gallery/), [photo viewer](src/components/photo-viewer/),
+[albums](src/components/albums/), [tags](src/components/tags/) and
+[tasks](src/components/tasks/). Import feature modules directly so lazy
+boundaries stay explicit. Keep shared styles such as the collection card at the root.
+
 TanStack Query owns remote data, cancellation, pagination, mutation state and
 task polling. Mutations are not retried automatically. Page boundary groups are
 merged because the API groups after pagination. Photo galleries, album lists,
@@ -180,7 +212,9 @@ the old sidebar are not copied.
 The [photo viewer](src/components/photo-viewer/) groups its component, image
 transitions and CSS Module together. Shared theme, material and base styles stay
 in `src/app/global.css`; `PhotoList` imports its third-party layout stylesheet
-directly rather than through the global stylesheet.
+directly rather than through the global stylesheet. Follow the
+[responsive design spec](../../docs/design/responsive-design.md) for layout
+breakpoints, input capabilities, constrained heights and browser acceptance.
 
 `react-photo-album` provides responsive justified rows, balanced columns and
 masonry layouts without cropping. Columns balances the column heights; masonry
@@ -196,10 +230,11 @@ and sorting preferences are preserved. The sort/group panel and all selects,
 sliders, menus and modal focus handling use shadcn/Radix primitives, not manual DOM
 mutations or timer-based animations. Space toggles a focused photo's selection;
 selecting any photo enters selection mode. The action toolbar offers selection
-of all loaded photos and clearing the selection. Upload shows its label on wide
-screens and only its icon on narrow screens. Group titles use localized calendar
+of all loaded photos and clearing the selection. Use More for select-all when
+space is limited. Upload shows its label when the header has room and only
+its icon on narrow screens. Group titles use localized calendar
 dates without time-zone shifts; their circular checkboxes appear on header hover
-or keyboard focus (always visible on touch-sized screens and when selected).
+or keyboard focus (always visible on compact screens, touch devices and when selected).
 
 Top-right toolbars morph into their layout, sort/group, album and batch-action
 panels, then return to the same toolbar on dismissal. Content-source addition
@@ -299,3 +334,9 @@ To run just the search scenarios, use
 Keep feature-specific helpers with their specs and shared fixtures, API mocks
 and UI helpers in [support](../web-e2e/src/support). Call `mockApi(page)` per
 test so each scenario starts with fresh data.
+
+CI runs two workers per browser and captures screenshots on failure. Keep
+pixel comparisons in the tests that assert them. Use reduced motion for
+business flows, and exercise real transitions in dedicated motion tests.
+Sample representative combinations of layouts, themes and input methods;
+retain each distinct breakpoint and the full theme/material contrast matrix.

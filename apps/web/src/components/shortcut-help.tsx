@@ -4,7 +4,13 @@ import { useTranslations } from 'next-intl';
 import { useContext, useRef, useState } from 'react';
 
 import { useShortcut } from '@/hooks/use-shortcut';
-import { SEARCH_SHORTCUT, ShortcutContext } from '@/lib/shortcuts';
+import {
+  DOWNLOAD_SHORTCUT,
+  SEARCH_SHORTCUT,
+  SELECT_ALL_SHORTCUTS,
+  ShortcutContext,
+  shortcutLabel,
+} from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -18,9 +24,11 @@ const pageActions = [
   ['page', 'b', 'back'],
   ['page', 'n', 'createAlbum'],
   ['selection', 'Escape', 'clear'],
+  ['selection', SELECT_ALL_SHORTCUTS, 'selectAll'],
   ['selection', 'a', 'addToAlbum'],
   ['selection', 't', 'photoAttributes.editTags'],
   ['selection', 'd', 'shortcutHelp.delete'],
+  ['gallery', 'x', 'shortcutHelp.enterSelection'],
   ['gallery', 'u', 'upload'],
   ['gallery', 'l', 'layout'],
   ['gallery', 'g', 'shortcutHelp.square'],
@@ -39,8 +47,10 @@ const viewerActions = [
   ['viewer', 'f', 'shortcutHelp.fullscreen'],
   ['viewer', 'z', 'shortcutHelp.zoom'],
   ['viewer', 'a', 'addToAlbum'],
+  ['viewer', DOWNLOAD_SHORTCUT, 'downloads.original'],
   ['viewer', 't', 'shortcutHelp.tags'],
   ['viewer', '1 2 3 4 5', 'shortcutHelp.rating'],
+  ['viewer', '0', 'photoAttributes.clearRating'],
   ['viewer', 'd', 'shortcutHelp.delete'],
 ] as const;
 
@@ -67,6 +77,11 @@ export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
       if (viewer.previous) rows.push({ keys: ['←'], label: t('previous') });
       if (viewer.next) rows.push({ keys: ['→'], label: t('next') });
       rows.push({ keys: ['Escape'], label: t(viewer.details ? 'hideDetails' : 'back') });
+    } else if (previousFocusRef.current?.hasAttribute('data-photo-action')) {
+      rows.push({ keys: ['←'], label: t('previous') });
+      rows.push({ keys: ['→'], label: t('next') });
+      rows.push({ keys: ['Home', 'End'], label: t('shortcutHelp.photoBounds') });
+      rows.push({ keys: ['Space'], label: t('togglePhotoSelection') });
     }
     setActions(rows);
     setOpen(true);
@@ -85,7 +100,7 @@ export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
           previousFocusRef.current?.focus({ preventScroll: true });
         }}
       >
-        <DialogHeader className="pe-8">
+        <DialogHeader>
           <DialogTitle>{t('shortcutHelp.title')}</DialogTitle>
           <DialogDescription>{t('shortcutHelp.hint')}</DialogDescription>
         </DialogHeader>
@@ -103,7 +118,7 @@ export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
                       key={key}
                       className="inline-flex h-6 min-w-6 items-center justify-center rounded-md border bg-muted px-1.5 font-mono text-xs"
                     >
-                      {key === 'Escape' ? 'Esc' : key.toUpperCase()}
+                      {shortcutLabel(key)}
                     </kbd>
                   ))}
                 </dd>

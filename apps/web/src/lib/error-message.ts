@@ -2,6 +2,8 @@ import { ApiError, NetworkError } from './api';
 
 export function errorKey(error: Error) {
   if (error instanceof ApiError) {
+    if (error.code === 'INVALID_FACE_MODEL') return 'recognition.invalidFiles';
+    if (error.code === 'INVALID_SEMANTIC_MODEL') return 'semantic.model';
     if (error.code === 'TAG_NAME_CONFLICT') return 'photoAttributes.tagNameExists';
     if (error.code === 'QUEUE_UNAVAILABLE') return 'errors.queue';
     if (error.code === 'STORAGE_UNAVAILABLE') return 'errors.storage';

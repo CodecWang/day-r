@@ -7,9 +7,11 @@ import Image from 'next/image';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { DecodedPhoto } from '@/hooks/use-viewer-image';
+import { selectedPreviewRadius } from '@/lib/photo-previews';
 import { cn } from '@/lib/utils';
 
 import { MediaError } from '../feedback';
+import { useTrackpadZoom, type ZoomMode } from './use-trackpad-zoom';
 
 import styles from './photo-viewer.module.css';
 
@@ -38,13 +40,27 @@ export function readImageOrigin(tile: HTMLElement, id: string, scroll: boolean):
   }
   const tileBounds = tile.getBoundingClientRect();
   const image = tile.querySelector('img');
-  // Selection scales the image inside the tile, not the tile itself.
   const bounds = image?.getBoundingClientRect() ?? tileBounds;
   const scale = tileBounds.width ? bounds.width / tileBounds.width : 1;
+  // clip-path doesn't change the measured box. The longer edge gives the visible inset.
+  const inset = Math.max(
+    0,
+    (tileBounds.width - bounds.width) / 2,
+    (tileBounds.height - bounds.height) / 2,
+  );
+  const cropped = inset > 0 && tileBounds.width !== tileBounds.height;
+  const radius = Number.parseFloat(getComputedStyle(tile).borderTopLeftRadius);
   return {
-    bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
-    fit: image && getComputedStyle(image).objectFit === 'cover' ? 'cover' : 'contain',
-    radius: Number.parseFloat(getComputedStyle(tile).borderTopLeftRadius) * scale,
+    bounds: {
+      x: tileBounds.x + inset,
+      y: tileBounds.y + inset,
+      width: tileBounds.width - 2 * inset,
+      height: tileBounds.height - 2 * inset,
+    },
+    fit: cropped || (image && getComputedStyle(image).objectFit === 'cover') ? 'cover' : 'contain',
+    radius: tile.hasAttribute('data-selected')
+      ? selectedPreviewRadius(radius, scale)
+      : radius * scale,
     tile,
     thumbnail:
       image?.complete && image.naturalWidth > 0
@@ -81,15 +97,21 @@ export function PhotoViewerImage({
   frame,
   animationSrc,
   bounds,
-  zoomed,
+  zoomMode,
+  onPinch,
+  interactive,
   closingOrigin,
+  onFitted,
   onExitComplete,
 }: {
   frame: ViewerFrame;
   animationSrc?: string;
   bounds: ImageBounds;
-  zoomed: boolean;
+  zoomMode: ZoomMode;
+  onPinch: (active: boolean) => void;
+  interactive: boolean;
   closingOrigin: ImageOrigin | null | undefined;
+  onFitted: () => void;
   onExitComplete: () => void;
 }) {
   const t = useTranslations();
@@ -113,7 +135,9 @@ export function PhotoViewerImage({
   if (closing && fitted) setFitted(false);
   const panRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; y: number } | null>(null);
-  const actualSize = zoomed && fitted && !closing;
+  const actualSize = zoomMode === 'actual' && fitted && !closing;
+  const pinching = zoomMode === 'pinch' && fitted && !closing;
+  useTrackpadZoom(panRef, bounds, image, zoomMode, interactive && fitted && !closing, onPinch);
   useLayoutEffect(() => {
     const pan = panRef.current;
     if (!pan || !actualSize) return;
@@ -123,11 +147,13 @@ export function PhotoViewerImage({
   return (
     <m.div
       ref={panRef}
-      className={`absolute inset-0 ${actualSize ? styles.pan : 'pointer-events-none'}`}
+      className={`absolute inset-0 ${actualSize ? styles.pan : pinching ? styles.pinch : 'pointer-events-none'}`}
       onPointerDown={(event) => {
-        if (!actualSize || event.button !== 0 || event.pointerType === 'touch') return;
+        if ((!actualSize && !pinching) || event.button !== 0 || event.pointerType === 'touch')
+          return;
         const pan = event.currentTarget;
         pan.setPointerCapture(event.pointerId);
+        if (pinching) return;
         dragRef.current = { x: pan.scrollLeft + event.clientX, y: pan.scrollTop + event.clientY };
       }}
       onPointerMove={(event) => {
@@ -182,7 +208,10 @@ export function PhotoViewerImage({
         }}
         onAnimationComplete={() => {
           if (closing) onExitComplete();
-          else setFitted(true);
+          else {
+            setFitted(true);
+            onFitted();
+          }
         }}
       >
         {!largeVisible && (

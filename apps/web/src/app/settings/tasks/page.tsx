@@ -3,20 +3,21 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, History, ScanLine, Wrench } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { useState } from 'react';
 
-import { ConfirmDialog } from '@/components/album-dialogs';
+import { BrowseLink } from '@/components/browse-link';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EmptyState, EmptyText, ErrorNotice } from '@/components/feedback';
 import { InfiniteScroll } from '@/components/infinite-scroll';
 import { ActionButton, SectionSkeleton } from '@/components/loading';
 import { useSession } from '@/components/session';
-import { TaskCard } from '@/components/task-card';
-import { TaskStatus, TaskUpdatedAt, useTaskActivity } from '@/components/tasks';
+import { TaskCard } from '@/components/tasks/task-card';
+import { TaskStatus, TaskUpdatedAt, useTaskActivity } from '@/components/tasks/tasks';
 import { Button } from '@/components/ui/button';
 import { CardContent } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useNotify } from '@/components/ui/sonner';
+import { useBrowseHistory } from '@/hooks/use-browse-history';
 import { useFaceAction, useFaceSettings } from '@/hooks/use-people';
 import { api, nextPageOffset } from '@/lib/api';
 import { taskLabels, taskPercentage } from '@/lib/task-state';
@@ -24,12 +25,15 @@ import type { TaskDto } from '@day-r/dto';
 
 const taskColumns = [
   ['scan', 'upload', 'metadata-refresh'],
-  ['preview', 'face-recognition'],
+  ['preview', 'face-recognition', 'semantic-index'],
 ] as const;
 
 function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
   const t = useTranslations();
-  const [open, setOpen] = useState<boolean>();
+  const { visit } = useBrowseHistory();
+  const [open, setOpen] = useState<boolean | undefined>(
+    visit?.origin?.key.startsWith(`task:${type}:`) ? true : undefined,
+  );
   const activity = useTaskActivity();
   const active = activity.data?.tasks.filter((task) => task.type === type) ?? [];
   const history = useInfiniteQuery({
@@ -61,18 +65,21 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
     history.isSuccess && <EmptyText>{t('noTasks')}</EmptyText>
   );
   const error = history.error && !history.isFetchNextPageError && (
-    <CardContent className="pb-5">
+    <CardContent className="px-5 pb-5">
       <ErrorNotice error={history.error} retry={() => void history.refetch()} />
     </CardContent>
   );
   const list = (
-    <CardContent className="flex flex-col gap-4 pb-3">
+    <CardContent className="flex flex-col gap-4 px-5 pb-3">
       <h4 className="text-sm font-medium">{t('taskHistory')}</h4>
       {history.isPending && <SectionSkeleton variant="list" />}
       {history.isSuccess && records.length === 0 && (
         <EmptyState icon={History} title={t('noTasks')} />
       )}
-      <div className="[scrollbar-thin] relative -mx-3 max-h-[min(17rem,50dvh)] overflow-y-auto overscroll-contain">
+      <div
+        data-return-scroll
+        className="[scrollbar-thin] relative -mx-3 max-h-[min(17rem,50dvh)] overflow-y-auto overscroll-contain"
+      >
         <ul aria-label={t('taskHistory')} className="divide-y">
           {records.map((task) => {
             const percentage = taskPercentage(task);
@@ -81,8 +88,9 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
               <li key={task.taskId}>
                 <div className="relative flex items-center gap-3 rounded-sm p-3 transition-colors hover:bg-muted">
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
-                    <Link
+                    <BrowseLink
                       href={`/settings/tasks/${task.taskId}`}
+                      returnKey={`task:${type}:${task.taskId}`}
                       aria-label={[t(taskLabels[type]), task.taskId, t(task.status), trigger]
                         .filter(Boolean)
                         .join(' · ')}
@@ -93,7 +101,7 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
                       {percentage !== null && percentage < 100 && (
                         <span className="text-xs tabular-nums">{percentage}%</span>
                       )}
-                    </Link>
+                    </BrowseLink>
                     <TaskUpdatedAt task={task} />
                   </div>
                   <TaskStatus status={task.status} iconOnly />
@@ -148,11 +156,12 @@ function RetryFaces() {
       <ConfirmDialog
         morphFrom="shell"
         label={t('rebuildFaces')}
+        destructive={false}
         description={t('rebuildFacesHint', { count: settings.data.total })}
         disabled={busy || retry.isPending || settings.data.active !== settings.data.model}
         action={() => retry.mutateAsync({ action: 'rebuild' })}
       />
-      <ErrorNotice error={retry.error} />
+      {retry.variables?.action === 'retry' && <ErrorNotice error={retry.error} />}
     </>
   );
 }
@@ -210,6 +219,7 @@ export default function TasksPage() {
           label={t(label)}
           disabled={disabled}
           description={t(item.description)}
+          destructive={false}
           action={() => submit.mutateAsync(name)}
         />
       );
@@ -257,7 +267,7 @@ export default function TasksPage() {
               {t('maintenanceTools')}
               <ChevronDown
                 data-icon="inline-end"
-                className="ml-auto transition-transform in-aria-expanded:rotate-180 motion-reduce:transition-none"
+                className="ml-auto transition-transform duration-200 in-aria-expanded:rotate-180 motion-reduce:transition-none"
               />
             </Button>
           </CollapsibleTrigger>
@@ -276,7 +286,7 @@ export default function TasksPage() {
               </div>
             </div>
           </CollapsibleContent>
-          {submit.variables !== 'scan' && <ErrorNotice error={submit.error} />}
+          {submit.variables === 'backfill' && <ErrorNotice error={submit.error} />}
         </Collapsible>
       )}
     </section>

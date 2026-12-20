@@ -4,13 +4,13 @@ import { ChevronRight } from 'lucide-react';
 import { AnimatePresence, useIsPresent, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { useLayoutEffect, useRef } from 'react';
 
-import { AlbumActions } from '@/components/album-actions';
-import { AlbumTitleDialog } from '@/components/album-dialogs';
-import { AlbumPreview } from '@/components/album-preview';
-import { AlbumShowcase } from '@/components/album-showcase';
+import { AlbumActions } from '@/components/albums/album-actions';
+import { AlbumTitleDialog } from '@/components/albums/album-dialogs';
+import { AlbumPreview } from '@/components/albums/album-preview';
+import { AlbumShowcase } from '@/components/albums/album-showcase';
+import { BrowseLink } from '@/components/browse-link';
 import { EmptyState, ErrorNotice, ErrorState } from '@/components/feedback';
 import { SelectField } from '@/components/form-controls';
 import { InfiniteScroll } from '@/components/infinite-scroll';
@@ -21,12 +21,14 @@ import { ActionToolbar } from '@/components/ui/action-toolbar';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Separator } from '@/components/ui/separator';
-import { useAlbums, useFeaturedAlbums } from '@/hooks/use-library';
+import { useAlbums, useScopedAlbums } from '@/hooks/use-library';
 import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { mergeAlbumPages } from '@/lib/api';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { AlbumGroupDto, AlbumSummaryDto } from '@day-r/dto';
+
+import styles from '@/components/collection-card.module.css';
 
 function AlbumCard({
   album,
@@ -37,17 +39,20 @@ function AlbumCard({
 }) {
   const t = useTranslations();
   return (
-    <div className="group relative min-w-0">
-      <Link
+    <div className={cn(styles.card, 'relative min-w-0')}>
+      <BrowseLink
         href={`/albums/${album.albumId}`}
-        className="relative flex h-full flex-col rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        returnKey={`${variant}:${album.albumId}`}
+        className={cn(styles.link, 'relative flex h-full flex-col rounded-2xl')}
         title={album.title}
         aria-label={`${album.title} ${t('photoCount', { count: album.photosCount })}${album.featured ? ` ${t('featuredAlbum')}` : ''}`}
       >
         <AlbumPreview album={album} variant={variant} />
-      </Link>
+      </BrowseLink>
       {variant !== 'featured' && (
-        <div className="absolute top-2 right-2 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+        <div
+          className={cn(styles.actions, 'absolute top-2 right-2 motion-safe:transition-opacity')}
+        >
           <AlbumActions album={album} className="glass" morphFrom="shell" />
         </div>
       )}
@@ -71,11 +76,12 @@ function PinnedAlbums({ albums }: { albums: AlbumSummaryDto[] }) {
       exit={{ height: 0, opacity: 0 }}
       transition={transition}
     >
-      {/* Include the parent's gap in the animated height. */}
-      <div className="pb-6">
+      {/* Keep part of the animated gap inside the scroller for overlay scrollbars. */}
+      <div className="pb-2">
         <m.div
           layoutScroll
-          className="relative flex snap-x snap-proximity gap-3 overflow-x-auto overscroll-x-contain p-1"
+          data-return-scroll
+          className="relative flex snap-x snap-proximity gap-3 overflow-x-auto overscroll-x-contain px-1 pt-1 pb-5"
         >
           <AnimatePresence initial={false} mode="popLayout">
             {albums.map((album) => (
@@ -160,13 +166,14 @@ export default function AlbumsPage() {
   const setPreferences = useAppStore((state) => state.setPreferences);
   const query = useAlbums(groupBy);
   const groups = mergeAlbumPages(query.data?.pages.map((page) => page.groups) ?? []);
-  const featured = useFeaturedAlbums(groupBy, query.hasNextPage);
+  const featured = useScopedAlbums('featured', groupBy, query.hasNextPage);
   const leadYears = groups.filter((group) => group.albums.length >= 3);
   const hasAlbums = groups.some((group) => group.albums.length > 0);
-  const pinned = groups.flatMap((group) => group.albums).filter((album) => album.pinned);
+  const pins = useScopedAlbums('pinned', 'none', hasAlbums);
+  const pinned = pins.data?.[0]?.albums ?? [];
   return (
     <div className="empty-page">
-      <PageHeader photoScrim title={t('albums')}>
+      <PageHeader title={t('albums')}>
         <ActionToolbar disabled={query.isPending}>
           {canEdit && <AlbumTitleDialog triggerProps={createShortcut} />}
           <SelectField
@@ -207,7 +214,8 @@ export default function AlbumsPage() {
             {canEdit && <AlbumTitleDialog morphFrom="shell" triggerVariant="default" />}
           </EmptyState>
         )}
-        {query.data && (
+        {hasAlbums && <ErrorNotice error={pins.error} retry={() => void pins.refetch()} />}
+        {hasAlbums && pins.data && (
           <AnimatePresence initial={false}>
             {pinned.length > 0 && <PinnedAlbums key="pinned" albums={pinned} />}
           </AnimatePresence>

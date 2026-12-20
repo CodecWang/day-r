@@ -4,6 +4,27 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { z } from 'zod';
 
+export const TRASH_DIRECTORY = '.dayr-trash';
+
+export async function fetchReleaseAsset(url: string, signal: AbortSignal) {
+  const options = { signal, credentials: 'omit' } as const;
+  const response = await fetch(url, { ...options, redirect: 'manual' });
+  if (response.status !== 302) return response;
+  await response.body?.cancel();
+  const target = URL.parse(response.headers.get('location') ?? '');
+  if (
+    target?.origin !== 'https://release-assets.githubusercontent.com' ||
+    target.username ||
+    target.password
+  )
+    return null;
+  return fetch(target, { ...options, redirect: 'error' });
+}
+
+export function isTrashPath(path: string) {
+  return path.split(/[\\/]/).some((part) => part.toLowerCase() === TRASH_DIRECTORY);
+}
+
 const absolutePath = z
   .string()
   .min(1)
@@ -38,6 +59,7 @@ export const storageEnvSchema = z
       storageDirs: STORAGE_DIRS.map((path) => resolve(path)),
     };
     for (const [index, root] of config.storageDirs.entries()) {
+      if (isTrashPath(root)) throw new Error('Trash directories cannot be storage roots');
       if (containsPath(config.appDataRoot, root)) {
         throw new Error('Storage roots must not be inside APP_DATA_ROOT');
       }
@@ -82,7 +104,7 @@ export async function resolveStorageDirectory(
 
   const resolvedPath = resolve(path);
   const root = config.storageDirs.find((root) => containsPath(root, resolvedPath));
-  if (!root || containsPath(config.appDataRoot, resolvedPath)) {
+  if (!root || isTrashPath(resolvedPath) || containsPath(config.appDataRoot, resolvedPath)) {
     throw new StorageAccessError('invalid', 'Directory is outside the available storage roots');
   }
 
@@ -99,6 +121,7 @@ export async function resolveStorageDirectory(
 
     const canonical = await realpath(candidate);
     if (
+      isTrashPath(canonical) ||
       !containsPath(canonicalRoot, canonical) ||
       containsPath(await resolveDataDirectory(config), canonical)
     ) {

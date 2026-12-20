@@ -28,7 +28,8 @@ directly.
 /volume1/.day-r/         # APP_DATA_ROOT; writable by API and worker
   uploads/<taskId>/      # temporary upload staging, not always safe to discard
   thumbnails/           # generated previews
-  models/               # optional verified face recognition weights
+  models/               # optional face and semantic model files
+  maps/                 # installed basemaps and administrative boundaries
 /volume1/photos/         # storage root; may be read-only
   school/               # enabled source; can receive uploads if writable
   2025/                 # another source
@@ -44,14 +45,22 @@ MySQL and Redis persistence remain separate deployment concerns.
 Scanning never writes into or deletes source photos.
 
 Moving a photo to trash also leaves originals alone. For optional
-[disk deletion](product-specs/deletion.md), mount **only** intended
-directories read-write on the worker and enable `allowFileDeletion` per
-content source (off by default). Keep archive and backup mounts read-only.
+[file moves](product-specs/deletion.md), mount **only** intended
+directories read-write on the API and worker. A writable upload destination
+may also permit moves. Keep archive and backup mounts read-only.
 Use identical absolute paths on API and worker. The API checks parent
 directory access for the preview; the worker's permissions at execution
-are decisive. Do not opt in shared aliases, overlapping bind mounts or
+are decisive. Avoid writable shared aliases, overlapping bind mounts or
 directories subject to concurrent untrusted changes. Purging without
 selecting any files works with read-only sources.
+
+DayR moves selected files into `<source>/.dayr-trash/<UTC date>/<task ID>/<job ID>/`
+with their original relative paths. This requires the same filesystem and
+write access to the source root and original parent. Scan and directory
+selection skip this reserved tree. Enable hidden files in the host file
+manager to recover an original: move it back to a regular directory and
+rescan. DayR never empties this tree. It still consumes space; only manual
+cleanup outside DayR can release it. This is not a backup.
 
 ## Manual deployment
 
@@ -68,6 +77,33 @@ first; these settings are filesystem paths, not network URLs.
 Uploading additionally requires write permission on the selected destination.
 
 ## Docker Compose mounts
+
+The [bundled Compose stack](../compose.yaml) uses `PHOTOS_DIR` for originals and
+`DATA_DIR` (default `./data` beside the Compose file) for `mysql`, `redis` and
+`appdata`. Keep these roots disjoint. Use a dedicated local disk for databases,
+not an SMB share. The initialization service assigns a root-owned `appdata`
+directory to UID/GID 1000 without recursively changing existing files.
+MySQL and Redis manage their own directory permissions.
+
+### Moving Compose data
+
+1. Drain jobs, [export MySQL](../README.md#backup-upgrade-and-rollback) and stop
+   the entire old stack with `docker compose stop`. Save the old configuration.
+   Never copy live MySQL or Redis files.
+2. For an existing bind mount, copy the entire stopped `DATA_DIR`, preserving
+   ownership, permissions and hidden files. For the older named-volume stack,
+   use `docker volume ls` and `docker volume inspect` to identify the original
+   project's volumes. Copy their **contents** into empty directories as follows:
+   `mysql-data` → `mysql/`, `redis-data` → `redis/`, `app-data` → `appdata/`.
+   Use a backup tool that preserves numeric owners. Do not remove the old
+   volumes or use `docker compose down -v`.
+3. Set `DATA_DIR` to the new parent directory, keep the original passwords,
+   photo paths and database versions, and start with `docker compose up -d --wait`.
+   Verify the existing sign-in, albums, previews and queue before retiring the
+   old storage. If prompted to create a new administrator, stop and check the
+   mounts rather than initializing another account.
+
+### Custom storage example
 
 ```dotenv
 APP_DATA_ROOT=/var/lib/day-r
@@ -111,6 +147,13 @@ needed.
 
 All paths below are relative to `/api/v1`:
 
+- `GET /storage/resources` is restricted to library owners who are system
+  administrators. It reports server-wide file sizes for YuNet, both SFace
+  variants and Chinese-CLIP (including its vocabulary), installed tile and
+  boundary package bytes, and available space on the map package volume.
+  Model sizes count existing regular files, not download estimates or staging
+  files; they do not indicate whether a model passed verification. These
+  resources are separate from the indexed originals in `GET /storage/summary`.
 - `GET /storage/roots` returns
   `{ "roots": [{ "path": "/volume1/photos" }, { "path": "/volume1/family" }] }`.
   This reads deployment configuration, not `sources`, and reveals no container
@@ -229,7 +272,7 @@ detaching missing paths. A loss of at least ten paths representing at least
 25% of a source stops automatic reconciliation for manual review.
 
 Reconciliation removes a non-trashed photo only when it has no `PhotoFile`
-references left. Trashed photos and permanent exclusions survive even
+references left. Trashed photos survive even
 complete source removal. For ordinary orphan photos the
 transaction clears album covers pointing at the removed photo and deletes the
 photo; database cascades remove EXIF, thumbnail metadata, and album membership.

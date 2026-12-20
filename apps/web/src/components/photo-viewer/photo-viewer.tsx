@@ -1,62 +1,50 @@
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Aperture,
   ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
+  Download,
   Info,
   Play,
+  RotateCw,
   Square,
   Star,
-  Sun,
-  Timer,
   Trash2,
 } from 'lucide-react';
 import { AnimatePresence, usePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useFormatter, useTranslations } from 'next-intl';
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { CaptureTime, DateTime } from '@/components/date-time';
 import { usePhotoAttributesMutation } from '@/hooks/use-library';
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
+import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
 import { api, thumbnailUrl } from '@/lib/api';
 import { errorKey } from '@/lib/error-message';
-import { formatExposureTime } from '@/lib/exposure';
-import { formatFileSize } from '@/lib/file-size';
 import { selectPreview } from '@/lib/photo-previews';
+import { DOWNLOAD_SHORTCUT, isPlainKey } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
-import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
+import type { PhotoDto, Rating } from '@day-r/dto';
 
-import { AddToAlbumDialog, ConfirmDialog } from '../album-dialogs';
+import { AddToAlbumDialog } from '../albums/album-dialogs';
+import { ConfirmDialog } from '../confirm-dialog';
 import { ErrorNotice, MediaError } from '../feedback';
-import { FileLocation } from '../file-location';
 import { IconButton } from '../icon-button';
 import type { PaginationQuery } from '../infinite-scroll';
-import { SectionSkeleton } from '../loading';
-import { PhotoPeople } from '../person-actions';
-import { PhotoAttributes } from '../photo-attributes';
-import { ResponsiveSidePanel, useSidePanelDesktop } from '../responsive-side-panel';
+import { ActionIcon, SectionSkeleton } from '../loading';
+import { usePhotoDownload } from '../photo-download';
+import { ResponsiveSidePanel } from '../responsive-side-panel';
 import { useSession } from '../session';
 import { ShortcutHelp } from '../shortcut-help';
 import { ActionToolbar } from '../ui/action-toolbar';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { PortalScope } from '../ui/portal-scope';
-import { Separator } from '../ui/separator';
 import {
   PhotoViewerImage,
   type ImageBounds,
@@ -67,57 +55,9 @@ import { PhotoViewerLoading, PreviewStatus } from './photo-viewer-loading';
 
 import styles from './photo-viewer.module.css';
 
-const DeletionDialog = lazy(() =>
-  import('../deletion-dialog').then(({ DeletionDialog }) => ({ default: DeletionDialog })),
-);
-
-function PhotoFiles({ files }: Pick<PhotoDetailDto, 'files'>) {
-  const t = useTranslations();
-  const [expanded, setExpanded] = useState(false);
-  const listId = useId();
-
-  if (files.length <= 1) {
-    return (
-      <dl className="flex flex-col gap-6 text-sm wrap-anywhere">
-        <div>
-          <dt className="mb-1 text-xs text-muted-foreground">{t('fileName')}</dt>
-          <dd className="select-text">{files[0]?.name ?? '—'}</dd>
-        </div>
-        <div>
-          <dt className="mb-1 text-xs text-muted-foreground">{t('fileLocation')}</dt>
-          <dd>{files[0] ? <FileLocation key={files[0].fullPath} file={files[0]} /> : '—'}</dd>
-        </div>
-      </dl>
-    );
-  }
-
-  return (
-    <div className="flex flex-col items-start gap-2 text-sm">
-      <p className="text-xs text-muted-foreground">{t('photoFiles', { count: files.length })}</p>
-      <ul id={listId} className="flex w-full flex-col gap-3 wrap-anywhere">
-        {(expanded ? files : files.slice(0, 3)).map((file, index) => (
-          <li key={file.fullPath ?? index}>
-            <div className="select-text">{file.name}</div>
-            <div className="text-xs">
-              <FileLocation file={file} />
-            </div>
-          </li>
-        ))}
-      </ul>
-      {files.length > 3 && (
-        <Button
-          variant="link"
-          size="sm"
-          aria-expanded={expanded}
-          aria-controls={listId}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {t(expanded ? 'collapseFiles' : 'showAllFiles')}
-        </Button>
-      )}
-    </div>
-  );
-}
+const PhotoDetails = dynamic(() => import('./photo-details'), {
+  loading: () => <SectionSkeleton />,
+});
 
 export function PhotoViewer({
   id,
@@ -166,14 +106,20 @@ export function PhotoViewer({
     setViewerActive(true);
     return () => setViewerActive(false);
   }, [setViewerActive]);
-  const [showDetails, setShowDetails] = useState(false);
-  const detailsDesktop = useSidePanelDesktop();
+  const detailsDesktop = useExpandedLayout();
+  const [showDetails, setShowDetails] = useState(
+    () => !trash && detailsDesktop && useAppStore.getState().showPhotoDetails,
+  );
+  const changeDetails = (open: boolean) => {
+    setShowDetails(open);
+    if (detailsDesktop) useAppStore.getState().setPreferences({ showPhotoDetails: open });
+  };
   const detailsId = useId();
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
   const [fullscreenError, setFullscreenError] = useState<Error | null>(null);
-  const [zoomedId, setZoomedId] = useState<string | null>(null);
-  if (zoomedId && zoomedId !== id) setZoomedId(null);
-  const zoomed = zoomedId === id;
+  const [zoom, setZoom] = useState<{ id: string; mode: 'actual' | 'pinch' } | null>(null);
+  if (zoom && zoom.id !== id) setZoom(null);
+  const zoomed = zoom?.id === id;
   const [idle, setIdle] = useState(false);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const scheduleHeaderHide = useCallback(() => {
@@ -191,6 +137,8 @@ export function PhotoViewer({
     wakeHeader,
   );
   const deleteShortcut = useButtonShortcut('viewer', 'd', wakeHeader);
+  const downloadShortcut = useButtonShortcut('viewer', DOWNLOAD_SHORTCUT, wakeHeader);
+  const download = usePhotoDownload();
   const albumShortcut = useButtonShortcut('viewer', 'a', wakeHeader);
   const [tagTrigger, setTagTrigger] = useState<HTMLButtonElement | null>(null);
   const pendingTagsRef = useRef<string | null>(null);
@@ -208,6 +156,7 @@ export function PhotoViewer({
   const closeRequestedRef = useRef(false);
   const pendingNextRef = useRef(false);
   const [transitioning, setTransitioning] = useState(false);
+  const [opening, setOpening] = useState(!!frame?.origin && !reduced);
   const finishClose = () => {
     onDisplayChange(null);
     safeToRemove?.();
@@ -277,12 +226,14 @@ export function PhotoViewer({
   const previous = requestedIndex > 0 ? ids[requestedIndex - 1] : undefined;
   const next = requestedIndex >= 0 ? ids[requestedIndex + 1] : undefined;
   const canLoadNext = requestedIndex >= 0 && !next && hasNextPage;
+  const retryNextPage = canLoadNext && !!nextPageError;
   const loading =
     present &&
     ((canLoadNext && isFetchingNextPage) ||
       (!trash && query.isPending && !showDetails) ||
       (imageQuery.isPending && !metadataQuery.isError));
   const actionsDisabled = !present || displayedId !== id || (!frame && loading);
+  const downloadError = download.errorPhotoId === id && !actionsDisabled ? download.error : null;
   const checked = selection?.selectedIds.has(displayedId);
   const toggleSelection = () => {
     if (!selection || actionsDisabled || !listedPhoto || !frame) return;
@@ -296,7 +247,7 @@ export function PhotoViewer({
   }, [present, onClose]);
   const dismiss = () => {
     if (showDetails) {
-      setShowDetails(false);
+      changeDetails(false);
       detailsTriggerRef.current?.focus({ preventScroll: true });
     } else close();
   };
@@ -486,7 +437,7 @@ export function PhotoViewer({
     'viewer',
     'z',
     () => {
-      setZoomedId(zoomed ? null : id);
+      setZoom(zoomed ? null : { id, mode: 'actual' });
       return true;
     },
     () => !actionsDisabled && !!frame && !!candidate,
@@ -514,11 +465,10 @@ export function PhotoViewer({
   }, [showDetails, displayedId, tagTrigger]);
   const ratingShortcut = useShortcut(
     'viewer',
-    '1 2 3 4 5',
+    '0 1 2 3 4 5',
     (key) => {
       if (!photo) return false;
-      const value = Number(key);
-      const rating = photo.rating === value ? null : value;
+      const rating = key === '0' ? null : Number(key);
       setRatingFeedback({ photoId: displayedId, rating, visible: true });
       clearTimeout(ratingTimerRef.current);
       ratingTimerRef.current = setTimeout(() => {
@@ -526,6 +476,7 @@ export function PhotoViewer({
           current && !reduced ? { ...current, visible: false } : null,
         );
       }, 1500);
+      if (photo.rating === rating) return true;
       ratingMutation.mutate(
         { photoId: displayedId, body: { rating } },
         { onError: () => setRatingFeedback(null) },
@@ -576,11 +527,13 @@ export function PhotoViewer({
             if (selection) {
               const target = selection.trigger.isConnected
                 ? selection.trigger
-                : origin?.tile.querySelector('button');
+                : origin?.tile.querySelector<HTMLButtonElement>('[data-photo-action]');
               target?.focus({ preventScroll: true });
               return;
             }
-            getSource(displayedId)?.tile.querySelector('button')?.focus({ preventScroll: true });
+            getSource(displayedId)
+              ?.tile.querySelector<HTMLButtonElement>('[data-photo-action]')
+              ?.focus({ preventScroll: true });
           }}
           onKeyDown={(event) => {
             if (!present) return;
@@ -601,7 +554,7 @@ export function PhotoViewer({
               if (!event.repeat) dismiss();
               return;
             }
-            if (event.defaultPrevented) return;
+            if (event.defaultPrevented || !isPlainKey(event.nativeEvent)) return;
             if (
               event.target instanceof HTMLElement &&
               (event.target.matches('input,textarea,select') || event.target.isContentEditable)
@@ -610,11 +563,6 @@ export function PhotoViewer({
             if (
               selection &&
               event.key === ' ' &&
-              !event.altKey &&
-              !event.ctrlKey &&
-              !event.metaKey &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing &&
               (event.target === event.currentTarget ||
                 (event.target instanceof Element &&
                   event.target.closest('[data-slot="viewer-navigation"]')))
@@ -634,7 +582,9 @@ export function PhotoViewer({
           }}
         >
           <DialogTitle className="sr-only">{t('details')}</DialogTitle>
-          <DialogDescription className="sr-only">{id}</DialogDescription>
+          <DialogDescription className="sr-only" aria-live="polite" aria-atomic="true">
+            {t('photoLabel', { id: displayedId })}
+          </DialogDescription>
           <ShortcutHelp
             viewer={{
               previous: !!previous,
@@ -677,8 +627,15 @@ export function PhotoViewer({
                           : undefined
                       }
                       bounds={bounds}
-                      zoomed={zoomed && decoded?.id === id}
+                      zoomMode={
+                        zoom?.id === id && (zoom.mode === 'pinch' || decoded?.id === id)
+                          ? zoom.mode
+                          : 'fit'
+                      }
+                      onPinch={(active) => setZoom(active ? { id, mode: 'pinch' } : null)}
+                      interactive={present && frame.id === id && !transitioning}
                       closingOrigin={closingOrigin}
+                      onFitted={() => setOpening(false)}
                       onExitComplete={finishClose}
                     />
                   )}
@@ -693,7 +650,7 @@ export function PhotoViewer({
                 <header
                   data-slot="viewer-header"
                   data-idle={idle}
-                  className={`${styles.chrome} ${styles.header} flex items-center justify-between bg-linear-to-b from-background/50 to-transparent p-3 sm:p-4`}
+                  className={`${styles.chrome} ${styles.header} flex items-center justify-between bg-linear-to-b from-background/50 to-transparent`}
                 >
                   <IconButton
                     label={t('back')}
@@ -727,26 +684,36 @@ export function PhotoViewer({
                       </Button>
                     )}
                     {canEdit && (
-                      <>
-                        <AddToAlbumDialog
-                          triggerProps={albumShortcut}
-                          photoIds={[displayedId]}
-                          onDone={() => undefined}
-                          iconOnly
-                          alignToolbar={detailsDesktop}
-                        />
-                        <ConfirmDialog
-                          triggerProps={deleteShortcut}
-                          label={t('delete')}
-                          confirmLabel={t('trash.move')}
-                          description={t('deletePhotosHint')}
-                          action={moveToTrash}
-                          onDone={() => setTrashed(trashedRef.current)}
-                          icon={<Trash2 />}
-                          iconOnly
-                          alignToolbar={detailsDesktop}
-                        />
-                      </>
+                      <AddToAlbumDialog
+                        triggerProps={albumShortcut}
+                        photoIds={[displayedId]}
+                        onDone={() => undefined}
+                        iconOnly
+                        alignToolbar={detailsDesktop}
+                      />
+                    )}
+                    {!selection && (
+                      <IconButton
+                        {...downloadShortcut}
+                        label={t('downloads.original')}
+                        disabled={opening || transitioning || download.isPending}
+                        aria-busy={download.isPending}
+                        onClick={() => download.start([displayedId])}
+                      >
+                        <ActionIcon busy={download.isPending} icon={Download} />
+                      </IconButton>
+                    )}
+                    {canEdit && (
+                      <ConfirmDialog
+                        triggerProps={deleteShortcut}
+                        label={t('trash.move')}
+                        description={t('deletePhotosHint')}
+                        action={moveToTrash}
+                        onDone={() => setTrashed(trashedRef.current)}
+                        icon={<Trash2 />}
+                        iconOnly
+                        alignToolbar={detailsDesktop}
+                      />
                     )}
                     {!trash && (
                       <IconButton
@@ -757,7 +724,7 @@ export function PhotoViewer({
                         aria-pressed={showDetails}
                         aria-expanded={showDetails}
                         aria-controls={showDetails ? detailsId : undefined}
-                        onClick={() => setShowDetails((value) => !value)}
+                        onClick={() => changeDetails(!showDetails)}
                       >
                         <Info />
                       </IconButton>
@@ -771,7 +738,7 @@ export function PhotoViewer({
                 transition={{ duration: reduced ? 0 : 0.15 }}
               >
                 <div className="absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-2">
-                  {nextPageError && canLoadNext && (
+                  {retryNextPage && (
                     <div className="pointer-events-auto w-full max-w-xl px-4">
                       <ErrorNotice error={nextPageError} retry={onLoadNextPage} />
                     </div>
@@ -835,7 +802,7 @@ export function PhotoViewer({
                 {previous && (
                   <div
                     data-slot="viewer-navigation"
-                    className={`${styles.navigation} absolute inset-y-0 left-0 z-10 flex items-center pl-3 sm:pl-4`}
+                    className={`${styles.navigation} absolute inset-y-0 left-0 z-10 flex items-center pl-[max(.75rem,env(safe-area-inset-left))] sm:pl-[max(1rem,env(safe-area-inset-left))]`}
                   >
                     <IconButton
                       label={t('previous')}
@@ -853,27 +820,35 @@ export function PhotoViewer({
                 {(next || canLoadNext) && (
                   <div
                     data-slot="viewer-navigation"
-                    className={`${styles.navigation} absolute inset-y-0 right-0 z-10 flex items-center justify-end pr-3 sm:pr-4`}
+                    className={`${styles.navigation} absolute inset-y-0 right-0 z-10 flex items-center justify-end pr-[max(.75rem,env(safe-area-inset-right))] sm:pr-[max(1rem,env(safe-area-inset-right))]`}
                   >
                     <IconButton
-                      label={nextPageError && canLoadNext ? t('retry') : t('next')}
+                      label={retryNextPage ? t('retry') : t('next')}
                       disabled={!present || (canLoadNext && isFetchingNextPage)}
                       tabIndex={-1}
                       className="pointer-events-auto transition-opacity duration-150 motion-reduce:transition-none"
                       onClick={() => navigate(1)}
                     >
                       <span className="glass flex size-9 items-center justify-center">
-                        <ChevronRight />
+                        {retryNextPage ? <RotateCw /> : <ChevronRight />}
                       </span>
                     </IconButton>
                   </div>
                 )}
                 {(fullscreenError ||
+                  downloadError ||
                   imageQuery.error ||
                   query.error ||
                   metadataQuery.error ||
                   ratingMutation.error) && (
                   <div className="pointer-events-auto absolute right-4 bottom-4 left-4 z-30 space-y-2">
+                    {downloadError && (
+                      <ErrorNotice
+                        error={downloadError}
+                        message={download.errorMessage}
+                        retry={() => download.start([displayedId])}
+                      />
+                    )}
                     {fullscreenError && (
                       <ErrorNotice
                         error={fullscreenError}
@@ -908,7 +883,8 @@ export function PhotoViewer({
             <ResponsiveSidePanel
               open={showDetails && present}
               desktop={detailsDesktop}
-              onClose={() => setShowDetails(false)}
+              animateOnMount={!viewer}
+              onClose={() => changeDetails(false)}
               trigger={detailsTriggerRef}
               id={detailsId}
               title={t('details')}
@@ -920,153 +896,13 @@ export function PhotoViewer({
                 <ErrorNotice error={query.error} retry={() => void query.refetch()} />
               )}
               {photo && (
-                <div className="flex flex-col gap-6">
-                  <PhotoFiles key={`files-${photo.photoId}`} files={photo.files} />
-                  {canEdit &&
-                    user.role === 'OWNER' &&
-                    user.systemAdmin &&
-                    photo.files.length > 1 && (
-                      <Suspense fallback={null}>
-                        <DeletionDialog
-                          key={`copies-${photo.photoId}`}
-                          photoIds={[photo.photoId]}
-                          disabled={actionsDisabled}
-                          copies
-                        />
-                      </Suspense>
-                    )}
-                  <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('fileSize')}</dt>
-                      <dd>
-                        {photo.fileSize === null ? '—' : formatFileSize(photo.fileSize, format)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">
-                        {t('originalDimensions')}
-                      </dt>
-                      <dd>
-                        {photo.width && photo.height ? `${photo.width} × ${photo.height}` : '—'}
-                      </dd>
-                    </div>
-                  </dl>
-                  <dl className="flex flex-col gap-6 text-sm wrap-break-word">
-                    {photo.exif ? (
-                      <>
-                        <div>
-                          <dt className="mb-1 text-xs text-muted-foreground">{t('camera')}</dt>
-                          <dd>
-                            {[photo.exif.cameraMake, photo.exif.cameraModel]
-                              .filter(Boolean)
-                              .join(' ') || '—'}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="sr-only">
-                            {t('photoFilters.fields.fNumber')} /{' '}
-                            {t('photoFilters.fields.exposureTime')} / ISO
-                          </dt>
-                          <dd
-                            data-slot="photo-exposure"
-                            className="flex w-fit max-w-full flex-wrap items-center gap-2 text-xs tabular-nums"
-                          >
-                            {[
-                              {
-                                label: t('photoFilters.fields.fNumber'),
-                                Icon: Aperture,
-                                value:
-                                  photo.exif.fNumber === null
-                                    ? '—'
-                                    : `f/${format.number(photo.exif.fNumber, { maximumFractionDigits: 2, useGrouping: false })}`,
-                              },
-                              {
-                                label: t('photoFilters.fields.exposureTime'),
-                                Icon: Timer,
-                                value:
-                                  photo.exif.exposureTime === null
-                                    ? '—'
-                                    : formatExposureTime(photo.exif.exposureTime),
-                              },
-                              { label: 'ISO', Icon: Sun, value: photo.exif.iso ?? '—' },
-                            ].map(({ label, Icon, value }, index) => (
-                              <div key={label} className="flex shrink-0 items-center gap-2">
-                                {index > 0 && (
-                                  <Separator
-                                    orientation="vertical"
-                                    className="data-[orientation=vertical]:h-4"
-                                  />
-                                )}
-                                <dl className="flex shrink-0 items-center gap-1.5" title={label}>
-                                  <dt className="shrink-0">
-                                    <Icon
-                                      aria-hidden="true"
-                                      className="size-4 text-muted-foreground"
-                                    />
-                                    <span className="sr-only">{label}</span>
-                                  </dt>
-                                  <dd className="whitespace-nowrap">{value}</dd>
-                                </dl>
-                              </div>
-                            ))}
-                          </dd>
-                        </div>
-                        {photo.exif.gpsLatitude !== null && photo.exif.gpsLongitude !== null && (
-                          <div>
-                            <dt className="mb-1 text-xs text-muted-foreground">{t('location')}</dt>
-                            <dd>
-                              {photo.exif.gpsLatitude}, {photo.exif.gpsLongitude}
-                            </dd>
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <div>
-                        <dd className="text-muted-foreground">{t('noExif')}</dd>
-                      </div>
-                    )}
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('timelineAt')}</dt>
-                      <dd>
-                        {photo.exif?.shotTime ? (
-                          <CaptureTime
-                            value={photo.exif.shotTime}
-                            local={photo.timelineLocal}
-                            offsetMinutes={photo.exif.shotOffsetMinutes}
-                          />
-                        ) : (
-                          t('missingShotTime')
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('modified')}</dt>
-                      <dd>
-                        <DateTime value={photo.modifiedTime} />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('dimensions')}</dt>
-                      {photo.thumbnails.map((thumb) => (
-                        <dd key={thumb.type}>
-                          {thumb.type}: {thumb.width} × {thumb.height} · {thumb.format}
-                        </dd>
-                      ))}
-                    </div>
-                  </dl>
-                  {!selection && (
-                    <>
-                      <Separator />
-                      <PhotoAttributes
-                        key={photo.photoId}
-                        photo={photo}
-                        linkSelectedTags
-                        tagTriggerProps={{ ref: setTagTrigger, ...tagShortcut }}
-                      />
-                      {!!photo.people?.length && <PhotoPeople faces={photo.people} />}
-                    </>
-                  )}
-                </div>
+                <PhotoDetails
+                  photo={photo}
+                  selection={!!selection}
+                  canDeleteCopies={canEdit && user.role === 'OWNER' && user.systemAdmin}
+                  actionsDisabled={actionsDisabled}
+                  tagTriggerProps={{ ref: setTagTrigger, ...tagShortcut }}
+                />
               )}
             </ResponsiveSidePanel>
           </div>

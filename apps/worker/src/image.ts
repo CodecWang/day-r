@@ -53,9 +53,15 @@ const exifSchema = z.object({
   ISO: z.number().int().nonnegative().optional(),
   ExposureTime: z.number().positive().optional(),
   FNumber: z.number().positive().optional(),
-  latitude: z.number().min(-90).max(90).optional(),
-  longitude: z.number().min(-180).max(180).optional(),
 });
+
+// Cameras can write 0/0 GPS fractions that exifr decodes as NaN.
+const gpsSchema = z
+  .object({
+    latitude: z.number().min(-90).max(90).optional(),
+    longitude: z.number().min(-180).max(180).optional(),
+  })
+  .refine(({ latitude, longitude }) => (latitude === undefined) === (longitude === undefined));
 
 export async function hashFile(path: string) {
   const hasher = createHash('md5');
@@ -129,12 +135,19 @@ async function extractExif(rawExif: Buffer | undefined, filePath: string, logger
           'ISO',
           'ExposureTime',
           'FNumber',
-          'latitude',
-          'longitude',
+          // exifr derives signed latitude/longitude after filtering the raw tags.
+          'GPSLatitude',
+          'GPSLatitudeRef',
+          'GPSLongitude',
+          'GPSLongitudeRef',
         ],
       })
     : undefined;
   const exif = exifSchema.parse(parsed ?? {});
+  const gps = gpsSchema.safeParse(parsed ?? {});
+  if (!gps.success) {
+    logger.warn(new RangeError('Invalid GPS pair'), `Ignoring invalid EXIF GPS: ${filePath}`);
+  }
   let capture: ReturnType<typeof captureTime> | undefined;
   if (exif.DateTimeOriginal) {
     let offset = exif.OffsetTimeOriginal?.trim();
@@ -163,8 +176,8 @@ async function extractExif(rawExif: Buffer | undefined, filePath: string, logger
     iso: exif.ISO !== undefined && exif.ISO <= 32767 ? exif.ISO : null,
     exposureTime: exif.ExposureTime ?? null,
     fNumber: exif.FNumber ?? null,
-    gpsLatitude: exif.latitude ?? null,
-    gpsLongitude: exif.longitude ?? null,
+    gpsLatitude: gps.data?.latitude ?? null,
+    gpsLongitude: gps.data?.longitude ?? null,
     metadataVersion: EXIF_METADATA_VERSION,
   };
 }

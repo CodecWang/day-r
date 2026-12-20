@@ -2,11 +2,18 @@
 
 Pins are personal shortcuts. Featured status, covers and album contents are shared within a library.
 
+The shortcut row includes all of the current user's pins, independent of grid
+pagination and grouping. Most recently pinned comes first. Editing an album
+or repeating a pin does not move it; unpinning and pinning again does.
+Pins without a recorded time follow timed pins in their previous date order.
+
 Albums collect library photos without copying or moving the originals. One photo can belong to several albums. Open **Albums** to browse the collection, or open an album from [search](search.md). The [gallery](gallery.md) shows its photos.
 
 ## Create and edit
 
 Choose **New album** from the toolbar, the [empty state](empty-states.md) or the [album chooser](album-picker.md#add-to-album). Use **More → Edit album** on a card or in album details to change the title and dates.
+
+Creating from the toolbar or empty state opens the new album. Back returns to the album list. Editing an album stays on the current page.
 
 - Titles must be unique across the library, not just within a year. Trim surrounding whitespace and require 1–64 characters. A duplicate or invalid title keeps the form open with the draft intact and an error beside the field.
 - **Album dates (optional)** starts collapsed in both forms. Show the current date or range in the collapsed summary. Expanding reveals the date rules and inputs. Collapsing preserves the draft; clear both inputs and save to remove dates. Keep date errors visible even when collapsed.

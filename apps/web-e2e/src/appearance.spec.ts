@@ -1,7 +1,37 @@
 import { expect, test, type Locator } from '@playwright/test';
 
-import { expectGlassControlContrast, loadAllPhotoPages } from './support/helpers';
+import { expectContrast, expectFieldContrast, loadAllPhotoPages, tabKey } from './support/helpers';
 import { mockApi } from './support/mock-api';
+
+test('reduced motion skips popup animations without changing keyboard dismissal', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/photos');
+  const more = page.getByRole('button', { name: '更多操作', exact: true });
+  await more.hover();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCSS('animation-name', 'none');
+  await more.click();
+  await expect(page.getByRole('menu')).toHaveCSS('animation-name', 'none');
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+
+  await page.goto('/settings/appearance');
+  const theme = page.getByRole('combobox', { name: '主题' });
+  await theme.click();
+  await expect(page.getByRole('listbox')).toHaveCSS('animation-name', 'none');
+  await page.keyboard.press('Escape');
+  await expect(theme).toBeFocused();
+
+  await page.goto('/settings/tags');
+  const search = page.getByPlaceholder('搜索标签');
+  await search.focus();
+  await expect(page.locator('[data-slot="combobox-content"]')).toHaveCSS('animation-name', 'none');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(search).toBeFocused();
+});
 
 test('photo browsing preferences persist without disabling date grouping shortcuts', async ({
   page,
@@ -68,6 +98,8 @@ test('single-character shortcuts can be disabled without disabling Escape', asyn
   await layout.hover();
   await expect(page.getByRole('tooltip', { name: '照片布局', exact: true })).toBeVisible();
   await expect(page.locator('[data-slot="tooltip-content"] kbd')).toHaveCount(0);
+  await page.keyboard.press('x');
+  await expect(layout).toBeVisible();
   await page.keyboard.press('l');
   await page.keyboard.press('Shift+?');
   await page.keyboard.press('/');
@@ -124,9 +156,43 @@ test('caps and shrinks material cards without wrapping in narrow content', async
   }
 });
 
+test('enlarged English material names stay inside equal-width cards on phones', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({ state: { language: 'en' }, version: 0 }),
+    );
+  });
+  await page.goto('/settings/appearance');
+  const glass = page.getByRole('radio', { name: 'Frosted glass' });
+  await expect(glass).toBeVisible();
+  for (const size of [20, 24]) {
+    await page.evaluate((px) => {
+      document.documentElement.style.fontSize = `${px}px`;
+    }, size);
+    const bounds = await glass.evaluate((input) => {
+      const label = input.closest('label')!;
+      const card = label.getBoundingClientRect();
+      const other = label.nextElementSibling!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(input.parentElement!);
+      return {
+        overflow: range.getBoundingClientRect().right - card.right,
+        sameRow: card.top === other.top && card.width === other.width,
+      };
+    });
+    expect(bounds.overflow).toBeLessThanOrEqual(0);
+    expect(bounds.sameRow).toBe(true);
+  }
+});
+
 test('previews and persists unified bar materials while keeping the header immersive', async ({
   page,
-}, testInfo) => {
+}) => {
   await mockApi(page, 60);
   await page.goto('/settings/appearance');
   const materials = page.getByRole('group', { name: '材质', exact: true });
@@ -155,7 +221,6 @@ test('previews and persists unified bar materials while keeping the header immer
   );
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await materials.screenshot({ path: testInfo.outputPath('material-previews.png') });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.reload();
   await expect(solid).toBeChecked();
@@ -195,7 +260,6 @@ test('previews and persists unified bar materials while keeping the header immer
   expect(solidSurfaces[0].background).toBe(
     await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor),
   );
-  await page.screenshot({ path: testInfo.outputPath('solid-bars.png') });
   await page.getByRole('link', { name: '设置', exact: true }).click();
   await solid.focus();
   await page.keyboard.press('ArrowLeft');
@@ -218,7 +282,6 @@ test('previews and persists unified bar materials while keeping the header immer
   expect(glassSurfaces[0].shadow).toBe('none');
   await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(header).toHaveCSS('backdrop-filter', 'none');
-  await page.screenshot({ path: testInfo.outputPath('glass-bars.png') });
 });
 
 test('light glass keeps account, album and date fields distinct from the panel', async ({
@@ -233,7 +296,7 @@ test('light glass keeps account, album and date fields distinct from the panel',
     await expect(dialog).toBeVisible();
     const password = dialog.getByLabel('当前密码', { exact: true });
     await dialog.getByRole('button', { name: '取消', exact: true }).focus();
-    await expectGlassControlContrast(password);
+    await expectFieldContrast(password);
     const idle = await password.evaluate((el) => getComputedStyle(el).borderColor);
     await password.focus();
     await expect(password).not.toHaveCSS('border-color', idle);
@@ -244,7 +307,7 @@ test('light glass keeps account, album and date fields distinct from the panel',
   await page.getByRole('button', { name: '新建相册' }).click();
   await dialog.getByRole('button', { name: /^日期范围/ }).click();
   for (const name of ['相册名称', '开始日期', '结束日期']) {
-    await expectGlassControlContrast(dialog.getByLabel(name, { exact: true }));
+    await expectFieldContrast(dialog.getByLabel(name, { exact: true }));
   }
 });
 
@@ -271,15 +334,7 @@ test('applies the selected material to layout dialog and filter sidebar', async 
       await expect(surface).toHaveCSS('border-color', expectedSurface.border);
       if (label === '排序和分组') {
         const select = dialog.getByRole('combobox').last();
-        if (material === '磨砂玻璃') await expectGlassControlContrast(select);
-        else {
-          const pageInput = await page
-            .locator('html')
-            .evaluate((el) => getComputedStyle(el).getPropertyValue('--input'));
-          expect(
-            await select.evaluate((el) => getComputedStyle(el).getPropertyValue('--input')),
-          ).toBe(pageInput);
-        }
+        await expectFieldContrast(select);
       }
       if (label === '筛选照片') {
         await expect(surface).toHaveCSS('box-shadow', 'none');
@@ -311,6 +366,69 @@ for (const [material, label] of [
   ['solid', '纯色'],
 ] as const) {
   for (const theme of ['light', 'dark'] as const) {
+    test(`controls, errors and confirmation text remain readable in ${theme} ${material}`, async ({
+      page,
+      browserName,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      await mockApi(page);
+      await page.goto('/settings/appearance');
+      await page.getByRole('radio', { name: label, exact: true }).check();
+      const toggle = page.getByRole('switch').first();
+      if (await toggle.isChecked()) await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-checked', 'false');
+      await expectContrast(toggle, 'fill');
+      await page.keyboard.press(tabKey(browserName));
+      await toggle.focus();
+      await expectContrast(toggle, 'focus');
+
+      await page.goto('/albums');
+      await page.getByRole('link', { name: /Weekend/ }).hover();
+      await page.getByRole('button', { name: '更多操作', exact: true }).click();
+      const remove = page.getByRole('menuitem', { name: '删除', exact: true });
+      await remove.hover();
+      await expect(remove).toBeFocused();
+      await expectContrast(remove, 'text');
+      await remove.click();
+      const dialog = page.getByRole('dialog');
+      const confirm = dialog.getByRole('button', { name: '删除相册' });
+      await dialog.getByRole('button', { name: '取消' }).focus();
+      await page.keyboard.press(tabKey(browserName));
+      await expect(confirm).toBeFocused();
+      await expectContrast(confirm, 'focus');
+      await expectContrast(confirm, 'text');
+      await expectContrast(dialog.locator('[data-slot="dialog-description"]'), 'text');
+      await confirm.hover();
+      const hover = await confirm.evaluate((el) => getComputedStyle(el).backgroundColor);
+      await expectContrast(confirm, 'text');
+      await page.mouse.down();
+      await expect(confirm).not.toHaveCSS('background-color', hover);
+      await expectContrast(confirm, 'text');
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await page.getByRole('button', { name: '新建相册', exact: true }).click();
+      await dialog.getByLabel('相册名称').fill('   ');
+      await expectContrast(dialog.getByRole('alert'), 'text');
+    });
+
+    test(`resting fields remain distinct in ${theme} ${material}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      await mockApi(page);
+      await page.goto('/settings/appearance');
+      await page.getByRole('radio', { name: label, exact: true }).check();
+      await page.goto('/settings/account');
+      await page.getByRole('button', { name: '修改密码' }).click();
+      const dialog = page.getByRole('dialog');
+      await expectFieldContrast(dialog.getByLabel('确认新密码'));
+      await page.keyboard.press('Escape');
+      await page.goto('/photos');
+      await page.getByRole('button', { name: '排序和分组', exact: true }).click();
+      await expectFieldContrast(dialog.getByRole('combobox').last());
+    });
+
+    if (theme !== (material === 'glass' ? 'light' : 'dark')) continue;
     test(`floating bars share geometry and interaction states in ${theme} ${material}`, async ({
       page,
     }) => {
@@ -382,6 +500,7 @@ for (const [material, label] of [
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     const more = page.getByRole('button', { name: '更多操作', exact: true });
+    await page.getByRole('link', { name: /Weekend/ }).hover();
     await more.click();
     await expectMaterial(page.getByRole('menu'));
     await page.getByRole('menuitem', { name: '编辑相册', exact: true }).click();

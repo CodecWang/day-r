@@ -44,7 +44,15 @@ async function proxy(request: Request) {
     const upstream = await fetch(`${getApiOrigin()}${url.pathname}${url.search}`, options);
     const responseHeaders = proxyHeaders(upstream.headers);
     responseHeaders.set('cache-control', 'private, no-store');
-    // fetch decodes upstream bodies; wire encoding and length must not be forwarded.
+    // Only unencoded attachments retain their wire length after fetch.
+    const length = upstream.headers.get('content-length');
+    if (
+      length &&
+      !upstream.headers.has('content-encoding') &&
+      responseHeaders.get('content-disposition')?.startsWith('attachment;')
+    ) {
+      responseHeaders.set('content-length', length);
+    }
     responseHeaders.delete('content-encoding');
     return new Response(upstream.body, {
       status: upstream.status,

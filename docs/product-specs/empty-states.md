@@ -13,6 +13,7 @@ separate states. Do not show an empty collection while fetching the first page.
 | Empty album list | Grouping is disabled. New album remains available in the toolbar and opens from the Shell bar when triggered in the empty state. |
 | Empty album | Add photos from the library or upload from the device. Offer Add photos and Settings. Local upload stays inside the [picker](album-picker.md). |
 | Empty person or tag gallery | Show the empty collection title without library setup actions. |
+| Face recognition off with no installed models, retained index or scan records | Show the cat, explain local processing and offer activation for the selected model. Keep manual downloads and offline setup accessible. Uninstalling models alone does not clear the index; show the status and clear action when data remains. |
 | No search matches | Suggest different keywords. Keep Exit search in the header. |
 | Active filters with no matches | Prefer the filter hint, including during search. Clear filters without clearing the search term or changing collection scope. |
 

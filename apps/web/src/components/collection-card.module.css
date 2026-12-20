@@ -1,0 +1,41 @@
+.link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 0;
+}
+
+.link.cover:focus-visible {
+  outline-offset: -2px;
+}
+
+.cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: black;
+  opacity: var(--cover-shade, 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cover::after {
+    transition: opacity 150ms ease-out;
+  }
+}
+
+@media (hover: hover) {
+  .link:hover {
+    --cover-shade: 0.06;
+  }
+}
+
+.link:active {
+  --cover-shade: 0.12;
+}
+
+@media (width >= 40rem) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .card:not(:hover, :focus-within) .actions:not(:has([aria-expanded='true'])) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

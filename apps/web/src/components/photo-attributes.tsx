@@ -10,7 +10,7 @@ import type { PhotoAttributesDto, Rating, TagChanges } from '@day-r/dto';
 import { ErrorNotice } from './feedback';
 import { ActionButton, SectionSkeleton } from './loading';
 import { useSession } from './session';
-import { TagPicker } from './tag-picker';
+import { TagPicker } from './tags/tag-picker';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from './ui/field';
@@ -29,6 +29,7 @@ export function RatingControl({
   return (
     <ToggleGroup
       type="single"
+      className="max-w-full min-w-0"
       value={value == null ? '' : String(value)}
       disabled={disabled}
       aria-label={t('rating')}
@@ -41,6 +42,7 @@ export function RatingControl({
         <ToggleGroupItem
           key={rating}
           value={String(rating)}
+          className="w-10 shrink px-0"
           aria-label={t('stars', { count: rating })}
         >
           <Star
@@ -235,7 +237,6 @@ export function BulkPhotoAttributesDialog({
               value={operation}
               disabled={mutation.isPending}
               variant="outline"
-              className="flex-wrap"
               aria-label={t('photoAttributes.tagOperation')}
               onValueChange={(value) => {
                 if (value === 'add' || value === 'replace' || value === 'clear') {

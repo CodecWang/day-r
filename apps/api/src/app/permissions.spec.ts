@@ -10,15 +10,19 @@ const owner: MemberScope = { ...viewer, role: 'OWNER' };
 const admin = { ...owner, systemAdmin: true };
 
 describe('library permissions', () => {
+  it('requires both administrator and owner for an outbound RN50 download', () => {
+    const download = { action: 'download' };
+    for (const member of [viewer, editor, owner, { ...editor, systemAdmin: true }]) {
+      expect(permitted(member, 'PATCH', '/api/v1/semantic', download)).toBe(false);
+    }
+    expect(permitted(admin, 'PATCH', '/api/v1/semantic', download)).toBe(true);
+    expect(permitted(owner, 'PATCH', '/api/v1/semantic', { action: 'enable' })).toBe(true);
+  });
   it('separates shared trash access, purge, and physical file permissions', () => {
     for (const member of [viewer, editor, owner, admin, { ...editor, systemAdmin: true }]) {
       const edit = member.role !== 'VIEWER';
       const own = member.role === 'OWNER';
       const disk = own && member.systemAdmin;
-      for (const route of ['/api/v1/trash/photos/empty-preview', '/api/v1/trash/photos/empty']) {
-        expect(permitted(member, 'POST', route, { deleteFiles: false })).toBe(own);
-        expect(permitted(member, 'POST', route, { deleteFiles: true })).toBe(disk);
-      }
       expect(permitted(member, 'HEAD', '/api/v1/trash/photos', undefined)).toBe(edit);
       expect(permitted(member, 'GET', '/api/v1/trash/photos/count', undefined)).toBe(edit);
       for (const method of ['GET', 'HEAD']) {
@@ -27,16 +31,17 @@ describe('library permissions', () => {
         ).toBe(edit);
       }
       expect(permitted(member, 'POST', '/api/v1/trash/photos/restore', {})).toBe(edit);
-      expect(permitted(member, 'POST', '/api/v1/trash/photos/purge', { deleteFileIds: [] })).toBe(
-        own,
-      );
-      expect(permitted(member, 'POST', '/api/v1/trash/photos/purge', { deleteFileIds: [1] })).toBe(
-        disk,
-      );
       expect(permitted(member, 'GET', '/api/v1/deletions', undefined)).toBe(disk);
+      expect(permitted(member, 'GET', '/api/v1/deletions/:taskId', undefined)).toBe(disk);
       expect(permitted(member, 'GET', '/api/v1/storage/summary', undefined)).toBe(disk);
+      expect(permitted(member, 'GET', '/api/v1/storage/resources', undefined)).toBe(disk);
+      expect(permitted(member, 'HEAD', '/api/v1/storage/resources', undefined)).toBe(disk);
       expect(permitted(member, 'HEAD', '/api/v1/storage/duplicates', undefined)).toBe(disk);
       for (const route of [
+        'trash/photos/empty-preview',
+        'trash/photos/empty',
+        'trash/photos/purge-preview',
+        'trash/photos/purge',
         'deletions/retry',
         'photos/delete-copies',
         'trash/photos/deletion-preview',

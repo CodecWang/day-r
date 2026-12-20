@@ -20,6 +20,7 @@ Before creating or modifying UI components, styles, layouts, or interactions:
 
 - Read and follow [design principles](../../docs/design/design-principles.md).
 - Read and follow [design token rules](../../docs/design/design-tokens.md).
+- Read and follow [responsive design](../../docs/design/responsive-design.md).
 - Read and follow [component guidelines](../../docs/design/component-guidelines.md).
 - Follow official shadcn/ui documentation and the shadcn skill by default.
   The design documents record DayR-specific additions and exceptions, not a
@@ -38,3 +39,6 @@ Before creating or modifying UI components, styles, layouts, or interactions:
   version. For example, use `wrap-break-word` instead of `break-words`.
 - When Tailwind reports a `suggestCanonicalClasses` diagnostic, use the
   suggested canonical class when it preserves the intended styling.
+- Run `pnpm nx run web:lint` after changing Tailwind classes, including
+  generated components. `oxlint-tailwindcss` checks utility syntax and scale
+  tokens; Oxfmt handles sorting.

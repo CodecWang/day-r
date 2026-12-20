@@ -1,12 +1,25 @@
 import { createContext, type RefObject } from 'react';
 
 import type { FilterDraft } from '@/hooks/use-photo-filters';
-import { photoFiltersSchema, photoSearchQuerySchema, type PhotoSearchQuery } from '@day-r/dto';
+import {
+  photoFiltersSchema,
+  photoListQuerySchema,
+  type PhotoListQuery,
+  type SemanticQuery,
+} from '@day-r/dto';
 
 import { encodeTagNameList } from './tag-name-url';
 
 export const SEARCH_PATH = '/search';
-export const searchRouteKeys = ['q', 'photo'] as const;
+export const searchRouteKeys = ['q', 'mode', 'place', 'broader', 'photo'] as const;
+export type SearchQuery = Pick<PhotoListQuery, 'q' | 'mode' | 'place' | 'broader'>;
+export type SearchSubmission = SearchQuery & SemanticQuery;
+
+export function looksLikeFilename(term: string) {
+  return /^(?:(?:img|dsc[fno]?|pxl|mvimg|screenshot)[_-]?\d+[\w.-]*|.+\.(?:jpe?g|png|webp|heic|heif|avif|gif|tiff?|bmp|dng|raw|cr[23]|nef|arw))$/i.test(
+    term,
+  );
+}
 
 type GalleryDepthKey = 'photoSearchDepth' | 'collectionDepth';
 
@@ -15,14 +28,30 @@ export function galleryHistoryDepth(key: GalleryDepthKey) {
   return typeof depth === 'number' && Number.isSafeInteger(depth) && depth > 0 ? depth : 0;
 }
 
-export function updateGalleryHistory(key: GalleryDepthKey, href: string, replace = false) {
+export function updateGalleryHistory(
+  key: GalleryDepthKey,
+  href: string,
+  replace = false,
+  viewer = false,
+) {
   const depth = galleryHistoryDepth(key);
   // Next copies its own router state; forwarding it here bypasses URL synchronization.
   const state = {
     [key]: depth ? depth + (replace ? 0 : 1) : undefined,
+    browseId: replace || viewer ? window.history.state?.browseId : undefined,
+    galleryViewer: replace ? window.history.state?.galleryViewer : viewer,
   };
   if (replace) window.history.replaceState(state, '', href);
   else window.history.pushState(state, '', href);
+}
+
+export function updateViewerHistory(key: GalleryDepthKey, href: string, photo: string | null) {
+  const viewing = new URLSearchParams(window.location.search).has('photo');
+  if (!photo && window.history.state?.galleryViewer) {
+    window.history.back();
+    return;
+  }
+  updateGalleryHistory(key, href, viewing, !!photo);
 }
 
 export function returnFromCollection() {
@@ -46,8 +75,15 @@ export function readPhotoSearch(params: URLSearchParams, tagIds: string[] = []) 
     const all = params.getAll(key);
     return all.length > 1 ? all : all[0];
   };
-  const search = photoSearchQuerySchema.safeParse({
+  const search = photoListQuerySchema.safeParse({
     q: values('q'),
+    mode: values('mode'),
+    place: values('place'),
+    broader: values('broader'),
+    timelineFrom: values('timelineFrom'),
+    timelineTo: values('timelineTo'),
+    personIds: values('personIds'),
+    rating: values('rating'),
   });
   const filterParams = new URLSearchParams(params);
   for (const key of searchRouteKeys) filterParams.delete(key);
@@ -85,7 +121,8 @@ export function readPhotoSearch(params: URLSearchParams, tagIds: string[] = []) 
     ]),
   );
   if (comparison) draft.ratingComparison = comparison;
-  return { query: search.data, draft };
+  const { q, mode, place, broader } = search.data;
+  return { query: { q, mode, place, broader }, draft };
 }
 
 export function withSearchFilters(params: URLSearchParams, draft: FilterDraft, tagNames: string[]) {
@@ -101,17 +138,47 @@ export function withSearchFilters(params: URLSearchParams, draft: FilterDraft, t
     }
   }
   if (tagNames.length) next.set('tags', encodeTagNameList(tagNames));
-  return next;
+  return normalizeSearchMode(next);
 }
 
-export function withSearchQuery(params: URLSearchParams, query: PhotoSearchQuery) {
-  for (const key of searchRouteKeys) params.delete(key);
+export function normalizeSearchMode(params: URLSearchParams) {
+  if (
+    !['q', 'place', 'timelineFrom', 'timelineTo', 'rating', 'personIds'].some((key) =>
+      params.has(key),
+    )
+  ) {
+    params.delete('mode');
+  }
+  return params;
+}
+
+export function withSearchQuery(params: URLSearchParams, query: SearchSubmission) {
+  // Use the same order as withSearchFilters so submission needs no follow-up history replacement.
+  const filters = new URLSearchParams(params);
+  for (const key of searchRouteKeys) filters.delete(key);
+  for (const key of [
+    'timelineFrom',
+    'timelineTo',
+    'rating',
+    'ratingComparison',
+    'personIds',
+  ] as const) {
+    const value = query[key];
+    if (!value) continue;
+    filters.delete(key);
+    for (const item of Array.isArray(value) ? value : [value]) filters.append(key, item);
+  }
+  for (const key of new Set(params.keys())) params.delete(key);
   if (query.q) params.set('q', query.q);
+  if (query.mode) params.set('mode', query.mode);
+  if (query.place) params.set('place', query.place);
+  for (const [key, value] of filters) params.append(key, value);
   return params;
 }
 
 export const SearchFilterContext = createContext<{
-  markCollectionEntry: (href: string) => void;
+  markSearchEntry: () => void;
+  markCollectionEntry: (href: string, source?: string) => void;
   open: boolean;
   fromShell: boolean;
   shellTriggerRef: RefObject<HTMLButtonElement | null>;

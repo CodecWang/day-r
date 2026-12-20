@@ -9,12 +9,14 @@ permissions and later work.
 | --- | --- |
 | [Gallery and viewer](gallery.md) | Browse by date, inspect a photo and return to the same place. |
 | [Media previews](media.md) | View HEIC stills and animated images within predictable resource limits. |
+| [Photo downloads](downloads.md) | Save originals individually or download a selection as a ZIP. |
 | [Keyboard shortcuts](keyboard-shortcuts.md) | Search, change gallery controls and act on the current photo from the keyboard. |
 | [Dates and times](time.md) | Find photos by local capture date and inspect precise event times. |
 | [Empty states](empty-states.md) | Understand why a view is empty and what to do next. |
 | [Loading and progress](loading-and-progress.md) | See what is pending without losing content or control. |
 | [Notifications and error management](notifications-and-errors.md) | Understand what failed, retain work and recover in context. |
 | [Photo search](search.md) | Find photos by text, tag or person, or open a matching album. |
+| [Semantic search](semantic-search.md) | Find visual content locally and review matches before organizing. |
 | [Photo filters](filters.md) | Combine filters and understand what clearing them preserves. |
 | [Ratings and tags](ratings-and-tags.md) | Edit attributes on one or many photos without losing existing tags. |
 | [Albums](albums.md) | Organize albums by date, pin shortcuts and browse featured covers. |
@@ -24,6 +26,7 @@ permissions and later work.
 | [Background work](background-work.md) | Browse new photos early and keep the library current automatically. |
 | [Content sources](content-sources.md) | Pause a source or exclude subdirectories without losing the index. |
 | [People](people.md) | Group faces locally, correct matches and find photos of specific people. |
+| [Places](places.md) | Browse geotagged photos on a private, offline-first map. |
 
 See [storage and content sources](../storage.md) for deployment and original file management.
 The UI follows the [design principles](../design/design-principles.md),

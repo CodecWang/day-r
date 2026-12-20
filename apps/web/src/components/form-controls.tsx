@@ -4,7 +4,7 @@ import { useId } from 'react';
 
 import { cn } from '@/lib/utils';
 
-import { Label } from './ui/label';
+import { FieldLabel } from './ui/field';
 import {
   Select,
   SelectContent,
@@ -29,9 +29,9 @@ export function SelectField({
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-3 text-sm">
-      <Label htmlFor={id} className={cn('text-muted-foreground', hideLabel && 'sr-only')}>
+      <FieldLabel htmlFor={id} className={cn('text-muted-foreground', hideLabel && 'sr-only')}>
         {label}
-      </Label>
+      </FieldLabel>
       <Select {...props}>
         <SelectTrigger
           id={id}
@@ -40,7 +40,7 @@ export function SelectField({
         >
           <SelectValue />
         </SelectTrigger>
-        <SelectContent position="popper" className="rounded-xl">
+        <SelectContent className="rounded-xl">
           <SelectGroup>
             {options.map((option) => (
               <SelectItem key={option.value} value={option.value}>

@@ -2,7 +2,7 @@
 
 Ratings are personal; tags are shared within a library. Both follow the photo across search and every album. Each member can leave a photo unrated or give it one to five stars.
 
-- **Single photo:** Edit from details or a single selection in the gallery. Changes save immediately. Click the current rating to clear it. The viewer also accepts keys `1` through `5`. A failed rating update restores the previous value and allows retry. The viewer stays open if the edit removes the photo from the current filter.
+- **Single photo:** Edit from details or a single selection in the gallery. Changes save immediately. Click the current rating to clear it. In the viewer, keys `1` through `5` set the rating without toggling it off; `0` clears it. A failed rating update restores the previous value and allows retry. The viewer stays open if the edit removes the photo from the current filter.
 - **Tags:** Use the plus button to search or create a tag. Removing a tag from a photo does not delete the tag.
 - **Multiple photos:** Use More to set or clear a rating or choose a tag operation. Changes apply on submission.
 - **Selection shortcuts:** `T` opens the same tag editor as More. Use More to rate selected photos; number keys only rate photos in the viewer.

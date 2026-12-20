@@ -18,13 +18,22 @@ export function permitted(
   const owner = member.role === 'OWNER';
   const editor = owner || member.role === 'EDITOR';
   const path = route.replace(/\/$/, '');
+  if (
+    path === '/api/v1/map/packages' ||
+    path === '/api/v1/map/packages/progress' ||
+    path === '/api/v1/map/import'
+  )
+    return member.systemAdmin && owner;
 
   if (method === 'GET' || method === 'HEAD') {
+    if (path === '/api/v1/people/settings/clear-preview') return owner;
     if (path === '/api/v1/photos/:photoId/thumbnails/trash') return editor;
     if (path === '/api/v1/trash/photos' || path === '/api/v1/trash/photos/count') return editor;
     if (
       path === '/api/v1/deletions' ||
+      path === '/api/v1/deletions/:taskId' ||
       path === '/api/v1/storage/duplicates' ||
+      path === '/api/v1/storage/resources' ||
       path === '/api/v1/storage/summary'
     )
       return owner && member.systemAdmin;
@@ -34,32 +43,22 @@ export function permitted(
   }
 
   switch (`${method} ${path}`) {
+    case 'PATCH /api/v1/semantic':
+      return (
+        owner &&
+        !!body &&
+        typeof body === 'object' &&
+        'action' in body &&
+        (body.action !== 'download' || member.systemAdmin)
+      );
+    case 'POST /api/v1/downloads':
+      return true;
     case 'POST /api/v1/trash/photos/restore':
       return editor;
     case 'POST /api/v1/trash/photos/empty-preview':
     case 'POST /api/v1/trash/photos/empty':
-      return (
-        owner &&
-        (member.systemAdmin ||
-          !!(
-            body &&
-            typeof body === 'object' &&
-            'deleteFiles' in body &&
-            body.deleteFiles === false
-          ))
-      );
+    case 'POST /api/v1/trash/photos/purge-preview':
     case 'POST /api/v1/trash/photos/purge':
-      return (
-        owner &&
-        (member.systemAdmin ||
-          !!(
-            body &&
-            typeof body === 'object' &&
-            'deleteFileIds' in body &&
-            Array.isArray(body.deleteFileIds) &&
-            body.deleteFileIds.length === 0
-          ))
-      );
     case 'POST /api/v1/trash/photos/deletion-preview':
     case 'POST /api/v1/photos/delete-copies':
     case 'POST /api/v1/deletions/retry':

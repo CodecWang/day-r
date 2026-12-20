@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { touchTest } from './support/fixtures';
 import { expectCenteredIllustration } from './support/helpers';
 import { date, mockApi } from './support/mock-api';
 
 function scrimStrength(page: Page) {
   return page
-    .locator('main header')
+    .locator('[data-slot="page-header"]')
     .evaluate((header) =>
       Number(getComputedStyle(header, '::before').getPropertyValue('--scrim-strength')),
     );
@@ -154,6 +155,7 @@ test('immersive browsing reveals new issues once without moving reduced-motion c
 });
 
 test('the header scrim stays hidden on short galleries', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 1000 });
   await mockApi(page, 1);
   await page.goto('/photos');
   await expect(page.locator('[data-photo-id]')).toHaveCount(1);
@@ -161,6 +163,33 @@ test('the header scrim stays hidden on short galleries', async ({ page }) => {
     true,
   );
   expect(await scrimStrength(page)).toBe(0);
+});
+
+test('settings and explore share the sticky header scrim on narrow screens', async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 375, height: 320 });
+  await page.addInitScript(() => {
+    localStorage.setItem('theme', 'dark');
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({ state: { material: 'solid' }, version: 0 }),
+    );
+  });
+  for (const [path, heading] of [
+    ['/settings/appearance', '界面与偏好'],
+    ['/explore', '尚未启用人脸识别'],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    const header = page.locator('[data-slot="page-header"]');
+    await expect.poll(() => scrimStrength(page)).toBe(0);
+    await page.evaluate(() => window.scrollTo(0, 80));
+    await expect.poll(() => scrimStrength(page)).toBe(1);
+    expect((await header.boundingBox())!.y).toBeCloseTo(0, 0);
+    expect(
+      await header.evaluate((el) => getComputedStyle(el, '::before').backdropFilter),
+    ).toContain('blur');
+  }
 });
 
 test('the gallery scrim follows scroll distance and reduced motion', async ({ page }) => {
@@ -303,6 +332,12 @@ test('empty album list opens creation from the Shell and restores focus', async 
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await dialog.getByRole('button', { name: '取消' }).click();
   await expect(trigger).toBeFocused();
+  await page.unroute('**/api/v1/albums?**');
+  await trigger.click();
+  await title.fill('Travel');
+  await dialog.getByRole('button', { name: '保存' }).click();
+  await expect(page).toHaveURL(/\/albums\/album002$/);
+  await expect(page.getByRole('heading', { name: 'Travel', exact: true })).toBeVisible();
 });
 
 for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
@@ -342,7 +377,7 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
     await expect(page.locator('[data-illustration="search"]')).toBeVisible();
     await expectCenteredIllustration(page, page.locator('main output[aria-live="polite"]').first());
     const reset = page.getByRole('button', {
-      name: path.startsWith('/search') ? '清除筛选' : '重置全部筛选',
+      name: path.startsWith('/search') ? '重置筛选' : '重置全部筛选',
       exact: true,
     });
     await reset.click();
@@ -354,6 +389,39 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
     if (path.startsWith('/search')) await expect(page).toHaveURL(/\/search\?q=img$/);
   });
 }
+
+test('thumbnail keys move focus without opening or changing selection', async ({ page }) => {
+  await mockApi(page, 4);
+  await page.goto('/photos');
+  const photo = (index: number) =>
+    page.getByRole('button', { name: `照片 p000000${index}`, exact: true });
+  await photo(1).focus();
+  await expect(page).toHaveTitle('照片 · DayR');
+  await page.keyboard.press('ArrowLeft');
+  await expect(photo(1)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(photo(2)).toBeFocused();
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(photo(2)).toBeFocused();
+  await page.keyboard.press('?');
+  const help = page.getByRole('dialog', { name: '键盘快捷键' });
+  await expect(help.getByText('跳到已加载的首张或末张照片')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(photo(2)).toBeFocused();
+  await page.keyboard.down('Space');
+  await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  await expect(photo(2)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowRight');
+  await expect(photo(4)).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(photo(3)).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(photo(1)).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: '已选择：1' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
 
 test('selection preview keeps browsing after deselecting the last photo and blocks edits', async ({
   page,
@@ -370,15 +438,18 @@ test('selection preview keeps browsing after deselecting the last photo and bloc
   await page.keyboard.press('Enter');
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer).toBeFocused();
-  await expect(viewer.getByRole('button', { name: '删除' })).toHaveCount(0);
+  await expect(viewer.getByRole('button', { name: '移入回收站' })).toHaveCount(0);
+  await expect(viewer.getByRole('button', { name: '下载原图' })).toHaveCount(0);
   await expect(viewer.getByRole('button', { name: '已选择' })).toBeEnabled();
   await page.keyboard.press('Space');
   await expect(viewer.getByRole('button', { name: '选择', exact: true })).toBeVisible();
   for (const key of ['d', 'a', 't', '5']) await page.keyboard.press(key);
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(viewer.getByRole('complementary')).toHaveCount(0);
+  await page.keyboard.press('Shift+ArrowRight');
   await page.keyboard.press('ArrowRight');
   await expect(viewer.locator('[data-viewer-image="p0000002"]')).toBeVisible();
+  await expect(viewer).toHaveAccessibleDescription('照片 p0000002');
   await viewer.getByRole('button', { name: '选择', exact: true }).click();
   await page.keyboard.press('Escape');
   await expect(viewer).toHaveCount(0);
@@ -405,6 +476,85 @@ test('clears photo selection when leaving the gallery and navigating back', asyn
   await expect(page.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
   await expect(page.getByText(/^已选择/)).toHaveCount(0);
 });
+
+touchTest(
+  'wide touch screens expose photo, date and album actions without hover',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { timeline: 'month' }, version: 0 }),
+      );
+    });
+    await mockApi(page, 6);
+    await page.goto('/photos');
+    const select = page.getByRole('button', { name: '选择 p0000001', exact: true });
+    await expect(select).toHaveCSS('opacity', '1');
+    await expect(page.locator('[data-slot="group-indicator"]').first()).toHaveCSS('opacity', '1');
+    const bounds = (await select.boundingBox())!;
+    expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(32);
+    await page.touchscreen.tap(bounds.x + 4, bounds.y + bounds.height / 2);
+    await expect(select).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: '预览照片 p0000001' })).toHaveCSS('opacity', '1');
+    await page.goto('/albums');
+    const more = page.getByRole('button', { name: '更多操作', exact: true });
+    await expect(more.locator('../..')).toHaveCSS('opacity', '1');
+    await more.tap();
+    await expect(page.getByRole('menu')).toBeVisible();
+  },
+);
+
+touchTest(
+  'selection lets users scroll past the dock without automatically scrolling',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 640 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { arrangement: 'grid', photoSize: 220 }, version: 0 }),
+      );
+    });
+    await mockApi(page, 10);
+    await page.goto('/photos');
+    const last = page.locator('[data-photo-id="p0000009"]');
+    await expect(last).toBeVisible();
+    const topGap = await page.evaluate(() => {
+      const first = document.querySelector('[data-photo-id]')!;
+      const toolbar = document.querySelector('main header [data-slot="toolbar-surface"]')!;
+      return first.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom;
+    });
+    await page.evaluate(() => window.scrollTo(0, 150));
+    const middle = page.getByRole('button', { name: '选择 p0000005', exact: true });
+    await middle.tap();
+    expect(await page.evaluate(() => window.scrollY)).toBe(150);
+    await middle.tap();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const bottom = await page.evaluate(() => window.scrollY);
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    await expect
+      .poll(() => last.evaluate((tile) => tile.getBoundingClientRect().bottom))
+      .toBeCloseTo(640, 0);
+    const select = last.getByRole('button', { name: '选择 p0000009', exact: true });
+    await select.tap();
+    await expect(select).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => window.scrollY)).toBe(bottom);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const dock = page.locator('[data-slot="shell-surface"]');
+    const bounds = (await last.boundingBox())!;
+    expect((await dock.boundingBox())!.y - bounds.y - bounds.height).toBeCloseTo(topGap, 0);
+    await last.getByRole('button', { name: '预览照片 p0000009', exact: true }).tap();
+    const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+    await expect(viewer).toBeVisible();
+    await viewer.getByRole('button', { name: '返回', exact: true }).tap();
+    await expect(viewer).toHaveCount(0);
+    await select.tap();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
+      .toBe(height);
+  },
+);
 
 test('keeps loaded-photo selection in the toolbar and adapts upload to viewport width', async ({
   page,
@@ -439,16 +589,20 @@ test('keeps loaded-photo selection in the toolbar and adapts upload to viewport 
   const selectPhoto = tile.getByRole('button', { name: '选择 p0000001', exact: true });
   await expect(selectPhoto).toBeVisible();
   const tileBounds = (await tile.boundingBox())!;
-  const buttonBounds = (await selectPhoto.boundingBox())!;
-  expect(buttonBounds.x - tileBounds.x).toBeCloseTo(8, 0);
-  expect(buttonBounds.y - tileBounds.y).toBeCloseTo(8, 0);
+  const indicator = (await selectPhoto
+    .locator('[data-slot="photo-selection-indicator"]')
+    .boundingBox())!;
+  expect(indicator.width).toBe(16);
+  expect(indicator.x - tileBounds.x).toBeCloseTo(8, 0);
+  expect(indicator.y - tileBounds.y).toBeCloseTo(8, 0);
   await selectPhoto.click();
   await expect(toolbar.getByText('已选择：1', { exact: true })).toBeVisible();
   await expect(toolbar.getByRole('button', { name: /^筛选照片/, includeHidden: true })).toHaveCount(
     0,
   );
   await expect(page.getByRole('button', { name: '设为封面', exact: true })).toHaveCount(0);
-  await toolbar.getByRole('button', { name: '选择已加载照片', exact: true }).click();
+  await toolbar.getByRole('button', { name: '更多操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: '选择已加载照片', exact: true }).click();
   await expect(toolbar.getByText(`已选择：${pagination.pageSize}`, { exact: true })).toBeVisible();
   await expect(toolbar.locator('hr')).toBeVisible();
   expect(

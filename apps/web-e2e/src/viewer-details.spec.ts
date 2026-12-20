@@ -2,6 +2,125 @@ import { expect, test } from '@playwright/test';
 
 import { date, mockApi, photo } from './support/mock-api';
 
+test('details truncate a long filename without hiding file metadata', async ({ page }) => {
+  await mockApi(page, 1);
+  const name = `${'旅行照片_'.repeat(20)}.jpg`;
+  await page.route('**/api/v1/photos/p0000001', (route) =>
+    route.fulfill({
+      json: {
+        ...photo(1),
+        files: [{ name, directory: null, sourceNumber: null, sourceLabel: null, fullPath: null }],
+        rating: null,
+        tags: [],
+        fileSize: null,
+        width: null,
+        height: null,
+        modifiedTime: date,
+        timelineLocal: date.slice(0, 19),
+        exif: null,
+      },
+    }),
+  );
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '照片信息', exact: true }).click();
+  const details = page.locator('[data-slot="photo-details-panel"]');
+  const filename = details.getByText(name, { exact: true });
+  await expect(filename).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(filename).toHaveCSS('white-space', 'nowrap');
+  expect(await filename.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await expect(details.getByText('预览尺寸')).toBeVisible();
+  await expect(details.getByText('文件修改时间', { exact: true })).toBeVisible();
+});
+
+test('details search by local capture day or camera returns to the photo', async ({ page }) => {
+  await mockApi(page, 2);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '照片信息', exact: true }).click();
+  const panel = page.locator('[data-slot="photo-details-panel"]');
+  const origin = page.url();
+  for (const [name, query] of [
+    ['查看 2026-01-02 拍摄的照片', 'timelineFrom=2026-01-02&timelineTo=2026-01-02'],
+    ['查看使用 Test Camera 拍摄的照片', 'cameraMake=Test&cameraModel=Camera'],
+  ]) {
+    const field = panel.getByRole('link', { name });
+    await field.hover();
+    await expect(field).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    const request = page.waitForRequest((req) => {
+      const url = new URL(req.url());
+      return (
+        url.pathname === '/api/v1/photos' &&
+        [...new URLSearchParams(query)].every(([key, value]) => url.searchParams.get(key) === value)
+      );
+    });
+    await field.click();
+    await expect(page).toHaveURL(`/search?${query}`);
+    await request;
+    await page.getByRole('button', { name: '退出搜索', exact: true }).click();
+    await expect(page).toHaveURL(origin);
+    await expect(panel).toBeVisible();
+  }
+});
+
+test('remembers the details sidebar across photos and reloads without opening the narrow sheet', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/photos');
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
+  await expect(details).toBeVisible();
+  await viewer.getByRole('button', { name: '返回', exact: true }).click();
+  await expect(viewer).toHaveCount(0);
+  const next = page.getByRole('button', { name: '照片 p0000002', exact: true });
+  await expect(next).toBeVisible();
+  const entrance = page.evaluate(async () => {
+    const frames = [];
+    const deadline = performance.now() + 5000;
+    while (performance.now() < deadline) {
+      await new Promise(requestAnimationFrame);
+      const panel = document.querySelector('[data-slot="photo-details-panel"]');
+      const stage = document.querySelector('[data-slot="viewer-stage"]');
+      if (!panel || !stage) continue;
+      const left = panel.getBoundingClientRect().left;
+      frames.push({ left, width: stage.getBoundingClientRect().width });
+      if (Math.abs(left - 960) < 0.5) break;
+    }
+    return frames;
+  });
+  await next.click();
+  await expect(details).toBeVisible();
+  const frames = await entrance;
+  expect(frames.some(({ left }) => left > 961 && left < 1279)).toBe(true);
+  expect(frames.every(({ width }) => width === 960)).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(details).toBeVisible();
+  expect((await details.boundingBox())!.x).toBeCloseTo(960, 0);
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.reload();
+  await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
+  const sheet = page.locator('[data-slot="sheet-content"]');
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await expect(details).toBeVisible();
+  await details.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(details).toHaveCount(0);
+  await page.reload();
+  await expect(viewer.getByRole('button', { name: '照片信息', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+});
+
 for (const focus of ['viewer', 'info-button', 'details'] as const) {
   test(`viewer Escape dismisses details before the preview with focus on ${focus}`, async ({
     page,
@@ -86,6 +205,8 @@ test('keeps the photo fitted to the preview throughout the details sidebar trans
 test('viewer sidebar motion leaves no thumbnail bleed or photo trails in the gutters', async ({
   page,
 }) => {
+  // Install before Motion captures requestAnimationFrame so the PNG and DOM share a frame.
+  await page.clock.install();
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page, 1, [0.74]);
   await page.route('**/thumbnails?*', (route) => {
@@ -101,7 +222,7 @@ test('viewer sidebar motion leaves no thumbnail bleed or photo trails in the gut
   const image = viewer.locator('[data-viewer-image]');
   await expect(image).toHaveAttribute('data-fitted', 'true');
   await expect(image.locator('img[src*="type=lg"]').locator('..')).toHaveCSS('opacity', '1');
-  await page.clock.install();
+  await expect(image.locator('img')).toHaveCount(1);
   await page.clock.pauseAt(new Date(Date.now() + 1000));
 
   for (const width of [960, 1280]) {
@@ -109,6 +230,17 @@ test('viewer sidebar motion leaves no thumbnail bleed or photo trails in the gut
     await page.keyboard.press('i');
     for (const elapsed of [64, 128, 800]) {
       await page.clock.runFor(elapsed);
+      // Wait for the browser to commit the layout requested by the last virtual frame.
+      await image.evaluate(
+        (element) =>
+          new Promise<void>((resolve) => {
+            const observer = new ResizeObserver(() => {
+              observer.disconnect();
+              resolve();
+            });
+            observer.observe(element);
+          }),
+      );
       const screenshot = await page.screenshot();
       const artifacts = await image.evaluate(async (element, png) => {
         const screenshot = new Image();
@@ -246,9 +378,40 @@ test('resizes the viewer with its details sidebar and dismisses only the active 
   await expect(page.getByRole('button', { name: '照片 p0000002', exact: true })).toBeFocused();
 });
 
+test('keeps gallery filters behind the viewer across panel breakpoints', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  const filters = page.locator('[data-slot="photo-filter-panel"]');
+  await expect(filters).toBeVisible();
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer).toBeVisible();
+  const sheet = page.locator('[data-slot="sheet-content"]');
+
+  await page.setViewportSize({ width: 1023, height: 800 });
+  await expect(filters).toHaveCount(0);
+  await expect(sheet).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await expect(filters).toBeAttached();
+  await viewer.locator('button[aria-pressed][aria-expanded]').click();
+  await expect(viewer.getByRole('complementary', { name: '照片信息' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(sheet).toHaveCount(1);
+  await expect(sheet.getByRole('heading', { name: '照片信息' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet.getByRole('heading', { name: '筛选照片' })).toBeVisible();
+});
+
 test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally dark', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 360 });
   await mockApi(page);
@@ -289,6 +452,7 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
           },
         ],
         fileSize: 4250000,
+        place: { province: '浙江省', city: '杭州市', district: '西湖区' },
         width: 6000,
         height: 4000,
         modifiedTime: date,
@@ -301,8 +465,8 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
           fNumber: 1.7799999713880652,
           exposureTime: 1 / 50,
           iso: 160,
-          gpsLatitude: 0,
-          gpsLongitude: 0,
+          gpsLatitude: 30.2,
+          gpsLongitude: 120.1,
         },
       },
     }),
@@ -333,6 +497,14 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
     await expect(panel.getByRole('heading', { name: '照片信息', exact: true })).toBeVisible();
     await expect(panel.getByText('Test Camera', { exact: true })).toBeVisible();
     await expect(panel.getByText('未知，时间轴使用文件修改时间', { exact: true })).toBeVisible();
+    if (width === 320) {
+      const city = panel.getByRole('link', { name: /浙江省 · 杭州市 · 西湖区/ });
+      await expect(city).toHaveAttribute(
+        'href',
+        `/explore/map?${new URLSearchParams({ city: '浙江省 · 杭州市' })}`,
+      );
+      await expect(panel.getByRole('link', { name: /^查看 \d{4}-/ })).toHaveCount(0);
+    }
     for (const value of ['文件 (4)', 'Vacation.jpg', '4.25 MB', '6000 × 4000']) {
       await expect(panel.getByText(value, { exact: true })).toBeVisible();
     }
@@ -398,10 +570,6 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
     ).toBeLessThan(1);
     expect(metrics.values[0].x).toBeLessThan(metrics.values[1].x);
     expect(metrics.values[1].x).toBeLessThan(metrics.values[2].x);
-    if (width === 320 || width === 1280) {
-      await exposure.scrollIntoViewIfNeeded();
-      await panel.screenshot({ path: testInfo.outputPath(`exposure-row-${width}.png`) });
-    }
     expect(await panel.evaluate((element) => !!element.closest('.dark'))).toBe(true);
     await expect(page.locator('html')).not.toHaveClass(/dark/);
     const close = panel.getByRole('button', { name: '关闭', exact: true });

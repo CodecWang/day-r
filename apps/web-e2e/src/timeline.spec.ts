@@ -93,6 +93,49 @@ async function mockTimeline(page: Page) {
 }
 
 touchTest(
+  'rightmost selection preview takes priority over the timeline hit area',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { arrangement: 'grid', photoSize: 220 }, version: 0 }),
+      );
+    });
+    await mockTimeline(page);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '选择 p0000001' }).click();
+    const rail = page.locator('[data-slot="photo-timeline"]');
+    const preview = page.getByRole('button', { name: '预览照片 p0000002' });
+    await expect(preview).toBeInViewport();
+    const bounds = (await rail.boundingBox())!;
+    const button = (await preview.boundingBox())!;
+    const x = button.x + button.width / 2;
+    const y = button.y + button.height / 2;
+    expect(x).toBeGreaterThan(bounds.x);
+    expect(x).toBeLessThan(bounds.x + bounds.width);
+    expect(y).toBeGreaterThan(bounds.y);
+    expect(y).toBeLessThan(bounds.y + bounds.height);
+    const slider = rail.getByRole('slider');
+    await page.mouse.move(x, y - button.height);
+    await expect(rail).toHaveAttribute('data-visible', 'true');
+    await page.mouse.down();
+    const start = Number(await slider.getAttribute('aria-valuenow'));
+    await page.mouse.move(x, y);
+    await expect
+      .poll(async () => Number(await slider.getAttribute('aria-valuenow')))
+      .toBeGreaterThan(start);
+    await page.mouse.move(x, bounds.y);
+    await page.mouse.up();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await preview.hover();
+    await page.touchscreen.tap(x, y);
+    await expect(page.locator('[data-viewer-image="p0000002"]')).toBeVisible();
+  },
+);
+
+touchTest(
   'photo timeline previews a drag and jumps directly to an unloaded month',
   async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
@@ -286,7 +329,9 @@ test('photo timeline keeps the visible photo anchored when loading earlier pages
       }, before),
     )
     .toBeLessThan(2);
-  await page.mouse.wheel(0, 3000);
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }),
+  );
   await expect(page.locator('[data-photo-id="p0000060"]')).toBeInViewport();
   await expect(slider).toHaveAttribute('aria-valuetext', '2021年8月');
   await expect(rail).toHaveCSS('opacity', '0');
@@ -316,7 +361,9 @@ test('paginates without duplicating timeline groups and changes grouping', async
   await page.getByRole('button', { name: '月', exact: true }).click();
   await expect(page.getByRole('button', { name: /^照片 p/ }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(pagination.pageSize);
+  const month = page.getByRole('heading', { name: '2026年1月', exact: true });
   try {
+    await expect(month.getByText(`已加载 ${pagination.pageSize}`, { exact: true })).toBeVisible();
     await page
       .getByRole('button', { name: `照片 ${photo(pagination.pageSize).photoId}`, exact: true })
       .scrollIntoViewIfNeeded();
@@ -331,7 +378,8 @@ test('paginates without duplicating timeline groups and changes grouping', async
   }
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(pagination.pageSize + 1);
   await expect(page.locator('[data-slot="infinite-scroll"]')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: '2026年1月', exact: true })).toHaveCount(1);
+  await expect(month).toHaveCount(1);
+  await expect(month.getByText(String(pagination.pageSize + 1), { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '日', exact: true }).click();
   await expect(page.getByRole('heading', { name: '2026年1月2日', exact: true })).toBeVisible();
 });

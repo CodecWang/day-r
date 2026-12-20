@@ -21,18 +21,28 @@ function checkSnapshot(snapshot, sha) {
       `Invalid ${key} sizes`,
     );
   }
-  const total = sum(snapshot.js) + sum(snapshot.css);
+  assert(Array.isArray(snapshot.deferredJs), 'Missing deferred JS classification');
+  const deferred = new Set(snapshot.deferredJs);
+  assert(
+    deferred.size === snapshot.deferredJs.length &&
+      [...deferred].every((i) => Number.isSafeInteger(i) && i >= 0 && i < snapshot.js.length),
+    'Invalid deferred JS indexes',
+  );
+  const core = snapshot.js.filter((_, index) => !deferred.has(index));
+  assert(core.length, 'Missing core JS');
+  const total = sum(core) + sum(snapshot.css);
   for (const path of Object.keys(budgets.pagesKiB)) {
     assert(
       validSize(snapshot.pages[path]) && snapshot.pages[path] <= total,
       `Invalid page: ${path}`,
     );
   }
+  return { core, deferred: [...deferred].map((i) => snapshot.js[i]) };
 }
 
 export function compare(base, merge, baseSha, mergeSha, changes) {
-  checkSnapshot(base, baseSha);
-  checkSnapshot(merge, mergeSha);
+  const beforeJs = checkSnapshot(base, baseSha);
+  const afterJs = checkSnapshot(merge, mergeSha);
   const rows = [];
   const reasons = [];
   let severity = 0;
@@ -64,21 +74,35 @@ export function compare(base, merge, baseSha, mergeSha, changes) {
     severity = Math.max(severity, level);
     rows.push({ name, before, after, percent, level: levels[level] });
   }
-  metric('JS', sum(base.js), sum(merge.js), 'js');
+  metric('Core JS', sum(beforeJs.core), sum(afterJs.core), 'js');
+  metric('On-demand JS', sum(beforeJs.deferred), sum(afterJs.deferred), 'deferredJs');
+  metric('All JS', sum(base.js), sum(merge.js), 'allJs');
   metric('CSS', sum(base.css), sum(merge.css), 'css');
   metric(
-    'Total',
-    sum(base.js) + sum(base.css),
-    sum(merge.js) + sum(merge.css),
+    'Core JS + CSS',
+    sum(beforeJs.core) + sum(base.css),
+    sum(afterJs.core) + sum(merge.css),
     null,
-    budgets.totalKiB,
+    budgets.coreTotalKiB,
   );
-  const ranked = (snapshot) => snapshot.js.toSorted((a, b) => b - a);
-  const oldChunks = ranked(base);
-  const newChunks = ranked(merge);
-  const growth = newChunks.map((size, i) => size - (oldChunks[i] ?? 0));
-  const rank = growth.indexOf(Math.max(...growth));
-  metric(`Largest JS increase (rank ${rank + 1})`, oldChunks[rank] ?? 0, newChunks[rank], 'chunk');
+  metric('Total', sum(base.js) + sum(base.css), sum(merge.js) + sum(merge.css), 'total');
+  function rankedGrowth(label, before, after, kind) {
+    const oldChunks = before.toSorted((a, b) => b - a);
+    const newChunks = after.toSorted((a, b) => b - a);
+    let rank = 0;
+    for (let i = 1; i < newChunks.length; i++) {
+      if (newChunks[i] - (oldChunks[i] ?? 0) > newChunks[rank] - (oldChunks[rank] ?? 0)) rank = i;
+    }
+    metric(
+      `Largest ${label} JS increase (rank ${rank + 1})`,
+      oldChunks[rank] ?? 0,
+      newChunks[rank] ?? 0,
+      kind,
+    );
+  }
+  rankedGrowth('core', beforeJs.core, afterJs.core, 'chunk');
+  if (beforeJs.deferred.length || afterJs.deferred.length)
+    rankedGrowth('on-demand', beforeJs.deferred, afterJs.deferred, 'deferredJs');
   for (const [path, limit] of Object.entries(budgets.pagesKiB)) {
     metric(path, base.pages[path], merge.pages[path], 'page', limit);
   }

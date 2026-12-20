@@ -1,0 +1,26 @@
+.segments {
+  max-width: 100%;
+}
+
+.segments > [data-slot='toggle-group-item'] {
+  flex-shrink: 1;
+  height: auto;
+  min-height: calc(var(--spacing) * 9);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Three full-size segments need about 15rem. A wrapped row cannot share edges. */
+@container (width < 15.25rem) {
+  .segments {
+    flex-wrap: wrap;
+    gap: calc(var(--spacing) * 2);
+  }
+
+  .segments > [data-slot='toggle-group-item'] {
+    flex-shrink: 0;
+    border-inline-start-width: 1px;
+    border-radius: var(--radius-md);
+  }
+}

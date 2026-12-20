@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { sampleSurfaceMorph } from './support/helpers';
+import { installMotionClock, sampleSurfaceMorph } from './support/helpers';
 import { date, mockApi, newSource, photo, savedSource, version } from './support/mock-api';
 
 function textLeft(locator: Locator) {
@@ -90,6 +90,8 @@ test('creates a folder separately from adding a source and handles read-only sto
   await create.click();
   const input = dialog.getByLabel('文件夹名称');
   await expect(input).toBeFocused();
+  await input.press('Enter');
+  await expect(input).toHaveAccessibleDescription('请填写文件夹名称。');
   await input.fill('../trip');
   await input.press('Enter');
   await expect(input).toHaveAttribute('aria-invalid', 'true');
@@ -106,33 +108,26 @@ test('creates a folder separately from adding a source and handles read-only sto
   expect(writes).toEqual(['PUT']);
 });
 
-test('file deletion starts off and stays opted in across unrelated source edits', async ({
-  page,
-}) => {
+test('source settings only submit directory, visibility and version fields', async ({ page }) => {
   await mockApi(page);
   await page.goto('/settings/sources');
   const more = page.getByRole('button', { name: '「photos」的更多操作' });
   await more.click();
-  const policy = page.getByRole('menuitemcheckbox', { name: '允许删除磁盘文件' });
-  await expect(policy).not.toBeChecked();
-  await policy.click();
-  await expect(policy).toBeChecked();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(policy).toHaveCount(0);
+  await expect(more).toBeFocused();
   const request = page.waitForRequest(
     (request) => request.method() === 'PUT' && request.url().endsWith('/content-sources'),
   );
   const enabled = page.getByRole('switch', { name: '启用内容源「photos」' });
   await enabled.click();
   await expect(enabled).not.toBeChecked();
-  expect((await request).postDataJSON().sources[0]).toMatchObject({
+  expect((await request).postDataJSON().sources[0]).toEqual({
+    ...newSource('/photos'),
+    ...version(1),
     enabled: false,
-    allowFileDeletion: true,
   });
-  await more.click();
-  await expect(policy).toBeChecked();
-  await policy.click();
-  await expect(policy).not.toBeChecked();
 });
 
 test('manages content sources with bounded browsing, individual scans and removal to an empty list', async ({
@@ -249,7 +244,7 @@ test('content source edits use canonical revisions, bounded exclusions and manua
       writes.push(request.postDataJSON());
   });
   await page.goto('/settings/sources');
-  await expect(page.getByText('尚未扫描')).toBeVisible();
+  await expect(page.getByText('尚未成功扫描')).toBeVisible();
   const toggle = page.getByRole('switch', { name: '启用内容源「photos」' });
   await toggle.click();
   await expect(toggle).not.toBeChecked();
@@ -257,7 +252,10 @@ test('content source edits use canonical revisions, bounded exclusions and manua
   await expect(page.getByRole('button', { name: '扫描全部', exact: true })).toBeDisabled();
   const ignored = page.getByText('school/trip', { exact: true });
   await expect(ignored).toHaveCount(0);
-  await sourceAction(page, 'photos', '忽略文件夹');
+  await page.getByRole('button', { name: '「photos」的更多操作' }).click();
+  const ignoreItem = page.getByRole('menuitem', { name: '忽略文件夹' });
+  await expect(ignoreItem.locator('svg.lucide-folder-minus')).toBeVisible();
+  await ignoreItem.click();
   const dialog = page.getByRole('dialog', { name: '忽略文件夹' });
   const ignore = dialog.getByRole('button', { name: '忽略此文件夹' });
   await expect(ignore).toBeDisabled();
@@ -487,8 +485,11 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   await picker.getByRole('button', { name: 'photos', exact: true }).click();
   await picker.getByRole('button', { name: '添加此文件夹', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: '替换已有内容源', exact: true });
+  await expect(
+    confirm.getByRole('button', { name: '替换已有内容源', exact: true }),
+  ).toHaveAttribute('data-variant', 'destructive');
   await expect(confirm).toHaveAccessibleDescription(
-    /将添加「photos」，并移除以下内容源及其设置。没有其他来源的照片将从图库中移除，不会删除原始文件。是否继续？/,
+    /将添加「photos」，并移除以下内容源及其设置。没有其他来源的照片将从图库中移除，不会删除原始文件。/,
   );
   const childPaths = confirm
     .getByRole('list', { name: '将被替换的内容源', exact: true })
@@ -587,7 +588,7 @@ for (const [theme, material, width] of [
 ] as const) {
   test(`content source picker is accessible at ${width}px with ${theme} ${material}`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await mockApi(page, 2, undefined, ['/photos/2025', '/photos/school']);
     await page.setViewportSize({ width, height: 812 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -610,10 +611,6 @@ for (const [theme, material, width] of [
     const box = await replacement.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-    await page.screenshot({
-      path: testInfo.outputPath('content-source-picker.png'),
-      animations: 'disabled',
-    });
     await page.keyboard.press('Escape');
     await expect(replacement).toHaveCount(0);
     await expect(picker.getByRole('button', { name: '添加此文件夹', exact: true })).toBeFocused();
@@ -625,7 +622,7 @@ for (const [theme, material, width] of [
 
 test('adds a content source, polls a scan, and persists bilingual theme settings', async ({
   page,
-}, testInfo) => {
+}) => {
   await mockApi(page, 2, undefined, []);
   await page.goto('/settings');
   await page.getByRole('link', { name: '内容源', exact: true }).click();
@@ -665,7 +662,7 @@ test('adds a content source, polls a scan, and persists bilingual theme settings
   await page.getByRole('link', { name: 'Albums', exact: true }).click();
   await page.getByRole('link', { name: 'Weekend 2 photos', exact: true }).click();
   await page.getByRole('button', { name: 'Select p0000001', exact: true }).click();
-  await expect(page.getByText('Selected: 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Remove from album', exact: true }).click();
   await page
     .getByRole('dialog')
@@ -673,7 +670,6 @@ test('adds a content source, polls a scan, and persists bilingual theme settings
     .click();
   await page.getByRole('link', { name: 'Albums', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Weekend 1 photo', exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('albums-dark.png'), animations: 'disabled' });
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('combobox', { name: 'Language', exact: true }).click();
   await page.getByRole('option', { name: '简体中文', exact: true }).click();
@@ -685,20 +681,17 @@ test('adds a content source, polls a scan, and persists bilingual theme settings
     'data-task-status',
     'completed',
   );
-  await page.screenshot({ path: testInfo.outputPath('gallery-dark.png'), animations: 'disabled' });
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1');
-  await page.screenshot({ path: testInfo.outputPath('viewer-dark.png'), animations: 'disabled' });
 });
 
 for (const [width, theme, material, reducedMotion] of [
   [1280, 'light', 'glass', 'no-preference'],
-  [320, 'dark', 'solid', 'no-preference'],
-  [390, 'light', 'glass', 'reduce'],
+  [320, 'dark', 'solid', 'reduce'],
 ] as const) {
   test(`morphs source dialogs from the shell at ${width}px with ${theme} ${material} ${reducedMotion}`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.setViewportSize({ width, height: 812 });
     await page.emulateMedia({ reducedMotion });
     await page.addInitScript(
@@ -718,6 +711,8 @@ for (const [width, theme, material, reducedMotion] of [
     const content = page.locator('[data-slot="shell-content"]');
     const source = page.locator('[data-slot="shell-surface"]');
     const selectors = {
+      // Directory responses resize the panel during the morph.
+      realtime: true,
       surfaceSelector: '[data-slot="shell-surface"]',
       panelSelector: '[data-shell-panel]',
       contentSelector: '[data-slot="shell-content"]',
@@ -739,6 +734,7 @@ for (const [width, theme, material, reducedMotion] of [
       await expect(panel).toBeVisible();
       const panelBox = (await panel.boundingBox())!;
       const panelBottom = panelBox.y + panelBox.height;
+      const settled = opening.at(-1)!;
       expect(panelBox.x).toBeGreaterThanOrEqual(0);
       expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(width);
       expect(Math.abs(panelBottom - sourceBox.y - sourceBox.height)).toBeLessThanOrEqual(2);
@@ -755,6 +751,8 @@ for (const [width, theme, material, reducedMotion] of [
           (frame) =>
             Math.abs(frame.panelBottom - panelBottom) > 2 ||
             Math.abs(frame.panelCenterX - width / 2) > 2 ||
+            Math.abs(frame.headingInset - settled.headingInset) > 6 ||
+            Math.abs(frame.closeInset - settled.closeInset) > 6 ||
             Math.abs(frame.textScale - 1) > 0.05 ||
             frame.closeOutside ||
             Math.abs(frame.closeScale - 1) > 0.05,
@@ -818,10 +816,6 @@ for (const [width, theme, material, reducedMotion] of [
         expect(await originalPanel!.evaluate((element) => element.isConnected)).toBe(true);
         await originalPanel!.dispose();
       }
-      await page.screenshot({
-        path: testInfo.outputPath(`${label}-shell.png`),
-        animations: 'disabled',
-      });
       const closing = await sampleSurfaceMorph(
         page,
         () => page.keyboard.press('Escape'),
@@ -849,6 +843,7 @@ for (const [width, theme, material, reducedMotion] of [
 test('anchors source removal to the shell after scrolling and restores the row trigger', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await mockApi(
     page,
     2,

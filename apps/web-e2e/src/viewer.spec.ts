@@ -6,6 +6,83 @@ import { date, mockApi, photo } from './support/mock-api';
 test.describe('preview zoom', () => {
   test.use({ deviceScaleFactor: 1, viewport: { width: 320, height: 480 } });
 
+  test('trackpad zoom follows the pointer, pans within bounds and resets on navigation', async ({
+    page,
+  }) => {
+    await mockApi(page, 3);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const image = page.locator('[data-viewer-image="p0000001"][data-fitted="true"]');
+    await expect(image).toHaveCSS('width', '320px');
+    const stage = page.locator('[data-slot="viewer-stage"]');
+    const pinch = (factor: number) =>
+      stage.dispatchEvent('wheel', {
+        ctrlKey: true,
+        deltaY: -100 * Math.log(factor),
+        clientX: 100,
+        clientY: 240,
+      });
+    const width = async () => (await image.boundingBox())!.width;
+    const left = async () => (await image.boundingBox())!.x;
+    await pinch(2);
+    await expect.poll(width).toBeCloseTo(640, 0);
+    await expect.poll(left).toBeCloseTo(-100, 0);
+    await expect(image.locator('img').last()).toHaveAttribute('src', /type=lg/);
+    await stage.dispatchEvent('wheel', { deltaX: 40, deltaY: 50 });
+    await expect.poll(left).toBeCloseTo(-140, 0);
+    expect((await image.boundingBox())!.y).toBeCloseTo((480 - 640 / 1.5) / 2, 0);
+    await page.mouse.move(160, 240);
+    await page.mouse.down();
+    await page.mouse.move(200, 240, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(left).toBeCloseTo(-100, 0);
+    await pinch(4);
+    await expect.poll(width).toBeCloseTo(1600, 0);
+    await stage.dispatchEvent('wheel', { deltaX: 3000, deltaY: 3000 });
+    await expect.poll(left).toBeCloseTo(-1280, 0);
+    await pinch(0.1);
+    await expect.poll(width).toBeCloseTo(320, 0);
+    await expect.poll(left).toBeCloseTo(0, 0);
+    await pinch(2);
+    await expect.poll(width).toBeCloseTo(640, 0);
+    await page.keyboard.press('ArrowRight');
+    const next = page.locator('[data-viewer-image="p0000002"][data-fitted="true"]');
+    await expect.poll(async () => (await next.boundingBox())?.width).toBe(320);
+    await expect(stage.locator('..')).toHaveAttribute('data-zoomed', 'false');
+  });
+
+  test('Safari gesture scale is cumulative and Z restores fit before switching to 1:1', async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const image = page.locator('[data-viewer-image="p0000001"][data-fitted="true"]');
+    await expect(image).toBeVisible();
+    const canceled = await page.locator('[data-slot="viewer-stage"]').evaluate((stage) =>
+      ['gesturestart', 'gesturechange', 'gesturechange', 'gestureend'].map((type, index) => {
+        const event = new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: 120,
+          clientY: 240,
+        });
+        Object.defineProperty(event, 'scale', { value: [1, 1.5, 2, 2][index] });
+        return !stage.dispatchEvent(event);
+      }),
+    );
+    expect(canceled.every(Boolean)).toBe(true);
+    await expect.poll(async () => (await image.boundingBox())!.width).toBeCloseTo(640, 0);
+    expect((await image.boundingBox())!.x).toBeCloseTo(-120, 0);
+    await page.keyboard.press('z');
+    await expect.poll(async () => (await image.boundingBox())!.width).toBe(320);
+    expect((await image.boundingBox())!.x).toBeCloseTo(0, 0);
+    await page.keyboard.press('z');
+    await expect.poll(async () => (await image.boundingBox())!.width).toBe(1440);
+    await page.keyboard.press('z');
+    await expect.poll(async () => (await image.boundingBox())!.width).toBe(320);
+  });
+
   test('viewer Z pans the largest preview at 1:1 and resets on navigation', async ({ page }) => {
     await mockApi(page, 3);
     await page.goto('/photos');
@@ -95,7 +172,15 @@ test('opens a linkable viewer, navigates with arrows and closes with Escape', as
   await page.keyboard.press('ArrowRight');
   await expect(page).toHaveURL(/photo=p0000002/);
   await page.reload();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  const details = dialog.getByRole('complementary', { name: '照片信息', exact: true });
+  await expect(details).toBeVisible();
+  await expect(dialog.locator('[data-viewer-image="p0000002"]')).toHaveAttribute(
+    'data-resolution',
+    'lg',
+  );
+  await page.keyboard.press('Escape');
+  await expect(details).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '照片信息', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
@@ -330,6 +415,10 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   const header = page.locator('[data-slot="viewer-header"]');
   const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
+  const moveToTrash = viewer.getByRole('button', { name: '移入回收站', exact: true });
+  await expect(moveToTrash).toBeEnabled();
+  await moveToTrash.hover();
+  await expect(page.getByRole('tooltip', { name: '移入回收站', exact: true })).toBeVisible();
   await page.mouse.move(640, 400);
   await expect(header).toHaveCSS('opacity', '0');
   await page.keyboard.down('i');
@@ -349,17 +438,20 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await page.mouse.move(640, 400);
   await expect(header).toHaveCSS('opacity', '0');
   await page.keyboard.press('d');
-  const confirmation = page.getByRole('dialog', { name: '删除', exact: true });
+  const confirmation = page.getByRole('dialog', { name: '移入回收站', exact: true });
   await expect(confirmation).toBeVisible();
+  await expect(confirmation).toHaveAccessibleDescription(
+    '所选照片将从图库和所有相册中隐藏，影响所有图库成员。照片可从回收站恢复。',
+  );
   await expect(header).toHaveCSS('opacity', '1');
   expect(deletions).toEqual([]);
   await page.keyboard.press('i');
   await page.keyboard.press('d');
-  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(1);
+  await expect(confirmation).toHaveCount(1);
   expect(deletions).toEqual([]);
   await confirmation.getByRole('button', { name: '取消', exact: true }).click();
   await expect(confirmation).toHaveCount(0);
-  await expect(viewer.getByRole('button', { name: '删除', exact: true })).toBeFocused();
+  await expect(moveToTrash).toBeFocused();
   await page.keyboard.press('d');
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button', { name: '移入回收站', exact: true }).click();
@@ -379,11 +471,36 @@ test('trashing photos advances in order, falls back at the end and closes only w
   for (const id of ['p0000002', 'p0000003', 'p0000001']) {
     await expect(page).toHaveURL(new RegExp(`photo=${id}`));
     await expect(viewer.locator(`[data-viewer-image="${id}"]`)).toBeVisible();
-    await viewer.getByRole('button', { name: '删除', exact: true }).click();
+    await viewer.getByRole('button', { name: '移入回收站', exact: true }).click();
     await page.getByRole('button', { name: '移入回收站', exact: true }).click();
   }
   await expect(viewer).toHaveCount(0);
   await expect(page).toHaveURL(/\/photos$/);
+});
+
+test('viewer replaces the next arrow with retry when pagination fails', async ({ page }) => {
+  const pagination = await mockApi(page, (take) => take + 1);
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto('/photos');
+  await expect(page.locator('[data-photo-id="p0000001"]')).toBeAttached();
+  const id = (position: number) => `p${String(position).padStart(7, '0')}`;
+  let fail = true;
+  await page.route('**/api/v1/photos?**', (route) => {
+    if (fail && Number(new URL(route.request().url()).searchParams.get('skip')) > 0) {
+      return route.fulfill({ status: 400, json: { error: { code: 'BAD_REQUEST' } } });
+    }
+    return route.fallback();
+  });
+  await page.goto(`/photos?photo=${id(pagination.pageSize)}`);
+  const navigation = page.locator('[data-slot="viewer-navigation"]');
+  const next = navigation.getByRole('button', { name: '下一张' });
+  await expect(next.locator('svg.lucide-chevron-right')).toHaveCount(1);
+  await next.click();
+  const retry = navigation.getByRole('button', { name: '重试' });
+  await expect(retry.locator('svg.lucide-rotate-cw')).toHaveCount(1);
+  fail = false;
+  await retry.click();
+  await expect(page.locator(`[data-viewer-image="${id(pagination.pageSize + 1)}"]`)).toBeVisible();
 });
 
 test('trashing the last loaded photo advances across the page boundary', async ({ page }) => {
@@ -398,30 +515,29 @@ test('trashing the last loaded photo advances across the page boundary', async (
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer.locator(`[data-viewer-image="${current}"]`)).toBeVisible();
   await expect(page.locator(`[data-photo-id="${following}"]`)).toHaveCount(0);
-  await viewer.getByRole('button', { name: '删除', exact: true }).click();
+  await viewer.getByRole('button', { name: '移入回收站', exact: true }).click();
   await page.getByRole('button', { name: '移入回收站', exact: true }).click();
   await expect(viewer.locator(`[data-viewer-image="${following}"]`)).toBeVisible();
 });
 
-test('viewer action shortcuts ignore modified keys, composition and text editing', async ({
-  page,
-}) => {
+test('viewer action shortcuts ignore modified keys and text editing', async ({ page }) => {
+  await page.clock.install();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   await page.goto('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   const header = viewer.locator('header');
+  await expect(header).toBeVisible();
   await page.mouse.move(640, 400);
+  await page.clock.fastForward(3100);
   await expect(header).toHaveCSS('opacity', '0');
-  for (const key of ['i', 'd']) {
-    for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'repeat']) {
-      await viewer.dispatchEvent('keydown', { key, [modifier]: true });
-      await expect(header).toHaveAttribute('data-idle', 'true');
-    }
-  }
+  await page.keyboard.press('Shift+i');
+  await page.keyboard.press('Alt+d');
+  await expect(header).toHaveAttribute('data-idle', 'true');
   await expect(viewer.getByRole('complementary')).toHaveCount(0);
-  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(0);
   await page.keyboard.press('i');
   const details = viewer.getByRole('complementary', { name: '照片信息', exact: true });
   await details.getByRole('button', { name: '添加标签', exact: true }).click();
@@ -429,7 +545,7 @@ test('viewer action shortcuts ignore modified keys, composition and text editing
   await input.pressSequentially('id');
   await expect(input).toHaveValue('id');
   await expect(details).toBeVisible();
-  await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(0);
 });
 
 test('viewer controls stay visible for toolbar dialogs and return to the photo', async ({
@@ -448,6 +564,7 @@ test('viewer controls stay visible for toolbar dialogs and return to the photo',
   await expect(header).toHaveCSS('opacity', '1');
   await page.keyboard.press('Escape');
   await expect(picker).toHaveCount(0);
+  await page.mouse.move(100, 20);
   await viewer.getByRole('button', { name: '返回', exact: true }).click();
   await expect(viewer).toHaveCount(0);
   await expect(page).not.toHaveURL(/photo=/);

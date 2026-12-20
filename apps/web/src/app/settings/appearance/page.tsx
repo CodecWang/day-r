@@ -46,7 +46,7 @@ function MaterialSettings() {
                 <Settings2 className="size-4" />
               </div>
             </div>
-            <span className="flex items-center gap-2 px-1 pt-3 pb-1 text-sm">
+            <span className="flex items-center gap-2 px-1 pt-3 pb-1 text-sm wrap-anywhere">
               <input
                 type="radio"
                 name="material"

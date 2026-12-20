@@ -25,6 +25,7 @@ import {
 } from '@day-r/db';
 import type { JobContext } from '@day-r/queue';
 
+import { backfillGps } from './backfill-gps.ts';
 import { collectImages } from './files.ts';
 import {
   animationPlan,
@@ -223,65 +224,60 @@ describe('image ingestion', () => {
     expect(repo.saveImage).toHaveBeenCalledOnce();
   });
 
-  it('relinks renamed trash by hash and skips excluded files without preparing new previews', async () => {
-    const filePath = await image('renamed.png');
-    const hash = await hashFile(filePath);
-    await writeFile(join(directory, 'excluded.png'), 'excluded bytes');
-    const upsert = vi.fn<PrismaClient['photoFile']['upsert']>();
-    const tx = {
-      photoExclusion: {
-        findUnique: async ({ where }: { where: { libraryId_hash: { hash: string } } }) =>
-          where.libraryId_hash.hash === hash ? null : { hash: where.libraryId_hash.hash },
-      },
-      photo: { findUnique: async () => ({ photoId: 'photo001', trashedAt: new Date() }) },
-      photoFile: { upsert },
-    };
-    const db = databaseRepository(tx);
-    const repo = { ...repository(), saveImage: db.saveImage, photoState: db.photoState };
-    const run = createProcessor(
-      repo,
-      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
-      logger,
-    );
-    await expect(
-      run(
-        { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
-        { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
-      ),
-    ).resolves.toMatchObject({ skipped: 2, success: 0, failed: 0 });
-    expect(upsert).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        create: expect.objectContaining({
-          filePath,
-          relativePath: 'renamed.png',
-          Photo: { connect: { libraryId: 1, photoId: 'photo001' } },
+  it.each(['new', 'active', 'trashed'])(
+    'indexes a rediscovered original without restoring trash when content is %s',
+    async (state) => {
+      const filePath = await image('renamed.png');
+      const upsert = vi.fn<PrismaClient['photoFile']['upsert']>();
+      const tx = {
+        photo: {
+          findUnique: async () =>
+            state === 'new'
+              ? null
+              : { photoId: 'photo001', trashedAt: state === 'trashed' ? new Date() : null },
+          create: async () => ({ photoId: 'photo001' }),
+        },
+        photoFile: { upsert },
+      };
+      const db = databaseRepository(tx);
+      const repo = { ...repository(), saveImage: db.saveImage, photoState: db.photoState };
+      const run = createProcessor(
+        repo,
+        { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+        logger,
+      );
+      await expect(
+        run(
+          { type: 'scan', ...jobScope, taskId: 'task0001', photoDirs: [directory] },
+          { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
+        ),
+      ).resolves.toMatchObject({
+        skipped: state === 'new' ? 0 : 1,
+        success: state === 'new' ? 1 : 0,
+        failed: 0,
+      });
+      expect(upsert).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            filePath,
+            relativePath: 'renamed.png',
+            Photo: { connect: { libraryId: 1, photoId: 'photo001' } },
+          }),
         }),
-      }),
-    );
-    expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
-  });
+      );
+      expect(repo.library.rememberPreviews).toHaveBeenCalledTimes(state === 'new' ? 1 : 0);
+    },
+  );
 
-  it('rechecks exclusion at scan commit and detaches the replaced path without recreating the photo', async () => {
-    const filePath = await image();
-    const hash = await hashFile(filePath);
-    const deleteMany = vi.fn<PrismaClient['photoFile']['deleteMany']>();
+  it('skips linking a photo purged between scan lookup and commit', async () => {
+    await image();
     const tx = {
-      photoExclusion: { findUnique: async () => ({ hash }) },
-      photoFile: { deleteMany },
+      photo: { findUnique: async () => null, create: vi.fn<PrismaClient['photo']['create']>() },
+      photoFile: { upsert: vi.fn<PrismaClient['photoFile']['upsert']>() },
     };
     const repo = repository();
     repo.saveImage = databaseRepository(tx).saveImage;
     vi.mocked(repo.photoState).mockResolvedValue('trashed');
-    vi.mocked(repo.lookupFiles).mockResolvedValue([
-      {
-        filePath,
-        sourceId: root.id,
-        indexedSize: null,
-        indexedMtimeNs: null,
-        missingSince: null,
-        Photo: { hash: '0'.repeat(32), trashedAt: new Date(), Thumbnail: [] },
-      },
-    ]);
     const run = createProcessor(
       repo,
       { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
@@ -293,12 +289,9 @@ describe('image ingestion', () => {
         { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
       ),
     ).resolves.toMatchObject({ skipped: 1, success: 0, failed: 0 });
-    expect(deleteMany).toHaveBeenCalledWith({
-      where: { Photo: { libraryId: 1 }, Source: { libraryId: 1 }, sourceId: root.id, filePath },
-    });
-    expect(repo.invalidatePreviews).not.toHaveBeenCalled();
+    expect(tx.photo.create).not.toHaveBeenCalled();
+    expect(tx.photoFile.upsert).not.toHaveBeenCalled();
     expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
-    expect(await hashFile(filePath)).toBe(hash);
   });
 
   it('reports unavailable FFmpeg for HEIC without affecting regular image imports', async () => {
@@ -552,6 +545,12 @@ describe('image ingestion', () => {
           DateTimeOriginal: '2020:05:06 00:30:00',
           OffsetTimeOriginal: '+05:45',
         },
+        IFD3: {
+          GPSLatitude: '10/1 15/1 0/1',
+          GPSLatitudeRef: 'S',
+          GPSLongitude: '22/1 30/1 0/1',
+          GPSLongitudeRef: 'W',
+        },
       })
       .toFile(source);
     const original = await readFile(source);
@@ -567,6 +566,8 @@ describe('image ingestion', () => {
       cameraModel: 'Test Model',
       exposureTime: 1 / 125,
       fNumber: 2.8,
+      gpsLatitude: -10.25,
+      gpsLongitude: -22.5,
       metadataVersion: 2,
     });
     expect(result.blurHash).toHaveLength(28);
@@ -584,6 +585,105 @@ describe('image ingestion', () => {
     expect(logger.warn).not.toHaveBeenCalled();
     const scan = await collectImages([directory], [join(directory, 'media', 'thumbnails')]);
     expect(scan.files).toEqual([source]);
+  });
+
+  it.each([
+    ['undefined GPS fractions', { GPSLatitude: '0/0 0/0 0/0', GPSLongitude: '0/0 0/0 0/0' }],
+    [
+      'out-of-range latitude',
+      {
+        GPSLatitude: '92/1 0/1 0/1',
+        GPSLatitudeRef: 'N',
+        GPSLongitude: '20/1 0/1 0/1',
+        GPSLongitudeRef: 'E',
+      },
+    ],
+  ] as const)('keeps valid EXIF on import and refresh despite %s', async (_, gps) => {
+    const source = join(directory, 'invalid-gps.jpg');
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } })
+      .withExif({
+        IFD0: { Make: 'Test Camera' },
+        IFD2: {
+          DateTimeOriginal: '2020:05:06 00:30:00',
+          OffsetTimeOriginal: '+08:00',
+          ExposureTime: '1/125',
+        },
+        IFD3: gps,
+      })
+      .jpeg()
+      .toFile(source);
+    const imported = await createImageProcessor(join(directory, 'media'), logger)(source);
+    const refreshed = await readImageMetadata(source, imported.hash, logger);
+    expect(imported.exif.shotTime).toEqual(new Date('2020-05-05T16:30:00Z'));
+    for (const { exif } of [imported, refreshed]) {
+      expect(exif).toMatchObject({
+        cameraMake: 'Test Camera',
+        exposureTime: 1 / 125,
+        gpsLatitude: null,
+        gpsLongitude: null,
+        metadataVersion: 2,
+      });
+    }
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.any(RangeError),
+      expect.stringContaining('GPS'),
+    );
+  });
+
+  it('backfills only missing GPS pairs from matching originals without rendering previews', async () => {
+    const source = join(directory, 'gps.jpg');
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } })
+      .withExif({
+        IFD0: { Make: 'Do not backfill this' },
+        IFD3: {
+          GPSLatitude: '0/1 0/1 0/1',
+          GPSLatitudeRef: 'N',
+          GPSLongitude: '3/1 30/1 0/1',
+          GPSLongitudeRef: 'E',
+        },
+      })
+      .jpeg()
+      .toFile(source);
+    const hash = await hashFile(source);
+    const plain = await image();
+    const file = (filePath: string) => ({ filePath, sourceId: root.id });
+    const findMany = vi
+      .fn<() => Promise<unknown[]>>()
+      .mockResolvedValueOnce([
+        {
+          id: 1,
+          photoId: 'photo001',
+          hash,
+          PhotoFile: [file(join(directory, 'gone')), file(source)],
+        },
+        { id: 2, photoId: 'photo002', hash: await hashFile(plain), PhotoFile: [file(plain)] },
+        { id: 3, photoId: 'photo003', hash: '0'.repeat(32), PhotoFile: [file(source)] },
+      ])
+      .mockResolvedValue([]);
+    const update = vi.fn<(input: unknown) => Promise<void>>();
+    const client = {
+      photo: { findMany, findUnique: async () => ({ id: 1 }), update },
+    } as unknown as PrismaClient;
+    const result = await backfillGps(
+      client,
+      repository().library,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    );
+    expect(result).toEqual({ updated: 1, skipped: 1, failed: 1 });
+    const gps = { gpsLatitude: 0, gpsLongitude: 3.5 };
+    expect(update).toHaveBeenCalledExactlyOnceWith({
+      where: expect.objectContaining({
+        libraryId: 1,
+        trashedAt: null,
+        photoId: 'photo001',
+        hash,
+        OR: [{ Exif: null }, { Exif: { gpsLatitude: null, gpsLongitude: null } }],
+      }),
+      data: { Exif: { upsert: { create: gps, update: gps } } },
+    });
+    expect(await hashFile(source)).toBe(hash);
+    expect((await readdir(directory)).sort()).toEqual(['gps.jpg', 'image.png']);
   });
 
   it('updates only metadata, tries another indexed original, and reports unreadable photos', async () => {
@@ -817,6 +917,8 @@ describe('image ingestion', () => {
     root.exclusions = ['temp'];
     await mkdir(join(directory, 'temp', 'nested'), { recursive: true });
     await image('temp/nested/ignored.png');
+    await mkdir(join(directory, '.dayr-trash'));
+    await image('.dayr-trash/moved.png');
     await mkdir(join(directory, 'temp-backup'));
     const kept = await image('temp-backup/kept.png');
     const missing = join(directory, 'temp-backup/deleted.png');
@@ -1181,8 +1283,8 @@ describe('image ingestion', () => {
     expect(await readdir(directory)).toEqual([]);
   });
 
-  it.each(['trashed', 'excluded'] as const)(
-    'rejects an upload that became %s before copying',
+  it.each(['trashed', 'active'] as const)(
+    'rejects a trashed upload even if initially %s',
     async (state) => {
       const media = join(directory, 'media');
       const targetDir = join(directory, 'photos');
@@ -1191,12 +1293,9 @@ describe('image ingestion', () => {
       await image('media/uploads/task0001/file0001');
       const repo = repository();
       root.path = targetDir;
-      vi.mocked(repo.photoState).mockResolvedValue('active');
+      vi.mocked(repo.photoState).mockResolvedValue(state);
       const tx = {
         $queryRaw: async () => [],
-        photoExclusion: {
-          findUnique: async () => (state === 'excluded' ? { hash: 'excluded' } : null),
-        },
         photo: { findUnique: async () => ({ photoId: 'photo001', trashedAt: new Date() }) },
       };
       repo.saveImage = databaseRepository(tx).saveImage;
@@ -1223,6 +1322,55 @@ describe('image ingestion', () => {
         }),
       );
       expect(await readdir(targetDir)).toEqual([]);
+    },
+  );
+
+  it.each(['new', 'duplicate'])(
+    'cancels pending moves for the uploaded path and hash at a %s destination',
+    async (state) => {
+      const media = join(directory, 'media');
+      const targetDir = join(directory, 'photos');
+      await mkdir(join(media, 'uploads', 'task0001'), { recursive: true });
+      await mkdir(targetDir);
+      const file = await image('media/uploads/task0001/file0001');
+      const hash = await hashFile(file);
+      const filePath = join(targetDir, `${hash}.png`);
+      const duplicate = state === 'duplicate';
+      if (duplicate) await writeFile(filePath, await readFile(file));
+      const photo = { photoId: 'photo001', trashedAt: null };
+      const tx = {
+        $queryRaw: async () => [],
+        photo: { findUnique: async () => (duplicate ? photo : null), create: async () => photo },
+        photoFile: { upsert: vi.fn<PrismaClient['photoFile']['upsert']>() },
+        fileDeletion: { updateMany: vi.fn<PrismaClient['fileDeletion']['updateMany']>() },
+      };
+      root.path = targetDir;
+      const db = databaseRepository(tx);
+      const repo = { ...repository(), saveImage: db.saveImage, photoState: db.photoState };
+      const run = createProcessor(repo, { appDataRoot: media, storageDirs: [targetDir] }, logger);
+      await expect(
+        run(
+          {
+            type: 'upload',
+            ...jobScope,
+            taskId: 'task0001',
+            targetDir,
+            files: [{ name: 'original.png', path: 'file0001' }],
+            albumIds: [],
+          },
+          { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
+        ),
+      ).resolves.toMatchObject({
+        success: duplicate ? 0 : 1,
+        skipped: duplicate ? 1 : 0,
+        failed: 0,
+      });
+      expect(tx.photoFile.upsert).toHaveBeenCalledOnce();
+      expect(tx.fileDeletion.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { libraryId: 1, hash, filePath, status: 'pending' },
+        data: expect.objectContaining({ status: 'failed' }),
+      });
+      expect(await hashFile(filePath)).toBe(hash);
     },
   );
 

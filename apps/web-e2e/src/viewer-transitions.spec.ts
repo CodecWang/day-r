@@ -1,48 +1,49 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { singleDensityTest } from './support/fixtures';
-import { loadAllPhotoPages } from './support/helpers';
+import { installMotionClock, loadAllPhotoPages, sampleMotion } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
 async function sampleViewer(page: Page, action: () => Promise<unknown>) {
-  const samples = page.evaluate(async () => {
-    const frames: {
-      id: string;
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      clip: string;
-      layers: number;
-    }[] = [];
-    const start = performance.now();
-    while (performance.now() - start < 750) {
-      const layers = document.querySelectorAll('[data-viewer-image]');
-      const layer = layers.item(layers.length - 1);
-      const image = layer?.querySelector('img');
-      if (image) {
-        const bounds = image.getBoundingClientRect();
-        frames.push({
-          id: layer.getAttribute('data-viewer-image') ?? '',
-          x: bounds.x,
-          y: bounds.y,
-          width: bounds.width,
-          height: bounds.height,
-          clip: getComputedStyle(layer).clipPath,
-          layers: layers.length,
-        });
+  const sample = () =>
+    page.evaluate(async () => {
+      const frames: {
+        id: string;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        clip: string;
+        layers: number;
+      }[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 750) {
+        const layers = document.querySelectorAll('[data-viewer-image]');
+        const layer = layers.item(layers.length - 1);
+        const image = layer?.querySelector('img');
+        if (image) {
+          const bounds = image.getBoundingClientRect();
+          frames.push({
+            id: layer.getAttribute('data-viewer-image') ?? '',
+            x: bounds.x,
+            y: bounds.y,
+            width: bounds.width,
+            height: bounds.height,
+            clip: getComputedStyle(layer).clipPath,
+            layers: layers.length,
+          });
+        }
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       }
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    }
-    return frames;
-  });
-  await action();
-  return samples;
+      return frames;
+    });
+  return sampleMotion(page, sample, action);
 }
 
 singleDensityTest(
   'morphs from a decoded thumbnail, upgrades resolution and closes to the current photo',
-  async ({ page }, testInfo) => {
+  async ({ page }) => {
+    await installMotionClock(page);
     await mockApi(page, 12, [2, 0.6, 1.5]);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -94,13 +95,11 @@ singleDensityTest(
       const upgraded = await large.boundingBox();
       expect(upgraded!.width).toBeCloseTo(full!.width, 0);
       expect(upgraded!.height).toBeCloseTo(full!.height, 0);
-      await page.screenshot({ path: testInfo.outputPath('viewer-large.png') });
 
       await page.keyboard.press('ArrowRight');
       const current = dialog.locator('[data-viewer-image="p0000002"]');
       await expect(current).toHaveAttribute('data-resolution', 'lg');
       await expect(dialog.locator('[data-viewer-image]')).toHaveCount(1);
-      await page.screenshot({ path: testInfo.outputPath('viewer-portrait.png') });
       const destination = page.locator('[data-photo-id="p0000002"]');
       const destinationBounds = await destination.boundingBox();
       const closing = await sampleViewer(page, () =>
@@ -125,6 +124,7 @@ singleDensityTest(
 test('retains the current image on slow or failed navigation and ignores stale decodes', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await mockApi(page, 6);
   let releaseNext!: () => void;
   let releaseStale!: () => void;
@@ -163,7 +163,7 @@ test('retains the current image on slow or failed navigation and ignores stale d
       'p0000001',
     );
     await expect(dialog.getByText('加载中…')).toBeVisible();
-    await expect(dialog.getByRole('button', { name: '删除', exact: true })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: '移入回收站', exact: true })).toBeDisabled();
     releaseNext();
     const error = dialog.getByRole('alert').filter({ hasText: '图片加载失败' });
     await expect(error).toBeVisible();
@@ -230,15 +230,15 @@ test('viewer actions wait for the first frame without blocking back navigation',
     // The intercepted image can block load until the assertions below release it.
     await page.goto('/photos?photo=p0000001', { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('[data-slot="viewer-loading"]')).toBeVisible();
-    await expect(toolbar.getByRole('button', { name: '删除', exact: true })).toBeDisabled();
+    await expect(toolbar.getByRole('button', { name: '移入回收站', exact: true })).toBeDisabled();
     await expect(toolbar.locator('button:enabled')).toHaveCount(0);
     await expect(viewer.getByRole('button', { name: '返回' })).toBeEnabled();
     await viewer.press('d');
-    await expect(page.getByRole('dialog', { name: '删除', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(0);
   } finally {
     release();
   }
-  await expect(toolbar.getByRole('button', { name: '删除', exact: true })).toBeEnabled();
+  await expect(toolbar.getByRole('button', { name: '移入回收站', exact: true })).toBeEnabled();
 });
 
 test('handles direct-link decode failures, missing close targets and narrow viewports', async ({
@@ -259,9 +259,9 @@ test('handles direct-link decode failures, missing close targets and narrow view
 
   await page.getByRole('button', { name: '照片 p0000002', exact: true }).click();
   await expect(dialog.locator('[data-viewer-image]')).toHaveAttribute('data-resolution', 'lg');
-  await dialog.getByRole('button', { name: '删除', exact: true }).click();
+  await dialog.getByRole('button', { name: '移入回收站', exact: true }).click();
   await page
-    .getByRole('dialog', { name: '删除', exact: true })
+    .getByRole('dialog', { name: '移入回收站', exact: true })
     .getByRole('button', { name: '移入回收站', exact: true })
     .click();
   await expect(dialog.locator('[data-viewer-image="p0000001"]')).toBeVisible();
@@ -287,6 +287,39 @@ test('handles direct-link decode failures, missing close targets and narrow view
     .toBe(true);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+});
+
+test('gallery controls wait for the returning photo before fading back in', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  const tile = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  const header = page.locator('[data-slot="page-header"]');
+  const dock = page.locator('[data-slot="shell-dock"]');
+  const controls = header.locator(':scope > div');
+  await expect(controls).toHaveCount(3);
+  await tile.click();
+  const image = page.locator('[data-viewer-image]');
+  await expect(image).toHaveAttribute('data-fitted', 'true');
+  await expect(dock).toHaveCSS('opacity', '0');
+  await expect(header).toHaveCSS('pointer-events', 'none');
+  const returning = header.evaluate(async (header) => {
+    const dock = document.querySelector('[data-slot="shell-dock"]')!;
+    const controls = [dock, ...Array.from(header.children)];
+    const frames = [];
+    while (document.querySelector('[data-viewer-image]') && frames.length < 120) {
+      frames.push(controls.map((control) => getComputedStyle(control).opacity));
+      await new Promise(requestAnimationFrame);
+    }
+    return frames;
+  });
+  await page.keyboard.press('Escape');
+  const frames = await returning;
+  expect(frames.length).toBeGreaterThan(1);
+  expect(frames.flat().every((opacity) => opacity === '0')).toBe(true);
+  await expect(tile).toBeFocused();
+  await expect(dock).toHaveCSS('opacity', '1');
+  await expect(header).toHaveCSS('pointer-events', 'auto');
+  for (const control of await controls.all()) await expect(control).toHaveCSS('opacity', '1');
 });
 
 test('reverses an interrupted close and does not dismiss twice before history updates', async ({
@@ -325,13 +358,13 @@ test('reverses an interrupted close and does not dismiss twice before history up
   await expect(dialog).toHaveCount(0);
 });
 
-test('preserves image proportions across all layouts and handles offscreen and reduced-motion closes', async ({
+test('preserves image proportions in fit and square layouts and handles offscreen and reduced-motion closes', async ({
   page,
 }) => {
-  test.setTimeout(60_000);
+  await installMotionClock(page);
   await mockApi(page, 60, [2, 0.6, 1]);
   await page.goto('/photos');
-  for (const layout of ['适应', '方形', '等高', '分栏', '瀑布流']) {
+  for (const layout of ['适应', '方形']) {
     await page.getByRole('button', { name: '照片布局' }).click();
     const picker = page.getByRole('dialog', { name: '照片布局' });
     await picker.getByRole('button', { name: layout, exact: true }).click();

@@ -1,0 +1,58 @@
+.chip {
+  --tag-action-size: calc(var(--spacing) * 9);
+  --tag-actions-width: calc(
+    var(--tag-action-count) * var(--tag-action-size) + var(--tag-action-padding)
+  );
+}
+
+.actions {
+  flex-shrink: 0;
+  width: var(--tag-actions-width);
+  overflow: hidden;
+}
+
+.actionContent {
+  display: flex;
+  width: var(--tag-actions-width);
+  min-width: var(--tag-actions-width);
+  align-items: center;
+}
+
+.actionContent > :global(button) {
+  width: var(--tag-action-size);
+  height: var(--tag-action-size);
+}
+
+.actions[data-padded] .actionContent {
+  padding: var(--spacing);
+}
+
+@media (width >= 40rem) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .chip {
+    --tag-action-size: calc(var(--spacing) * 6);
+  }
+
+  .actions {
+    width: 0;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .chip:not([data-actions-dismissed]):is([data-hovering], :focus-within) > .actions {
+    width: var(--tag-actions-width);
+    pointer-events: auto;
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .actions {
+      transition:
+        width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 160ms ease-out;
+    }
+
+    .chip:not([data-actions-dismissed]):is([data-hovering], :focus-within) > .actions {
+      transition-delay: 0ms, 50ms;
+    }
+  }
+}

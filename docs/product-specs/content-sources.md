@@ -6,9 +6,14 @@ the source. Ignored subdirectories appear as removable chips with struck-through
 paths and no separate heading or count. Long paths wrap within the chips and directory picker, keeping actions
 reachable. New roots are enabled and picked up by the worker unless automatic scanning is disabled.
 Saving any configuration change refreshes affected views without queuing work.
-The administrator's **Allow deleting files from disk** checkbox in More defaults off and is
-independent of uploads and mount permissions. Changing it invalidates
-previously confirmed source versions. It does not itself delete anything.
+Protect originals with read-only mounts or filesystem permissions.
+[Moving originals](deletion.md) requires explicit confirmation by an administrator owner.
+Reserve `.dayr-trash` at every depth, including case variants. Hide it from
+browsing and reject it as a source, upload destination or new directory.
+
+The scan timestamp records a successful reconciliation, not the last attempt.
+A partial scan can import photos without advancing that timestamp. If it is
+absent, show “No successful scan yet” rather than “Never scanned”.
 
 ## Storage locations and names
 
@@ -22,7 +27,7 @@ previously confirmed source versions. It does not itself delete anything.
   in the library, including disabled ones. Support POSIX, drive and UNC paths.
   These labels are not identifiers: never submit them in place of paths or IDs.
 - Use these source names in settings, inclusion hints, uploads, duplicate
-  filters and photo details. More can show/hide the full path inline or copy
+  groups and photo details. More can show/hide the full path inline or copy
   it. Ignored folders stay relative. Show both name and full path for removal
   and replacement. Duplicate selection, [batch confirmation](deletion.md),
   trash purge, deletion results and retry use the same short locations as
@@ -65,8 +70,8 @@ refresh: new files and missing originals are reconciled only on a later scan.
 ContentSource and its ContentSourceExclusion rows replace the JSON setting.
 Each PhotoFile belongs to one source and records its relative path. Outside
 [trash](deletion.md), a photo is visible if **any** copy belongs to an
-enabled source outside its exclusions. A purge exclusion follows content
-across sources, independently of directory rules.
+enabled source outside its exclusions. There is no purge exclusion list.
+Copies returned to normal directories can be scanned again.
 Apply this at query time before pagination, search, counts and cover selection,
 including albums, tags and people. Only serve eligible originals and previews.
 For example, disabling one of two sources containing the same photo must not

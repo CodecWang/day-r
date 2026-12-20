@@ -1,0 +1,122 @@
+x-image: &image ${DAYR_IMAGE:-ghcr.io/codecwang/day-r:latest}
+
+x-app: &app
+  image: *image
+  restart: unless-stopped
+  init: true
+
+x-backend: &backend
+  <<: *app
+  depends_on:
+    mysql:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  volumes:
+    - ${DATA_DIR:-./data}/appdata:/data
+    - type: bind
+      source: ${PHOTOS_DIR:?Set PHOTOS_DIR to an existing absolute directory}
+      target: /photos
+      read_only: ${PHOTOS_READ_ONLY:-true}
+      bind:
+        create_host_path: false
+
+x-env: &env
+  DATABASE_URL: mysql://dayr:${MYSQL_PASSWORD:?Set a random hexadecimal MYSQL_PASSWORD}@mysql:3306/dayr
+  REDIS_URL: redis://redis:6379
+  APP_DATA_ROOT: /data
+  STORAGE_DIRS: '[{"path":"/photos"}]'
+  LIBRARY_TIME_ZONE: ${LIBRARY_TIME_ZONE:-Asia/Shanghai}
+
+services:
+  schema:
+    image: *image
+    user: "0:0"
+    command:
+      - sh
+      - -ec
+      - |
+        owner=$$(stat -c %u /appdata)
+        if [ "$$owner" = 0 ]; then
+          chown node:node /appdata
+        fi
+        cp /app/schema.sql /data/01-schema.sql
+    volumes:
+      - ${DATA_DIR:-./data}/appdata:/appdata
+      - mysql-init:/data
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    depends_on:
+      schema:
+        condition: service_completed_successfully
+    environment:
+      MYSQL_DATABASE: dayr
+      MYSQL_USER: dayr
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set a separate MYSQL_ROOT_PASSWORD}
+    volumes:
+      - ${DATA_DIR:-./data}/mysql:/var/lib/mysql
+      - type: volume
+        source: mysql-init
+        target: /docker-entrypoint-initdb.d
+        read_only: true
+        volume:
+          nocopy: true
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u dayr dayr -e 'SELECT 1 FROM AdminSetup LIMIT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - ${DATA_DIR:-./data}/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    <<: *backend
+    command: ["node", "apps/api/dist/main.js"]
+    environment:
+      <<: *env
+      HOST: 0.0.0.0
+      WEB_PORT: ${WEB_PORT:-1224}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:1225/health').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  worker:
+    <<: *backend
+    command: ["node", "apps/worker/dist/main.js"]
+    environment: *env
+    stop_grace_period: 1m
+
+  web:
+    <<: *app
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_ORIGIN: http://api:1225
+    ports:
+      - "127.0.0.1:${WEB_PORT:-1224}:1224"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:1224/').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mysql-init:

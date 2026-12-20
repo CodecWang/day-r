@@ -12,27 +12,38 @@ import { InfiniteScroll } from '@/components/infinite-scroll';
 import { PeopleSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
 import { PersonActions, PersonLink } from '@/components/person-actions';
+import { PlacesPreview } from '@/components/places';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useBrowseHistory } from '@/hooks/use-browse-history';
 import { scanning, useFaceSettings, usePeople } from '@/hooks/use-people';
 import { cn } from '@/lib/utils';
 import type { FaceSettings } from '@day-r/dto';
 
-import styles from './people.module.css';
+import styles from '@/components/collection-card.module.css';
 
 function People({ settings }: { settings: FaceSettings }) {
   const t = useTranslations('people');
   const common = useTranslations();
   const params = useSearchParams();
+  const { visit, remember } = useBrowseHistory();
   const current = params.get('people');
   const expanded = current !== null;
   const group = current === 'single' || current === 'hidden' ? current : 'main';
   const selectGroup = (value?: string) => {
-    window.history.replaceState(null, '', value ? `/explore?people=${value}` : '/explore');
+    window.history.replaceState(
+      { browseId: window.history.state?.browseId },
+      '',
+      value ? `/explore?people=${value}` : '/explore',
+    );
   };
-  const [term, setTerm] = useState('');
+  const [term, setTerm] = useState(visit?.people ?? '');
+  function changeTerm(value: string) {
+    setTerm(value);
+    remember({ people: value });
+  }
   const active = scanning(settings);
   const query = usePeople(
     expanded ? group : 'main',
@@ -65,17 +76,16 @@ function People({ settings }: { settings: FaceSettings }) {
         </Button>
       </header>
       {expanded && (
-        <div className="flex flex-wrap gap-2">
+        <div className="@container flex flex-wrap gap-2">
           <ToggleGroup
             type="single"
             variant="outline"
             value={group}
             aria-label={t('title')}
-            className="flex-wrap"
             onValueChange={(value) => {
               if (value === 'main' || value === 'single' || value === 'hidden') {
                 selectGroup(value);
-                setTerm('');
+                changeTerm('');
               }
             }}
           >
@@ -92,12 +102,12 @@ function People({ settings }: { settings: FaceSettings }) {
             placeholder={t('find')}
             maxLength={64}
             value={term}
-            onChange={(event) => setTerm(event.target.value)}
+            onChange={(event) => changeTerm(event.target.value)}
           />
         </div>
       )}
       {active && (
-        <output className="text-sm text-muted-foreground">
+        <output className="text-sm text-muted-foreground tabular-nums">
           {t('scanning', { done: settings.processed, total: settings.total })}
         </output>
       )}
@@ -129,6 +139,7 @@ function People({ settings }: { settings: FaceSettings }) {
       )}
       <div
         key={expanded ? group : 'preview'}
+        data-return-scroll
         className={cn(
           'gap-x-3 p-1 empty:hidden sm:gap-x-5',
           expanded
@@ -139,10 +150,13 @@ function People({ settings }: { settings: FaceSettings }) {
         {people?.map((person) => {
           const content = (
             <div className="text-center">
-              <FaceAvatar className="mx-auto size-20 sm:size-24" face={person.cover} />
+              <FaceAvatar
+                className={cn(styles.cover, 'mx-auto size-20 sm:size-24')}
+                face={person.cover}
+              />
               <div className="flex flex-col gap-1 py-3">
                 <h3 className="truncate text-sm font-medium">{person.name ?? t('unnamed')}</h3>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground tabular-nums">
                   {common('photoCount', { count: person.count })}
                 </p>
               </div>
@@ -151,7 +165,7 @@ function People({ settings }: { settings: FaceSettings }) {
           return (
             <div
               key={person.personId}
-              className={cn(styles.person, 'relative w-24 shrink-0 snap-start sm:w-28')}
+              className={cn(styles.card, 'relative w-24 shrink-0 snap-start sm:w-28')}
             >
               {person.hidden ? (
                 content
@@ -183,6 +197,7 @@ export default function ExplorePage() {
   return (
     <div className="empty-page">
       <PageHeader title={t('explore')} />
+      <PlacesPreview />
       {settings.isPending && <PeopleSkeleton />}
       {settings.data ? (
         <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
@@ -201,7 +216,9 @@ export default function ExplorePage() {
           description={t('people.disabledHint')}
         >
           <Button asChild className="rounded-full">
-            <Link href="/settings/people">{t('people.openSettings')}</Link>
+            <Link href="/settings/people" prefetch={false}>
+              {t('people.openSettings')}
+            </Link>
           </Button>
         </EmptyState>
       )}

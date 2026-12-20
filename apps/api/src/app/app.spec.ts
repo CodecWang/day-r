@@ -1,11 +1,24 @@
-import { chmod, mkdtemp, mkdir, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import {
+  chmod,
+  mkdtemp,
+  mkdir,
+  open,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import Fastify, { type FastifyInstance } from 'fastify';
+import { unzipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Prisma, type Library } from '@day-r/db';
+import { createPhotoDao, Prisma, withMember, type DaoClient, type Library } from '@day-r/db';
 import {
   albumDtoSchema,
   albumListDtoSchema,
@@ -18,6 +31,8 @@ import {
 
 import { app } from './app.ts';
 import type { ApiDaos, Database } from './database.ts';
+import { ServiceUnavailableError } from './http-errors.ts';
+import { createDownloads, streamArchive } from './services/downloads.ts';
 import type { IngestionOptions } from './services/ingestion.ts';
 
 const album = {
@@ -89,6 +104,9 @@ function createTestDatabase() {
         .mockResolvedValue([{ photoId: photo.photoId }]),
     },
     photo: {
+      mapPhotos: vi.fn<ApiDaos['photo']['mapPhotos']>(),
+      locationCandidates: vi.fn<ApiDaos['photo']['locationCandidates']>(),
+      findOriginals: vi.fn<ApiDaos['photo']['findOriginals']>(),
       lockByPhotoIds: vi
         .fn<ApiDaos['photo']['lockByPhotoIds']>()
         .mockImplementation(async (ids) => ids.map((photoId) => ({ photoId }))),
@@ -183,23 +201,32 @@ function createTestDatabase() {
     },
   };
   const database: Database = {
+    semantic: {
+      recordCount: vi.fn<Database['semantic']['recordCount']>().mockResolvedValue(0),
+      status: vi.fn<Database['semantic']['status']>(),
+      configure: vi.fn<Database['semantic']['configure']>(),
+      rank: vi.fn<Database['semantic']['rank']>(),
+    },
     membership: async () => ({ userId: 1, libraryId: 1, role: 'OWNER', systemAdmin: true }),
     deletion: {
-      emptyPreview: vi.fn<Database['deletion']['emptyPreview']>(),
-      emptyTrash: vi.fn<Database['deletion']['emptyTrash']>(),
+      purgePreview: vi.fn<Database['deletion']['purgePreview']>(),
+      purge: vi.fn<Database['deletion']['purge']>(),
       trashCount: vi.fn<Database['deletion']['trashCount']>(),
       storageSummary: vi.fn<Database['deletion']['storageSummary']>(),
       duplicates: vi.fn<Database['deletion']['duplicates']>(),
       trash: vi.fn<Database['deletion']['trash']>().mockResolvedValue({ count: 1 }),
       list: vi.fn<Database['deletion']['list']>().mockResolvedValue({ items: [] }),
       preview: vi.fn<Database['deletion']['preview']>(),
-      submit: vi.fn<Database['deletion']['submit']>().mockResolvedValue({ count: 1, taskId: null }),
+      moveCopies: vi.fn<Database['deletion']['moveCopies']>(),
+      progress: vi.fn<Database['deletion']['progress']>(),
       history: vi.fn<Database['deletion']['history']>(),
       restore: vi.fn<Database['deletion']['restore']>(),
       retry: vi.fn<Database['deletion']['retry']>(),
     },
     people: {
+      searchNames: vi.fn<Database['people']['searchNames']>().mockResolvedValue([]),
       settings: vi.fn<Database['people']['settings']>(),
+      clearPreview: vi.fn<Database['people']['clearPreview']>(),
       configure: vi.fn<Database['people']['configure']>(),
       list: vi
         .fn<Database['people']['list']>()
@@ -263,6 +290,525 @@ describe('API', () => {
         appDataRoot: join(storageDirectory, '.day-r'),
         storageDirs: [storageDirectory],
       },
+    });
+  });
+
+  it('only shows the face reset preview to library owners', async () => {
+    const path = '/api/v1/people/settings/clear-preview';
+    vi.spyOn(database, 'membership').mockResolvedValueOnce({
+      userId: 1,
+      libraryId: 1,
+      role: 'EDITOR',
+      systemAdmin: false,
+    });
+    expect((await server.inject(path)).statusCode).toBe(403);
+    expect(database.people.clearPreview).not.toHaveBeenCalled();
+    const counts = { faces: 5, people: 2 };
+    vi.mocked(database.people.clearPreview).mockResolvedValue(counts);
+    expect((await server.inject(path)).json()).toEqual(counts);
+  });
+
+  it('counts actual shared model bytes without counting missing files or staging downloads', async () => {
+    const directory = photoPath('.day-r', 'models');
+    await mkdir(join(directory, 'chinese-clip-rn50'), { recursive: true });
+    await writeFile(join(directory, 'face_detection_yunet_2023mar.onnx'), Buffer.alloc(23));
+    await writeFile(join(directory, 'face_recognition_sface_2021dec_int8.onnx'), Buffer.alloc(72));
+    await writeFile(join(directory, 'chinese-clip-rn50', 'image.onnx'), Buffer.alloc(41));
+    await writeFile(join(directory, 'chinese-clip-rn50', 'vocab.txt'), Buffer.alloc(17));
+    await writeFile(join(directory, 'chinese-clip-rn50', 'text.onnx.part'), Buffer.alloc(100));
+    const response = await server.inject('/api/v1/storage/resources');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      models: { detector: 23, standard: 0, light: 72, semantic: 58 },
+      maps: { tiles: 0, boundaries: 0, freeBytes: expect.any(Number) },
+    });
+  });
+
+  it('rejects missing or corrupt offline models before changing recognition settings', async () => {
+    const enable = () =>
+      server.inject({
+        method: 'POST',
+        url: '/api/v1/people/settings',
+        payload: { action: 'enable', model: 'light', download: false },
+      });
+    expect((await enable()).statusCode).toBe(400);
+    const directory = photoPath('.day-r', 'models');
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, 'face_detection_yunet_2023mar.onnx'), Buffer.alloc(232589));
+    expect((await enable()).json().error.code).toBe('INVALID_FACE_MODEL');
+    expect(database.people.configure).not.toHaveBeenCalled();
+  });
+
+  it('requires membership before reading map points', async () => {
+    vi.spyOn(database, 'membership').mockResolvedValueOnce(null).mockResolvedValueOnce('forbidden');
+    expect((await server.inject('/api/v1/map/points')).statusCode).toBe(401);
+    expect((await server.inject('/api/v1/map/points')).statusCode).toBe(403);
+    expect(database.daos.photo.mapPhotos).not.toHaveBeenCalled();
+  });
+
+  it('only allows administrator owners to manage server map data', async () => {
+    vi.spyOn(database, 'membership').mockResolvedValue({
+      userId: 1,
+      libraryId: 1,
+      role: 'OWNER',
+      systemAdmin: false,
+    });
+    expect((await server.inject('/api/v1/map/packages')).statusCode).toBe(403);
+    expect(
+      (
+        await server.inject({
+          method: 'POST',
+          url: '/api/v1/map/packages',
+          payload: { action: 'cancel' },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect((await server.inject('/api/v1/map/source')).json()).toBeNull();
+  });
+
+  function importPackage(id: string, kind: 'tiles' | 'boundaries', payload: Buffer) {
+    const query = new URLSearchParams({
+      id,
+      name: id,
+      kind,
+      version: '1',
+      attribution: 'Test',
+      bytes: String(payload.length),
+    });
+    return server.inject({
+      method: 'POST',
+      url: `/api/v1/map/import?${query}`,
+      headers: { 'content-type': 'application/octet-stream' },
+      payload,
+    });
+  }
+
+  it('serves an imported PMTiles archive only while selected and rejects invalid replacements', async () => {
+    // PMTiles v3, one z0 tile in an uncompressed root directory.
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    );
+    const header = Buffer.alloc(127);
+    header.write('PMTiles');
+    header[7] = 3;
+    for (const [offset, value] of [
+      [8, 127],
+      [16, 5],
+      [24, 132],
+      [32, 2],
+      [40, 134],
+      [56, 134],
+      [64, png.length],
+      [72, 1],
+      [80, 1],
+      [88, 1],
+    ])
+      header.writeUInt32LE(value, offset);
+    header.set([1, 1, 1, 2], 96);
+    header.writeInt32LE(-1800000000, 102);
+    header.writeInt32LE(-850000000, 106);
+    header.writeInt32LE(1800000000, 110);
+    header.writeInt32LE(850000000, 114);
+    const archive = Buffer.concat([
+      header,
+      Buffer.from([1, 0, 1, png.length, 1]),
+      Buffer.from('{}'),
+      png,
+    ]);
+    const imported = await importPackage('local', 'tiles', archive);
+    expect(imported.statusCode).toBe(200);
+    const sha256 = createHash('sha256').update(archive).digest('hex');
+    expect(imported.json().installed).toMatchObject([{ id: 'local', sha256, active: true }]);
+    expect((await server.inject('/api/v1/storage/resources')).json().maps).toMatchObject({
+      tiles: archive.length,
+      boundaries: 0,
+    });
+    expect((await server.inject('/api/v1/map/source')).json()).toMatchObject({
+      sha256,
+      minzoom: 0,
+      maxzoom: 0,
+    });
+    const url = `/api/v1/map/tiles/${sha256}/0/0/0`;
+    const tile = await server.inject(url);
+    expect(tile.headers['content-type']).toBe('image/png');
+    expect(tile.rawPayload).toEqual(png);
+    expect((await importPackage('invalid', 'tiles', Buffer.from('not PMTiles'))).statusCode).toBe(
+      400,
+    );
+    expect((await server.inject(url)).statusCode).toBe(200);
+    await server.inject({
+      method: 'POST',
+      url: '/api/v1/map/packages',
+      payload: { action: 'select', id: null },
+    });
+    expect((await server.inject(url)).statusCode).toBe(404);
+  });
+
+  it('activates and removes installed boundaries without stale geocoding or restarting', async () => {
+    const place = { province: '浙江省', city: '杭州市' };
+    const data = Buffer.from(
+      JSON.stringify({
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: place,
+            geometry: {
+              type: 'Polygon',
+              coordinates: [
+                [
+                  [120, 30],
+                  [121, 30],
+                  [121, 31],
+                  [120, 31],
+                  [120, 30],
+                ],
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    vi.mocked(database.daos.photo.mapPhotos).mockResolvedValue({
+      total: 1,
+      photos: [
+        {
+          photoId: 'photo001',
+          Exif: { gpsLatitude: 30.2, gpsLongitude: 120.1 },
+          Ratings: [],
+        },
+      ],
+    });
+    const lookup = async () => (await server.inject('/api/v1/map/points')).json().points[0].place;
+    expect(await lookup()).toBeUndefined();
+    expect((await importPackage('region', 'boundaries', data)).statusCode).toBe(200);
+    expect(await lookup()).toEqual(place);
+    const removed = await server.inject({
+      method: 'POST',
+      url: '/api/v1/map/packages',
+      payload: { action: 'remove', id: 'region' },
+    });
+    expect(removed.json().installed).toEqual([]);
+    expect(await lookup()).toBeUndefined();
+  });
+
+  it('applies gallery conditions and album scope to map counts and locations', async () => {
+    vi.mocked(database.daos.photo.mapPhotos).mockResolvedValue({ total: 0, photos: [] });
+    const url =
+      '/api/v1/map/points?albumId=album001&timelineFrom=2026-01-01&tagIds=tag00001&personIds=person01&rating=5';
+    expect((await server.inject(`${url}&timelineTo=2025-01-01`)).statusCode).toBe(400);
+    expect(database.daos.photo.mapPhotos).not.toHaveBeenCalled();
+    expect((await server.inject(url)).statusCode).toBe(200);
+    expect(database.daos.photo.mapPhotos).toHaveBeenCalledWith({
+      AND: expect.arrayContaining([
+        expect.objectContaining({ Face: expect.anything() }),
+        expect.objectContaining({ OR: [expect.objectContaining({ Ratings: expect.anything() })] }),
+        { PhotoTag: { some: { tagId: { in: ['tag00001'] } } } },
+        { AlbumPhoto: { some: { albumId: 'album001' } } },
+        { timelineLocal: { gte: new Date('2026-01-01T00:00:00Z') } },
+      ]),
+    });
+  });
+
+  it('resolves local boundaries and searches the same district in lists and timelines', async () => {
+    const place = { province: '浙江省', city: '杭州市', district: '西湖区' };
+    const data = Buffer.from(
+      JSON.stringify({
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: place,
+            geometry: {
+              type: 'Polygon',
+              coordinates: [
+                [
+                  [120, 30],
+                  [121, 30],
+                  [121, 31],
+                  [120, 31],
+                  [120, 30],
+                ],
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    expect((await importPackage('region', 'boundaries', data)).statusCode).toBe(200);
+    const rows = [120.1, 119].map((gpsLongitude, i) => ({
+      photoId: `photo00${i + 1}`,
+      Exif: { gpsLatitude: 30.2, gpsLongitude },
+      Ratings: [],
+    }));
+    vi.mocked(database.daos.photo.mapPhotos).mockResolvedValue({ total: 2, photos: rows });
+    vi.mocked(database.daos.photo.locationCandidates).mockResolvedValue(rows);
+    const response = await server.inject('/api/v1/map/points');
+    expect(response.json()).toMatchObject({
+      placesEnabled: true,
+      points: [{ place }, { photoId: 'photo002' }],
+    });
+    expect(response.json().points[1]).not.toHaveProperty('place');
+    vi.mocked(database.people.searchNames).mockResolvedValue([
+      { name: '小陈', personId: 'person01' },
+    ]);
+    const parsed = await server.inject(
+      `/api/v1/semantic/parse?q=${encodeURIComponent('2025年小陈杭州四星以上的狗狗照片')}`,
+    );
+    expect(parsed.json()).toEqual({
+      place: '杭州',
+      q: '狗狗',
+      timelineFrom: '2025-01-01',
+      timelineTo: '2025-12-31',
+      personIds: ['person01'],
+      rating: ['4'],
+      ratingComparison: 'gte',
+    });
+    expect(database.semantic.rank).not.toHaveBeenCalled();
+    const query = `?q=${encodeURIComponent('西湖')}`;
+    expect((await server.inject(`/api/v1/photos${query}`)).statusCode).toBe(200);
+    expect((await server.inject(`/api/v1/photos/timeline${query}`)).statusCode).toBe(200);
+    const where = { OR: expect.arrayContaining([{ photoId: { in: ['photo001'] } }]) };
+    expect(database.daos.photo.list).toHaveBeenCalledWith(expect.objectContaining({ where }));
+    expect(database.daos.photo.count).toHaveBeenCalledWith(where);
+    expect(database.daos.photo.listDates).toHaveBeenCalledWith('timelineAt', where);
+    const region = `region=${encodeURIComponent('西湖区')}&timelineFrom=2025-01-01`;
+    expect((await server.inject(`/api/v1/photos?${region}`)).statusCode).toBe(200);
+    expect((await server.inject(`/api/v1/photos/timeline?${region}`)).statusCode).toBe(200);
+    const byRegion = {
+      photoId: { in: ['photo001'] },
+      AND: { timelineLocal: { gte: new Date('2025-01-01') } },
+    };
+    expect(database.daos.photo.count).toHaveBeenLastCalledWith(byRegion);
+    expect(database.daos.photo.listDates).toHaveBeenLastCalledWith('timelineAt', byRegion);
+    expect((await server.inject(`/api/v1/map/points?${region}`)).json()).toMatchObject({
+      total: 1,
+      points: [{ photoId: 'photo001' }],
+    });
+    await server.inject('/api/v1/photos?region=unknown');
+    expect(database.daos.photo.count).toHaveBeenLastCalledWith(
+      expect.objectContaining({ photoId: { in: [] } }),
+    );
+    const city = `mode=semantic&place=${encodeURIComponent('杭州')}&timelineFrom=2025-01-01`;
+    expect((await server.inject(`/api/v1/photos?${city}`)).statusCode).toBe(200);
+    const byCity = {
+      photoId: { in: ['photo001'] },
+      AND: { timelineLocal: { gte: new Date('2025-01-01') } },
+    };
+    expect(database.daos.photo.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: byCity }),
+    );
+    expect(database.daos.photo.count).toHaveBeenLastCalledWith(byCity);
+    expect(database.semantic.rank).not.toHaveBeenCalled();
+    vi.mocked(database.semantic.rank).mockResolvedValue({ matches: [], broader: [] });
+    expect((await server.inject(`/api/v1/photos?${city}&q=dog`)).statusCode).toBe(200);
+    expect(database.semantic.rank).toHaveBeenCalledWith('dog', byCity.AND, ['photo001']);
+  });
+
+  it('returns ordered map points with personal ratings and counts all visible photos', async () => {
+    vi.spyOn(database, 'membership').mockResolvedValue({
+      userId: 7,
+      libraryId: 3,
+      role: 'VIEWER',
+      systemAdmin: false,
+    });
+    const row = (photoId: string, gpsLatitude: number | null, gpsLongitude: number | null) => ({
+      photoId,
+      Exif: { gpsLatitude, gpsLongitude },
+      Ratings: [],
+    });
+    const count = vi.fn<(args: Prisma.PhotoCountArgs) => Promise<number>>().mockResolvedValue(10);
+    type MapPhotos = Awaited<ReturnType<ApiDaos['photo']['mapPhotos']>>;
+    const findMany = vi
+      .fn<(args: Prisma.PhotoFindManyArgs) => Promise<MapPhotos['photos']>>()
+      .mockResolvedValue([
+        { ...row('photo003', 0, -180), Ratings: [{ rating: 4 }] },
+        row('photo004', 0, 0),
+        row('photo005', -91, 10),
+        row('photo006', 10, 181),
+        row('photo007', NaN, 10),
+        row('photo008', 10, Infinity),
+        row('photo009', null, 10),
+        row('photo001', 90, 0),
+      ]);
+    database.daos.photo = createPhotoDao({
+      contentSource: { findMany: async () => [{ ...source('/library'), Exclusions: [] }] },
+      photo: { count, findMany },
+    } as unknown as DaoClient);
+
+    const response = await server.inject('/api/v1/map/points');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      total: 10,
+      points: [
+        { photoId: 'photo003', lat: 0, lng: -180, rating: 4 },
+        { photoId: 'photo001', lat: 90, lng: 0, rating: null },
+      ],
+    });
+    const visible = count.mock.calls[0][0].where;
+    expect(visible).toMatchObject({
+      libraryId: 3,
+      trashedAt: null,
+      PhotoFile: { some: { OR: [{ sourceId: 1 }] } },
+    });
+    expect(visible).not.toHaveProperty('Exif');
+    expect(findMany.mock.calls[0][0]).toMatchObject({
+      where: visible,
+      orderBy: [{ timelineAt: 'desc' }, { photoId: 'asc' }],
+      select: { Ratings: { where: { userId: 7 } } },
+    });
+  });
+
+  describe('original downloads', () => {
+    const url = '/api/v1/photos/photo001/download';
+    const timestamp = '20261218-175022';
+    async function original(relativePath: string, bytes: Buffer) {
+      const filePath = photoPath(relativePath);
+      await writeFile(filePath, bytes);
+      const { mtimeNs, size } = await stat(filePath, { bigint: true });
+      return {
+        hash: createHash('md5').update(bytes).digest('hex'),
+        PhotoFile: [
+          {
+            filePath,
+            relativePath,
+            indexedSize: size,
+            indexedMtimeNs: mtimeNs,
+            Source: { path: storageDirectory },
+          },
+        ],
+      };
+    }
+
+    it('keeps the original filename and bytes and resumes a single range', async () => {
+      const bytes = Buffer.from([0xff, 0xd8, 0, 1, 2, 0xff, 0xd9]);
+      vi.mocked(database.daos.photo.findOriginals).mockResolvedValue(
+        await original('照片.JPG', bytes),
+      );
+      const head = await server.inject({ method: 'HEAD', url });
+      expect(head.statusCode).toBe(200);
+      expect(head.headers['content-length']).toBe('7');
+      expect(head.rawPayload.length).toBe(0);
+      const result = await server.inject(url);
+      expect(result.headers['content-disposition']).toContain(encodeURIComponent('照片.JPG'));
+      expect(result.rawPayload).toEqual(bytes);
+      const part = await server.inject({ url, headers: { range: 'bytes=-3' } });
+      expect(part.statusCode).toBe(206);
+      expect(part.headers['content-range']).toBe('bytes 4-6/7');
+      expect(part.rawPayload).toEqual(bytes.subarray(4));
+      expect((await server.inject({ url, headers: { range: 'bytes=7-' } })).statusCode).toBe(416);
+    });
+
+    it('streams flat, distinct ZIP entries for viewers and binds tickets to membership', async () => {
+      const member = { userId: 1, libraryId: 1, role: 'VIEWER' as const, systemAdmin: false };
+      const membership = vi.spyOn(database, 'membership').mockResolvedValue(member);
+      await mkdir(photoPath('nested'));
+      const bytes = Buffer.alloc(200000, 123);
+      const a = await original('旅行.JPG', bytes);
+      const b = await original('nested/旅行.jpg', Buffer.from('second'));
+      vi.mocked(database.daos.photo.findOriginals).mockImplementation(async (id) =>
+        id === 'photo001' ? a : b,
+      );
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/v1/downloads',
+        payload: { photoIds: ['photo001', 'photo002'], timestamp, albumId: 'album001' },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        available: 2,
+        unavailable: 0,
+        filename: `DayR-Travel-${timestamp}.zip`,
+      });
+      const file = `/api/v1/downloads/${response.json().downloadId}/file`;
+      membership.mockResolvedValueOnce({ ...member, userId: 2 });
+      expect((await server.inject(file)).statusCode).toBe(404);
+      membership.mockResolvedValueOnce({ ...member, libraryId: 2 });
+      expect((await server.inject(file)).statusCode).toBe(404);
+      const result = await server.inject(file);
+      expect(result.statusCode).toBe(200);
+      const entries = unzipSync(new Uint8Array(result.rawPayload));
+      expect(Object.keys(entries)).toEqual(['旅行.JPG', '旅行 (2).jpg']);
+      expect(Buffer.from(entries['旅行.JPG']).equals(bytes)).toBe(true);
+      expect(Buffer.from(entries['旅行 (2).jpg']).toString()).toBe('second');
+      const now = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 301000);
+      try {
+        expect((await server.inject(file)).statusCode).toBe(404);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it('stops opening originals when a ZIP reader cancels and rejects truncated files', async () => {
+      const fixture = photoPath('first.jpg');
+      const size = 256 * 1024;
+      await writeFile(fixture, Buffer.alloc(size));
+      const entry = { filename: 'first.jpg', hash: 'first', size, photoId: 'photo001' };
+      const first = await open(fixture);
+      const resolve = vi
+        .fn<Parameters<typeof streamArchive>[0]>()
+        .mockResolvedValue({ ...entry, handle: first });
+      const stream = streamArchive(resolve, [entry, { ...entry, photoId: 'photo002' }]);
+      for await (const chunk of stream) {
+        expect(chunk.length).toBeGreaterThan(0);
+        break;
+      }
+      await vi.waitFor(() => expect(first.fd).toBe(-1));
+      expect(resolve).toHaveBeenCalledTimes(1);
+      await writeFile(fixture, 'short');
+      resolve.mockResolvedValue({ ...entry, handle: await open(fixture) });
+      await expect(streamArchive(resolve, [entry]).toArray()).rejects.toThrow(
+        'Incomplete original',
+      );
+    });
+
+    it('accepts exactly 100 photos totaling 1 GiB but not one byte more', async () => {
+      const downloads = createDownloads(database.daos);
+      const photoIds = Array.from({ length: 100 }, (_, i) => String(i).padStart(8, '0'));
+      const last = photoIds[99];
+      const fixture = photoPath('image.jpg');
+      await writeFile(fixture, 'a');
+      const prepare = (extra: number) =>
+        withMember({ userId: 1, libraryId: 1, role: 'VIEWER', systemAdmin: false }, () =>
+          downloads.prepare({ photoIds, timestamp }, async (id) => ({
+            handle: await open(fixture),
+            filename: `${id}.jpg`,
+            hash: id,
+            size: id === last ? 1024 ** 3 - 99 + extra : 1,
+          })),
+        );
+      expect(await prepare(0)).toMatchObject({
+        available: 100,
+        totalBytes: 1024 ** 3,
+        filename: `DayR-Photos-${timestamp}.zip`,
+      });
+      expect(await prepare(1)).toBe('limit');
+    });
+
+    it('reports missing copies, rechecks visibility and rejects oversized batches before opening files', async () => {
+      const find = vi.mocked(database.daos.photo.findOriginals);
+      const prepare = (photoIds: string[]) =>
+        server.inject({
+          method: 'POST',
+          url: '/api/v1/downloads',
+          payload: { photoIds, timestamp },
+        });
+      expect(
+        (await prepare(Array.from({ length: 101 }, (_, i) => String(i).padStart(8, '0'))))
+          .statusCode,
+      ).toBe(413);
+      expect(find).not.toHaveBeenCalled();
+      find
+        .mockResolvedValueOnce(await original('one.png', Buffer.from('abc')))
+        .mockResolvedValueOnce({ hash: 'missing', PhotoFile: [] })
+        .mockResolvedValue(null);
+      const result = await prepare(['photo001', 'photo002']);
+      expect(result.json()).toMatchObject({ filename: 'one.png', available: 1, unavailable: 1 });
+      expect(
+        (await server.inject(`/api/v1/downloads/${result.json().downloadId}/file`)).statusCode,
+      ).toBe(404);
     });
   });
 
@@ -664,6 +1210,27 @@ describe('API', () => {
       for (const query of ['take=101', 'skip=-1', 'type=unknown']) {
         expect((await server.inject(`/api/v1/photos/tasks?${query}`)).statusCode).toBe(400);
       }
+    });
+
+    it('keeps preview history readable when an animation exceeded the preview limit', async () => {
+      const preview = { ...task, type: 'preview', status: 'completed' };
+      vi.mocked(options.daos.queueTask.list).mockResolvedValue([
+        {
+          ...preview,
+          taskId: 'warn0001',
+          status: 'partial',
+          errorCode: 'animationLimit',
+          errorItem: 'photo001',
+        },
+        preview,
+      ]);
+      vi.mocked(options.daos.queueTask.count).mockResolvedValue(2);
+      const response = await server.inject('/api/v1/photos/tasks?type=preview&skip=0&take=20');
+      expect(response.statusCode).toBe(200);
+      expect(response.json().tasks).toMatchObject([
+        { status: 'partial', failed: 0, errorCode: 'animationLimit', errorItem: 'photo001' },
+        { status: 'completed' },
+      ]);
     });
 
     it('discovers active tasks and establishes a completion cursor without replaying history', async () => {
@@ -1199,6 +1766,8 @@ describe('API', () => {
 
   it('browses configured directories and hides symlinks, files and application data', async () => {
     await mkdir(join(storageDirectory, 'school'));
+    await mkdir(photoPath('.dayr-trash'));
+    await mkdir(photoPath('school', '.DAYR-TRASH'));
     await mkdir(join(storageDirectory, '.day-r'));
     await writeFile(join(storageDirectory, 'image.jpg'), 'image');
     await symlink('/etc', join(storageDirectory, 'escape'));
@@ -1231,6 +1800,8 @@ describe('API', () => {
       [photoPath('..', 'etc'), 400],
       [photoPath('escape'), 400],
       [photoPath('.day-r'), 400],
+      [photoPath('.dayr-trash'), 400],
+      [photoPath('school', '.DAYR-TRASH'), 400],
       [photoPath('image.jpg'), 400],
       [photoPath('missing'), 404],
     ] as const) {
@@ -1248,7 +1819,16 @@ describe('API', () => {
         url: '/api/v1/storage/directories',
         payload: { path, name },
       });
-    for (const name of ['..', ' ', 'a/b', 'a\\b', '.day-r', 'a\0b', 'x'.repeat(256)]) {
+    for (const name of [
+      '..',
+      ' ',
+      'a/b',
+      'a\\b',
+      '.day-r',
+      '.dayr-trash',
+      'a\0b',
+      'x'.repeat(256),
+    ]) {
       expect((await create(name)).statusCode).toBe(400);
     }
     await mkdir(photoPath('school'));
@@ -1285,6 +1865,18 @@ describe('API', () => {
       }
     },
   );
+
+  it('rejects a source pointing inside the reserved file recovery tree', async () => {
+    const path = photoPath('photos', '.dayr-trash', '2026');
+    await mkdir(path, { recursive: true });
+    const response = await server.inject({
+      method: 'PUT',
+      url: '/api/v1/content-sources',
+      payload: { sourceVersions: [], sources: [newSource(path)] },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(database.library.configureSources).not.toHaveBeenCalled();
+  });
 
   it.each([null, 'invalid', [123], ['/etc'], ['other-root'], ['relative'], ['missing-root']])(
     'rejects invalid sources before replacing the list: %j',
@@ -1415,6 +2007,89 @@ describe('API', () => {
     const rail = await server.inject(`/api/v1/photos/timeline?${query}`);
     expect(rail.json()).toEqual([{ month: '2026-01', offset: 0 }]);
     expect((await server.inject('/api/v1/photos?timeZone=not-a-zone')).statusCode).toBe(400);
+  });
+
+  it('keeps relevance order after pagination and never uses a semantic term as a filename filter', async () => {
+    const matches = ['photo003', 'photo002', photo.photoId];
+    vi.mocked(database.semantic.rank).mockResolvedValue({
+      matches,
+      broader: [...matches, 'photo004'],
+    });
+    vi.mocked(database.daos.photo.list).mockResolvedValue([
+      photo,
+      { ...photo, photoId: 'photo002' },
+    ]);
+    const result = await server.inject(
+      '/api/v1/photos?mode=semantic&q=dog&skip=1&take=2&timelineFrom=2025-01-01',
+    );
+    const page = photoListDtoSchema.parse(result.json());
+    expect(page.total).toBe(3);
+    expect(page.broaderTotal).toBe(4);
+    expect(page.groups.map((group) => group.photos.map((p) => p.photoId))).toEqual([
+      ['photo002', photo.photoId],
+    ]);
+    expect(database.semantic.rank).toHaveBeenCalledWith(
+      'dog',
+      { timelineLocal: { gte: new Date('2025-01-01') } },
+      undefined,
+    );
+    await server.inject('/api/v1/photos?mode=semantic&q=dog&place=unknown');
+    expect(database.semantic.rank).toHaveBeenLastCalledWith('dog', undefined, []);
+    const expanded = await server.inject('/api/v1/photos?mode=semantic&q=dog&broader=true');
+    expect(expanded.json().total).toBe(4);
+    expect((await server.inject('/api/v1/photos?q=dog&broader=true')).statusCode).toBe(400);
+    expect((await server.inject('/api/v1/photos?mode=semantic')).statusCode).toBe(400);
+    expect((await server.inject('/api/v1/photos?place=unknown')).statusCode).toBe(400);
+  });
+
+  it('keeps keyword matches with an explicit warning only in hybrid mode when inference is down', async () => {
+    vi.mocked(database.semantic.rank).mockRejectedValue(new ServiceUnavailableError('unavailable'));
+    vi.mocked(database.daos.photo.count).mockResolvedValue(1);
+    vi.mocked(database.daos.photo.list).mockResolvedValue([photo]);
+    const response = await server.inject('/api/v1/photos?mode=hybrid&q=dog');
+    expect(response.json()).toMatchObject({
+      visualUnavailable: true,
+      total: 1,
+      groups: [{ title: 'metadata', photos: [{ photoId: photo.photoId }] }],
+    });
+    expect((await server.inject('/api/v1/photos?mode=semantic&q=dog')).statusCode).toBe(503);
+  });
+
+  it('uses exact place and date filters without text inference for metadata-only queries', async () => {
+    const result = await server.inject(
+      '/api/v1/photos?mode=semantic&place=unknown&timelineFrom=2025-01-01',
+    );
+    expect(result.statusCode).toBe(200);
+    const where = { photoId: { in: [] }, AND: { timelineLocal: { gte: new Date('2025-01-01') } } };
+    expect(database.daos.photo.list).toHaveBeenCalledWith(expect.objectContaining({ where }));
+    expect(database.daos.photo.count).toHaveBeenCalledWith(where);
+    expect(database.semantic.rank).not.toHaveBeenCalled();
+  });
+
+  it('restricts shared semantic index changes to library owners', async () => {
+    const state = { enabled: false, paused: false, total: 1, indexed: 0, failed: 0, error: null };
+    vi.mocked(database.semantic.status).mockResolvedValue(state);
+    vi.mocked(database.semantic.configure).mockResolvedValue(state);
+    const update = () =>
+      server.inject({ method: 'PATCH', url: '/api/v1/semantic', payload: { action: 'reset' } });
+    const offline = await server.inject({
+      method: 'PATCH',
+      url: '/api/v1/semantic',
+      payload: { action: 'enable' },
+    });
+    expect(offline.statusCode).toBe(400);
+    expect(offline.json().error.code).toBe('INVALID_SEMANTIC_MODEL');
+    expect(database.semantic.configure).not.toHaveBeenCalled();
+    expect((await update()).json()).toEqual({ ...state, installed: false, records: 0 });
+    vi.spyOn(database, 'membership').mockResolvedValue({
+      userId: 1,
+      libraryId: 1,
+      role: 'EDITOR',
+      systemAdmin: true,
+    });
+    expect((await server.inject('/api/v1/semantic')).json()).toEqual(state);
+    expect((await update()).statusCode).toBe(403);
+    expect(database.semantic.configure).toHaveBeenCalledTimes(1);
   });
 
   it('groups photos by camera date across the UTC year boundary and coerces pagination', async () => {
@@ -1905,6 +2580,13 @@ describe('API', () => {
     });
   });
 
+  it('scopes the shortcut row and its total to personal pins', async () => {
+    const response = await server.inject('/api/v1/albums?scope=pinned&skip=1&take=2');
+    expect(response.statusCode).toBe(200);
+    expect(database.daos.album.listByDate).toHaveBeenCalledWith(1, 2, 'pinned');
+    expect(database.daos.album.count).toHaveBeenCalledWith({ pinned: true });
+  });
+
   it('maps album counts and library creation years to DTOs', async () => {
     const response = await server.inject('/api/v1/albums?groupBy=year');
 
@@ -1938,7 +2620,7 @@ describe('API', () => {
       },
     ]);
     const response = await server.inject('/api/v1/albums?groupBy=year&skip=10&take=5');
-    expect(database.daos.album.listByDate).toHaveBeenCalledWith(10, 5, false);
+    expect(database.daos.album.listByDate).toHaveBeenCalledWith(10, 5, undefined);
     expect(response.json().groups).toMatchObject([
       {
         title: '2019',
@@ -1961,7 +2643,7 @@ describe('API', () => {
       '/api/v1/albums?scope=featured&groupBy=year&skip=1&take=1',
     );
     expect(response.json()).toEqual({ groups: [], total: 1, skip: 1, take: 1 });
-    expect(database.daos.album.listByDate).toHaveBeenCalledWith(1, 1, true);
+    expect(database.daos.album.listByDate).toHaveBeenCalledWith(1, 1, 'featured');
     expect(database.daos.album.count).toHaveBeenCalledWith({ featured: true });
   });
 
@@ -2248,12 +2930,12 @@ describe('API', () => {
       server.inject({
         method: 'POST',
         url: '/api/v1/trash/photos/purge',
-        payload: { photoIds: ['photo001'], sourceVersions: [], deleteFileIds: [], ...extra },
+        payload: { photoIds: ['photo001'], snapshot: 'a'.repeat(64), ...extra },
       });
     expect((await purge({ path: '/photos/a.jpg' })).statusCode).toBe(400);
-    expect((await purge({ deleteFileIds: [1] })).statusCode).toBe(403);
-    expect((await purge({})).statusCode).toBe(200);
-    expect(database.deletion.submit).toHaveBeenCalledOnce();
+    expect((await purge({ deleteFileIds: [] })).statusCode).toBe(400);
+    expect((await purge({})).statusCode).toBe(403);
+    expect(database.deletion.purge).not.toHaveBeenCalled();
   });
 
   it.each([

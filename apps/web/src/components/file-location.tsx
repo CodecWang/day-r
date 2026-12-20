@@ -1,11 +1,10 @@
-import { Check, Copy } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { cn } from '@/lib/utils';
 import type { PhotoDetailDto } from '@day-r/dto';
 
-import { IconButton } from './icon-button';
+import { CopyButton } from './copy-button';
 import { Alert } from './ui/alert';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 
@@ -23,10 +22,9 @@ export function fileLocationLabel(file: LocatedFile) {
 
 export function FileWithLocation({ file }: { file: LocatedFile }) {
   return (
-    <div className="min-w-0 text-left text-sm wrap-anywhere">
-      <div className="select-text">{file.name}</div>
-      <FileLocation file={file} />
-    </div>
+    <FileLocation file={file}>
+      <span className="min-w-0 flex-1 truncate text-foreground select-text">{file.name}</span>
+    </FileLocation>
   );
 }
 
@@ -39,19 +37,14 @@ export function FileLocation({
 }) {
   const t = useTranslations();
   const [expanded, setExpanded] = useState(false);
-  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
-  useEffect(() => {
-    if (status !== 'copied') return;
-    const timer = setTimeout(() => setStatus('idle'), 1800);
-    return () => clearTimeout(timer);
-  }, [status]);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const { fullPath } = file;
   const location = fileLocationLabel(file);
-  if (!location || !fullPath) return <span className="text-muted-foreground">—</span>;
+  if (!location || !fullPath) return <div className="flex min-w-0">{children ?? '—'}</div>;
   return (
-    <div className="text-muted-foreground">
-      <div className="flex items-start justify-between gap-1">
+    <div className="min-w-0 text-left text-sm text-muted-foreground">
+      <div className="flex min-w-0 items-center justify-between gap-1">
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -59,7 +52,7 @@ export function FileLocation({
               aria-expanded={expanded}
               aria-label={`${t(expanded ? 'hideFullPath' : 'showFullPath')}: ${location}${children ? ` › ${file.name}` : ''}`}
               className={cn(
-                'min-w-0 self-center text-left hover:underline',
+                'min-w-0 text-left hover:underline',
                 children ? 'max-w-[45%] truncate' : 'wrap-anywhere',
               )}
               onClick={() => setExpanded(!expanded)}
@@ -75,29 +68,21 @@ export function FileLocation({
         </Tooltip>
         {children && (
           <>
-            <span aria-hidden className="shrink-0 self-center">
+            <span aria-hidden className="shrink-0">
               ›
             </span>
             {children}
           </>
         )}
-        <IconButton
-          size="icon-xs"
-          label={t(status === 'copied' ? 'filePathCopied' : 'copyFilePath')}
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(fullPath);
-              setStatus('copied');
-            } catch {
-              setStatus('failed');
-            }
-          }}
-        >
-          {status === 'copied' ? <Check /> : <Copy />}
-        </IconButton>
+        <CopyButton
+          text={fullPath}
+          label={t('copyFilePath')}
+          copiedLabel={t('filePathCopied')}
+          onFailureChange={setCopyFailed}
+        />
       </div>
-      {status === 'failed' && <Alert>{t('filePathCopyFailed')}</Alert>}
-      {(expanded || status === 'failed') && (
+      {copyFailed && <Alert>{t('filePathCopyFailed')}</Alert>}
+      {(expanded || copyFailed) && (
         <code className="block wrap-anywhere select-all">{fullPath}</code>
       )}
     </div>

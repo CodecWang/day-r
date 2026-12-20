@@ -5,14 +5,14 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { Suspense, use } from 'react';
 
-import { AlbumActions } from '@/components/album-actions';
-import { AlbumDates } from '@/components/album-preview';
+import { AlbumActions } from '@/components/albums/album-actions';
+import { AlbumDates } from '@/components/albums/album-preview';
 import { ErrorNotice, ErrorState } from '@/components/feedback';
+import { PhotoGallery } from '@/components/gallery/photo-gallery';
 import { PhotoGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
-import { PhotoGallery } from '@/components/photo-gallery';
-import { api } from '@/lib/api';
-import { navigateBackFromCollection } from '@/lib/photo-search';
+import { api, ApiError } from '@/lib/api';
+import { navigateBackFromCollection, returnFromCollection } from '@/lib/photo-search';
 import type { AlbumListDto } from '@day-r/dto';
 
 export default function AlbumPage({ params }: { params: Promise<{ albumId: string }> }) {
@@ -40,7 +40,8 @@ export default function AlbumPage({ params }: { params: Promise<{ albumId: strin
       return undefined;
     },
   });
-  const album = query.data;
+  const album =
+    query.error instanceof ApiError && query.error.status === 404 ? undefined : query.data;
 
   return (
     <>
@@ -70,7 +71,14 @@ export default function AlbumPage({ params }: { params: Promise<{ albumId: strin
             albumId={albumId}
             title={album.title}
             subtitle={album.startDate && <AlbumDates album={album} />}
-            actions={<AlbumActions album={album} onDeleted={() => router.push('/albums')} />}
+            actions={
+              <AlbumActions
+                album={album}
+                onDeleted={() => {
+                  if (!returnFromCollection()) router.replace('/albums');
+                }}
+              />
+            }
           />
         </Suspense>
       )}

@@ -19,6 +19,12 @@ import {
   type Ref,
 } from 'react';
 
+import {
+  BrowseHistoryContext,
+  createBrowseHistory,
+  useRestoreOrigin,
+} from '@/hooks/use-browse-history';
+import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useShortcut } from '@/hooks/use-shortcut';
 import {
   SEARCH_PATH,
@@ -26,18 +32,18 @@ import {
   searchHref,
   updateGalleryHistory,
   withSearchQuery,
+  type SearchSubmission,
 } from '@/lib/photo-search';
 import { createShortcuts, SEARCH_SHORTCUT, ShortcutContext } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
-import type { PhotoSearchQuery } from '@day-r/dto';
 
 import { IconButton } from './icon-button';
-import { SIDE_PANEL_WIDTH, useSidePanelDesktop } from './responsive-side-panel';
+import { SIDE_PANEL_WIDTH } from './responsive-side-panel';
 import { ShellSearch } from './shell-search';
 import { ShortcutHelp } from './shortcut-help';
-import { TaskBar } from './task-bar';
-import { TaskProvider } from './tasks';
+import { TaskBar } from './tasks/task-bar';
+import { TaskProvider } from './tasks/tasks';
 import { morphTransition, ShellAnchorContext } from './ui/morph-origin';
 
 import chrome from './gallery-chrome.module.css';
@@ -47,6 +53,7 @@ const navigationKeys = { photos: 'p', explore: 'e', settings: ',' };
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const [shortcuts] = useState(createShortcuts);
+  const [history] = useState(createBrowseHistory);
   const layoutId = useId();
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
@@ -88,36 +95,46 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <ShortcutContext value={shortcuts}>
       <TaskProvider>
         <ShellAnchorContext value={anchor}>
-          <SearchFilterContext
-            value={{
-              open: filterOpen,
-              fromShell: filter.fromShell && searchMode !== 'closed',
-              shellTriggerRef,
-              markCollectionEntry: (href) => {
-                if (href !== pathname) pendingCollectionRef.current = href;
-              },
-              show: showFilter,
-              close: closeFilter,
-            }}
-          >
-            <main className="shell-main min-h-dvh">{children}</main>
-            <LayoutGroup>
-              <Suspense>
-                <ShellDock
-                  navigationRef={navigationRef}
-                  pendingCollectionRef={pendingCollectionRef}
-                  pendingSearchEntryRef={pendingSearchEntryRef}
-                  layoutId={layoutId}
-                  expanded={expanded}
-                  filterOpen={filterOpen}
-                  searchMode={searchMode}
-                  setSearchMode={setSearchMode}
-                  showFilter={showFilter}
-                  closeFilter={closeFilter}
-                />
-              </Suspense>
-            </LayoutGroup>
-          </SearchFilterContext>
+          <BrowseHistoryContext value={history}>
+            <SearchFilterContext
+              value={{
+                open: filterOpen,
+                fromShell: filter.fromShell && searchMode !== 'closed',
+                shellTriggerRef,
+                markSearchEntry: () => {
+                  pendingSearchEntryRef.current = true;
+                },
+                markCollectionEntry: (href, source) => {
+                  if (href !== pathname) {
+                    if (source && !new URLSearchParams(window.location.search).has('photo')) {
+                      history.markOrigin(source);
+                    }
+                    pendingCollectionRef.current = href;
+                  }
+                },
+                show: showFilter,
+                close: closeFilter,
+              }}
+            >
+              <main className="shell-main min-h-dvh">{children}</main>
+              <LayoutGroup>
+                <Suspense>
+                  <ShellDock
+                    navigationRef={navigationRef}
+                    pendingCollectionRef={pendingCollectionRef}
+                    pendingSearchEntryRef={pendingSearchEntryRef}
+                    layoutId={layoutId}
+                    expanded={expanded}
+                    filterOpen={filterOpen}
+                    searchMode={searchMode}
+                    setSearchMode={setSearchMode}
+                    showFilter={showFilter}
+                    closeFilter={closeFilter}
+                  />
+                </Suspense>
+              </LayoutGroup>
+            </SearchFilterContext>
+          </BrowseHistoryContext>
         </ShellAnchorContext>
       </TaskProvider>
     </ShortcutContext>
@@ -149,13 +166,15 @@ function ShellDock({
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
+  const history = useContext(BrowseHistoryContext);
   const router = useRouter();
   const onSearchPage = pathname === SEARCH_PATH;
-  const desktop = useSidePanelDesktop();
+  const desktop = useExpandedLayout();
   const reducedMotion = useReducedMotion();
   const iconId = useId();
   const dockRef = useRef<HTMLDivElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
+  useRestoreOrigin(searchButtonRef);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef(false);
   const previousPathRef = useRef(pathname);
@@ -189,13 +208,13 @@ function ShellDock({
   useLayoutEffect(() => {
     if (previousPathRef.current !== pathname) {
       if (pendingCollectionRef.current === pathname) {
-        window.history.replaceState({ collectionDepth: 1 }, '');
+        window.history.replaceState({ ...window.history.state, collectionDepth: 1 }, '');
       }
       pendingCollectionRef.current = null;
     }
     if (onSearchPage && pendingSearchEntryRef.current) {
       pendingSearchEntryRef.current = false;
-      window.history.replaceState({ photoSearchDepth: 1 }, '');
+      window.history.replaceState({ ...window.history.state, photoSearchDepth: 1 }, '');
     }
     const leavingGallery = previousPathRef.current !== pathname && !onSearchPage;
     if (leavingGallery) closeFilter();
@@ -242,8 +261,8 @@ function ShellDock({
     };
   }, [searching]);
 
-  const submit = (query: PhotoSearchQuery) => {
-    if (!onSearchPage && !query.q) return;
+  const submit = (query: SearchSubmission) => {
+    if (!onSearchPage && !query.q && !query.mode) return;
     const current = new URLSearchParams(onSearchPage ? window.location.search : '');
     const href = searchHref(withSearchQuery(current, query));
     if (href !== window.location.pathname + window.location.search) {
@@ -251,6 +270,7 @@ function ShellDock({
         updateGalleryHistory('photoSearchDepth', href);
         window.scrollTo({ top: 0, behavior: 'instant' });
       } else {
+        history?.markOrigin('shell-search');
         pendingSearchEntryRef.current = true;
         router.push(href);
       }
@@ -262,13 +282,13 @@ function ShellDock({
       <ShortcutHelp />
       <m.div
         ref={dockRef}
-        layout
+        layout={!reducedMotion}
         transition={reducedMotion ? { duration: 0 } : morphTransition}
         data-slot="shell-dock"
         data-searching={searching}
         style={{ left: filterOpen && desktop ? `calc(50% - ${SIDE_PANEL_WIDTH / 2}px)` : '50%' }}
         className={cn(
-          'pointer-events-auto absolute bottom-[calc(var(--shell-keyboard,0px)+var(--shell-bottom))] flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-end gap-2',
+          'pointer-events-auto absolute bottom-[calc(var(--shell-keyboard,0px)+var(--shell-bottom))] flex max-w-[calc(100%-2*var(--shell-gutter))] -translate-x-1/2 items-end gap-2',
           chrome.dock,
           searching && 'w-[min(34rem,calc(100%-2rem))]',
         )}
@@ -276,7 +296,7 @@ function ShellDock({
         <m.div
           ref={navigationRef}
           tabIndex={-1}
-          layout
+          layout={!reducedMotion}
           layoutAnchor={{ x: 0, y: 1 }}
           transition={reducedMotion ? { duration: 0 } : morphTransition}
           data-slot="shell-bar"
@@ -288,10 +308,10 @@ function ShellDock({
         >
           <m.div
             data-slot="shell-surface"
-            layoutId={layoutId}
+            layoutId={reducedMotion ? undefined : layoutId}
             className="glass pointer-events-none absolute inset-0 -z-10 group-has-[[data-slot=input-group-control]:focus-visible]/shell:ring-2 group-has-[[data-slot=input-group-control]:focus-visible]/shell:ring-ring/50"
-            style={{ borderRadius: 24 }}
-            transition={reducedMotion ? { duration: 0 } : morphTransition}
+            style={{ borderRadius: 24, opacity: reducedMotion && expanded ? 0 : undefined }}
+            transition={morphTransition}
           />
           <AnimatePresence initial={false} mode="popLayout">
             {searching ? (
@@ -305,6 +325,7 @@ function ShellDock({
                   onSearchPage
                     ? {
                         q: params.get('q') ?? undefined,
+                        place: params.get('place') ?? undefined,
                       }
                     : {}
                 }
@@ -314,12 +335,16 @@ function ShellDock({
                 }}
                 onCollection={(href) => {
                   setSearchMode('closed');
-                  if (href !== pathname) pendingCollectionRef.current = href;
+                  if (href !== pathname) {
+                    if (!onSearchPage) history?.markOrigin('shell-search');
+                    pendingCollectionRef.current = href;
+                  }
                   router.push(href);
                 }}
                 onFilter={() => {
                   showFilter(true);
                   if (!onSearchPage) {
+                    history?.markOrigin('shell-search');
                     pendingSearchEntryRef.current = true;
                     router.push(SEARCH_PATH);
                   }
@@ -376,6 +401,7 @@ function ShellNavigation({
       <Link
         key={key}
         href={`/${key}`}
+        prefetch={false}
         aria-keyshortcuts={shortcutsEnabled && key !== 'albums' ? navigationKeys[key] : undefined}
         aria-current={active ? 'page' : undefined}
         className="flex h-9 items-center justify-center rounded-full px-2 text-sm transition-colors focus-visible:outline-offset-0 sm:px-4"
@@ -390,7 +416,7 @@ function ShellNavigation({
       layout="position"
       data-slot="shell-content"
       aria-label={t('library')}
-      className="bar-controls grid min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-1"
+      className="grid min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-1 bar-controls"
       inert={hidden}
       aria-hidden={hidden || undefined}
       initial={{ opacity: 0 }}

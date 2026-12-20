@@ -61,8 +61,8 @@ pending uploads before switching databases.
    installation settings. Editors can list their library's sources for
    upload. Owners run scans, maintenance and face settings; downloading
    or uninstalling shared models additionally requires system admin.
-   Editors can move photos to shared trash and restore them. Owners can
-   purge; deleting disk copies requires both owner and system admin.
+   Editors can move photos to shared trash and restore them. Purge, empty
+   trash and moving disk copies require both owner and system admin.
    See [deletion and trash](deletion.md). Admin status alone grants no library membership.
    Verify revocation, logout, direct URLs and role restrictions in tests.
 5. Settings → Account shows username, library role and system admin status.

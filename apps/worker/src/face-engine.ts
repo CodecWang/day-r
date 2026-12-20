@@ -1,10 +1,11 @@
 import type { InferenceSession } from 'onnxruntime-node';
 import type { Sharp } from 'sharp';
 
-import { loadModel } from './face-engine-models.ts';
+import { loadFaceModel } from '@day-r/queue';
+
 import { openStill } from './media.ts';
 
-export { uninstallFaceModels } from './face-engine-models.ts';
+export { uninstallFaceModels } from '@day-r/queue';
 
 export interface DetectedFace {
   x: number;
@@ -125,8 +126,8 @@ export async function openFaceEngine(
   model: 'standard' | 'light',
   download: boolean,
 ) {
-  const yunet = await loadModel(dataRoot, 'detector', download);
-  const sface = await loadModel(dataRoot, model, download);
+  const yunet = await loadFaceModel(dataRoot, 'detector', download);
+  const sface = await loadFaceModel(dataRoot, model, download);
   // The native runtime reads this once at initialization, before any sessions exist.
   process.env['ORT_DISABLE_TELEMETRY'] = '1';
   const ort = await import('onnxruntime-node');

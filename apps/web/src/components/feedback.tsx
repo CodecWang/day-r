@@ -1,6 +1,7 @@
 import { ImageOff, RotateCw, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+import { DeletionTaskError } from '@/lib/api';
 import { errorKey } from '@/lib/error-message';
 
 import { EmptyIllustration, type Illustration } from './empty-illustration';
@@ -39,7 +40,12 @@ export function ErrorNotice({ error, retry, busy, message }: FailureProps & { me
         )
       }
     >
-      {message ?? t(errorKey(error))}
+      {message ??
+        (error instanceof DeletionTaskError
+          ? error.failed === null
+            ? t('trash.statusUnknown')
+            : t('trash.failedCount', { count: error.failed })
+          : t(errorKey(error)))}
     </Alert>
   );
 }

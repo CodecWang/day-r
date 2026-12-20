@@ -1,6 +1,7 @@
-import { act, fireEvent, render, renderHook } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { photoListDtoSchema, type PhotoDto, type ThumbnailDto, type TaskDto } from '@day-r/dto';
 
@@ -10,6 +11,8 @@ import { FaceAvatar } from '../src/components/face-avatar';
 import { ActionButton, InlineLoading, SectionSkeleton } from '../src/components/loading';
 import { PhotoViewerLoading } from '../src/components/photo-viewer/photo-viewer-loading';
 import { TooltipProvider } from '../src/components/ui/tooltip';
+import { BrowseHistoryContext, createBrowseHistory } from '../src/hooks/use-browse-history';
+import { usePhotos, usePhotoTimeline } from '../src/hooks/use-library';
 import {
   countPhotoFilters,
   filterGroups,
@@ -17,6 +20,7 @@ import {
   parsePhotoFilters,
   usePhotoFilters,
 } from '../src/hooks/use-photo-filters';
+import { useSemanticAction, useSemanticStatus } from '../src/hooks/use-semantic';
 import { messages } from '../src/i18n/config';
 import {
   ApiError,
@@ -33,6 +37,7 @@ import { selectPreview } from '../src/lib/photo-previews';
 import { readPhotoSearch, withSearchFilters, withSearchQuery } from '../src/lib/photo-search';
 import { timelineEntryAtOffset } from '../src/lib/photo-timeline';
 import { getApiOrigin, getWebPort } from '../src/lib/server-config.mjs';
+import { createShortcuts, type ShortcutHandler } from '../src/lib/shortcuts';
 import { useAppStore } from '../src/lib/store';
 import { parseTagNameList } from '../src/lib/tag-name-url';
 import { watchTasks } from '../src/lib/task-events';
@@ -148,6 +153,141 @@ it('falls back once to the small thumbnail when the medium tier was deduplicated
   view.rerender(<FaceAvatar face={{ ...face, photoId: 'photo002' }} />);
   expect(image.src).toContain('photo002/thumbnails?type=md');
   view.unmount();
+});
+
+describe('semantic photo search', () => {
+  it('uses parsed filters without a visual term, preserving unrelated filters and discarding broader results', () => {
+    const params = withSearchQuery(
+      new URLSearchParams('mode=semantic&q=dog&broader=true&photo=photo001&rating=3&isoMin=100'),
+      {
+        mode: 'semantic',
+        place: '合肥',
+        rating: ['4'],
+        ratingComparison: 'gte',
+        timelineFrom: '2025-01-01',
+        timelineTo: '2025-12-31',
+        personIds: ['person01'],
+      },
+    );
+    expect(readPhotoSearch(params)).toEqual({
+      query: { mode: 'semantic', place: '合肥' },
+      draft: {
+        rating: ['4'],
+        ratingComparison: 'gte',
+        timelineFrom: '2025-01-01',
+        timelineTo: '2025-12-31',
+        personIds: ['person01'],
+        isoMin: '100',
+      },
+    });
+    expect(params.has('photo')).toBe(false);
+    expect(params.has('broader')).toBe(false);
+    expect(readPhotoSearch(withSearchFilters(params, {}, []))?.query.place).toBe('合肥');
+    params.delete('place');
+    expect(withSearchFilters(params, {}, []).size).toBe(0);
+  });
+
+  it('keeps broader results in the URL through filter changes', () => {
+    const params = withSearchFilters(
+      new URLSearchParams('mode=semantic&q=dog&broader=true'),
+      { rating: ['5'] },
+      [],
+    );
+    expect(readPhotoSearch(params)?.query.broader).toBe('true');
+  });
+  it('round-trips description, place and filters separately and drops semantic state on keyword search', () => {
+    const query = { mode: 'semantic', q: '海边的小狗', place: '香港 & 澳门' } as const;
+    const params = withSearchQuery(new URLSearchParams('photo=photo001'), query);
+    const filtered = withSearchFilters(params, { rating: ['4'] }, ['旅行']);
+    expect(readPhotoSearch(filtered, ['tag00001'])).toEqual({
+      query,
+      draft: { rating: ['4'], tagIds: ['tag00001'] },
+    });
+    expect(readPhotoSearch(withSearchFilters(filtered, {}, []))).toEqual({ query, draft: {} });
+    const href = filtered.toString();
+    expect(withSearchQuery(filtered, query).toString()).toBe(href);
+    expect(withSearchQuery(params, { q: 'dog' }).toString()).toBe('q=dog');
+  });
+
+  it.each(['mode=semantic', 'mode=semantic&q=+', 'mode=other&q=dog', 'q=dog&place=town'])(
+    'rejects invalid links rather than broadening search: %s',
+    (query) => expect(readPhotoSearch(new URLSearchParams(query))).toBeNull(),
+  );
+
+  it('requests filtered matches without a timeline or saved chronological order', async () => {
+    const client = new QueryClient();
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(Response.json({ groups: [], total: 0, take: 100, skip: 0 }));
+    vi.stubGlobal('fetch', fetch);
+    const filters = { mode: 'semantic' as const, q: 'dog', place: '上海', isoMin: 100 };
+    const view = renderHook(
+      () => {
+        usePhotoTimeline(undefined, filters);
+        return usePhotos(undefined, 0, filters);
+      },
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>
+            <NextIntlClientProvider locale="en" messages={messages.en} timeZone="UTC">
+              {children}
+            </NextIntlClientProvider>
+          </QueryClientProvider>
+        ),
+      },
+    );
+    try {
+      await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const url = new URL(String(fetch.mock.calls[0][0]), 'http://localhost');
+      expect(url.pathname).toBe('/api/v1/photos');
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        ...filters,
+        isoMin: '100',
+        skip: '0',
+        take: '100',
+      });
+    } finally {
+      view.unmount();
+      client.clear();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('updates shared availability and evicts indexed results on reset', async () => {
+    const client = new QueryClient();
+    client.setQueryData(['photos', 'semantic', { q: 'dog' }], ['stale']);
+    const status = { enabled: true, paused: false, indexed: 10, failed: 0, total: 10, error: null };
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json({ ...status, enabled: false, indexed: 0 }));
+    vi.stubGlobal('fetch', fetch);
+    const view = renderHook(() => ({ status: useSemanticStatus(), change: useSemanticAction() }), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    try {
+      await waitFor(() => expect(view.result.current.status.data).toEqual(status));
+      await act(async () => {
+        await view.result.current.change.mutateAsync('reset');
+      });
+      expect(fetch).toHaveBeenLastCalledWith(
+        '/api/v1/semantic',
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ action: 'reset' }),
+        }),
+      );
+      await waitFor(() => expect(view.result.current.status.data?.enabled).toBe(false));
+      expect(client.getQueriesData({ queryKey: ['photos', 'semantic'] })).toEqual([]);
+    } finally {
+      view.unmount();
+      client.clear();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('photo search people URLs', () => {
@@ -296,9 +436,39 @@ describe('viewer loading feedback', () => {
   });
 });
 
+it('viewer shortcuts ignore modifiers, composition and repeats for actions and ratings', () => {
+  const shortcuts = createShortcuts();
+  const viewer = document.createElement('div');
+  viewer.setAttribute('role', 'dialog');
+  viewer.dataset.shortcutViewer = '';
+  viewer.addEventListener('keydown', (event) => shortcuts.dispatch(event, true));
+  const handle = vi.fn<ShortcutHandler>(() => true);
+  for (const key of ['i', 'd', '3']) {
+    shortcuts.register('viewer', key, { handle, available: () => true });
+    for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'repeat']) {
+      fireEvent.keyDown(viewer, { key, [modifier]: true });
+    }
+    expect(handle).not.toHaveBeenCalled();
+    fireEvent.keyDown(viewer, { key });
+    expect(handle).toHaveBeenCalledWith(key);
+    handle.mockClear();
+  }
+});
+
 describe('photo filter requests', () => {
+  function renderPhotoFilters() {
+    const history = createBrowseHistory();
+    const previousState = window.history.state;
+    onTestFinished(() => window.history.replaceState(previousState, ''));
+    return renderHook(() => usePhotoFilters(), {
+      wrapper: ({ children }) => (
+        <BrowseHistoryContext value={history}>{children}</BrowseHistoryContext>
+      ),
+    });
+  }
+
   it('normalizes fractional exposure filters and resets them with camera filters', () => {
-    const { result, unmount } = renderHook(() => usePhotoFilters());
+    const { result, unmount } = renderPhotoFilters();
     try {
       act(() =>
         result.current.change({
@@ -350,7 +520,7 @@ describe('photo filter requests', () => {
   );
 
   it('keeps comparison-only drafts unrestricted and resets the operator with the group', () => {
-    const { result, unmount } = renderHook(() => usePhotoFilters());
+    const { result, unmount } = renderPhotoFilters();
     try {
       act(() => result.current.change({ ratingComparison: 'lte' }));
       expect(result.current.count).toBe(0);
@@ -368,7 +538,7 @@ describe('photo filter requests', () => {
   });
 
   it('keeps organization as one group and resets ratings, tag matching and untagged together', () => {
-    const { result, unmount } = renderHook(() => usePhotoFilters());
+    const { result, unmount } = renderPhotoFilters();
     try {
       act(() =>
         result.current.change({
@@ -428,7 +598,7 @@ describe('photo filter requests', () => {
   });
 
   it('applies multiple selections immediately and keeps the last valid range on invalid input', () => {
-    const { result, unmount } = renderHook(() => usePhotoFilters());
+    const { result, unmount } = renderPhotoFilters();
     try {
       useAppStore.getState().selectPhotos(['photo001'], 'library');
       act(() => result.current.change({ cameraMake: ['Canon', 'Nikon'] }));
@@ -473,7 +643,7 @@ describe('photo filter requests', () => {
     expect(parsePhotoFilters({ isoMin: '800', isoMax: '100' }).success).toBe(false);
   });
   it('resets an entire group, including invalid edits, without changing other groups', () => {
-    const { result, unmount } = renderHook(() => usePhotoFilters());
+    const { result, unmount } = renderPhotoFilters();
     try {
       act(() =>
         result.current.change({
@@ -764,6 +934,30 @@ describe('deployment ports and runtime API proxy', () => {
     expect(headers.has('host')).toBe(false);
     expect(headers.has('x-hop')).toBe(false);
     expect(await new Response(request.body).text()).toContain('image bytes');
+  });
+
+  it('preserves attachment ranges and lengths for resumable downloads', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response('ab', {
+        status: 206,
+        headers: {
+          'content-range': 'bytes 0-1/10',
+          'content-length': '2',
+          'content-disposition': "attachment; filename*=UTF-8''a.jpg",
+        },
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const response = await proxyGet(
+      new Request('http://web.local/api/v1/photos/photo001/download', {
+        headers: { range: 'bytes=0-1' },
+      }),
+    );
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).get('range')).toBe('bytes=0-1');
+    expect(response.status).toBe(206);
+    expect(response.headers.get('content-length')).toBe('2');
+    expect(response.headers.get('content-range')).toBe('bytes 0-1/10');
+    expect(await response.text()).toBe('ab');
   });
 
   it('streams thumbnail bytes without stale wire encoding or length headers', async () => {

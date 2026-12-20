@@ -2,6 +2,7 @@
   "files.eol": "\n",
   "editor.tabSize": 2,
   "editor.formatOnSave": true,
+  "tailwindCSS.classFunctions": ["cn", "clsx", "cva", "twMerge"],
   "explorer.fileNesting.enabled": true,
   "editor.defaultFormatter": "oxc.oxc-vscode"
 }

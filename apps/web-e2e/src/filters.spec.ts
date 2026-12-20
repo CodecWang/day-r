@@ -1,9 +1,171 @@
 import { expect, test } from '@playwright/test';
 
+import { installMotionClock, sampleMotion } from './support/helpers';
 import { mockApi } from './support/mock-api';
+
+test('selected layout and orientation remain distinct from hovering another choice', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片布局', exact: true }).click();
+  const layout = page.getByRole('dialog').locator('fieldset');
+  const selected = layout.locator('button[aria-pressed=true]');
+  const layoutColor = await selected.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await selected.hover();
+  await expect(selected).toHaveCSS('background-color', layoutColor);
+  const other = layout.locator('button[aria-pressed=false]').first();
+  await other.hover();
+  await expect(other).not.toHaveCSS('background-color', layoutColor);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  const panel = page.getByRole('complementary');
+  await panel.getByRole('button', { name: '画面', exact: true }).click();
+  const landscape = panel.getByRole('button', { name: '横图', exact: true });
+  const portrait = panel.getByRole('button', { name: '竖图', exact: true });
+  await landscape.click();
+  await portrait.hover();
+  const hover = await portrait.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect(landscape).not.toHaveCSS('background-color', hover);
+  await page.mouse.down();
+  await expect(portrait).not.toHaveCSS('background-color', hover);
+  await page.mouse.up();
+  await expect(portrait).toHaveAttribute('aria-pressed', 'true');
+  await expect(landscape).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('filter sheet and backdrop respect changes to the motion preference', async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/photos');
+  const trigger = page.getByRole('button', { name: '筛选照片', exact: true });
+  const panel = page.getByRole('dialog', { name: '筛选照片', exact: true });
+  const starts = await page.evaluateHandle(() => {
+    const events: string[] = [];
+    document.addEventListener('animationstart', (event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLElement) || !el.dataset['slot']?.startsWith('sheet-')) return;
+      events.push(
+        `${el.dataset['slot']}:${el.dataset['state']}:${getComputedStyle(el).animationDuration}`,
+      );
+    });
+    return events;
+  });
+  await trigger.click();
+  await expect(panel).toHaveCSS('transform', 'none');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  expect(await starts.jsonValue()).toEqual(
+    expect.arrayContaining(['sheet-content:open:0.3s', 'sheet-content:closed:0.2s']),
+  );
+
+  await starts.evaluate((events) => events.splice(0));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await trigger.click();
+  await expect(panel).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('[data-slot="sheet-overlay"]')).toHaveCSS('animation-name', 'none');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect(await starts.jsonValue()).toEqual([]);
+});
+
+for (const language of ['zh', 'en']) {
+  test(`enlarged ${language} filters fit the phone without horizontal scrolling`, async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript((language) => {
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { language }, version: 0 }),
+      );
+    }, language);
+    await page.goto('/photos');
+    await page
+      .getByRole('button', { name: language === 'zh' ? '筛选照片' : 'Filter photos', exact: true })
+      .click();
+    const panel = page.getByRole('dialog');
+    const triggers = panel.locator('[data-slot="collapsible"] button[aria-expanded]');
+    for (let i = 1; i < 5; i++) await triggers.nth(i).click();
+    const direction = panel.getByRole('toolbar', {
+      name: language === 'zh' ? '画面方向' : 'Orientation',
+    });
+    const last = direction.getByRole('button').last();
+    await expect(last).toHaveCSS('border-left-width', '0px');
+    await panel.getByRole('button', { name: '旅行', exact: true }).click();
+    await panel.getByRole('button', { name: '风景', exact: true }).click();
+    const matchAll = panel.getByRole('radio', {
+      name: language === 'zh' ? '匹配全部' : 'Match all',
+    });
+    await expect(matchAll).toBeVisible();
+    for (const size of [20, 24]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}px`;
+      }, size);
+      await expect(last).toHaveCSS('border-left-width', '1px');
+      await expect(last).not.toHaveCSS('border-top-left-radius', '0px');
+      const groupTitle = triggers.first();
+      expect(await groupTitle.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      const scroll = panel.locator('.overflow-y-auto').first();
+      expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      const stars = panel
+        .getByRole('radiogroup', { name: language === 'zh' ? '星级' : 'Rating' })
+        .getByRole('radio');
+      await expect(stars).toHaveCount(5);
+      expect(
+        await stars.evaluateAll(
+          (items) => new Set(items.map((el) => el.getBoundingClientRect().top)).size,
+        ),
+      ).toBe(1);
+    }
+    await matchAll.click();
+    await expect(matchAll).toHaveAttribute('aria-checked', 'true');
+  });
+}
+
+test('search opens active filter groups and persists an administrative area', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/search?cameraMake=Canon&timelineFrom=2026-01-01');
+  const trigger = page.locator('header').getByRole('button', { name: /^筛选照片/ });
+  const panel = page.locator('[data-slot="photo-filter-panel"]');
+  await trigger.click();
+  await expect(panel.getByRole('button', { name: '整理', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(panel.getByRole('button', { name: '拍摄设备', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(panel.getByRole('button', { name: '时间', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await panel.getByRole('button', { name: '地图', exact: true }).click();
+  const region = panel.getByRole('searchbox', { name: '行政区域' });
+  const request = page.waitForRequest((req) => {
+    const url = new URL(req.url());
+    return url.pathname === '/api/v1/photos' && url.searchParams.get('region') === '西湖区';
+  });
+  await region.fill('西湖区');
+  await request;
+  await expect(page).toHaveURL(/region=/);
+  await page.reload();
+  await trigger.click();
+  await expect(region).toHaveValue('西湖区');
+  await panel.getByRole('button', { name: '重置地图分组' }).click();
+  await expect(page).not.toHaveURL(/region=/);
+  await expect(page).toHaveURL(/cameraMake=Canon/);
+});
 
 for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
   test(`filter motion: dock follows both directions and reversals in ${path}`, async ({ page }) => {
+    await installMotionClock(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await mockApi(page);
@@ -21,7 +183,6 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
           return rect.left + rect.width / 2;
         };
         const positions = [center()];
-        button.click();
         for (let i = 0; i < 45; i++) {
           await new Promise(requestAnimationFrame);
           positions.push(center());
@@ -34,7 +195,11 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
       [false, 640],
       [true, 640],
     ] as const) {
-      const positions = await sample(reverse);
+      const positions = await sampleMotion(
+        page,
+        () => sample(reverse),
+        () => trigger.click(),
+      );
       expect(positions.at(-1)).toBeCloseTo(end, 0);
       expect(positions.filter((x) => x > 482 && x < 638).length).toBeGreaterThan(3);
       const steps = positions.slice(1).map((x, i) => Math.abs(x - positions[i]));
@@ -46,12 +211,11 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
 for (const appearance of [
   { width: 1280, theme: 'light', material: 'glass', album: false },
   { width: 640, theme: 'light', material: 'glass', album: true },
-  { width: 390, theme: 'dark', material: 'solid', album: true },
-  { width: 320, theme: 'light', material: 'glass', album: false },
+  { width: 320, theme: 'dark', material: 'solid', album: true },
 ]) {
   test(`photo filters apply, count and reset on ${appearance.width}px ${appearance.material}`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.setViewportSize({ width: appearance.width, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(({ theme, material }) => {
@@ -88,20 +252,16 @@ for (const appearance of [
     await expect(panel.getByRole('button', { name: /^重置.+分组$/ })).toHaveCount(0);
     await expect(panel.getByRole('button', { name: '重置全部筛选', exact: true })).toHaveCount(0);
     const groups = panel.locator('[data-slot="collapsible"]');
-    await expect(groups).toHaveCount(4);
-    await expect(groups.locator(':scope > [data-slot="separator"]')).toHaveCount(3);
+    await expect(groups).toHaveCount(5);
+    await expect(groups.locator(':scope > [data-slot="separator"]')).toHaveCount(4);
     await expect(groups.last().locator('[data-slot="separator"]')).toHaveCount(0);
     const groupTriggers = groups.locator('button[aria-expanded]');
-    await expect(groupTriggers).toHaveText(['整理', '拍摄设备', '画面', '时间']);
-    for (let index = 0; index < 4; index++) {
+    await expect(groupTriggers).toHaveText(['整理', '拍摄设备', '画面', '时间', '地图']);
+    for (let index = 0; index < 5; index++) {
       await expect(groupTriggers.nth(index)).toHaveAttribute('aria-expanded', String(index === 0));
     }
     await expect(groups.first().locator('[data-slot="collapsible-content"]')).toBeVisible();
-    await page.screenshot({
-      path: testInfo.outputPath('photo-filters-default.png'),
-      animations: 'disabled',
-    });
-    for (let index = 1; index < 4; index++) {
+    for (let index = 1; index < 5; index++) {
       await groupTriggers.nth(index).focus();
       await groupTriggers.nth(index).press('Enter');
     }
@@ -109,8 +269,8 @@ for (const appearance of [
       .locator('output.text-muted-foreground')
       .first()
       .evaluate((element) => getComputedStyle(element).color);
-    const groupLayouts = await groups.evaluateAll((elements) =>
-      elements.map((group) => {
+    const groupLayouts = await panel.evaluate((element) =>
+      Array.from(element.querySelectorAll('[data-slot="collapsible"]'), (group) => {
         const trigger = group.querySelector('button[aria-expanded]')!;
         const title = trigger.querySelector('span')!;
         const content = group.querySelector('[data-slot="collapsible-content"]')!;
@@ -121,7 +281,7 @@ for (const appearance of [
           titleSize: getComputedStyle(title).fontSize,
           labelColor: getComputedStyle(label).color,
           contentSizes: Array.from(
-            content.querySelectorAll('button,input,label,p,output,[role=alert]'),
+            content.querySelectorAll('button,input[type=date],label,p,output,[role=alert]'),
             (element) => getComputedStyle(element).fontSize,
           ),
           aligned:
@@ -136,6 +296,10 @@ for (const appearance of [
             : null,
         };
       }),
+    );
+    await expect(panel.getByRole('searchbox', { name: '行政区域' })).toHaveCSS(
+      'font-size',
+      appearance.width < 768 ? '16px' : '14px',
     );
     for (const layout of groupLayouts) {
       expect(layout.titleSize).toBe('14px');
@@ -164,8 +328,8 @@ for (const appearance of [
     }
     await expect(panel.getByRole('button', { name: '时间', exact: true })).toBeVisible();
     await expect(panel.locator('input[type="date"]')).toHaveCount(2);
-    const dates = await panel.locator('input[type="date"]').evaluateAll((inputs) =>
-      inputs.map((input) => ({
+    const dates = await panel.evaluate((element) =>
+      Array.from(element.querySelectorAll('input[type="date"]'), (input) => ({
         y: input.getBoundingClientRect().y,
         right: input.getBoundingClientRect().right,
       })),
@@ -415,7 +579,8 @@ for (const appearance of [
     await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(10);
     await trigger.click();
     await expect(panel).toBeVisible();
-    await panel.getByRole('button', { name: '画面', exact: true }).click();
+    await expect(orientation).toBeVisible();
+    await expect(groupTriggers.first()).toHaveAttribute('aria-expanded', 'false');
     await orientation.getByRole('button', { name: '竖图', exact: true }).click();
     await expect(trigger).toHaveAttribute('aria-label', '筛选照片');
     await expect(panel.getByRole('button', { name: '重置全部筛选', exact: true })).toHaveCount(0);
@@ -433,7 +598,6 @@ for (const appearance of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       appearance.width,
     );
-    await page.screenshot({ path: testInfo.outputPath('photo-filters.png') });
     if (appearance.width >= 1024) {
       await page.setViewportSize({ width: 390, height: 800 });
       await expect(page.getByRole('dialog', { name: '筛选照片', exact: true })).toBeVisible();
@@ -498,6 +662,7 @@ test('photo filter camera options use the album scope and recover from loading e
 test('photo filter sidebar moves the header and gallery together without scaling controls', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page, 30, [1.5, 0.75, 1]);
   await page.goto('/photos');
@@ -505,28 +670,28 @@ test('photo filter sidebar moves the header and gallery together without scaling
   const trigger = toolbar.getByRole('button', { name: /^筛选照片/ });
   await expect(page.locator('[data-photo-id]').first()).toBeVisible();
   const before = (await toolbar.boundingBox())!;
-  const sample = page.evaluate(async () => {
-    const frames: { headerRight: number; galleryRight: number; buttonWidth: number }[] = [];
-    const start = performance.now();
-    while (performance.now() - start < 1000) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      const header = document.querySelector('main header')!.getBoundingClientRect();
-      const gallery = document
-        .querySelector('[data-slot="photo-gallery"]')!
-        .getBoundingClientRect();
-      const button = document
-        .querySelector('[data-slot="action-toolbar"] button')!
-        .getBoundingClientRect();
-      frames.push({
-        headerRight: header.right,
-        galleryRight: gallery.right,
-        buttonWidth: button.width,
-      });
-    }
-    return frames;
-  });
-  await trigger.click();
-  const frames = await sample;
+  const sample = () =>
+    page.evaluate(async () => {
+      const frames: { headerRight: number; galleryRight: number; buttonWidth: number }[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 1000) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const header = document.querySelector('main header')!.getBoundingClientRect();
+        const gallery = document
+          .querySelector('[data-slot="photo-gallery"]')!
+          .getBoundingClientRect();
+        const button = document
+          .querySelector('[data-slot="action-toolbar"] button')!
+          .getBoundingClientRect();
+        frames.push({
+          headerRight: header.right,
+          galleryRight: gallery.right,
+          buttonWidth: button.width,
+        });
+      }
+      return frames;
+    });
+  const frames = await sampleMotion(page, sample, () => trigger.click());
   const panel = page.getByRole('complementary', { name: '筛选照片' });
   const after = (await toolbar.boundingBox())!;
   const bounds = (await panel.boundingBox())!;

@@ -4,10 +4,13 @@ async function cancelDelete(page, writes, expect) {
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer).toBeFocused();
-  const remove = viewer.getByRole('button', { name: '删除', exact: true });
+  // The base policy must cover both sides of the viewer's move-to-trash rename.
+  const remove = viewer.getByRole('button', { name: /^(删除|移入回收站)$/ });
   await expect(remove).toBeEnabled();
+  const label = await remove.getAttribute('aria-label');
+  assert.ok(label);
   await viewer.press('d');
-  const confirmation = page.getByRole('dialog', { name: '删除', exact: true });
+  const confirmation = page.getByRole('dialog', { name: label, exact: true });
   await confirmation.getByRole('button', { name: '取消', exact: true }).click();
   await expect(remove).toBeFocused();
   await remove.press('i');
