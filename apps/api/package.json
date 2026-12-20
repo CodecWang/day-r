@@ -10,7 +10,6 @@
     "@day-r/queue": "workspace:*",
     "@fastify/multipart": "^10.1.9",
     "@fastify/rate-limit": "^11.3.0",
-    "@prisma/adapter-mariadb": "^7.10.1",
     "better-auth": "1.7.30",
     "fastify": "~5.12.5",
     "fastify-type-provider-zod": "^7.0.0",

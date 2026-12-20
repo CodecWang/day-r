@@ -146,28 +146,28 @@ export function createPeopleService(db: PrismaClient) {
   async function list({ skip, take, group, q, personId }: PeopleQuery) {
     const indexId = libraryId();
     const filter = Prisma.sql`
-      FROM Person p JOIN FaceIndex i ON p.indexId=i.id JOIN Face f ON f.personId=p.personId
-      JOIN Photo ph ON ph.photoId=f.photoId AND ph.libraryId=i.id AND ph.trashedAt IS NULL
-      WHERE i.id=${indexId} AND i.enabled=1 AND p.hidden=${group === 'hidden'}
+      FROM "Person" p JOIN "FaceIndex" i ON p."indexId"=i.id JOIN "Face" f ON f."personId"=p."personId"
+      JOIN "Photo" ph ON ph."photoId"=f."photoId" AND ph."libraryId"=i.id AND ph."trashedAt" IS NULL
+      WHERE i.id=${indexId} AND i.enabled AND p.hidden=${group === 'hidden'}
       AND EXISTS (
-        SELECT 1 FROM PhotoFile pf JOIN ContentSource s ON s.id=pf.sourceId
-        WHERE pf.photoId=f.photoId AND s.libraryId=i.id AND s.enabled=1 AND NOT EXISTS (
-          SELECT 1 FROM ContentSourceExclusion e
-          WHERE e.sourceId=s.id AND LEFT(pf.relativePath, CHAR_LENGTH(e.relativePath)+1)=CONCAT(e.relativePath, '/')
+        SELECT 1 FROM "PhotoFile" pf JOIN "ContentSource" s ON s.id=pf."sourceId"
+        WHERE pf."photoId"=f."photoId" AND s."libraryId"=i.id AND s.enabled AND NOT EXISTS (
+          SELECT 1 FROM "ContentSourceExclusion" e
+          WHERE e."sourceId"=s.id AND LEFT(pf."relativePath", CHAR_LENGTH(e."relativePath")+1)=CONCAT(e."relativePath", '/')
         )
       )
-      ${q ? Prisma.sql`AND p.normalizedName LIKE ${`%${literalLike(normalizeTagName(q))}%`}` : Prisma.empty}
-      ${personId ? Prisma.sql`AND (p.personId=${personId} OR p.personId=(SELECT mergedInto FROM Person WHERE indexId=${indexId} AND personId=${personId}))` : Prisma.empty}
-      GROUP BY p.personId, p.name
-      ${group === 'single' ? Prisma.sql`HAVING p.name IS NULL AND COUNT(DISTINCT f.photoId)=1` : Prisma.empty}
-      ${group === 'main' ? Prisma.sql`HAVING p.name IS NOT NULL OR COUNT(DISTINCT f.photoId)>1` : Prisma.empty}`;
+      ${q ? Prisma.sql`AND p."normalizedName" LIKE ${`%${literalLike(normalizeTagName(q))}%`}` : Prisma.empty}
+      ${personId ? Prisma.sql`AND (p."personId"=${personId} OR p."personId"=(SELECT "mergedInto" FROM "Person" WHERE "indexId"=${indexId} AND "personId"=${personId}))` : Prisma.empty}
+      GROUP BY p."personId", p.name
+      ${group === 'single' ? Prisma.sql`HAVING p.name IS NULL AND COUNT(DISTINCT f."photoId")=1` : Prisma.empty}
+      ${group === 'main' ? Prisma.sql`HAVING p.name IS NOT NULL OR COUNT(DISTINCT f."photoId")>1` : Prisma.empty}`;
     const [rows, totals] = await Promise.all([
       db.$queryRaw<{ personId: string; photos: bigint }[]>`
-        SELECT p.personId, COUNT(DISTINCT f.photoId) AS photos ${filter}
-        ORDER BY p.name IS NULL, photos DESC, p.personId LIMIT ${take} OFFSET ${skip}`,
+        SELECT p."personId", COUNT(DISTINCT f."photoId") AS photos ${filter}
+        ORDER BY p.name IS NULL, photos DESC, p."personId" LIMIT ${take} OFFSET ${skip}`,
       db.$queryRaw<
         { total: bigint }[]
-      >`SELECT COUNT(*) AS total FROM (SELECT p.personId ${filter}) groupsFound`,
+      >`SELECT COUNT(*) AS total FROM (SELECT p."personId" ${filter}) groupsFound`,
     ]);
     const visible = await visiblePhotos(db);
     const records = await db.person.findMany({

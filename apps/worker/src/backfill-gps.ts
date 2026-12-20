@@ -1,6 +1,5 @@
 import { basename, dirname, join } from 'node:path';
 
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import sharp from 'sharp';
 import { z } from 'zod';
 
@@ -9,8 +8,8 @@ import {
   fileScope,
   type Library,
   libraryId,
-  PrismaClient,
-  utcDatabaseUrl,
+  type PrismaClient,
+  createPrismaClient,
   withLibrary,
 } from '@day-r/db';
 import {
@@ -101,8 +100,8 @@ async function main() {
     .tuple([z.coerce.number().int().positive().max(2147483647)])
     .parse(process.argv.slice(2));
   const storage = storageEnvSchema.parse(process.env);
-  const url = z.url().startsWith('mysql://').parse(process.env.DATABASE_URL);
-  const client = new PrismaClient({ adapter: new PrismaMariaDb(utcDatabaseUrl(url)) });
+  const url = z.url().parse(process.env.DATABASE_URL);
+  const client = createPrismaClient(url);
   sharp.cache(false);
   try {
     const counts = await withLibrary(id, () =>

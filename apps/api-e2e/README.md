@@ -42,21 +42,21 @@ This separate target starts its own built API and worker processes on an
 ephemeral HTTP port, uses the fixed `day-r` Redis prefix and temporary media/source
 directories, and stops only the processes it created. It verifies scanning,
 uploading, hash deduplication, album associations, thumbnails, invalid images
-and stale-path reconciliation against real MySQL and Redis.
+and stale-path reconciliation against real PostgreSQL and Redis.
 
-Provision dedicated MySQL 8.4 and Redis instances first. From the workspace
+Provision dedicated PostgreSQL 17 and Redis instances first. From the workspace
 root, import the schema **once into an empty test database**. Use the same
-MySQL host, port, user and database as `TEST_DATABASE_URL`:
+PostgreSQL host, port, user and database as `TEST_DATABASE_URL`:
 
 ```sh
-export TEST_DATABASE_URL='mysql://USER:PASSWORD@127.0.0.1:3307/day_r_test_ingestion'
+export TEST_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5433/day_r_test_ingestion'
 export TEST_REDIS_URL='redis://127.0.0.1:6380'
-mysql -h 127.0.0.1 -P 3307 -u USER -p day_r_test_ingestion < libs/db/prisma/schema.sql
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5433 -U USER -d day_r_test_ingestion -f libs/db/prisma/schema.sql
 pnpm --filter @day-r/db exec prisma generate
 pnpm exec nx run api-e2e:ingestion-e2e
 ```
 
-The target fails unless both variables are supplied and the MySQL database
+The target fails unless both variables are supplied and the PostgreSQL database
 name starts with `day_r_test_`. Never point it at development/production data.
 Use a clean, dedicated Redis instance or logical database for each run; no
 other API, worker, or concurrent test run may share it. The fixed prefix does

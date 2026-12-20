@@ -33,8 +33,8 @@ export function createPhotoDao(
     async lockByPhotoIds(photoIds: string[]) {
       if (!photoIds.length) return [];
       const rows = await client.$queryRaw<{ photoId: string }[]>(Prisma.sql`
-        SELECT photoId FROM Photo WHERE libraryId = ${libraryId()} AND trashedAt IS NULL AND photoId IN (${Prisma.join(photoIds)})
-        ORDER BY photoId FOR UPDATE
+        SELECT "photoId" FROM "Photo" WHERE "libraryId" = ${libraryId()} AND "trashedAt" IS NULL AND "photoId" IN (${Prisma.join(photoIds)})
+        ORDER BY "photoId" FOR UPDATE
       `);
       return client.photo.findMany({
         where: await scope({ photoId: { in: rows.map(({ photoId }) => photoId) } }),
@@ -55,10 +55,10 @@ export function createPhotoDao(
         return;
       }
       await client.$executeRaw`
-        INSERT INTO PhotoRating (userId, photoId, rating)
-        SELECT ${userId()}, photoId, ${rating} FROM Photo
-        WHERE libraryId = ${libraryId()} AND trashedAt IS NULL AND photoId IN (${Prisma.join(photoIds)})
-        ON DUPLICATE KEY UPDATE rating = ${rating}`;
+        INSERT INTO "PhotoRating" ("userId", "photoId", rating)
+        SELECT ${userId()}, "photoId", ${rating} FROM "Photo"
+        WHERE "libraryId" = ${libraryId()} AND "trashedAt" IS NULL AND "photoId" IN (${Prisma.join(photoIds)})
+        ON CONFLICT ("userId", "photoId") DO UPDATE SET rating = EXCLUDED.rating`;
     },
 
     async addTags(photoIds: string[], tagIds: string[]) {

@@ -58,7 +58,8 @@ function createConfig() {
   const settings = [
     `DAYR_DEV_ID=${randomBytes(6).toString('hex')}`,
     `DAYR_DEV_PASSWORD=${password}`,
-    `DATABASE_URL=mysql://dayr:${password}@127.0.0.1:13306/dayr`,
+    `DAYR_DEV_ADMIN_PASSWORD=${randomBytes(24).toString('hex')}`,
+    `DATABASE_URL=postgresql://dayr:${password}@127.0.0.1:15432/dayr`,
     'REDIS_URL=redis://127.0.0.1:16379',
     `LIBRARY_TIME_ZONE=${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
     `APP_DATA_ROOT='${root}/appdata'`,
@@ -68,14 +69,15 @@ function createConfig() {
 }
 
 async function checkDatabase(env) {
-  const { createConnection } = createRequire(resolve('libs/db/package.json'))('mariadb');
+  const { Client } = createRequire(resolve('libs/db/package.json'))('pg');
   const url = URL.parse(env.DATABASE_URL);
-  if (url?.protocol !== 'mysql:' || url.pathname.length < 2)
-    throw new Error('Invalid DATABASE_URL');
-  url.protocol = 'mariadb:';
-  const db = await createConnection(url.href);
+  if (!url || !['postgresql:', 'postgres:'].includes(url.protocol) || url.pathname.length < 2)
+    throw new Error('Use a PostgreSQL DATABASE_URL. Keep old MySQL data separate.');
+  const db = new Client({ connectionString: url.href, connectionTimeoutMillis: 5000 });
+  await db.connect();
   try {
-    const tables = (await db.query('SHOW TABLES')).flatMap(Object.values);
+    const { rows } = await db.query("SELECT tablename FROM pg_tables WHERE schemaname = 'public'");
+    const tables = rows.map(({ tablename }) => tablename);
     if (!tables.length) {
       if (
         doctor ||
@@ -83,9 +85,9 @@ async function checkDatabase(env) {
         !(await confirm(`Initialize empty database ${url.host}${url.pathname} with ${schema}?`))
       )
         throw new Error('Empty database. Run pnpm dev:setup interactively to initialize it.');
-      await db.importFile({ file: resolve(schema) });
+      await db.query(readFileSync(schema, 'utf8'));
     } else {
-      const expected = readFileSync(schema, 'utf8').matchAll(/^CREATE TABLE `([^`]+)`/gm);
+      const expected = readFileSync(schema, 'utf8').matchAll(/^CREATE TABLE "([^"]+)"/gm);
       const missing = Array.from(expected, (match) => match[1]).filter(
         (name) => !tables.includes(name),
       );
@@ -94,10 +96,12 @@ async function checkDatabase(env) {
           `Non-empty database missing ${missing.join(', ')}. No schema changes made.`,
         );
     }
-    const [admin] = await db.query(
-      `SELECT EXISTS(SELECT 1 FROM AuthUser WHERE appUserId = 1) AS claimed,
-              EXISTS(SELECT 1 FROM AdminSetup WHERE userId = 1 AND expiresAt > UTC_TIMESTAMP(3)) AS pending
-       FROM User WHERE id = 1 AND systemAdmin = 1`,
+    const {
+      rows: [admin],
+    } = await db.query(
+      `SELECT EXISTS(SELECT 1 FROM "AuthUser" WHERE "appUserId" = 1) AS claimed,
+              EXISTS(SELECT 1 FROM "AdminSetup" WHERE "userId" = 1 AND "expiresAt" > CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AS pending
+       FROM "User" WHERE id = 1 AND "systemAdmin"`,
     );
     if (!admin) throw new Error('Missing default administrator. Check the development schema.');
     return admin;
@@ -214,7 +218,17 @@ async function main() {
   const settings = parseEnv(readFileSync(file, 'utf8'));
   const env = { ...settings, ...process.env };
   if (settings.DAYR_DEV_ID) {
-    for (const key of ['DAYR_DEV_ID', 'DAYR_DEV_PASSWORD', 'DATABASE_URL', 'REDIS_URL']) {
+    if (!settings.DAYR_DEV_ADMIN_PASSWORD || !settings.DATABASE_URL?.startsWith('postgresql:'))
+      throw new Error(
+        'Legacy managed environment. Back up .env and data/dev, then use a fresh checkout for PostgreSQL.',
+      );
+    for (const key of [
+      'DAYR_DEV_ID',
+      'DAYR_DEV_PASSWORD',
+      'DAYR_DEV_ADMIN_PASSWORD',
+      'DATABASE_URL',
+      'REDIS_URL',
+    ]) {
       if (settings[key] !== env[key])
         throw new Error(`Unset ${key} before using managed development services.`);
     }
@@ -222,7 +236,7 @@ async function main() {
       throw new Error('Unset COMPOSE_PROJECT_NAME for development services.');
   }
   if (settings.DAYR_DEV_ID && !doctor) {
-    step('Starting MySQL and Redis with Docker Compose');
+    step('Starting PostgreSQL and Redis with Docker Compose');
     run(
       'docker',
       'compose',
@@ -269,7 +283,7 @@ async function main() {
   });
   await check('Redis', () => checkRedis(env));
   await check('HEIC', () => checkHeic(env), true);
-  await check('MySQL', async () => {
+  await check('PostgreSQL', async () => {
     const admin = await checkDatabase(env);
     if (admin.claimed) return 'Connected · administrator configured';
     if (admin.pending) return 'Setup code active · pnpm auth:setup replaces it';

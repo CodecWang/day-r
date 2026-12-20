@@ -1,24 +1,24 @@
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
-import { afterAll, aroundEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, aroundEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createDaos,
   createLibrary,
-  PrismaClient,
+  createPrismaClient,
+  type PrismaClient,
   resolveMembership,
   withMember,
 } from '../src/index.js';
 
 // Opt in only with a disposable database initialized from schema.sql.
 const url = process.env['PHOTO_ATTRIBUTES_TEST_DATABASE_URL'];
-describe.skipIf(!url)('photo attributes on MySQL', () => {
+describe.skipIf(!url)('photo attributes on PostgreSQL', () => {
   let client: PrismaClient;
   let sourceId: number;
   const ids = ['attr0001', 'attr0002'];
   const tagIds = ['attrtag1', 'attrtag2'];
   beforeAll(async () => {
     if (!url) throw new Error('PHOTO_ATTRIBUTES_TEST_DATABASE_URL is required');
-    client = new PrismaClient({ adapter: new PrismaMariaDb(url) });
+    client = createPrismaClient(url);
     await client.photo.createMany({
       data: ids.map((photoId, index) => ({
         photoId,
@@ -260,20 +260,49 @@ describe.skipIf(!url)('photo attributes on MySQL', () => {
     }
   });
 
-  it('uses binary comparisons for source paths and normalized tag names', async () => {
-    const columns = await client.$queryRaw<{ field: string }[]>`
-      SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) AS field
-      FROM information_schema.COLUMNS
-      WHERE TABLE_SCHEMA = DATABASE() AND COLLATION_NAME = 'utf8mb4_bin'
-    `;
-    expect(columns.map(({ field }) => field)).toEqual(
-      expect.arrayContaining([
-        'ContentSource.path',
-        'ContentSourceExclusion.relativePath',
-        'PhotoFile.relativePath',
-        'Tag.normalizedName',
-      ]),
-    );
+  it('holds the library lock across nested work and releases it after failure', async () => {
+    vi.stubEnv('DATABASE_URL', url);
+    const library = createLibrary(client);
+    async function available() {
+      const [row] = await client.$queryRaw<{ acquired: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock(hashtextextended('day-r:library', 0)) AS acquired`;
+      return row.acquired;
+    }
+    try {
+      await expect(
+        library.exclusive(async () => {
+          expect(await library.exclusive(available)).toBe(false);
+          throw new Error('publish failed');
+        }),
+      ).rejects.toThrow('publish failed');
+      await expect.poll(available).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('keeps paths case-sensitive and album titles case-insensitive', async () => {
+    const library = await client.library.create({ data: { name: 'Path comparisons' } });
+    const libraryId = library.id;
+    try {
+      await client.contentSource.createMany({
+        data: ['/photos/Family', '/photos/family'].map((path) => ({ libraryId, path })),
+      });
+      expect(
+        await client.contentSource.count({ where: { libraryId, path: '/photos/Family' } }),
+      ).toBe(1);
+      const album = { libraryId, createdDay: new Date(), albumId: 'case0001', title: 'Family' };
+      await client.album.create({ data: album });
+      await expect(
+        client.album.create({
+          data: { ...album, albumId: 'case0002', title: 'family' },
+        }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+    } finally {
+      await client.album.deleteMany({ where: { libraryId } });
+      await client.contentSource.deleteMany({ where: { libraryId } });
+      await client.library.delete({ where: { id: libraryId } });
+    }
   });
 
   it('enforces rating/name constraints and cascades deleted tags without deleting photos', async () => {

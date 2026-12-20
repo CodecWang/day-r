@@ -18,7 +18,7 @@ confirmation. Disabling recognition and uninstalling weights do not require typi
 
 ## Deployment and offline installation
 
-Back up MySQL before upgrading. For an existing database, check the collation of `Photo.photoId` against the [database instructions](../../libs/db/README.md), apply the [additive SQL](../../libs/db/prisma/changes/add-people.sql) once, regenerate the Prisma client and update API, worker and web together. Do not reset an existing library. Keep the existing MySQL, Redis, worker and [shared paths](../storage.md). Persist `APP_DATA_ROOT/models/`.
+The [PostgreSQL snapshot](../../libs/db/README.md) includes the people tables even when recognition is disabled. Update API, worker and web together. Keep the same [shared paths](../storage.md) and persist `APP_DATA_ROOT/models/`.
 
 Only an explicit download contacts the pinned [OpenCV Zoo revision](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models). For an air-gapped deployment, obtain the actual ONNX files, not Git LFS pointers, on another machine. Copy the detector and chosen recognizer directly into the worker's `APP_DATA_ROOT/models/`, then verify locally.
 
@@ -49,7 +49,7 @@ The detector is shared. Profile changes reuse boxes, landmarks and negative dete
 
 The separate BullMQ queue has global concurrency one. ONNX Runtime uses one thread per intra- and inter-operation pool. Import completion wakes the scanner; periodic reconciliation recovers missing work. The database persists progress across restarts. Avatars crop existing thumbnails in the browser rather than generating additional files.
 
-Protect MySQL and backups as sensitive biometric data. Restrict access to the gallery and API. Hiding a person is not access control. Clearing the index cannot erase historical backups. Weights can be installed again independently.
+Protect PostgreSQL and backups as sensitive biometric data. Restrict access to the gallery and API. Hiding a person is not access control. Clearing the index cannot erase historical backups. Weights can be installed again independently.
 
 ## Scope
 

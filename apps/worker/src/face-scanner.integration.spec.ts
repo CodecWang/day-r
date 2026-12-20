@@ -1,10 +1,9 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { aroundEach, expect, it, vi } from 'vitest';
 
-import { PrismaClient, withLibrary } from '@day-r/db';
+import { createPrismaClient, type PrismaClient, withLibrary } from '@day-r/db';
 
 import { createFaceScanner } from './face-scanner.ts';
 import { hashFile, type WorkerLogger } from './image.ts';
@@ -56,7 +55,7 @@ it.skipIf(!url)(
     if (!url || !new URL(url).pathname.endsWith('/worker_people_test')) {
       throw new Error('Use a disposable worker_people_test database');
     }
-    const db = new PrismaClient({ adapter: new PrismaMariaDb(url) });
+    const db = createPrismaClient(url);
     const repository = createWorkerRepository(db);
     const root = await mkdtemp(join(process.cwd(), '.face-task-'));
     const path = join(root, 'sample.jpg');

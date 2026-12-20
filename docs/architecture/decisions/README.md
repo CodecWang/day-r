@@ -17,6 +17,7 @@ Decision, Alternatives Considered, and Consequences.
 | [0004](./0004-private-preview-cache.md) | Cache versioned previews privately and revalidate with ETags | Accepted | 2026-12-15 |
 | [0005](./0005-local-semantic-search.md) | Index previews locally for opt-in semantic search | Accepted | 2026-12-19 |
 | [0006](./0006-media-decoders.md) | Keep images in Sharp and isolate HEIC decoding | Accepted | 2026-12-20 |
+| [0007](./0007-postgresql.md) | Use PostgreSQL for the DayR database | Accepted | 2026-12-20 |
 
 ## Supporting evidence
 
@@ -30,3 +31,4 @@ accepted decision.
 - [2026-12-15: Preview HTTP caching before and after ADR 0004](../benchmarks/2026-12-15-preview-http-cache.md)
 - [2026-12-19: CLIP model and index pilot](../benchmarks/2026-12-19-clip.md)
 - [2026-12-19: Semantic relevance, empty results and scan timing](../benchmarks/2026-12-19-semantic-relevance.md)
+- [2026-12-20: Database selection, relational queries and vector retrieval](../benchmarks/2026-12-20-database.md)

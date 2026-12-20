@@ -8,31 +8,34 @@
 
 ## 1. 下载 Compose 文件
 
-准备 Docker Compose v2.20 以上、Bash、curl 和 OpenSSL。选择长期保存数据的位置，使用独立目录，不要放在照片目录内。下面以已发布的 `v0.1.3` 为例；选择[其他版本](https://github.com/CodecWang/day-r/pkgs/container/day-r)时，下载地址和下一步的 `DAYR_IMAGE` 必须使用相同标签。
+准备 Docker Compose v2.20 以上、Bash、curl 和 OpenSSL。在照片目录之外选择长期保存数据的位置。从[发布页](https://github.com/CodecWang/day-r/releases)选择使用 PostgreSQL 的版本，配置与镜像必须同版本。**不要使用 `v0.1.3` 等 MySQL 版本。** 首个 PostgreSQL 版本发布前，请先[本地构建镜像](development.md#build-a-local-image)。
 
 ```bash
+read -r -p 'PostgreSQL 版本标签：' version
 mkdir dayr && cd dayr &&
-curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/v0.1.3/compose.yaml -o compose.yaml
+curl -fsSL "https://raw.githubusercontent.com/CodecWang/day-r/$version/compose.yaml" -o compose.yaml &&
+grep -q DAYR_DB_PASSWORD compose.yaml
 ```
 
 <a id="env"></a>
 
 ## 2. 创建并编辑 `.env`
 
-仅首次安装时在 `compose.yaml` 同级目录执行。命令生成两组独立密码，不覆盖已有文件。不要分享或提交 `.env`；开发用的 [`.env.example`](../.env.example) **不是** Compose 模板。
+仅首次安装时在同一终端、`compose.yaml` 同级目录执行。本地构建时先设置 `image=dayr:local`。命令生成两组独立密码，不覆盖已有文件。不要分享或提交 `.env`；开发用的 [`.env.example`](../.env.example) **不是** Compose 模板。
 
 ```bash
 (
   set -euC
   umask 077
+  grep -q DAYR_DB_PASSWORD compose.yaml || { echo '需要 PostgreSQL 版 Compose'; exit 1; }
   db=$(openssl rand -hex 32)
   root=$(openssl rand -hex 32)
   cat > .env <<EOF
-DAYR_IMAGE=ghcr.io/codecwang/day-r:v0.1.3
+DAYR_IMAGE=${image:-ghcr.io/codecwang/day-r:${version:?请先设置版本标签}}
 PHOTOS_DIR='/volume1/photos'
 PHOTOS_READ_ONLY=true
-MYSQL_PASSWORD=$db
-MYSQL_ROOT_PASSWORD=$root
+DAYR_DB_PASSWORD=$db
+POSTGRES_PASSWORD=$root
 DATA_DIR=./data
 WEB_PORT=1224
 LIBRARY_TIME_ZONE=Asia/Shanghai
@@ -48,8 +51,8 @@ EOF
 | `DAYR_IMAGE` | 建议显式固定完整镜像名和版本，部分旧版必填。`latest` 会在下次拉取时更新。 |
 | `PHOTOS_DIR` | 必填，宿主机上已有照片目录的绝对路径。容器内为 `/photos`。 |
 | `PHOTOS_READ_ONLY` | 安装脚本默认写入 `false`（读写），手动省略时 Compose 默认只读。仅扫描或归档时建议设为 `true`。上传需要宿主机允许 UID/GID 1000 写入；磁盘删除还需按内容源开启。 |
-| `MYSQL_PASSWORD` | 必填，DayR 连接 MySQL 的密码。保留上面生成的 64 位十六进制值。 |
-| `MYSQL_ROOT_PASSWORD` | 必填，MySQL 管理密码。与上一项不同，两者都不是网页登录密码。 |
+| `DAYR_DB_PASSWORD` | 必填，DayR 连接 PostgreSQL 的密码。保留上面生成的 64 位十六进制值。 |
+| `POSTGRES_PASSWORD` | 必填，PostgreSQL 管理密码。与上一项不同，两者都不是网页登录密码。 |
 | `COMPOSE_PROJECT_NAME` | 手动部署默认使用目录名；多实例请使用不同项目名和端口。保留安装脚本生成的名字，避免启动另一组容器。 |
 | `DATA_DIR` | 默认 `./data`，也可使用 `/volume1/docker/dayr/data` 等绝对路径。不要与照片目录重叠。已有部署请先[迁移数据](storage.md#moving-compose-data)，指向空目录会启动全新实例。 |
 | `WEB_PORT` | 默认 `1224`，只绑定宿主机 `127.0.0.1`。 |
@@ -99,7 +102,7 @@ services:
 
 ### 显示和复制宿主机路径
 
-支持路径映射的新版 Compose 已自动使用 `PHOTOS_DIR` 展示主目录。例如，容器内的 `/photos/旅行/a.jpg` 显示为 `/volume1/photos/旅行/a.jpg`。这只是 NAS 上的路径，不是浏览器所在电脑的路径。**上面的 `v0.1.3` 镜像不支持映射**，请保留原示例，升级镜像和 Compose 后再启用。
+默认 Compose 自动使用 `PHOTOS_DIR` 展示主目录。例如，容器内的 `/photos/旅行/a.jpg` 显示为 `/volume1/photos/旅行/a.jpg`。这只是 NAS 上的路径，不是浏览器所在电脑的路径。
 
 多目录部署中，将上面 `x-storage` 的 `environment` 替换为以下内容。路径直接取自 `.env`，无需重复填写。只有原本能查看路径的用户才能看到对应的宿主机路径。
 
@@ -150,7 +153,7 @@ docker compose exec api node apps/api/dist/setup.js
 | --- | --- | --- |
 | 照片原件及成功上传的文件 | `/photos` | 宿主机 `PHOTOS_DIR`，不是 Docker 卷 |
 | 预览、模型、上传暂存、签名密钥 | `/data` | `DATA_DIR/appdata` |
-| 账号、图库、相册、评分等 | `/var/lib/mysql` | `DATA_DIR/mysql` |
+| 账号、图库、相册、评分等 | `/var/lib/postgresql/data` | `DATA_DIR/postgres` |
 | 后台任务队列 | Redis 的 `/data` | `DATA_DIR/redis`，启用 AOF |
 
-`schema` 服务把[初始化快照](../libs/db/prisma/schema.sql)复制到命名卷 `mysql-init`，该卷不存放用户数据。MySQL 只在**数据库目录为空**时导入快照。修改 `.env` 不会更改已有数据库的密码。迁移旧版命名卷前请先阅读[存储与迁移](storage.md#moving-compose-data)。
+`schema` 服务把[初始化快照](../libs/db/prisma/schema.sql)和账号初始化脚本复制到命名卷 `postgres-init`，该卷不存放用户数据。PostgreSQL 只在**数据库目录为空**时导入快照。修改 `.env` 不会更改已有数据库的密码。请勿复用 MySQL 数据或旧 Redis 队列。

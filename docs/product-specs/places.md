@@ -167,7 +167,7 @@ The API builds a spatial index in memory on demand, then checks polygon
 containment including holes. Edges count as inside; district polygons take
 precedence, then source order breaks ties. Supply topologically valid data.
 Use a regional subset on memory-constrained servers. Coordinates and EXIF
-are never rewritten. Results are cached in process, not stored in MySQL.
+are never rewritten. Results are cached in process, not stored in PostgreSQL.
 
 When configured, map responses set `placesEnabled` and matched points and
 photo details include `place`. Explore groups by the country/province/city

@@ -101,7 +101,7 @@ export async function storeUpload(filePath: string, uploadDirectory: string, has
   return storedPath;
 }
 
-// DATETIME carries wall-clock fields here, not a second instant.
+// Store wall-clock fields in a timestamp without time zone, not a second instant.
 function calendarFields(local: Temporal.PlainDateTime) {
   return new Date(`${local.toString({ smallestUnit: 'second' })}Z`);
 }

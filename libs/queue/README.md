@@ -32,7 +32,7 @@ Separate deployments must use separate Redis instances or logical databases.
 If upgrading from a custom prefix, drain that queue before switching both
 API and worker; existing jobs are not migrated automatically.
 Jobs have up to three attempts with exponential backoff; completed/failed jobs have
-bounded Redis retention. MySQL task records remain available after Redis
+bounded Redis retention. PostgreSQL task records remain available after Redis
 job retention expires.
 
 See [worker documentation](../../apps/worker/README.md) for storage, deployment,

@@ -92,7 +92,7 @@ Moving an original back manually and scanning imports its content, not
 the purged ratings, tags, album links or ID. Moving a duplicate back can
 reattach it to the surviving photo. Moving files does not free disk space.
 
-Persist immutable per-file work and audit details in the same MySQL
+Persist immutable per-file work and audit details in the same PostgreSQL
 transaction as the library change. Group rows by task ID. The worker can
 resume pending work after restart without a second queue publish. Before
 moving, recheck membership, admin status, source configuration, path

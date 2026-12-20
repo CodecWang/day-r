@@ -136,13 +136,13 @@ export function createAlbumDao(
     async listByDate(skip: number, take: number, scope?: 'featured' | 'pinned') {
       const pinned = scope === 'pinned';
       const ids = await client.$queryRaw<{ albumId: string }[]>`
-        SELECT Album.albumId FROM Album
-        ${pinned ? Prisma.sql`JOIN AlbumPin p ON p.albumId = Album.albumId AND p.userId = ${userId()}` : Prisma.empty}
-        WHERE libraryId = ${libraryId()}
+        SELECT a."albumId" FROM "Album" a
+        ${pinned ? Prisma.sql`JOIN "AlbumPin" p ON p."albumId" = a."albumId" AND p."userId" = ${userId()}` : Prisma.empty}
+        WHERE a."libraryId" = ${libraryId()}
         ${scope === 'featured' ? Prisma.sql`AND featured = TRUE` : Prisma.empty}
-        ORDER BY ${pinned ? Prisma.sql`p.pinnedAt DESC,` : Prisma.empty}
-                 COALESCE(startDate, createdDay) DESC,
-                 createdAt DESC, Album.albumId DESC
+        ORDER BY ${pinned ? Prisma.sql`p."pinnedAt" DESC,` : Prisma.empty}
+                 COALESCE("startDate", "createdDay") DESC,
+                 "createdAt" DESC, a."albumId" DESC
         LIMIT ${take} OFFSET ${skip}`;
       const albums = await list({
         where: { albumId: { in: ids.map(({ albumId }) => albumId) } },

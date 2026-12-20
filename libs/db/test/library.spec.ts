@@ -1,17 +1,14 @@
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { afterAll, afterEach, aroundEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createLibrary,
   pruneOrphanPhotos,
-  PrismaClient,
+  createPrismaClient,
   withLibrary,
   type Prisma,
 } from '../src/index.js';
 
-const client = new PrismaClient({
-  adapter: new PrismaMariaDb({ host: 'localhost', user: 'unused', database: 'unused' }),
-});
+const client = createPrismaClient('postgresql://unused@localhost/unused');
 const date = new Date('2026-12-11T00:00:00Z');
 const photo = {
   id: 1,
@@ -20,6 +17,10 @@ const photo = {
   ratio: 1,
   blurHash: '',
   libraryId: 1,
+  trashedAt: null,
+  trashedById: null,
+  previewVersion: 0,
+  previewRequestedAt: null,
   width: null,
   height: null,
   fileSize: null,

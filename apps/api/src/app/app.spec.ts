@@ -2138,7 +2138,11 @@ describe('API', () => {
       AND: [
         {
           OR: [
-            { PhotoFile: { some: { OR: [], fileName: { contains: 'IMG\\_100\\%' } } } },
+            {
+              PhotoFile: {
+                some: { OR: [], fileName: { contains: 'IMG\\_100\\%', mode: 'insensitive' } },
+              },
+            },
             {
               Face: {
                 some: {
@@ -2212,7 +2216,10 @@ describe('API', () => {
       3,
     );
     expect(database.daos.album.list).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { title: { contains: 'tra' } }, take: 3 }),
+      expect.objectContaining({
+        where: { title: { contains: 'tra', mode: 'insensitive' } },
+        take: 3,
+      }),
     );
     expect(database.daos.photo.list).not.toHaveBeenCalled();
     expect((await server.inject(`${path}?q=%20`)).statusCode).toBe(400);

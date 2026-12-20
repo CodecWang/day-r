@@ -1,10 +1,9 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { expect, it, vi } from 'vitest';
 
-import { PrismaClient, SEMANTIC_MODEL } from '@day-r/db';
+import { createPrismaClient, SEMANTIC_MODEL } from '@day-r/db';
 
 import type { WorkerLogger } from './image.ts';
 import { createSemanticScanner } from './semantic-scanner.ts';
@@ -26,7 +25,7 @@ it.skipIf(!url)(
     if (!url || !new URL(url).pathname.endsWith('/semantic_test')) {
       throw new Error('Use a disposable semantic_test database');
     }
-    const db = new PrismaClient({ adapter: new PrismaMariaDb(url) });
+    const db = createPrismaClient(url);
     const root = await mkdtemp(join(process.cwd(), 'semantic-worker-'));
     const { id } = await db.library.create({ data: { name: 'Scanner test' } });
     const scope = { libraryId: id, type: 'semantic-index' };

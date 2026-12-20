@@ -189,7 +189,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
         // Cleanup can update the same terminal record again.
         if (previous.status !== 'running' || !['scan', 'upload'].includes(previous.type)) return;
         const [enabled] = await tx.$queryRaw<{ model: string }[]>`
-          SELECT model FROM FaceIndex WHERE id=${libraryId()} AND enabled=1 AND error IS NULL FOR UPDATE`;
+          SELECT model FROM "FaceIndex" WHERE id=${libraryId()} AND enabled AND error IS NULL FOR UPDATE`;
         if (
           enabled &&
           (await tx.photo.findFirst({
@@ -365,8 +365,8 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
             // Trash can update the photo without taking the library lock. Serialize that
             // update with the upload copy so rejection never leaves a new original.
             if (upload) {
-              await tx.$queryRaw`SELECT photoId FROM Photo
-              WHERE libraryId=${libraryId()} AND hash=${image.hash} FOR UPDATE`;
+              await tx.$queryRaw`SELECT "photoId" FROM "Photo"
+              WHERE "libraryId"=${libraryId()} AND hash=${image.hash} FOR UPDATE`;
             }
             const existing = await lookupHash(tx, image.hash);
             if (upload && existing?.trashedAt) return null;

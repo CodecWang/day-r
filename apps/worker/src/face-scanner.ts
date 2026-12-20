@@ -126,7 +126,7 @@ export function createFaceScanner(
       const task = await db.$transaction(async (tx) => {
         const lock = await tx.$queryRaw<
           { revision: number }[]
-        >`SELECT revision FROM FaceIndex WHERE id=${indexId} FOR UPDATE`;
+        >`SELECT revision FROM "FaceIndex" WHERE id=${indexId} FOR UPDATE`;
         if (lock[0]?.revision !== state.revision) return;
         const current = await tx.queueTask.findFirst({
           where: { ...scope, type, status: { in: ['pending', 'running'] } },
@@ -210,7 +210,7 @@ export function createFaceScanner(
               // Serialize with manual edits, disable and clear; discard stale inference results.
               const lock = await tx.$queryRaw<
                 { revision: number }[]
-              >`SELECT revision FROM FaceIndex WHERE id=${indexId} FOR UPDATE`;
+              >`SELECT revision FROM "FaceIndex" WHERE id=${indexId} FOR UPDATE`;
               if (lock[0]?.revision !== state.revision) return false;
               await checkSources(tx);
               if (

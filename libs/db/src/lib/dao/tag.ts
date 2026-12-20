@@ -20,8 +20,8 @@ export function createTagDao(client: Pick<DaoClient, 'tag' | 'contentSource' | '
     async lockByTagIds(tagIds: string[]) {
       if (!tagIds.length) return [];
       return client.$queryRaw<{ tagId: string }[]>(Prisma.sql`
-        SELECT tagId FROM Tag WHERE libraryId = ${libraryId()} AND tagId IN (${Prisma.join(tagIds)})
-        ORDER BY tagId LOCK IN SHARE MODE
+        SELECT "tagId" FROM "Tag" WHERE "libraryId" = ${libraryId()} AND "tagId" IN (${Prisma.join(tagIds)})
+        ORDER BY "tagId" FOR SHARE
       `);
     },
     async count(where: Prisma.TagWhereInput = {}) {

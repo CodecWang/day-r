@@ -1,421 +1,644 @@
--- DayR: initialize an empty MySQL 8.4 database once. Not an upgrade script.
--- Keep schema.prisma in sync; CHECK constraints and collations live in SQL.
+-- DayR: initialize an empty PostgreSQL 17 database, never upgrade an existing library.
+BEGIN;
+SET LOCAL TIME ZONE 'UTC';
 
-CREATE TABLE `User` (
-  `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  `name` varchar(64) NOT NULL,
-  `systemAdmin` boolean NOT NULL DEFAULT false
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateEnum
+CREATE TYPE "LibraryRole" AS ENUM ('OWNER', 'EDITOR', 'VIEWER');
 
-CREATE TABLE `Library` (
-  `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  `name` varchar(64) NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "User" (
+    "id" SERIAL NOT NULL,
+    "name" VARCHAR(64) NOT NULL,
+    "systemAdmin" BOOLEAN NOT NULL DEFAULT false,
 
-CREATE TABLE `LibraryMember` (
-  `userId` int NOT NULL,
-  `libraryId` int NOT NULL,
-  `role` enum('OWNER','EDITOR','VIEWER') NOT NULL,
-  PRIMARY KEY (`userId`,`libraryId`),
-  CONSTRAINT `LibraryMember_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `LibraryMember_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "User_pkey" PRIMARY KEY ("id")
+);
 
-INSERT INTO `User` (`id`,`name`,`systemAdmin`) VALUES (1,'Administrator',true);
-INSERT INTO `Library` (`id`,`name`) VALUES (1,'Default');
-INSERT INTO `LibraryMember` (`userId`,`libraryId`,`role`) VALUES (1,1,'OWNER');
+-- CreateTable
+CREATE TABLE "AdminSetup" (
+    "userId" INTEGER NOT NULL,
+    "digest" VARCHAR(64) NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
 
-CREATE TABLE `Photo` (
-  `trashedAt` datetime(3),
-  `trashedById` int,
-  KEY `Photo_libraryId_trashedAt_idx` (`libraryId`, `trashedAt`),
-  `libraryId` int NOT NULL DEFAULT 1,
-  `id` int NOT NULL AUTO_INCREMENT,
-  `photoId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `hash` char(32) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `ratio` float NOT NULL,
-  `fileSize` bigint unsigned DEFAULT NULL,
-  `width` int unsigned DEFAULT NULL,
-  `height` int unsigned DEFAULT NULL,
-  `blurHash` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `timelineAt` datetime NOT NULL,
-  `timelineLocal` datetime NOT NULL,
-  `modifiedTime` datetime NOT NULL,
-  `createdAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `previewVersion` int NOT NULL DEFAULT '0',
-  `previewRequestedAt` datetime(3) DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `photoId` (`photoId`),
-  UNIQUE KEY `Photo_libraryId_hash_key` (`libraryId`,`hash`),
-  KEY `Photo_timelineLocal_photoId_idx` (`timelineLocal`,`photoId`),
-  KEY `Photo_previewRequestedAt_idx` (`previewRequestedAt`),
-  KEY `Photo_previewVersion_id_idx` (`previewVersion`,`id`),
-  CONSTRAINT `Photo_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "AdminSetup_pkey" PRIMARY KEY ("userId")
+);
 
-CREATE TABLE `PhotoRating` (
-  `userId` int NOT NULL,
-  `photoId` char(8) NOT NULL,
-  `rating` tinyint unsigned NOT NULL,
-  PRIMARY KEY (`userId`,`photoId`),
-  KEY `PhotoRating_userId_rating_idx` (`userId`,`rating`),
-  CONSTRAINT `PhotoRating_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `PhotoRating_photoId_fkey` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `PhotoRating_rating_range` CHECK ((`rating` between 1 and 5))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "AuthUser" (
+    "id" TEXT NOT NULL,
+    "appUserId" INTEGER NOT NULL,
+    "username" VARCHAR(32) NOT NULL,
+    "displayUsername" VARCHAR(32) NOT NULL,
+    "name" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "emailVerified" BOOLEAN NOT NULL DEFAULT false,
+    "image" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
 
-CREATE TABLE `Thumbnail` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `photoId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `filePath` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `type` char(2) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `size` int NOT NULL,
-  `width` smallint NOT NULL,
-  `height` smallint NOT NULL,
-  `format` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `createdAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  KEY `photoId` (`photoId`),
-  CONSTRAINT `Thumbnail_ibfk_1` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "AuthUser_pkey" PRIMARY KEY ("id")
+);
 
-CREATE TABLE `Exif` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `photoId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `shotTime` datetime DEFAULT NULL,
-  `shotOffsetMinutes` smallint DEFAULT NULL,
-  `cameraMake` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `cameraModel` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `iso` smallint DEFAULT NULL,
-  `exposureTime` double DEFAULT NULL,
-  `fNumber` double DEFAULT NULL,
-  `metadataVersion` int NOT NULL DEFAULT '0',
-  `gpsLatitude` float DEFAULT NULL,
-  `gpsLongitude` float DEFAULT NULL,
-  `createdAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `photoId` (`photoId`),
-  CONSTRAINT `Exif_ibfk_1` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "Session" (
+    "id" TEXT NOT NULL,
+    "token" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "ipAddress" TEXT,
+    "userAgent" TEXT,
+    "userId" TEXT NOT NULL,
 
-CREATE TABLE `ContentSource` (
-  `libraryId` int NOT NULL DEFAULT 1,
-  CONSTRAINT `ContentSource_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  `id` int NOT NULL AUTO_INCREMENT,
-  `path` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-  `enabled` tinyint(1) NOT NULL DEFAULT '1',
-  `revision` int NOT NULL DEFAULT '1',
-  `lastScannedAt` datetime(3) DEFAULT NULL,
-  `lastScannedRevision` int DEFAULT NULL,
-  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updatedAt` datetime(3) NOT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `ContentSource_path_key` (`path`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "Session_pkey" PRIMARY KEY ("id")
+);
 
-CREATE TABLE `FileDeletion` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `taskId` char(36) NOT NULL,
-  `libraryId` int NOT NULL,
-  `userId` int NOT NULL,
-  `photoId` char(8) NOT NULL,
-  `hash` char(32) NOT NULL,
-  `sourceId` int NOT NULL,
-  `revision` int NOT NULL,
-  `fileId` int NOT NULL,
-  `filePath` varchar(255) COLLATE utf8mb4_bin NOT NULL,
-  `movedPath` text,
-  `relativePath` varchar(255) COLLATE utf8mb4_bin NOT NULL,
-  `indexedSize` bigint NOT NULL,
-  `indexedMtimeNs` bigint NOT NULL,
-  `purge` boolean NOT NULL,
-  `status` varchar(12) NOT NULL DEFAULT 'pending',
-  `error` text,
-  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updatedAt` datetime(3) NOT NULL,
-  PRIMARY KEY (`id`),
-  INDEX `FileDeletion_status_id_idx` (`status`, `id`),
-  INDEX `FileDeletion_libraryId_status_photoId_idx` (`libraryId`, `status`, `photoId`),
-  INDEX `FileDeletion_libraryId_taskId_idx` (`libraryId`, `taskId`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "Account" (
+    "id" TEXT NOT NULL,
+    "providerId" VARCHAR(64) NOT NULL,
+    "accountId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "password" TEXT,
+    "accessToken" TEXT,
+    "refreshToken" TEXT,
+    "idToken" TEXT,
+    "accessTokenExpiresAt" TIMESTAMP(3),
+    "refreshTokenExpiresAt" TIMESTAMP(3),
+    "scope" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
 
-CREATE TABLE `ContentSourceExclusion` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `sourceId` int NOT NULL,
-  `relativePath` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `ContentSourceExclusion_sourceId_relativePath_key` (`sourceId`,`relativePath`),
-  CONSTRAINT `ContentSourceExclusion_sourceId_fkey` FOREIGN KEY (`sourceId`) REFERENCES `ContentSource` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "Account_pkey" PRIMARY KEY ("id")
+);
 
-CREATE TABLE `PhotoFile` (
-  `sourceId` int NOT NULL,
-  `relativePath` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-  `id` int NOT NULL AUTO_INCREMENT,
-  `photoId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `filePath` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `fileName` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `createdAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `indexedSize` bigint unsigned DEFAULT NULL,
-  `indexedMtimeNs` bigint DEFAULT NULL,
-  `missingSince` datetime(3) DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `filePath` (`filePath`),
-  KEY `PhotoFile_sourceId_relativePath_idx` (`sourceId`,`relativePath`),
-  KEY `photoId` (`photoId`),
-  CONSTRAINT `PhotoFile_ibfk_1` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `PhotoFile_sourceId_fkey` FOREIGN KEY (`sourceId`) REFERENCES `ContentSource` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "Verification" (
+    "id" TEXT NOT NULL,
+    "identifier" TEXT NOT NULL,
+    "value" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
 
-CREATE TABLE `Album` (
-  `libraryId` int NOT NULL DEFAULT 1,
-  CONSTRAINT `Album_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  `id` int NOT NULL AUTO_INCREMENT,
-  `albumId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `title` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `coverId` char(8) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `featured` tinyint(1) NOT NULL DEFAULT '0',
-  `startDate` date DEFAULT NULL,
-  `endDate` date DEFAULT NULL,
-  `createdDay` date NOT NULL,
-  `createdAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `albumId` (`albumId`),
-  UNIQUE KEY `Album_libraryId_title_key` (`libraryId`,`title`),
-  KEY `coverId` (`coverId`),
-  CONSTRAINT `Album_ibfk_1` FOREIGN KEY (`coverId`) REFERENCES `Photo` (`photoId`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `Album_date_range` CHECK (((`endDate` is null) or ((`startDate` is not null) and (`endDate` >= `startDate`))))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "Verification_pkey" PRIMARY KEY ("id")
+);
 
-CREATE TABLE `AlbumPin` (
-  `userId` int NOT NULL,
-  `albumId` char(8) NOT NULL,
-  `pinnedAt` datetime(3) DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`userId`,`albumId`),
-  CONSTRAINT `AlbumPin_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `AlbumPin_albumId_fkey` FOREIGN KEY (`albumId`) REFERENCES `Album` (`albumId`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "Library" (
+    "id" SERIAL NOT NULL,
+    "name" VARCHAR(64) NOT NULL,
 
-CREATE TABLE `AlbumPhoto` (
-  `albumId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `photoId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `createdAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`albumId`,`photoId`),
-  KEY `photoId` (`photoId`),
-  CONSTRAINT `AlbumPhoto_ibfk_1` FOREIGN KEY (`albumId`) REFERENCES `Album` (`albumId`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `AlbumPhoto_ibfk_2` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "Library_pkey" PRIMARY KEY ("id")
+);
 
-CREATE TABLE `Tag` (
-  `libraryId` int NOT NULL DEFAULT 1,
-  CONSTRAINT `Tag_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  `id` int NOT NULL AUTO_INCREMENT,
-  `tagId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `name` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `normalizedName` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-  `createdAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `tagId` (`tagId`),
-  UNIQUE KEY `Tag_libraryId_normalizedName_key` (`libraryId`,`normalizedName`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "LibraryMember" (
+    "userId" INTEGER NOT NULL,
+    "libraryId" INTEGER NOT NULL,
+    "role" "LibraryRole" NOT NULL,
 
-CREATE TABLE `PhotoTag` (
-  `photoId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `tagId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `createdAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`photoId`,`tagId`),
-  KEY `PhotoTag_tagId_photoId` (`tagId`,`photoId`),
-  CONSTRAINT `PhotoTag_photoId_fkey` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `PhotoTag_tagId_fkey` FOREIGN KEY (`tagId`) REFERENCES `Tag` (`tagId`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "LibraryMember_pkey" PRIMARY KEY ("userId","libraryId")
+);
 
-CREATE TABLE `SemanticIndex` (
-  `id` int NOT NULL,
-  `enabled` tinyint(1) NOT NULL DEFAULT '0',
-  `paused` tinyint(1) NOT NULL DEFAULT '0',
-  `downloadBytes` int DEFAULT NULL,
-  `error` varchar(16) DEFAULT NULL,
-  `revision` int NOT NULL DEFAULT '0',
-  PRIMARY KEY (`id`),
-  CONSTRAINT `SemanticIndex_id_fkey` FOREIGN KEY (`id`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "PhotoRating" (
+    "userId" INTEGER NOT NULL,
+    "photoId" VARCHAR(8) NOT NULL,
+    "rating" SMALLINT NOT NULL,
 
-CREATE TABLE `PhotoEmbedding` (
-  `photoId` char(8) NOT NULL,
-  `model` varchar(32) NOT NULL,
-  `vector` blob,
-  PRIMARY KEY (`photoId`),
-  CONSTRAINT `PhotoEmbedding_photoId_fkey` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "PhotoRating_pkey" PRIMARY KEY ("userId","photoId")
+);
 
-CREATE TABLE `FaceIndex` (
-  CONSTRAINT `FaceIndex_id_fkey` FOREIGN KEY (`id`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  `id` int NOT NULL,
-  `enabled` tinyint(1) NOT NULL DEFAULT '0',
-  `model` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'standard',
-  `active` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `standard` tinyint(1) NOT NULL DEFAULT '0',
-  `light` tinyint(1) NOT NULL DEFAULT '0',
-  `download` tinyint(1) NOT NULL DEFAULT '0',
-  `uninstall` tinyint(1) NOT NULL DEFAULT '0',
-  `busy` tinyint(1) NOT NULL DEFAULT '0',
-  `error` text COLLATE utf8mb4_unicode_ci,
-  `revision` int NOT NULL DEFAULT '0',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "AlbumPin" (
+    "userId" INTEGER NOT NULL,
+    "albumId" VARCHAR(8) NOT NULL,
+    "pinnedAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP,
 
-CREATE TABLE `Person` (
-  `personId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `indexId` int NOT NULL DEFAULT '1',
-  `name` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `normalizedName` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `hidden` tinyint(1) NOT NULL DEFAULT '0',
-  `coverId` char(8) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `mergedInto` char(8) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  PRIMARY KEY (`personId`),
-  KEY `Person_mergedInto_idx` (`mergedInto`),
-  KEY `Person_hidden_normalizedName_idx` (`hidden`,`normalizedName`),
-  KEY `Person_indexId_fkey` (`indexId`),
-  CONSTRAINT `Person_indexId_fkey` FOREIGN KEY (`indexId`) REFERENCES `FaceIndex` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `Person_mergedInto_fkey` FOREIGN KEY (`mergedInto`) REFERENCES `Person` (`personId`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "AlbumPin_pkey" PRIMARY KEY ("userId","albumId")
+);
 
-CREATE TABLE `Face` (
-  `faceId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `photoId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `personId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `x` double NOT NULL,
-  `y` double NOT NULL,
-  `width` double NOT NULL,
-  `height` double NOT NULL,
-  `quality` double NOT NULL,
-  `landmarks` json NOT NULL,
-  `manual` tinyint(1) NOT NULL DEFAULT '0',
-  PRIMARY KEY (`faceId`),
-  KEY `Face_photoId_personId_idx` (`photoId`,`personId`),
-  KEY `Face_personId_quality_idx` (`personId`,`quality`),
-  CONSTRAINT `Face_personId_fkey` FOREIGN KEY (`personId`) REFERENCES `Person` (`personId`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `Face_photoId_fkey` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "Album" (
+    "libraryId" INTEGER NOT NULL DEFAULT 1,
+    "id" SERIAL NOT NULL,
+    "albumId" VARCHAR(8) NOT NULL,
+    "title" VARCHAR(64) NOT NULL,
+    "coverId" VARCHAR(8),
+    "featured" BOOLEAN NOT NULL DEFAULT false,
+    "startDate" DATE,
+    "endDate" DATE,
+    "createdDay" DATE NOT NULL,
+    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-CREATE TABLE `FaceEmbedding` (
-  `faceId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `model` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `vector` blob NOT NULL,
-  PRIMARY KEY (`faceId`,`model`),
-  KEY `FaceEmbedding_model_idx` (`model`),
-  CONSTRAINT `FaceEmbedding_faceId_fkey` FOREIGN KEY (`faceId`) REFERENCES `Face` (`faceId`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "Album_pkey" PRIMARY KEY ("id")
+);
 
-CREATE TABLE `FaceScan` (
-  `photoId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `model` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `failed` tinyint(1) NOT NULL DEFAULT '0',
-  `empty` tinyint(1) NOT NULL DEFAULT '0',
-  PRIMARY KEY (`photoId`,`model`),
-  KEY `FaceScan_model_failed_empty_idx` (`model`,`failed`,`empty`),
-  CONSTRAINT `FaceScan_photoId_fkey` FOREIGN KEY (`photoId`) REFERENCES `Photo` (`photoId`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "AlbumPhoto" (
+    "albumId" VARCHAR(8) NOT NULL,
+    "photoId" VARCHAR(8) NOT NULL,
+    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-CREATE TABLE `QueueTask` (
-  `scanTrigger` varchar(24) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `autoScanKey` char(8) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `libraryId` int NOT NULL DEFAULT 1,
-  CONSTRAINT `QueueTask_libraryId_fkey` FOREIGN KEY (`libraryId`) REFERENCES `Library` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  `id` int NOT NULL AUTO_INCREMENT,
-  `taskId` char(8) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `type` char(32) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `status` char(12) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
-  `total` int NOT NULL DEFAULT '0',
-  `processed` int NOT NULL DEFAULT '0',
-  `success` int NOT NULL DEFAULT '0',
-  `failed` int NOT NULL DEFAULT '0',
-  `skipped` int NOT NULL DEFAULT '0',
-  `createdAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `phase` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `unchanged` int NOT NULL DEFAULT '0',
-  `duplicates` int NOT NULL DEFAULT '0',
-  `updated` int NOT NULL DEFAULT '0',
-  `removed` int NOT NULL DEFAULT '0',
-  `errorCode` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `errorItem` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `taskId` (`taskId`),
-  KEY `QueueTask_libraryId_autoScanKey_id_idx` (`libraryId`,`autoScanKey`,`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "AlbumPhoto_pkey" PRIMARY KEY ("albumId","photoId")
+);
 
-CREATE TABLE `AdminSetup` (
-  `userId` int NOT NULL PRIMARY KEY,
-  `digest` char(64) NOT NULL,
-  `expiresAt` datetime(3) NOT NULL,
-  CONSTRAINT `AdminSetup_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "Exif" (
+    "id" SERIAL NOT NULL,
+    "photoId" VARCHAR(8) NOT NULL,
+    "shotTime" TIMESTAMP(0),
+    "shotOffsetMinutes" SMALLINT,
+    "cameraMake" VARCHAR(50),
+    "cameraModel" VARCHAR(50),
+    "iso" SMALLINT,
+    "exposureTime" DOUBLE PRECISION,
+    "fNumber" DOUBLE PRECISION,
+    "metadataVersion" INTEGER NOT NULL DEFAULT 0,
+    "gpsLatitude" REAL,
+    "gpsLongitude" REAL,
+    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-CREATE TABLE `AuthUser` (
-  `id` varchar(191) NOT NULL PRIMARY KEY,
-  `appUserId` int NOT NULL,
-  `username` varchar(32) NOT NULL,
-  `displayUsername` varchar(32) NOT NULL,
-  `name` varchar(191) NOT NULL,
-  `email` varchar(191) NOT NULL,
-  `emailVerified` boolean NOT NULL DEFAULT false,
-  `image` text,
-  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updatedAt` datetime(3) NOT NULL,
-  UNIQUE KEY `AuthUser_appUserId_key` (`appUserId`),
-  UNIQUE KEY `AuthUser_username_key` (`username`),
-  UNIQUE KEY `AuthUser_email_key` (`email`),
-  CONSTRAINT `AuthUser_appUserId_fkey` FOREIGN KEY (`appUserId`) REFERENCES `User` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "Exif_pkey" PRIMARY KEY ("id")
+);
 
-CREATE TABLE `Session` (
-  `id` varchar(191) NOT NULL PRIMARY KEY,
-  `token` varchar(191) NOT NULL,
-  `expiresAt` datetime(3) NOT NULL,
-  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updatedAt` datetime(3) NOT NULL,
-  `ipAddress` varchar(191),
-  `userAgent` text,
-  `userId` varchar(191) NOT NULL,
-  UNIQUE KEY `Session_token_key` (`token`),
-  KEY `Session_userId_idx` (`userId`),
-  CONSTRAINT `Session_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `AuthUser` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "Photo" (
+    "trashedAt" TIMESTAMP(3),
+    "trashedById" INTEGER,
+    "libraryId" INTEGER NOT NULL DEFAULT 1,
+    "previewVersion" INTEGER NOT NULL DEFAULT 0,
+    "previewRequestedAt" TIMESTAMP(3),
+    "id" SERIAL NOT NULL,
+    "photoId" VARCHAR(8) NOT NULL,
+    "hash" VARCHAR(32) NOT NULL,
+    "ratio" REAL NOT NULL,
+    "fileSize" BIGINT,
+    "width" INTEGER,
+    "height" INTEGER,
+    "blurHash" VARCHAR(32) NOT NULL,
+    "timelineAt" TIMESTAMP(0) NOT NULL,
+    "timelineLocal" TIMESTAMP(0) NOT NULL,
+    "modifiedTime" TIMESTAMP(0) NOT NULL,
+    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-CREATE TABLE `Account` (
-  `id` varchar(191) NOT NULL PRIMARY KEY,
-  `providerId` varchar(64) NOT NULL,
-  `accountId` varchar(191) NOT NULL,
-  `userId` varchar(191) NOT NULL,
-  `password` text,
-  `accessToken` text,
-  `refreshToken` text,
-  `idToken` text,
-  `accessTokenExpiresAt` datetime(3),
-  `refreshTokenExpiresAt` datetime(3),
-  `scope` varchar(191),
-  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updatedAt` datetime(3) NOT NULL,
-  KEY `Account_userId_idx` (`userId`),
-  UNIQUE KEY `Account_providerId_accountId_key` (`providerId`,`accountId`),
-  CONSTRAINT `Account_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `AuthUser` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT "Photo_pkey" PRIMARY KEY ("id")
+);
 
-CREATE TABLE `Verification` (
-  `id` varchar(191) NOT NULL PRIMARY KEY,
-  `identifier` varchar(191) NOT NULL,
-  `value` text NOT NULL,
-  `expiresAt` datetime(3) NOT NULL,
-  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updatedAt` datetime(3) NOT NULL,
-  KEY `Verification_identifier_idx` (`identifier`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- CreateTable
+CREATE TABLE "SemanticIndex" (
+    "id" INTEGER NOT NULL,
+    "enabled" BOOLEAN NOT NULL DEFAULT false,
+    "paused" BOOLEAN NOT NULL DEFAULT false,
+    "downloadBytes" INTEGER,
+    "error" VARCHAR(16),
+    "revision" INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT "SemanticIndex_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PhotoEmbedding" (
+    "photoId" VARCHAR(8) NOT NULL,
+    "model" VARCHAR(32) NOT NULL,
+    "vector" BYTEA,
+
+    CONSTRAINT "PhotoEmbedding_pkey" PRIMARY KEY ("photoId")
+);
+
+-- CreateTable
+CREATE TABLE "FaceIndex" (
+    "id" INTEGER NOT NULL,
+    "enabled" BOOLEAN NOT NULL DEFAULT false,
+    "model" VARCHAR(16) NOT NULL DEFAULT 'standard',
+    "active" VARCHAR(16),
+    "standard" BOOLEAN NOT NULL DEFAULT false,
+    "light" BOOLEAN NOT NULL DEFAULT false,
+    "download" BOOLEAN NOT NULL DEFAULT false,
+    "uninstall" BOOLEAN NOT NULL DEFAULT false,
+    "busy" BOOLEAN NOT NULL DEFAULT false,
+    "error" TEXT,
+    "revision" INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT "FaceIndex_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "Person" (
+    "personId" VARCHAR(8) NOT NULL,
+    "indexId" INTEGER NOT NULL DEFAULT 1,
+    "name" VARCHAR(64),
+    "normalizedName" VARCHAR(128),
+    "hidden" BOOLEAN NOT NULL DEFAULT false,
+    "coverId" VARCHAR(8),
+    "mergedInto" VARCHAR(8),
+
+    CONSTRAINT "Person_pkey" PRIMARY KEY ("personId")
+);
+
+-- CreateTable
+CREATE TABLE "Face" (
+    "faceId" VARCHAR(8) NOT NULL,
+    "photoId" VARCHAR(8) NOT NULL,
+    "personId" VARCHAR(8) NOT NULL,
+    "x" DOUBLE PRECISION NOT NULL,
+    "y" DOUBLE PRECISION NOT NULL,
+    "width" DOUBLE PRECISION NOT NULL,
+    "height" DOUBLE PRECISION NOT NULL,
+    "quality" DOUBLE PRECISION NOT NULL,
+    "landmarks" JSONB NOT NULL,
+    "manual" BOOLEAN NOT NULL DEFAULT false,
+
+    CONSTRAINT "Face_pkey" PRIMARY KEY ("faceId")
+);
+
+-- CreateTable
+CREATE TABLE "FaceEmbedding" (
+    "faceId" VARCHAR(8) NOT NULL,
+    "model" VARCHAR(16) NOT NULL,
+    "vector" BYTEA NOT NULL,
+
+    CONSTRAINT "FaceEmbedding_pkey" PRIMARY KEY ("faceId","model")
+);
+
+-- CreateTable
+CREATE TABLE "FaceScan" (
+    "photoId" VARCHAR(8) NOT NULL,
+    "model" VARCHAR(16) NOT NULL,
+    "failed" BOOLEAN NOT NULL DEFAULT false,
+    "empty" BOOLEAN NOT NULL DEFAULT false,
+
+    CONSTRAINT "FaceScan_pkey" PRIMARY KEY ("photoId","model")
+);
+
+-- CreateTable
+CREATE TABLE "Tag" (
+    "libraryId" INTEGER NOT NULL DEFAULT 1,
+    "id" SERIAL NOT NULL,
+    "tagId" VARCHAR(8) NOT NULL,
+    "name" VARCHAR(64) NOT NULL,
+    "normalizedName" VARCHAR(128) NOT NULL,
+    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "Tag_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PhotoTag" (
+    "photoId" VARCHAR(8) NOT NULL,
+    "tagId" VARCHAR(8) NOT NULL,
+    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "PhotoTag_pkey" PRIMARY KEY ("photoId","tagId")
+);
+
+-- CreateTable
+CREATE TABLE "ContentSource" (
+    "libraryId" INTEGER NOT NULL DEFAULT 1,
+    "id" SERIAL NOT NULL,
+    "path" VARCHAR(255) NOT NULL,
+    "enabled" BOOLEAN NOT NULL DEFAULT true,
+    "revision" INTEGER NOT NULL DEFAULT 1,
+    "lastScannedAt" TIMESTAMP(3),
+    "lastScannedRevision" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ContentSource_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ContentSourceExclusion" (
+    "id" SERIAL NOT NULL,
+    "sourceId" INTEGER NOT NULL,
+    "relativePath" VARCHAR(255) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "ContentSourceExclusion_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PhotoFile" (
+    "indexedSize" BIGINT,
+    "indexedMtimeNs" BIGINT,
+    "missingSince" TIMESTAMP(3),
+    "sourceId" INTEGER NOT NULL,
+    "relativePath" VARCHAR(255) NOT NULL,
+    "id" SERIAL NOT NULL,
+    "photoId" VARCHAR(8) NOT NULL,
+    "filePath" VARCHAR(255) NOT NULL,
+    "fileName" VARCHAR(255) NOT NULL,
+    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "PhotoFile_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FileDeletion" (
+    "id" SERIAL NOT NULL,
+    "taskId" VARCHAR(36) NOT NULL,
+    "libraryId" INTEGER NOT NULL,
+    "userId" INTEGER NOT NULL,
+    "photoId" VARCHAR(8) NOT NULL,
+    "hash" VARCHAR(32) NOT NULL,
+    "sourceId" INTEGER NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "fileId" INTEGER NOT NULL,
+    "filePath" VARCHAR(255) NOT NULL,
+    "movedPath" TEXT,
+    "relativePath" VARCHAR(255) NOT NULL,
+    "indexedSize" BIGINT NOT NULL,
+    "indexedMtimeNs" BIGINT NOT NULL,
+    "purge" BOOLEAN NOT NULL,
+    "status" VARCHAR(12) NOT NULL DEFAULT 'pending',
+    "error" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FileDeletion_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "QueueTask" (
+    "scanTrigger" VARCHAR(24),
+    "autoScanKey" VARCHAR(8),
+    "libraryId" INTEGER NOT NULL DEFAULT 1,
+    "errorCode" VARCHAR(32),
+    "errorItem" VARCHAR(255),
+    "phase" VARCHAR(32),
+    "unchanged" INTEGER NOT NULL DEFAULT 0,
+    "duplicates" INTEGER NOT NULL DEFAULT 0,
+    "updated" INTEGER NOT NULL DEFAULT 0,
+    "removed" INTEGER NOT NULL DEFAULT 0,
+    "id" SERIAL NOT NULL,
+    "taskId" VARCHAR(8) NOT NULL,
+    "type" VARCHAR(32) NOT NULL,
+    "status" VARCHAR(12) NOT NULL DEFAULT 'pending',
+    "total" INTEGER NOT NULL DEFAULT 0,
+    "processed" INTEGER NOT NULL DEFAULT 0,
+    "success" INTEGER NOT NULL DEFAULT 0,
+    "failed" INTEGER NOT NULL DEFAULT 0,
+    "skipped" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "QueueTask_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "Thumbnail" (
+    "id" SERIAL NOT NULL,
+    "photoId" VARCHAR(8) NOT NULL,
+    "filePath" VARCHAR(255) NOT NULL,
+    "type" VARCHAR(2) NOT NULL,
+    "size" INTEGER NOT NULL,
+    "width" SMALLINT NOT NULL,
+    "height" SMALLINT NOT NULL,
+    "format" VARCHAR(50) NOT NULL,
+    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "Thumbnail_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AuthUser_appUserId_key" ON "AuthUser"("appUserId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AuthUser_username_key" ON "AuthUser"("username");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AuthUser_email_key" ON "AuthUser"("email");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Session_token_key" ON "Session"("token");
+
+-- CreateIndex
+CREATE INDEX "Session_userId_idx" ON "Session"("userId");
+
+-- CreateIndex
+CREATE INDEX "Account_userId_idx" ON "Account"("userId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Account_providerId_accountId_key" ON "Account"("providerId", "accountId");
+
+-- CreateIndex
+CREATE INDEX "Verification_identifier_idx" ON "Verification"("identifier");
+
+-- CreateIndex
+CREATE INDEX "PhotoRating_userId_rating_idx" ON "PhotoRating"("userId", "rating");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Album_albumId_key" ON "Album"("albumId");
+
+-- CreateIndex
+CREATE INDEX "Album_coverId_idx" ON "Album"("coverId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Album_libraryId_title_key" ON "Album"("libraryId", "title");
+
+-- CreateIndex
+CREATE INDEX "AlbumPhoto_photoId_idx" ON "AlbumPhoto"("photoId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Exif_photoId_key" ON "Exif"("photoId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Photo_photoId_key" ON "Photo"("photoId");
+
+-- CreateIndex
+CREATE INDEX "Photo_libraryId_trashedAt_idx" ON "Photo"("libraryId", "trashedAt");
+
+-- CreateIndex
+CREATE INDEX "Photo_previewRequestedAt_idx" ON "Photo"("previewRequestedAt");
+
+-- CreateIndex
+CREATE INDEX "Photo_previewVersion_id_idx" ON "Photo"("previewVersion", "id");
+
+-- CreateIndex
+CREATE INDEX "Photo_timelineLocal_photoId_idx" ON "Photo"("timelineLocal", "photoId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Photo_libraryId_hash_key" ON "Photo"("libraryId", "hash");
+
+-- CreateIndex
+CREATE INDEX "Person_mergedInto_idx" ON "Person"("mergedInto");
+
+-- CreateIndex
+CREATE INDEX "Person_hidden_normalizedName_idx" ON "Person"("hidden", "normalizedName");
+
+-- CreateIndex
+CREATE INDEX "Face_photoId_personId_idx" ON "Face"("photoId", "personId");
+
+-- CreateIndex
+CREATE INDEX "Face_personId_quality_idx" ON "Face"("personId", "quality");
+
+-- CreateIndex
+CREATE INDEX "FaceEmbedding_model_idx" ON "FaceEmbedding"("model");
+
+-- CreateIndex
+CREATE INDEX "FaceScan_model_failed_empty_idx" ON "FaceScan"("model", "failed", "empty");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Tag_tagId_key" ON "Tag"("tagId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Tag_libraryId_normalizedName_key" ON "Tag"("libraryId", "normalizedName");
+
+-- CreateIndex
+CREATE INDEX "PhotoTag_tagId_photoId_idx" ON "PhotoTag"("tagId", "photoId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ContentSource_path_key" ON "ContentSource"("path");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ContentSourceExclusion_sourceId_relativePath_key" ON "ContentSourceExclusion"("sourceId", "relativePath");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "PhotoFile_filePath_key" ON "PhotoFile"("filePath");
+
+-- CreateIndex
+CREATE INDEX "PhotoFile_sourceId_relativePath_idx" ON "PhotoFile"("sourceId", "relativePath");
+
+-- CreateIndex
+CREATE INDEX "PhotoFile_photoId_idx" ON "PhotoFile"("photoId");
+
+-- CreateIndex
+CREATE INDEX "FileDeletion_status_id_idx" ON "FileDeletion"("status", "id");
+
+-- CreateIndex
+CREATE INDEX "FileDeletion_libraryId_status_photoId_idx" ON "FileDeletion"("libraryId", "status", "photoId");
+
+-- CreateIndex
+CREATE INDEX "FileDeletion_libraryId_taskId_idx" ON "FileDeletion"("libraryId", "taskId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "QueueTask_taskId_key" ON "QueueTask"("taskId");
+
+-- CreateIndex
+CREATE INDEX "QueueTask_libraryId_autoScanKey_id_idx" ON "QueueTask"("libraryId", "autoScanKey", "id");
+
+-- CreateIndex
+CREATE INDEX "Thumbnail_photoId_idx" ON "Thumbnail"("photoId");
+
+-- AddForeignKey
+ALTER TABLE "AdminSetup" ADD CONSTRAINT "AdminSetup_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AuthUser" ADD CONSTRAINT "AuthUser_appUserId_fkey" FOREIGN KEY ("appUserId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Session" ADD CONSTRAINT "Session_userId_fkey" FOREIGN KEY ("userId") REFERENCES "AuthUser"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Account" ADD CONSTRAINT "Account_userId_fkey" FOREIGN KEY ("userId") REFERENCES "AuthUser"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "LibraryMember" ADD CONSTRAINT "LibraryMember_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "LibraryMember" ADD CONSTRAINT "LibraryMember_libraryId_fkey" FOREIGN KEY ("libraryId") REFERENCES "Library"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PhotoRating" ADD CONSTRAINT "PhotoRating_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PhotoRating" ADD CONSTRAINT "PhotoRating_photoId_fkey" FOREIGN KEY ("photoId") REFERENCES "Photo"("photoId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AlbumPin" ADD CONSTRAINT "AlbumPin_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AlbumPin" ADD CONSTRAINT "AlbumPin_albumId_fkey" FOREIGN KEY ("albumId") REFERENCES "Album"("albumId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Album" ADD CONSTRAINT "Album_libraryId_fkey" FOREIGN KEY ("libraryId") REFERENCES "Library"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Album" ADD CONSTRAINT "Album_coverId_fkey" FOREIGN KEY ("coverId") REFERENCES "Photo"("photoId") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AlbumPhoto" ADD CONSTRAINT "AlbumPhoto_albumId_fkey" FOREIGN KEY ("albumId") REFERENCES "Album"("albumId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AlbumPhoto" ADD CONSTRAINT "AlbumPhoto_photoId_fkey" FOREIGN KEY ("photoId") REFERENCES "Photo"("photoId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Exif" ADD CONSTRAINT "Exif_photoId_fkey" FOREIGN KEY ("photoId") REFERENCES "Photo"("photoId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Photo" ADD CONSTRAINT "Photo_libraryId_fkey" FOREIGN KEY ("libraryId") REFERENCES "Library"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SemanticIndex" ADD CONSTRAINT "SemanticIndex_id_fkey" FOREIGN KEY ("id") REFERENCES "Library"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PhotoEmbedding" ADD CONSTRAINT "PhotoEmbedding_photoId_fkey" FOREIGN KEY ("photoId") REFERENCES "Photo"("photoId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FaceIndex" ADD CONSTRAINT "FaceIndex_id_fkey" FOREIGN KEY ("id") REFERENCES "Library"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Person" ADD CONSTRAINT "Person_indexId_fkey" FOREIGN KEY ("indexId") REFERENCES "FaceIndex"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Person" ADD CONSTRAINT "Person_mergedInto_fkey" FOREIGN KEY ("mergedInto") REFERENCES "Person"("personId") ON DELETE SET NULL ON UPDATE NO ACTION;
+
+-- AddForeignKey
+ALTER TABLE "Face" ADD CONSTRAINT "Face_photoId_fkey" FOREIGN KEY ("photoId") REFERENCES "Photo"("photoId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Face" ADD CONSTRAINT "Face_personId_fkey" FOREIGN KEY ("personId") REFERENCES "Person"("personId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FaceEmbedding" ADD CONSTRAINT "FaceEmbedding_faceId_fkey" FOREIGN KEY ("faceId") REFERENCES "Face"("faceId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FaceScan" ADD CONSTRAINT "FaceScan_photoId_fkey" FOREIGN KEY ("photoId") REFERENCES "Photo"("photoId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Tag" ADD CONSTRAINT "Tag_libraryId_fkey" FOREIGN KEY ("libraryId") REFERENCES "Library"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PhotoTag" ADD CONSTRAINT "PhotoTag_photoId_fkey" FOREIGN KEY ("photoId") REFERENCES "Photo"("photoId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PhotoTag" ADD CONSTRAINT "PhotoTag_tagId_fkey" FOREIGN KEY ("tagId") REFERENCES "Tag"("tagId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ContentSource" ADD CONSTRAINT "ContentSource_libraryId_fkey" FOREIGN KEY ("libraryId") REFERENCES "Library"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ContentSourceExclusion" ADD CONSTRAINT "ContentSourceExclusion_sourceId_fkey" FOREIGN KEY ("sourceId") REFERENCES "ContentSource"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PhotoFile" ADD CONSTRAINT "PhotoFile_sourceId_fkey" FOREIGN KEY ("sourceId") REFERENCES "ContentSource"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PhotoFile" ADD CONSTRAINT "PhotoFile_photoId_fkey" FOREIGN KEY ("photoId") REFERENCES "Photo"("photoId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "QueueTask" ADD CONSTRAINT "QueueTask_libraryId_fkey" FOREIGN KEY ("libraryId") REFERENCES "Library"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Thumbnail" ADD CONSTRAINT "Thumbnail_photoId_fkey" FOREIGN KEY ("photoId") REFERENCES "Photo"("photoId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Prisma does not model these constraints. Keep the snapshot and tests together.
+ALTER TABLE "PhotoRating" ADD CONSTRAINT "PhotoRating_rating_range" CHECK ("rating" BETWEEN 1 AND 5);
+ALTER TABLE "Album" ADD CONSTRAINT "Album_date_range"
+  CHECK ("endDate" IS NULL OR ("startDate" IS NOT NULL AND "endDate" >= "startDate"));
+ALTER TABLE "Photo" ADD CONSTRAINT "Photo_dimensions" CHECK ("width" >= 0 AND "height" >= 0 AND "fileSize" >= 0);
+ALTER TABLE "PhotoFile" ADD CONSTRAINT "PhotoFile_size" CHECK ("indexedSize" >= 0);
+CREATE UNIQUE INDEX "Album_title_case_insensitive" ON "Album" ("libraryId", lower("title"));
+
+INSERT INTO "User" ("name", "systemAdmin") VALUES ('Administrator', true);
+INSERT INTO "Library" ("name") VALUES ('Default');
+INSERT INTO "LibraryMember" ("userId", "libraryId", "role") VALUES (1, 1, 'OWNER');
+COMMIT;

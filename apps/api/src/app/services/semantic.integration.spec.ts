@@ -1,7 +1,6 @@
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { expect, it } from 'vitest';
 
-import { PrismaClient, SEMANTIC_MODEL, withLibrary } from '@day-r/db';
+import { createPrismaClient, SEMANTIC_MODEL, withLibrary } from '@day-r/db';
 import { photoListQuerySchema } from '@day-r/dto';
 
 import { createDatabase } from '../database.ts';
@@ -43,7 +42,7 @@ it.skipIf(!url)(
     if (!url || !new URL(url).pathname.endsWith('/semantic_test')) {
       throw new Error('Use a disposable semantic_test database');
     }
-    const db = new PrismaClient({ adapter: new PrismaMariaDb(url) });
+    const db = createPrismaClient(url);
     const service = createSemanticService(db, async () => query);
     const library = await db.library.create({ data: { name: 'Semantic test' } });
     const libraryId = library.id;

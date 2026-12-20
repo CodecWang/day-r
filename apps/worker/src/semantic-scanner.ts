@@ -46,7 +46,7 @@ export function createSemanticScanner(
       async function currentRevision(tx: Prisma.TransactionClient) {
         const [lock] = await tx.$queryRaw<
           { revision: number }[]
-        >`SELECT revision FROM SemanticIndex WHERE id=${id} FOR UPDATE`;
+        >`SELECT revision FROM "SemanticIndex" WHERE id=${id} FOR UPDATE`;
         return lock?.revision === where.revision;
       }
       if (stopping() || (await ingesting())) return;

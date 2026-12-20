@@ -97,21 +97,20 @@ jobs:
           pnpm nx run-many -p "$PROJECTS" -t test
 
   integration:
-    name: MySQL, Redis and ingestion
+    name: PostgreSQL, Redis and ingestion
     needs: checks
     if: needs.checks.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
-      mysql:
-        image: mysql:8.4
+      postgres:
+        image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
         env:
-          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
-          MYSQL_ROOT_HOST: '%'
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
-          - 127.0.0.1:3307:3306
+          - 127.0.0.1:5433:5432
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-cmd="pg_isready -h 127.0.0.1 -U postgres"
           --health-interval=5s --health-timeout=5s --health-retries=20
       redis:
         image: redis:8-alpine
@@ -121,11 +120,11 @@ jobs:
           --health-cmd="redis-cli ping"
           --health-interval=5s --health-timeout=3s --health-retries=10
     env:
-      TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/day_r_test_ingestion
-      PEOPLE_TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/api_people_test
-      SEMANTIC_TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/semantic_test
-      WORKER_PEOPLE_TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/worker_people_test
-      PHOTO_ATTRIBUTES_TEST_DATABASE_URL: mysql://root@127.0.0.1:3307/photo_attributes_test
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5433/day_r_test_ingestion
+      PEOPLE_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5433/api_people_test
+      SEMANTIC_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5433/semantic_test
+      WORKER_PEOPLE_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5433/worker_people_test
+      PHOTO_ATTRIBUTES_TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5433/photo_attributes_test
       TEST_REDIS_URL: redis://127.0.0.1:6380
     steps:
       - uses: actions/checkout@v7
@@ -134,15 +133,15 @@ jobs:
       - name: Initialize disposable test databases
         run: |
           for url in "$TEST_DATABASE_URL" "$PEOPLE_TEST_DATABASE_URL" "$SEMANTIC_TEST_DATABASE_URL" "$WORKER_PEOPLE_TEST_DATABASE_URL" "$PHOTO_ATTRIBUTES_TEST_DATABASE_URL"; do
-            docker exec "${{ job.services.mysql.id }}" mysql -uroot -e "CREATE DATABASE ${url##*/}"
-            docker exec -i "${{ job.services.mysql.id }}" mysql -uroot "${url##*/}" < libs/db/prisma/schema.sql
+            docker exec "${{ job.services.postgres.id }}" createdb -U postgres "${url##*/}"
+            docker exec -i "${{ job.services.postgres.id }}" psql -X -v ON_ERROR_STOP=1 -U postgres -d "${url##*/}" < libs/db/prisma/schema.sql
           done
       - name: Check SQL schema against Prisma models
         working-directory: libs/db
         run: |
           DATABASE_URL="$TEST_DATABASE_URL" pnpm exec prisma migrate diff \
             --from-config-datasource --to-schema prisma/schema.prisma --exit-code
-      - name: MySQL integration tests
+      - name: PostgreSQL integration tests
         run: pnpm nx run-many -p db api worker -t test -- integration.spec.ts
       - name: HTTP, Redis and worker end-to-end tests
         run: pnpm nx run api-e2e:ingestion-e2e

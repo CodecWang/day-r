@@ -102,7 +102,7 @@ actual internal service name and port, and bind API with `HOST=0.0.0.0`.
 An explicit `API_ORIGIN` overrides automatic `API_PORT` discovery. Docker host
 port publishing is separate from the process's listening port: publish Web as
 needed, but API need not be published to the host when Web can reach it over the
-container network. Existing MySQL/Redis connection ports are unchanged.
+container network. Existing PostgreSQL/Redis connection ports are unchanged.
 
 ## Features
 

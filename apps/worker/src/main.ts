@@ -3,10 +3,9 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { z } from 'zod';
 
-import { createLibrary, PrismaClient, utcDatabaseUrl, withLibrary } from '@day-r/db';
+import { createLibrary, createPrismaClient, withLibrary } from '@day-r/db';
 import {
   createIndexWorker,
   createSemanticResponder,
@@ -30,7 +29,7 @@ import { createSemanticScanner } from './semantic-scanner.ts';
 async function main() {
   const config = z
     .object({
-      DATABASE_URL: z.url().startsWith('mysql://'),
+      DATABASE_URL: z.url(),
       REDIS_URL: z.url().default('redis://127.0.0.1:6379'),
     })
     .and(storageEnvSchema.transform((storage) => ({ storage })))
@@ -41,9 +40,7 @@ async function main() {
     await mkdir(directory, { recursive: true });
   }
 
-  const prisma = new PrismaClient({
-    adapter: new PrismaMariaDb(utcDatabaseUrl(config.DATABASE_URL)),
-  });
+  const prisma = createPrismaClient(config.DATABASE_URL);
   const repository = createWorkerRepository(prisma);
   const logger = {
     error: (error: unknown, message: string) => console.error(message, error),

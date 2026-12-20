@@ -1,4 +1,3 @@
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import {
   afterAll,
   afterEach,
@@ -18,7 +17,7 @@ import {
   createExifDao,
   createPhotoDao,
   createTagDao,
-  PrismaClient,
+  createPrismaClient,
   withLibrary,
   withMember,
   type AlbumListOptions,
@@ -28,13 +27,7 @@ import {
 import { photoDetailsInclude } from '../src/lib/dao/select-fields.js';
 
 function createClient() {
-  return new PrismaClient({
-    adapter: new PrismaMariaDb({
-      host: 'localhost',
-      user: 'dao_test',
-      database: 'dao_test',
-    }),
-  });
+  return createPrismaClient('postgresql://dao_test@localhost/dao_test');
 }
 
 const client = createClient();

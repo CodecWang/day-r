@@ -20,11 +20,10 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import sharp from 'sharp';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
-import { PrismaClient } from '@day-r/db';
+import { createPrismaClient } from '@day-r/db';
 import {
   albumDtoSchema,
   contentSourcesSchema,
@@ -50,7 +49,7 @@ if (!databaseUrl || !redisUrl || !new URL(databaseUrl).pathname.startsWith('/day
   );
 }
 const workspace = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-const prisma = new PrismaClient({ adapter: new PrismaMariaDb(databaseUrl) });
+const prisma = createPrismaClient(databaseUrl);
 const processes: ChildProcess[] = [];
 const taskIds: string[] = [];
 const albumIds: string[] = [];
