@@ -9,7 +9,7 @@ import sharp, { type Metadata, type Sharp } from 'sharp';
 import { z } from 'zod';
 
 import { EXIF_METADATA_VERSION, libraryId, libraryTimeZone } from '@day-r/db';
-import { getAppDataPaths } from '@day-r/queue';
+import { getAppDataPaths, MAX_STORAGE_PATH_BYTES } from '@day-r/queue';
 
 import { openStill } from './media.ts';
 import { PREVIEW_VERSION, type ImportedImage } from './repository.ts';
@@ -77,6 +77,11 @@ export async function hashOriginal(path: string) {
   }
 }
 
+function checkIndexedPath(path: string) {
+  if (Buffer.byteLength(path) > MAX_STORAGE_PATH_BYTES)
+    throw new TaskFailure('pathLength', 'Photo path exceeds the indexed path byte limit');
+}
+
 export async function storeUpload(filePath: string, uploadDirectory: string, hash: string) {
   const metadata = await sharp(filePath, { limitInputPixels: 100_000_000 })
     .metadata()
@@ -84,8 +89,7 @@ export async function storeUpload(filePath: string, uploadDirectory: string, has
       throw new ImageInputError('Cannot read upload metadata', { cause });
     });
   const storedPath = join(uploadDirectory, `${hash}.${metadata.format}`);
-  if (storedPath.length > 255)
-    throw new TaskFailure('pathLength', 'Photo path exceeds the database limit of 255 characters');
+  checkIndexedPath(storedPath);
   try {
     await copyFile(filePath, storedPath, constants.COPYFILE_EXCL);
   } catch (error) {
@@ -370,11 +374,7 @@ export function createImageProcessor(
     const modifiedTime = new Date(Math.floor(fileStat.mtimeMs / 1000) * 1000);
     const storedPath =
       uploadDirectory === undefined ? filePath : await storeUpload(filePath, uploadDirectory, hash);
-    if (storedPath.length > 255)
-      throw new TaskFailure(
-        'pathLength',
-        'Photo path exceeds the database limit of 255 characters',
-      );
+    if (uploadDirectory === undefined) checkIndexedPath(storedPath);
     const currentStat = await stat(filePath);
     if (currentStat.size !== fileStat.size || currentStat.mtimeMs !== fileStat.mtimeMs) {
       throw new Error(`Image changed during import; retry is required: ${filePath}`);

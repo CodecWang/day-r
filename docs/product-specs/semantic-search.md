@@ -8,7 +8,8 @@ search field. Keyword search, autocomplete, people and maps remain available.
 ## Phase 1 — install and index
 
 1. The [PostgreSQL snapshot](../../libs/db/README.md) includes the tables.
-   Vectors remain packed bytes; no vector extension or separate service is required.
+   pgvector is required. Existing phase-one PostgreSQL installs must
+   [upgrade](../../libs/db/README.md#postgresql-upgrade) before starting the new services.
 2. In Settings → AI models → Semantic understanding (`/settings/people`),
    a library owner with system administrator rights selects **Download and
    enable**. Only this explicit action contacts GitHub for
@@ -39,6 +40,11 @@ It disables the feature and removes this library's derived
 vectors and failure records, not the shared model files. Re-enable to rebuild.
 
 ## Phase 2 — retrieval contract
+
+Normalized RN50 vectors are stored as `halfvec(1024)` under a new model key.
+PostgreSQL ranks by cosine distance using a partial HNSW index for broad
+queries and exact scoring for structured filters. No separate service or
+application vector cache is needed. See [ADR 0008](../architecture/decisions/0008-native-retrieval.md).
 
 - Members read `GET /api/v1/semantic`. Owners use `PATCH /api/v1/semantic`
   with `{"action":"enable"}` (also `download` for administrator owners, `disable`, `pause`, `resume`, `retry`,

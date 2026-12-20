@@ -1,9 +1,15 @@
 import { z } from 'zod';
 
+// Leave room for the other key fields and tuple overhead on 8 KiB B-tree pages.
+export const MAX_STORAGE_PATH_BYTES = 2048;
+const indexedPath = z
+  .string()
+  .min(1)
+  .refine((path) => new TextEncoder().encode(path).length <= MAX_STORAGE_PATH_BYTES);
 const sourceFields = z.strictObject({
-  path: z.string().min(1).max(255),
+  path: indexedPath,
   enabled: z.boolean(),
-  exclusions: z.array(z.string().min(1).max(255)),
+  exclusions: z.array(indexedPath),
 });
 const version = { id: z.int().positive(), revision: z.int().positive() };
 export const sourceVersionsSchema = z.array(z.strictObject(version)).max(100);

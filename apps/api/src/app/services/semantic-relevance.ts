@@ -1,4 +1,4 @@
-// Calibrated for DayR's RN50 INT8 vectors, not probability thresholds.
+// RN50 cosine cutoffs, not probability thresholds.
 // See docs/architecture/benchmarks/2026-12-19-semantic-relevance.md.
 export function semanticMatches(ranked: { photoId: string; score: number }[]) {
   const peak = ranked[0]?.score;

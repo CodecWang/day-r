@@ -123,7 +123,7 @@ function createTestDatabase() {
         ],
       }),
       count: vi.fn<ApiDaos['photo']['count']>().mockResolvedValue(2),
-      listDates: vi.fn<ApiDaos['photo']['listDates']>().mockResolvedValue([]),
+      listMonths: vi.fn<ApiDaos['photo']['listMonths']>().mockResolvedValue([]),
       findByHash: vi.fn<ApiDaos['photo']['findByHash']>(),
       findByPhotoId: vi.fn<ApiDaos['photo']['findByPhotoId']>().mockResolvedValue({
         ...photo,
@@ -575,7 +575,9 @@ describe('API', () => {
     const where = { OR: expect.arrayContaining([{ photoId: { in: ['photo001'] } }]) };
     expect(database.daos.photo.list).toHaveBeenCalledWith(expect.objectContaining({ where }));
     expect(database.daos.photo.count).toHaveBeenCalledWith(where);
-    expect(database.daos.photo.listDates).toHaveBeenCalledWith('timelineAt', where);
+    expect(vi.mocked(database.daos.photo.listMonths).mock.lastCall?.[1]?.values).toContainEqual([
+      'photo001',
+    ]);
     const region = `region=${encodeURIComponent('西湖区')}&timelineFrom=2025-01-01`;
     expect((await server.inject(`/api/v1/photos?${region}`)).statusCode).toBe(200);
     expect((await server.inject(`/api/v1/photos/timeline?${region}`)).statusCode).toBe(200);
@@ -584,7 +586,10 @@ describe('API', () => {
       AND: { timelineLocal: { gte: new Date('2025-01-01') } },
     };
     expect(database.daos.photo.count).toHaveBeenLastCalledWith(byRegion);
-    expect(database.daos.photo.listDates).toHaveBeenLastCalledWith('timelineAt', byRegion);
+    expect(vi.mocked(database.daos.photo.listMonths).mock.lastCall?.[1]?.values).toEqual([
+      ['photo001'],
+      new Date('2025-01-01'),
+    ]);
     expect((await server.inject(`/api/v1/map/points?${region}`)).json()).toMatchObject({
       total: 1,
       points: [{ photoId: 'photo001' }],
@@ -606,7 +611,12 @@ describe('API', () => {
     expect(database.semantic.rank).not.toHaveBeenCalled();
     vi.mocked(database.semantic.rank).mockResolvedValue({ matches: [], broader: [] });
     expect((await server.inject(`/api/v1/photos?${city}&q=dog`)).statusCode).toBe(200);
-    expect(database.semantic.rank).toHaveBeenCalledWith('dog', byCity.AND, ['photo001']);
+    expect(database.semantic.rank).toHaveBeenCalledWith(
+      'dog',
+      expect.objectContaining({ values: [new Date('2025-01-01')] }),
+      ['photo001'],
+      undefined,
+    );
   });
 
   it('returns ordered map points with personal ratings and counts all visible photos', async () => {
@@ -946,7 +956,9 @@ describe('API', () => {
     );
     const scoped = { AND: [...filters, { AlbumPhoto: { some: { albumId: 'album001' } } }] };
     expect(database.daos.photo.count).toHaveBeenCalledWith(scoped);
-    expect(database.daos.photo.listDates).toHaveBeenCalledWith('timelineAt', scoped);
+    expect(vi.mocked(database.daos.photo.listMonths).mock.lastCall?.[1]?.values).toEqual(
+      expect.arrayContaining([5, 'tag00001', 'tag00002', 'album001']),
+    );
   });
 
   it('supports any-tag matching and genuinely untagged photos', async () => {
@@ -2003,11 +2015,16 @@ describe('API', () => {
 
   it('groups imports in the requested zone for both the list and month rail', async () => {
     vi.mocked(database.daos.photo.list).mockResolvedValue([photo]);
-    vi.mocked(database.daos.photo.listDates).mockResolvedValue([photo.createdAt]);
+    vi.mocked(database.daos.photo.listMonths).mockResolvedValue([{ month: '2026-01', count: 1 }]);
     const query = 'orderBy=createdAt&timeZone=America%2FLos_Angeles';
     const list = await server.inject(`/api/v1/photos?timeline=day&${query}`);
     expect(list.json().groups[0].title).toBe('2026-01-31');
     const rail = await server.inject(`/api/v1/photos/timeline?${query}`);
+    expect(database.daos.photo.listMonths).toHaveBeenCalledWith(
+      'createdAt',
+      undefined,
+      'America/Los_Angeles',
+    );
     expect(rail.json()).toEqual([{ month: '2026-01', offset: 0 }]);
     expect((await server.inject('/api/v1/photos?timeZone=not-a-zone')).statusCode).toBe(400);
   });
@@ -2033,11 +2050,12 @@ describe('API', () => {
     ]);
     expect(database.semantic.rank).toHaveBeenCalledWith(
       'dog',
-      { timelineLocal: { gte: new Date('2025-01-01') } },
+      expect.objectContaining({ values: [new Date('2025-01-01')] }),
+      undefined,
       undefined,
     );
     await server.inject('/api/v1/photos?mode=semantic&q=dog&place=unknown');
-    expect(database.semantic.rank).toHaveBeenLastCalledWith('dog', undefined, []);
+    expect(database.semantic.rank).toHaveBeenLastCalledWith('dog', undefined, [], undefined);
     const expanded = await server.inject('/api/v1/photos?mode=semantic&q=dog&broader=true');
     expect(expanded.json().total).toBe(4);
     expect((await server.inject('/api/v1/photos?q=dog&broader=true')).statusCode).toBe(400);
@@ -2116,11 +2134,22 @@ describe('API', () => {
     });
   });
 
+  it('does not recount on cursor pages or accept invalid and ranked boundaries', async () => {
+    const url = '/api/v1/photos?take=1&cursor=';
+    const start = await server.inject(`${url}start`);
+    const cursor = encodeURIComponent(start.json().nextCursor);
+    const next = await server.inject(`${url}${cursor}&skip=1`);
+    expect(next.statusCode).toBe(200);
+    expect(next.json()).not.toHaveProperty('total');
+    expect(database.daos.photo.count).toHaveBeenCalledTimes(1);
+    expect((await server.inject(`${url}after%7Cbad%7Cphoto001`)).statusCode).toBe(400);
+    expect((await server.inject(`${url}${cursor}&mode=hybrid&q=dog`)).statusCode).toBe(400);
+  });
+
   it('indexes nonempty months in gallery order and returns offsets usable by the photo list', async () => {
-    vi.mocked(database.daos.photo.listDates).mockResolvedValue([
-      photo.timelineLocal,
-      new Date('2023-02-01T12:00:00Z'),
-      new Date('2026-01-03T00:00:00Z'),
+    vi.mocked(database.daos.photo.listMonths).mockResolvedValue([
+      { month: '2023-02', count: 1 },
+      { month: '2026-01', count: 2 },
     ]);
 
     const response = await server.inject('/api/v1/photos/timeline');
@@ -2129,7 +2158,11 @@ describe('API', () => {
       { month: '2026-01', offset: 0 },
       { month: '2023-02', offset: 2 },
     ]);
-    expect(database.daos.photo.listDates).toHaveBeenCalledExactlyOnceWith('timelineAt', undefined);
+    expect(database.daos.photo.listMonths).toHaveBeenCalledExactlyOnceWith(
+      'timelineAt',
+      undefined,
+      undefined,
+    );
   });
 
   it('combines literal photo search with filters for page, count, and timeline', async () => {
@@ -2165,7 +2198,9 @@ describe('API', () => {
     expect((await server.inject(`/api/v1/photos/timeline?${query}`)).statusCode).toBe(200);
     expect(database.daos.photo.list).toHaveBeenCalledWith(expect.objectContaining({ where }));
     expect(database.daos.photo.count).toHaveBeenCalledWith(where);
-    expect(database.daos.photo.listDates).toHaveBeenCalledWith('timelineAt', where);
+    expect(vi.mocked(database.daos.photo.listMonths).mock.lastCall?.[1]?.values).toEqual(
+      expect.arrayContaining(['%IMG\\_100\\%%', 5, 'tag00001']),
+    );
   });
 
   it('keeps tag details scoped when adding an independent tag filter', async () => {
@@ -2179,7 +2214,10 @@ describe('API', () => {
     expect((await server.inject(`/api/v1/photos${query}`)).statusCode).toBe(200);
     expect((await server.inject(`/api/v1/photos/timeline${query}`)).statusCode).toBe(200);
     expect(database.daos.photo.count).toHaveBeenCalledWith(where);
-    expect(database.daos.photo.listDates).toHaveBeenCalledWith('timelineAt', where);
+    expect(vi.mocked(database.daos.photo.listMonths).mock.lastCall?.[1]?.values).toEqual([
+      'tag00001',
+      'tag00002',
+    ]);
   });
 
   it('matches any selected person or merged alias in both results and timeline', async () => {
@@ -2199,7 +2237,9 @@ describe('API', () => {
     expect((await server.inject(`/api/v1/photos${query}`)).statusCode).toBe(200);
     expect((await server.inject(`/api/v1/photos/timeline${query}`)).statusCode).toBe(200);
     expect(database.daos.photo.count).toHaveBeenCalledWith(where);
-    expect(database.daos.photo.listDates).toHaveBeenCalledWith('timelineAt', where);
+    expect(vi.mocked(database.daos.photo.listMonths).mock.lastCall?.[1]?.values).toEqual(
+      expect.arrayContaining(['person01', 'person02']),
+    );
   });
 
   it('returns tag and album shortcuts when no people match and rejects empty searches', async () => {
@@ -2280,7 +2320,9 @@ describe('API', () => {
       expect((await server.inject(`/api/v1${scope}/photos/timeline?${filters}`)).statusCode).toBe(
         200,
       );
-      expect(database.daos.photo.listDates).toHaveBeenCalledWith('timelineAt', where);
+      expect(vi.mocked(database.daos.photo.listMonths).mock.lastCall?.[1]?.values).toContainEqual(
+        new Date('2026-01-01'),
+      );
     },
   );
 
@@ -2338,9 +2380,9 @@ describe('API', () => {
   );
 
   it('uses the requested album and date-added sort for the timeline', async () => {
-    vi.mocked(database.daos.photo.listDates).mockResolvedValue([
-      photo.createdAt,
-      new Date('2025-05-01T00:00:00Z'),
+    vi.mocked(database.daos.photo.listMonths).mockResolvedValue([
+      { month: '2025-05', count: 1 },
+      { month: '2026-02', count: 1 },
     ]);
     const url = '/api/v1/albums/album001/photos/timeline?orderBy=createdAt&order=asc';
     const response = await server.inject(url);
@@ -2349,9 +2391,11 @@ describe('API', () => {
       { month: '2025-05', offset: 0 },
       { month: '2026-02', offset: 1 },
     ]);
-    expect(database.daos.photo.listDates).toHaveBeenCalledExactlyOnceWith('createdAt', {
-      AlbumPhoto: { some: { albumId: 'album001' } },
-    });
+    expect(database.daos.photo.listMonths).toHaveBeenCalledExactlyOnceWith(
+      'createdAt',
+      expect.objectContaining({ values: ['album001'] }),
+      undefined,
+    );
     const page = await server.inject(
       '/api/v1/albums/album001/photos?orderBy=createdAt&timeline=month&skip=1',
     );

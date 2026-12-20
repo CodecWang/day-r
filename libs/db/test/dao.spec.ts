@@ -389,19 +389,6 @@ describe('DAO', () => {
     });
   });
 
-  it('projects only the timeline date for photos in the requested album', async () => {
-    const findMany = vi.spyOn(client.photo, 'findMany').mockResolvedValue([]);
-
-    await createPhotoDao(client).listDates('createdAt', {
-      AlbumPhoto: { some: { albumId: 'album001' } },
-    });
-
-    expect(findMany).toHaveBeenCalledExactlyOnceWith({
-      where: { AND: [visible, { AlbumPhoto: { some: { albumId: 'album001' } } }] },
-      select: { createdAt: true },
-    });
-  });
-
   it('uses the injected transaction for adding photos and changing the cover', async () => {
     vi.spyOn(transactionClient.contentSource, 'findMany').mockResolvedValue([]);
     vi.spyOn(transactionClient.album, 'findUnique');

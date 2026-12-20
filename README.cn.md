@@ -31,9 +31,9 @@ script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools
 2. 选择 Web 端口（默认 `1224`）。核对目录、权限和版本，输入 `y` 确认安装。脚本下载并校验 Compose 配置，生成独立随机密码，保存 `.env` 和 `compose.yaml`，拉取镜像并等待服务启动。
 3. 使用终端显示的设置码，在 15 分钟内打开 [http://localhost:1224](http://localhost:1224) 完成[首次登录](#first-sign-in)，再将照片目录添加为内容源。改过端口时请替换地址中的端口。**NAS 上的 localhost 指 NAS 自己**，远程访问请配置 [HTTPS 反向代理](#https)。
 
-支持 Linux amd64 和 arm64。默认使用[最新稳定版](https://github.com/CodecWang/day-r/releases/latest)；附件返回 404 时会提示并改用 `v0.1.3`。该旧版使用 MySQL，不是 PostgreSQL，请参阅对应版本的文档。也可[指定版本](docs/docker-version.cn.md)。
+支持 Linux amd64 和 arm64。默认使用[最新稳定版](https://github.com/CodecWang/day-r/releases/latest)，也可[指定版本](docs/docker-version.cn.md)。未找到对应的部署文件时安装会停止。
 
-**PostgreSQL 版本需要全新部署。** 已有 MySQL 用户请固定原版本，不要复用旧数据目录或 Redis。详见[架构决策](docs/architecture/decisions/0007-postgresql.md)。
+**需要 PostgreSQL 17 和 pgvector。** 已使用阶段一 PostgreSQL 的用户，请在启动新服务前[升级数据库](libs/db/README.md#postgresql-upgrade)。
 
 **需要挂载多个照片目录、自定义权限或更改数据位置？** 参阅 [Docker Compose 手动部署与配置指南](docs/docker-config.cn.md)。已有配置请勿重跑安装脚本，启动中断可[从启动步骤继续](docs/docker-config.cn.md#start)。
 
@@ -64,7 +64,7 @@ pnpm install --frozen-lockfile
 test -e .env || cp .env.example .env
 ```
 
-1. 创建空数据库 `dayr` 和对该库有权限的用户 `dayr`，启动 Redis。不要与生产共用数据库或队列（队列前缀固定为 `day-r`）。
+1. 创建空数据库 `dayr`，由管理员在该库中执行 `CREATE EXTENSION vector`，授予用户 `dayr` 对 public schema 的 USAGE 和 CREATE 权限，启动 Redis。不要与生产共用数据库或队列（队列前缀固定为 `day-r`）。
 2. 编辑 `.env`：填写 `DATABASE_URL`、`REDIS_URL`、`LIBRARY_TIME_ZONE`。创建可写的 `APP_DATA_ROOT`，在 `STORAGE_DIRS` 填写已有照片目录，例如 `'[{"path":"/srv/photos"}]'`。两类目录应分开，API 和 Worker 必须看到相同的绝对路径。
 3. 仅对**新建空库**执行第一条命令。PostgreSQL 客户端不读取 `DATABASE_URL`，请使用户名、主机、端口和库名与配置一致。生成 Prisma Client 本身不会创建表。
 
@@ -154,7 +154,7 @@ API 默认监听 `127.0.0.1:1225`。Web 默认端口为 `1224`，运行时读取
    ```
 
 2. `docker compose stop` 后备份原片、`.env`、`compose.yaml` 和整个 `DATA_DIR`。未完成上传的暂存文件可能是唯一副本。非 Docker 同样备份对应目录和数据库。删除容器不会删除宿主机上的挂载数据。移动 Compose 文件后，重启前务必确认实际路径。
-3. 记录当前版本，检查[数据库说明](libs/db/README.md)。不要向旧库重放快照或运行 `prisma db push`。不支持从 MySQL 原地升级；重新扫描原片不能恢复旧元数据。
+3. 记录当前版本，检查[数据库说明](libs/db/README.md)。不要向旧库重放快照或运行 `prisma db push`。重新扫描原片不能恢复旧元数据。
 4. Docker：`latest` 不会自动升级运行中的容器。先查看[发布说明](https://github.com/CodecWang/day-r/releases/latest)，合并 Compose 配置变更，保留自定义挂载和密码。从固定版本切换到最新版时，先更新为最新的 Compose 文件，再移除 `.env` 中的 `DAYR_IMAGE`。如需继续固定版本，请同步更新配置文件和镜像标签。执行 `docker compose pull && docker compose up -d --wait`。非 Docker：更新源码、重新安装锁定依赖、生成 Prisma Client、构建并重启三个进程。验证登录、扫描和预览。若需回滚，在隔离环境恢复匹配版本的数据库、队列、目录和密钥，验证后再切换；不要只回退应用代码。
 
 ### 常见问题

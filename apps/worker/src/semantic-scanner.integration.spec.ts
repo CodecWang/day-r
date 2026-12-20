@@ -3,12 +3,12 @@ import { join } from 'node:path';
 
 import { expect, it, vi } from 'vitest';
 
-import { createPrismaClient, SEMANTIC_MODEL } from '@day-r/db';
+import { createPrismaClient, deleteFailedEmbeddings, SEMANTIC_MODEL, withLibrary } from '@day-r/db';
 
 import type { WorkerLogger } from './image.ts';
 import { createSemanticScanner } from './semantic-scanner.ts';
 
-const image = vi.hoisted(() => vi.fn<(path: string) => Promise<Uint8Array>>());
+const image = vi.hoisted(() => vi.fn<(path: string) => Promise<Float32Array>>());
 const install = vi.hoisted(() =>
   vi.fn<(root: string, progress: (bytes: number) => Promise<void>) => Promise<void>>(),
 );
@@ -132,12 +132,13 @@ it.skipIf(!url)(
       await scan(id);
       expect(await history()).toHaveLength(3);
       await db.queueTask.delete({ where: { taskId: 'busy0001', libraryId: id } });
-      image.mockResolvedValue(new Uint8Array(1028)).mockImplementationOnce(async () => {
+      const vector = new Float32Array(1024).fill(1 / 32);
+      image.mockResolvedValue(vector).mockImplementationOnce(async () => {
         await db.semanticIndex.update({
           where: { id },
           data: { enabled: false, revision: { increment: 1 } },
         });
-        return new Uint8Array(1028);
+        return vector;
       });
       await scan(id);
       expect(await db.photoEmbedding.count({ where })).toBe(0);
@@ -165,8 +166,9 @@ it.skipIf(!url)(
       expect(image).toHaveBeenCalledTimes(2);
       expect(await db.photoEmbedding.count({ where: { ...where, model: SEMANTIC_MODEL } })).toBe(2);
       expect(
-        await db.photoEmbedding.findFirst({ where: { ...where, vector: null } }),
-      ).toMatchObject({ photoId: 'scan0002' });
+        await db.$queryRaw`SELECT "photoId" FROM "PhotoEmbedding"
+        WHERE "photoId" IN ('scan0001','scan0002') AND vector IS NULL`,
+      ).toEqual([{ photoId: 'scan0002' }]);
       await db.photo.update({
         where: { photoId: 'scan0003', libraryId: id },
         data: { trashedAt: null },
@@ -179,7 +181,7 @@ it.skipIf(!url)(
         success: 1,
       });
       expect(image).toHaveBeenCalledTimes(3);
-      await db.photoEmbedding.deleteMany({ where: { ...where, vector: null } });
+      await withLibrary(id, () => deleteFailedEmbeddings(db));
       await scan(id);
       expect((await history()).at(-1)).toMatchObject({
         status: 'failed',

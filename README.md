@@ -28,9 +28,9 @@ script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools
 
 Enter the absolute path to your existing photo directory. The installer defaults to **read/write** for uploads; choose `y` for read-only archives. It does not change photo permissions. Choose a local port (default `1224`) and confirm the settings. The installer validates Compose, saves `.env` and `compose.yaml`, pulls images, starts services and prints a 15-minute setup code. Open [http://localhost:1224](http://localhost:1224) for [first sign-in](#first-sign-in) and add your photo folder as a content source. On a NAS, use [HTTPS](#remote-access) for remote access.
 
-Linux amd64 and arm64 are supported. Append a release tag after `dayr` to pin both Compose and the image. The `v0.1.3` fallback on a missing release asset uses the old MySQL stack, **not PostgreSQL**. Use the documentation from that tag for older releases.
+Linux amd64 and arm64 are supported. Append a PostgreSQL release tag after `dayr` to pin Compose and the image. The installer stops if the requested release is unavailable.
 
-**PostgreSQL requires a fresh deployment.** Keep MySQL installations pinned. Do not point a new stack at old data or Redis. See [ADR 0007](docs/architecture/decisions/0007-postgresql.md).
+**PostgreSQL 17 with pgvector is required.** For an existing phase-one PostgreSQL installation, [upgrade the database](libs/db/README.md#postgresql-upgrade) before starting the new services.
 
 **Need multiple photo directories, custom permissions or a different data location?** See [Manual Docker Compose installation and configuration](docs/docker-config.md). Never rerun the installer on an existing installation. If startup failed after configuration, [resume at startup](docs/docker-config.md#start).
 
@@ -68,7 +68,7 @@ pnpm install --frozen-lockfile
 test -e .env || cp .env.example .env
 ```
 
-1. Create an empty `dayr` database, grant the `dayr` user access and start Redis. Never share production data or queues with development. The queue prefix is fixed to `day-r`.
+1. Create an empty `dayr` database, enable pgvector with `CREATE EXTENSION vector` as an administrator in that database, grant `dayr` usage and create privileges on the public schema, and start Redis. Never share production data or queues with development. The queue prefix is fixed to `day-r`.
 2. Edit `.env`: set `DATABASE_URL`, `REDIS_URL` and `LIBRARY_TIME_ZONE`. Create a writable `APP_DATA_ROOT` separate from the photo directories. Set `STORAGE_DIRS` to e.g. `'[{"path":"/srv/photos"}]'`. API and worker must see identical absolute paths.
 3. Run the first command below **only for a new, empty database**. The PostgreSQL client doesn't read `DATABASE_URL`; match its host, port, user and database. Generating Prisma Client does not create tables.
 
@@ -129,7 +129,7 @@ Proxy HTTPS to `127.0.0.1:1224` on the same host. Set `BETTER_AUTH_URL` to the e
    ```
 
 2. Run `docker compose stop`. Back up originals, `.env`, `compose.yaml` and the entire `DATA_DIR`. Staged uploads may be the only copies. Back up equivalent paths on native installations. Removing containers does not delete bind-mounted data. Verify the host paths before restarting, especially after moving the Compose file.
-3. Record the current version. Check the [database instructions](libs/db/README.md) before changing versions. Never replay the snapshot or run `prisma db push` on an existing database. There is no in-place switch from MySQL. Rescanning cannot restore metadata.
+3. Record the current version. Check the [database instructions](libs/db/README.md) before changing versions. Never replay the snapshot or run `prisma db push` on an existing database. Rescanning cannot restore metadata.
 4. Docker: `latest` does not update running containers automatically. Check the [release notes](https://github.com/CodecWang/day-r/releases/latest) and merge any Compose changes without overwriting custom mounts or passwords. To switch from a pinned version, use the latest Compose file and remove `DAYR_IMAGE` from `.env`. To stay pinned, update the file and image tag together. Run `docker compose pull && docker compose up -d --wait`. Native: update source, reinstall locked dependencies, regenerate Prisma Client, rebuild and restart all three processes.
 5. Verify sign-in, scans and previews. To roll back, restore matching application, database, queue, storage and keys in isolation and verify before switching back.
 

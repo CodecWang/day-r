@@ -72,7 +72,7 @@ async function checkDatabase(env) {
   const { Client } = createRequire(resolve('libs/db/package.json'))('pg');
   const url = URL.parse(env.DATABASE_URL);
   if (!url || !['postgresql:', 'postgres:'].includes(url.protocol) || url.pathname.length < 2)
-    throw new Error('Use a PostgreSQL DATABASE_URL. Keep old MySQL data separate.');
+    throw new Error('Use a PostgreSQL DATABASE_URL.');
   const db = new Client({ connectionString: url.href, connectionTimeoutMillis: 5000 });
   await db.connect();
   try {
@@ -96,11 +96,15 @@ async function checkDatabase(env) {
           `Non-empty database missing ${missing.join(', ')}. No schema changes made.`,
         );
     }
+    const vector = await db.query(`SELECT format_type(atttypid, atttypmod) AS type
+      FROM pg_attribute WHERE attrelid = '"PhotoEmbedding"'::regclass AND attname = 'vector'`);
+    if (vector.rows[0]?.type !== 'halfvec(1024)')
+      throw new Error('Upgrade the PostgreSQL schema first. See libs/db/README.md.');
     const {
       rows: [admin],
     } = await db.query(
       `SELECT EXISTS(SELECT 1 FROM "AuthUser" WHERE "appUserId" = 1) AS claimed,
-              EXISTS(SELECT 1 FROM "AdminSetup" WHERE "userId" = 1 AND "expiresAt" > CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AS pending
+              EXISTS(SELECT 1 FROM "AdminSetup" WHERE "userId" = 1 AND "expiresAt" > CURRENT_TIMESTAMP) AS pending
        FROM "User" WHERE id = 1 AND "systemAdmin"`,
     );
     if (!admin) throw new Error('Missing default administrator. Check the development schema.');
@@ -218,10 +222,6 @@ async function main() {
   const settings = parseEnv(readFileSync(file, 'utf8'));
   const env = { ...settings, ...process.env };
   if (settings.DAYR_DEV_ID) {
-    if (!settings.DAYR_DEV_ADMIN_PASSWORD || !settings.DATABASE_URL?.startsWith('postgresql:'))
-      throw new Error(
-        'Legacy managed environment. Back up .env and data/dev, then use a fresh checkout for PostgreSQL.',
-      );
     for (const key of [
       'DAYR_DEV_ID',
       'DAYR_DEV_PASSWORD',

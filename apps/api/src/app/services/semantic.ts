@@ -1,13 +1,13 @@
-import { setImmediate } from 'node:timers/promises';
-
 import {
   activeSemanticTasks,
+  clipVector,
+  deleteFailedEmbeddings,
   libraryId,
   newSemanticTask,
   pendingSemanticPhotos,
   SEMANTIC_MODEL,
-  visiblePhotos,
-  type Prisma,
+  visiblePhotoSql,
+  Prisma,
   type PrismaClient,
 } from '@day-r/db';
 import { semanticStatusSchema, type SemanticAction } from '@day-r/dto';
@@ -15,41 +15,24 @@ import { semanticStatusSchema, type SemanticAction } from '@day-r/dto';
 import { BadRequestError, ServiceUnavailableError } from '../http-errors.ts';
 import { semanticMatches } from './semantic-relevance.ts';
 
-export function similarity(query: Float32Array, packed: Uint8Array) {
-  if (packed.byteLength !== 1028 || query.length !== 1024)
-    throw new Error('Invalid CLIP dimensions');
-  const scale = new DataView(packed.buffer, packed.byteOffset, 4).getFloat32(0, true);
-  if (!Number.isFinite(scale) || scale <= 0) throw new Error('Invalid CLIP scale');
-  const values = new Int8Array(packed.buffer, packed.byteOffset + 4, 1024);
-  let sum = 0;
-  for (let i = 0; i < 1024; i++) sum += values[i] * query[i];
-  return sum * scale;
-}
-
 export function createSemanticService(
   db: PrismaClient,
   encode: (q: string) => Promise<Float32Array>,
 ) {
-  // One bounded cache, never an authority for membership, filtering or visibility.
-  let cache = { id: 0, revision: -1, rows: new Map<number, Uint8Array>() };
-  let idle: NodeJS.Timeout | undefined;
   async function status() {
     const state = await db.semanticIndex.findUnique({ where: { id: libraryId() } });
-    const visible = await visiblePhotos(db);
-    const where = { model: SEMANTIC_MODEL, Photo: visible };
-    const [total, indexed, failed] = await Promise.all([
-      db.photo.count({ where: visible }),
-      db.photoEmbedding.count({ where: { ...where, vector: { not: null } } }),
-      db.photoEmbedding.count({ where: { ...where, vector: null } }),
-    ]);
+    const [counts] = await db.$queryRaw<{ total: number; indexed: number; failed: number }[]>`
+      SELECT count(*)::int AS total, count(e.vector)::int AS indexed,
+             count(*) FILTER (WHERE e."photoId" IS NOT NULL AND e.vector IS NULL)::int AS failed
+      FROM "Photo" p LEFT JOIN "PhotoEmbedding" e
+        ON e."photoId"=p."photoId" AND e.model=${SEMANTIC_MODEL}
+      WHERE ${visiblePhotoSql()}`;
     return semanticStatusSchema.parse({
       downloadBytes: state?.downloadBytes ?? undefined,
       enabled: state?.enabled ?? false,
       paused: state?.paused ?? false,
       error: state?.error ?? null,
-      total,
-      indexed,
-      failed,
+      ...counts,
     });
   }
 
@@ -81,10 +64,9 @@ export function createSemanticService(
           },
         });
       }
-      if (action === 'retry' || action === 'reset') {
-        await tx.photoEmbedding.deleteMany({
-          where: { Photo: { libraryId: id }, ...(action === 'retry' && { vector: null }) },
-        });
+      if (action === 'retry') await deleteFailedEmbeddings(tx);
+      if (action === 'reset') {
+        await tx.photoEmbedding.deleteMany({ where: { Photo: { libraryId: id } } });
       }
       await tx.queueTask.updateMany({
         where: activeSemanticTasks(),
@@ -101,65 +83,44 @@ export function createSemanticService(
         await tx.queueTask.create({ data: newSemanticTask(action === 'download') });
       }
     });
-    if (cache.id === id) cache.rows.clear();
     return status();
   }
 
-  async function rank(q: string, filter: Prisma.PhotoWhereInput | undefined, locations?: string[]) {
+  async function rank(q: string, filter?: Prisma.Sql, locations?: string[], exclude?: Prisma.Sql) {
     const id = libraryId();
     const state = await db.semanticIndex.findUnique({ where: { id } });
     if (!state?.enabled || state.error)
       throw new ServiceUnavailableError('Semantic search unavailable');
-    if (cache.id !== id || cache.revision !== state.revision) {
-      cache = { id, revision: state.revision, rows: new Map() };
-    }
-    const { rows } = cache;
-    clearTimeout(idle);
-    idle = setTimeout(() => rows.clear(), 5 * 60_000).unref();
-    const places = locations && new Set(locations);
-    if (places?.size === 0) return semanticMatches([]);
+    if (locations?.length === 0) return semanticMatches([]);
     const query = await encode(q).catch((cause: unknown) => {
       throw new ServiceUnavailableError('Semantic encoder unavailable', { cause });
     });
-    const visible = await visiblePhotos(db);
-    const candidates = await db.photo.findMany({
-      where: {
-        ...visible,
-        AND: filter,
-        Embedding: { is: { model: SEMANTIC_MODEL, vector: { not: null } } },
-      },
-      select: { id: true, photoId: true },
-    });
-    const best: { photoId: string; score: number }[] = [];
-    for (let offset = 0; offset < candidates.length; offset += 1000) {
-      const batch = candidates
-        .slice(offset, offset + 1000)
-        .filter((p) => !places || places.has(p.photoId));
-      const missing = batch.filter((p) => !rows.has(p.id));
-      const loaded = new Map<string, Uint8Array>();
-      if (missing.length) {
-        const vectors = await db.photoEmbedding.findMany({
-          where: {
-            model: SEMANTIC_MODEL,
-            Photo: { libraryId: id },
-            photoId: { in: missing.map((p) => p.photoId) },
-          },
-          select: { photoId: true, vector: true },
-        });
-        for (const { photoId, vector } of vectors) if (vector) loaded.set(photoId, vector);
-      }
-      for (const photo of batch) {
-        const vector = rows.get(photo.id) ?? loaded.get(photo.photoId);
-        if (!vector) continue;
-        best.push({ photoId: photo.photoId, score: similarity(query, vector) });
-        if (rows.size < 100000) rows.set(photo.id, vector);
-      }
-      best.sort(
-        (a, b) => b.score - a.score || (a.photoId < b.photoId ? -1 : a.photoId > b.photoId ? 1 : 0),
-      );
-      if (best.length > 200) best.length = 200;
-      await setImmediate();
-    }
+    const candidates = Prisma.sql`
+      SELECT e."photoId", e.vector <=> ${clipVector(query)} AS distance
+      FROM "PhotoEmbedding" e JOIN "Photo" p ON p."photoId"=e."photoId"
+      WHERE e.model=${SEMANTIC_MODEL} AND e.vector IS NOT NULL AND ${visiblePhotoSql()}
+        ${filter ? Prisma.sql`AND (${filter})` : Prisma.empty}
+        ${locations ? Prisma.sql`AND p."photoId" = ANY(${locations}::text[])` : Prisma.empty}
+        ${exclude ? Prisma.sql`AND NOT (${exclude})` : Prisma.empty}`;
+    type Match = { photoId: string; score: number };
+    // Materialize filtered distances before sorting to force exact search. Only
+    // an unmodified distance ORDER BY can use the approximate HNSW index.
+    const exact = (client: Prisma.TransactionClient) => client.$queryRaw<Match[]>`
+      WITH eligible AS MATERIALIZED (${candidates})
+      SELECT "photoId", 1 - distance AS score FROM eligible
+      ORDER BY distance, "photoId" LIMIT 200`;
+    const best =
+      filter || locations
+        ? await exact(db)
+        : await db.$transaction(async (tx) => {
+            await tx.$executeRaw`SET LOCAL hnsw.ef_search = 400`;
+            await tx.$executeRaw`SET LOCAL hnsw.iterative_scan = strict_order`;
+            const rows = await tx.$queryRaw<Match[]>`
+        WITH nearest AS MATERIALIZED (${candidates} ORDER BY distance LIMIT 400)
+        SELECT "photoId", 1 - distance AS score FROM nearest
+        ORDER BY distance, "photoId" LIMIT 200`;
+            return rows.length < 200 ? exact(tx) : rows;
+          });
     const valid = await db.semanticIndex.findFirst({
       where: { id, revision: state.revision, enabled: true, error: null },
     });

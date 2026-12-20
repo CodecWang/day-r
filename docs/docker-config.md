@@ -8,7 +8,7 @@ For one photo directory, try the [one-command installer](../README.md#docker-com
 
 ## 1. Download Compose
 
-Use Docker Compose v2.20 or later, Bash, curl and OpenSSL. Choose a persistent location outside your photo directories. Select a [published PostgreSQL release](https://github.com/CodecWang/day-r/releases) and use the same tag for the file and image. **Do not use MySQL releases such as `v0.1.3` with these instructions.** Before the first PostgreSQL release, use the [local image build](development.md#build-a-local-image) instead.
+Use Docker Compose v2.20 or later, Bash, curl and OpenSSL. Choose a persistent location outside your photo directories. Select a [published PostgreSQL release](https://github.com/CodecWang/day-r/releases) and use the same tag for the file and image. If no compatible release is available, use the [local image build](development.md#build-a-local-image).
 
 ```bash
 read -r -p 'PostgreSQL release tag: ' version
@@ -148,4 +148,4 @@ Docker creates the data subdirectories on first start. Use a local filesystem su
 | Accounts, libraries, albums and ratings | `/var/lib/postgresql/data` | `DATA_DIR/postgres` |
 | Queued jobs | Redis `/data` | `DATA_DIR/redis` with AOF |
 
-The `schema` service stages the [database snapshot](../libs/db/prisma/schema.sql) and role setup in `postgres-init`, a disposable named volume without user data. PostgreSQL imports it **only on an empty database directory**. Changing `.env` does not rotate existing passwords. Do not reuse MySQL data or its Redis queue.
+The `schema` service stages the [database snapshot](../libs/db/prisma/schema.sql) and role setup in `postgres-init`, a disposable named volume without user data. PostgreSQL enables pgvector and imports the snapshot **only on an empty database directory**. Changing `.env` does not rotate existing passwords. Existing phase-one PostgreSQL installations need the [one-time upgrade](../libs/db/README.md#postgresql-upgrade).

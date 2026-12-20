@@ -1,4 +1,4 @@
-import type { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { libraryId } from './scope.js';
 
 type SourceClient = Pick<Prisma.TransactionClient, 'contentSource'>;
@@ -73,4 +73,21 @@ export async function visiblePhotos(client: SourceClient): Promise<Prisma.PhotoW
     trashedAt: null,
     PhotoFile: { some: await visibleFiles(client) },
   };
+}
+
+// Raw gallery queries use "Photo" p. Read enabled sources and exclusions in
+// the same snapshot as the photos rather than transporting a list of IDs.
+export function visibleFileSql(condition = Prisma.sql`TRUE`) {
+  return Prisma.sql`EXISTS (
+    SELECT 1 FROM "PhotoFile" f JOIN "ContentSource" s ON s.id = f."sourceId"
+    WHERE f."photoId" = p."photoId" AND s."libraryId" = p."libraryId" AND s.enabled
+      AND NOT EXISTS (
+        SELECT 1 FROM "ContentSourceExclusion" x
+        WHERE x."sourceId" = s.id AND starts_with(f."relativePath", x."relativePath" || '/')
+      ) AND ${condition}
+  )`;
+}
+
+export function visiblePhotoSql() {
+  return Prisma.sql`p."libraryId" = ${libraryId()} AND p."trashedAt" IS NULL AND ${visibleFileSql()}`;
 }

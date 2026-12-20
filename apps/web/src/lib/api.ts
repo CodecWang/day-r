@@ -51,6 +51,7 @@ import {
   type AlbumListQuery,
   type AlbumUpdateBody,
   type PhotoListQuery,
+  type PhotoListDto,
   type PhotoTimelineQuery,
   type ContentSourcesUpdate,
   type PhotoGroupDto,
@@ -243,6 +244,22 @@ export const queryString = (query: object) =>
 
 export const PAGE_SIZE = 10;
 
+export type PhotoPage = { skip: number; cursor?: string; total?: number };
+
+function counted<T extends PhotoListDto>(page: T, previousTotal?: number) {
+  const total = page.total ?? previousTotal;
+  if (total === undefined) throw new Error('Missing initial photo count');
+  return { ...page, total };
+}
+
+export function nextPhotoPage(page: PhotoListDto & { total: number }): PhotoPage | undefined {
+  if (page.nextCursor === null) return;
+  if (page.nextCursor)
+    return { skip: page.skip + page.take, cursor: page.nextCursor, total: page.total };
+  const skip = nextPageOffset(page);
+  return skip === undefined ? undefined : { skip };
+}
+
 export const thumbnailUrl = (
   id: string,
   thumbnail: Pick<ThumbnailDto | AnimationDto, 'type' | 'version'>,
@@ -334,12 +351,13 @@ export const api = {
         }),
     albumId?: string,
     signal?: AbortSignal,
+    previousTotal?: number,
   ) =>
     request(
       `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos?${queryString(query)}`,
       photoListDtoSchema,
       { signal },
-    ),
+    ).then((page) => counted(page, previousTotal)),
   photoSuggestions: (q: string, signal?: AbortSignal) =>
     request(`/photos/search-suggestions?${queryString({ q })}`, photoSuggestionsDtoSchema, {
       signal,
@@ -415,18 +433,19 @@ export const api = {
     ),
   cover: (id: string, photoId: string | null) =>
     request(`/albums/${encodeURIComponent(id)}/cover`, albumDtoSchema, json('PUT', { photoId })),
-  albumPhotoPicker: (id: string, skip: number, signal?: AbortSignal) =>
+  albumPhotoPicker: (id: string, { skip, cursor, total }: PhotoPage, signal?: AbortSignal) =>
     request(
-      `/albums/${encodeURIComponent(id)}/photo-picker?${new URLSearchParams({
+      `/albums/${encodeURIComponent(id)}/photo-picker?${queryString({
         timeline: 'month',
         orderBy: 'timelineAt',
         order: 'desc',
         skip: String(skip),
+        cursor,
         take: String(PAGE_SIZE),
       })}`,
       albumPhotoPickerDtoSchema,
       { signal },
-    ),
+    ).then((page) => counted(page, total)),
   patchAlbumPhotos: (id: string, body: AlbumPhotosPatchBody) =>
     request(
       `/albums/${encodeURIComponent(id)}/photos`,

@@ -26,10 +26,7 @@ download() {
       https://github.com/CodecWang/day-r/releases/latest/download/compose.yaml)
     case $status in
       200) return ;;
-      404)
-        version=v0.1.3
-        text '  ! 暂无最新版附件，改用固定版本 v0.1.3。' '  ! Latest asset unavailable. Pinning v0.1.3.'
-        printf '\n' ;;
+      404) fail '未找到最新部署文件，请指定已发布的 PostgreSQL 版本。' 'No latest asset. Specify a published PostgreSQL release.' ;;
       *) fail "下载失败：HTTP $status" "Download failed: HTTP $status" ;;
     esac
   fi
@@ -45,7 +42,7 @@ cleanup() {
 main() {
   version=${1:-latest}
   [[ $version == latest || $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
-    fail '请使用 latest 或版本号，例如 v0.1.3。' 'Use latest or a tag such as v0.1.3.'
+    fail '请使用 latest 或 vX.Y.Z 版本号。' 'Use latest or a vX.Y.Z tag.'
   printf '\nDayR · %s\n\n' "$(text '首次安装' 'New installation')"
   local dir photos readonly_photos access port db root project compose_version
   dir=$(pwd -P)
@@ -63,7 +60,7 @@ main() {
   docker info >/dev/null || fail '请启动 Docker 并检查权限。' 'Start Docker and check access.'
   # Shell overrides must not change the settings shown for confirmation.
   unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE \
-    PHOTOS_DIR PHOTOS_READ_ONLY DAYR_DB_PASSWORD POSTGRES_PASSWORD MYSQL_PASSWORD MYSQL_ROOT_PASSWORD DAYR_IMAGE DATA_DIR \
+    PHOTOS_DIR PHOTOS_READ_ONLY DAYR_DB_PASSWORD POSTGRES_PASSWORD DAYR_IMAGE DATA_DIR \
     WEB_PORT LIBRARY_TIME_ZONE BETTER_AUTH_URL
   printf '  ✓ Docker Compose %s\n' "$compose_version"
   ask '照片目录（已存在的绝对路径）：' 'Existing photos directory (absolute path):'
@@ -88,6 +85,8 @@ main() {
   trap 'exit 1' INT TERM
   printf '\n› %s\n' "$(text '下载 Compose 配置' 'Downloading Compose configuration')"
   download
+  grep -q 'DAYR_DB_PASSWORD' "$tmp/compose.yaml" ||
+    fail '请使用 PostgreSQL 版部署文件。' 'A PostgreSQL release is required.'
   db=$(openssl rand -hex 32)
   root=$(openssl rand -hex 32)
   project=$(openssl rand -hex 6)
@@ -97,15 +96,9 @@ DAYR_IMAGE=ghcr.io/codecwang/day-r:$version
 PHOTOS_DIR='$photos'
 PHOTOS_READ_ONLY=$readonly_photos
 WEB_PORT=$port
+DAYR_DB_PASSWORD=$db
+POSTGRES_PASSWORD=$root
 EOF
-  if grep -q 'DAYR_DB_PASSWORD' "$tmp/compose.yaml"; then
-    printf 'DAYR_DB_PASSWORD=%s\nPOSTGRES_PASSWORD=%s\n' "$db" "$root" >> "$tmp/.env"
-  elif grep -q 'MYSQL_ROOT_PASSWORD' "$tmp/compose.yaml"; then
-    # Pinned releases such as v0.1.3 ship their own pre-PostgreSQL stack.
-    printf 'MYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\n' "$db" "$root" >> "$tmp/.env"
-  else
-    fail '不支持此版本的数据库配置。' 'Unsupported database configuration in this release.'
-  fi
   docker compose --project-directory "$dir" --env-file "$tmp/.env" -f "$tmp/compose.yaml" config --quiet
   printf '\n  DayR %s\n  %s: %s\n  %s: %s (%s)\n  Web: http://localhost:%s\n\n' \
     "$version" "$(text '部署目录' 'Install in')" "$dir" "$(text '照片目录' 'Photos')" "$photos" "$access" "$port"

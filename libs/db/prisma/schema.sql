@@ -1,6 +1,7 @@
 -- DayR: initialize an empty PostgreSQL 17 database, never upgrade an existing library.
 BEGIN;
 SET LOCAL TIME ZONE 'UTC';
+CREATE EXTENSION IF NOT EXISTS vector;
 
 -- CreateEnum
 CREATE TYPE "LibraryRole" AS ENUM ('OWNER', 'EDITOR', 'VIEWER');
@@ -18,7 +19,7 @@ CREATE TABLE "User" (
 CREATE TABLE "AdminSetup" (
     "userId" INTEGER NOT NULL,
     "digest" VARCHAR(64) NOT NULL,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "AdminSetup_pkey" PRIMARY KEY ("userId")
 );
@@ -33,8 +34,8 @@ CREATE TABLE "AuthUser" (
     "email" TEXT NOT NULL,
     "emailVerified" BOOLEAN NOT NULL DEFAULT false,
     "image" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "AuthUser_pkey" PRIMARY KEY ("id")
 );
@@ -43,9 +44,9 @@ CREATE TABLE "AuthUser" (
 CREATE TABLE "Session" (
     "id" TEXT NOT NULL,
     "token" TEXT NOT NULL,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
     "ipAddress" TEXT,
     "userAgent" TEXT,
     "userId" TEXT NOT NULL,
@@ -63,11 +64,11 @@ CREATE TABLE "Account" (
     "accessToken" TEXT,
     "refreshToken" TEXT,
     "idToken" TEXT,
-    "accessTokenExpiresAt" TIMESTAMP(3),
-    "refreshTokenExpiresAt" TIMESTAMP(3),
+    "accessTokenExpiresAt" TIMESTAMPTZ(3),
+    "refreshTokenExpiresAt" TIMESTAMPTZ(3),
     "scope" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "Account_pkey" PRIMARY KEY ("id")
 );
@@ -77,9 +78,9 @@ CREATE TABLE "Verification" (
     "id" TEXT NOT NULL,
     "identifier" TEXT NOT NULL,
     "value" TEXT NOT NULL,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "Verification_pkey" PRIMARY KEY ("id")
 );
@@ -114,7 +115,7 @@ CREATE TABLE "PhotoRating" (
 CREATE TABLE "AlbumPin" (
     "userId" INTEGER NOT NULL,
     "albumId" VARCHAR(8) NOT NULL,
-    "pinnedAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP,
+    "pinnedAt" TIMESTAMPTZ(3) DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "AlbumPin_pkey" PRIMARY KEY ("userId","albumId")
 );
@@ -130,8 +131,8 @@ CREATE TABLE "Album" (
     "startDate" DATE,
     "endDate" DATE,
     "createdDay" DATE NOT NULL,
-    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Album_pkey" PRIMARY KEY ("id")
 );
@@ -140,8 +141,8 @@ CREATE TABLE "Album" (
 CREATE TABLE "AlbumPhoto" (
     "albumId" VARCHAR(8) NOT NULL,
     "photoId" VARCHAR(8) NOT NULL,
-    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "AlbumPhoto_pkey" PRIMARY KEY ("albumId","photoId")
 );
@@ -150,7 +151,7 @@ CREATE TABLE "AlbumPhoto" (
 CREATE TABLE "Exif" (
     "id" SERIAL NOT NULL,
     "photoId" VARCHAR(8) NOT NULL,
-    "shotTime" TIMESTAMP(0),
+    "shotTime" TIMESTAMPTZ(0),
     "shotOffsetMinutes" SMALLINT,
     "cameraMake" VARCHAR(50),
     "cameraModel" VARCHAR(50),
@@ -160,19 +161,19 @@ CREATE TABLE "Exif" (
     "metadataVersion" INTEGER NOT NULL DEFAULT 0,
     "gpsLatitude" REAL,
     "gpsLongitude" REAL,
-    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Exif_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
 CREATE TABLE "Photo" (
-    "trashedAt" TIMESTAMP(3),
+    "trashedAt" TIMESTAMPTZ(3),
     "trashedById" INTEGER,
     "libraryId" INTEGER NOT NULL DEFAULT 1,
     "previewVersion" INTEGER NOT NULL DEFAULT 0,
-    "previewRequestedAt" TIMESTAMP(3),
+    "previewRequestedAt" TIMESTAMPTZ(3),
     "id" SERIAL NOT NULL,
     "photoId" VARCHAR(8) NOT NULL,
     "hash" VARCHAR(32) NOT NULL,
@@ -181,11 +182,11 @@ CREATE TABLE "Photo" (
     "width" INTEGER,
     "height" INTEGER,
     "blurHash" VARCHAR(32) NOT NULL,
-    "timelineAt" TIMESTAMP(0) NOT NULL,
+    "timelineAt" TIMESTAMPTZ(0) NOT NULL,
     "timelineLocal" TIMESTAMP(0) NOT NULL,
-    "modifiedTime" TIMESTAMP(0) NOT NULL,
-    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "modifiedTime" TIMESTAMPTZ(0) NOT NULL,
+    "createdAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Photo_pkey" PRIMARY KEY ("id")
 );
@@ -206,7 +207,7 @@ CREATE TABLE "SemanticIndex" (
 CREATE TABLE "PhotoEmbedding" (
     "photoId" VARCHAR(8) NOT NULL,
     "model" VARCHAR(32) NOT NULL,
-    "vector" BYTEA,
+    "vector" halfvec(1024),
 
     CONSTRAINT "PhotoEmbedding_pkey" PRIMARY KEY ("photoId")
 );
@@ -283,8 +284,8 @@ CREATE TABLE "Tag" (
     "tagId" VARCHAR(8) NOT NULL,
     "name" VARCHAR(64) NOT NULL,
     "normalizedName" VARCHAR(128) NOT NULL,
-    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Tag_pkey" PRIMARY KEY ("id")
 );
@@ -293,7 +294,7 @@ CREATE TABLE "Tag" (
 CREATE TABLE "PhotoTag" (
     "photoId" VARCHAR(8) NOT NULL,
     "tagId" VARCHAR(8) NOT NULL,
-    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "PhotoTag_pkey" PRIMARY KEY ("photoId","tagId")
 );
@@ -302,13 +303,13 @@ CREATE TABLE "PhotoTag" (
 CREATE TABLE "ContentSource" (
     "libraryId" INTEGER NOT NULL DEFAULT 1,
     "id" SERIAL NOT NULL,
-    "path" VARCHAR(255) NOT NULL,
+    "path" TEXT NOT NULL,
     "enabled" BOOLEAN NOT NULL DEFAULT true,
     "revision" INTEGER NOT NULL DEFAULT 1,
-    "lastScannedAt" TIMESTAMP(3),
+    "lastScannedAt" TIMESTAMPTZ(3),
     "lastScannedRevision" INTEGER,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "ContentSource_pkey" PRIMARY KEY ("id")
 );
@@ -317,8 +318,8 @@ CREATE TABLE "ContentSource" (
 CREATE TABLE "ContentSourceExclusion" (
     "id" SERIAL NOT NULL,
     "sourceId" INTEGER NOT NULL,
-    "relativePath" VARCHAR(255) NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "relativePath" TEXT NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ContentSourceExclusion_pkey" PRIMARY KEY ("id")
 );
@@ -327,15 +328,15 @@ CREATE TABLE "ContentSourceExclusion" (
 CREATE TABLE "PhotoFile" (
     "indexedSize" BIGINT,
     "indexedMtimeNs" BIGINT,
-    "missingSince" TIMESTAMP(3),
+    "missingSince" TIMESTAMPTZ(3),
     "sourceId" INTEGER NOT NULL,
-    "relativePath" VARCHAR(255) NOT NULL,
+    "relativePath" TEXT NOT NULL,
     "id" SERIAL NOT NULL,
     "photoId" VARCHAR(8) NOT NULL,
-    "filePath" VARCHAR(255) NOT NULL,
+    "filePath" TEXT NOT NULL,
     "fileName" VARCHAR(255) NOT NULL,
-    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "PhotoFile_pkey" PRIMARY KEY ("id")
 );
@@ -343,7 +344,7 @@ CREATE TABLE "PhotoFile" (
 -- CreateTable
 CREATE TABLE "FileDeletion" (
     "id" SERIAL NOT NULL,
-    "taskId" VARCHAR(36) NOT NULL,
+    "taskId" UUID NOT NULL,
     "libraryId" INTEGER NOT NULL,
     "userId" INTEGER NOT NULL,
     "photoId" VARCHAR(8) NOT NULL,
@@ -351,16 +352,16 @@ CREATE TABLE "FileDeletion" (
     "sourceId" INTEGER NOT NULL,
     "revision" INTEGER NOT NULL,
     "fileId" INTEGER NOT NULL,
-    "filePath" VARCHAR(255) NOT NULL,
+    "filePath" TEXT NOT NULL,
     "movedPath" TEXT,
-    "relativePath" VARCHAR(255) NOT NULL,
+    "relativePath" TEXT NOT NULL,
     "indexedSize" BIGINT NOT NULL,
     "indexedMtimeNs" BIGINT NOT NULL,
     "purge" BOOLEAN NOT NULL,
     "status" VARCHAR(12) NOT NULL DEFAULT 'pending',
     "error" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "FileDeletion_pkey" PRIMARY KEY ("id")
 );
@@ -386,8 +387,8 @@ CREATE TABLE "QueueTask" (
     "success" INTEGER NOT NULL DEFAULT 0,
     "failed" INTEGER NOT NULL DEFAULT 0,
     "skipped" INTEGER NOT NULL DEFAULT 0,
-    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "QueueTask_pkey" PRIMARY KEY ("id")
 );
@@ -396,14 +397,14 @@ CREATE TABLE "QueueTask" (
 CREATE TABLE "Thumbnail" (
     "id" SERIAL NOT NULL,
     "photoId" VARCHAR(8) NOT NULL,
-    "filePath" VARCHAR(255) NOT NULL,
+    "filePath" TEXT NOT NULL,
     "type" VARCHAR(2) NOT NULL,
     "size" INTEGER NOT NULL,
     "width" SMALLINT NOT NULL,
     "height" SMALLINT NOT NULL,
     "format" VARCHAR(50) NOT NULL,
-    "createdAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Thumbnail_pkey" PRIMARY KEY ("id")
 );
@@ -442,9 +443,6 @@ CREATE UNIQUE INDEX "Album_albumId_key" ON "Album"("albumId");
 CREATE INDEX "Album_coverId_idx" ON "Album"("coverId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Album_libraryId_title_key" ON "Album"("libraryId", "title");
-
--- CreateIndex
 CREATE INDEX "AlbumPhoto_photoId_idx" ON "AlbumPhoto"("photoId");
 
 -- CreateIndex
@@ -463,7 +461,10 @@ CREATE INDEX "Photo_previewRequestedAt_idx" ON "Photo"("previewRequestedAt");
 CREATE INDEX "Photo_previewVersion_id_idx" ON "Photo"("previewVersion", "id");
 
 -- CreateIndex
-CREATE INDEX "Photo_timelineLocal_photoId_idx" ON "Photo"("timelineLocal", "photoId");
+CREATE INDEX "Photo_libraryId_timelineLocal_photoId_idx" ON "Photo"("libraryId", "timelineLocal", "photoId");
+
+-- CreateIndex
+CREATE INDEX "Photo_libraryId_createdAt_photoId_idx" ON "Photo"("libraryId", "createdAt", "photoId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Photo_libraryId_hash_key" ON "Photo"("libraryId", "hash");
@@ -637,6 +638,9 @@ ALTER TABLE "Album" ADD CONSTRAINT "Album_date_range"
 ALTER TABLE "Photo" ADD CONSTRAINT "Photo_dimensions" CHECK ("width" >= 0 AND "height" >= 0 AND "fileSize" >= 0);
 ALTER TABLE "PhotoFile" ADD CONSTRAINT "PhotoFile_size" CHECK ("indexedSize" >= 0);
 CREATE UNIQUE INDEX "Album_title_case_insensitive" ON "Album" ("libraryId", lower("title"));
+CREATE INDEX "PhotoEmbedding_cosine_hnsw" ON "PhotoEmbedding"
+  USING hnsw (vector halfvec_cosine_ops) WITH (m = 24, ef_construction = 96)
+  WHERE vector IS NOT NULL;
 
 INSERT INTO "User" ("name", "systemAdmin") VALUES ('Administrator', true);
 INSERT INTO "Library" ("name") VALUES ('Default');
