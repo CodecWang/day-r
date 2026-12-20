@@ -396,6 +396,7 @@ export function createPhotoService(
             : {
                 shotTime: photo.Exif.shotTime?.toISOString() ?? null,
                 shotOffsetMinutes: photo.Exif.shotOffsetMinutes,
+                captureTimeSource: photo.Exif.captureTimeSource,
                 cameraMake: photo.Exif.cameraMake,
                 cameraModel: photo.Exif.cameraModel,
                 iso: photo.Exif.iso,

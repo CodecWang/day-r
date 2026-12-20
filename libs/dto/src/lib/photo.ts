@@ -319,6 +319,7 @@ export const photoDetailDtoSchema = photoDtoSchema.extend({
     .strictObject({
       shotTime: z.iso.datetime().nullable(),
       shotOffsetMinutes: z.number().int().min(-1439).max(1439).nullable(),
+      captureTimeSource: z.enum(['exif', 'xmp', 'c2pa', 'digitized', 'gps', 'modified']).optional(),
       cameraMake: z.string().nullable(),
       cameraModel: z.string().nullable(),
       iso: z.number().int().nullable(),

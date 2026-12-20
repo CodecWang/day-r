@@ -13,7 +13,7 @@ infer a trigger for older records.
 | Scan | Discover and incrementally index photos from configured [content sources](../storage.md). |
 | Preview | Complete missing preview sizes or rebuild previews separately from indexing. |
 | Upload | Import one to ten local photos per submission, each at most 50 MiB, and generate previews. |
-| Capture metadata update | Fill outdated metadata without regenerating previews or changing originals, photo dates, ratings or tags. Keep existing metadata if the original is unreadable. |
+| Capture metadata update | Fill outdated metadata and missing capture times. Recovered dates can move photos on the timeline. Preserve originals, known capture times, ratings, tags and previews. Keep existing metadata if the original is unreadable. |
 | Face recognition | Run [local recognition](people.md) when enabled, switched, retried, rebuilt or when import finishes with outstanding work. No empty recognition run for an unchanged library. |
 | Semantic indexing | Install the optional [semantic model](semantic-search.md) and index outstanding visible photos for search by description. |
 

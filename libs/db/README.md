@@ -161,9 +161,13 @@ extraction writes `EXIF_METADATA_VERSION`, including when the original has no
 EXIF. Increase that constant when adding extraction fields/rules requiring a
 backfill. Failed extraction must not advance the version.
 
-The snapshot includes these fields. For older installations, verify the
-columns exist before deploying API, worker and web together. Use Settings >
-Tasks > Advanced maintenance to manually backfill old photos.
+Before deploying to an existing PostgreSQL installation without
+`Exif.captureTimeSource`, stop the application, back up the database and run
+[capture-time-source.sql](prisma/changes/capture-time-source.sql) once as
+the table owner. The fresh snapshot already includes it. Generate the client
+and restart API, worker and web together. Version 3 metadata maintenance
+automatically fills missing dates for eligible photos. Use Settings > Tasks >
+Advanced maintenance to trigger a reread manually. Original files are unchanged.
 
 ## Original file details
 

@@ -148,11 +148,14 @@ CREATE TABLE "AlbumPhoto" (
 );
 
 -- CreateTable
+CREATE TYPE "CaptureTimeSource" AS ENUM ('exif', 'xmp', 'c2pa', 'digitized', 'gps', 'modified');
+
 CREATE TABLE "Exif" (
     "id" SERIAL NOT NULL,
     "photoId" VARCHAR(8) NOT NULL,
     "shotTime" TIMESTAMPTZ(0),
     "shotOffsetMinutes" SMALLINT,
+    "captureTimeSource" "CaptureTimeSource" NOT NULL DEFAULT 'modified',
     "cameraMake" VARCHAR(50),
     "cameraModel" VARCHAR(50),
     "iso" SMALLINT,

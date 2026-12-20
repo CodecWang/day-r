@@ -444,6 +444,9 @@ importers:
       onnxruntime-node:
         specifier: 1.31.1
         version: 1.31.1
+      saxes:
+        specifier: 6.0.0
+        version: 6.0.0
       sharp:
         specifier: ^0.35.6
         version: 0.35.6(@types/node@22.20.7)

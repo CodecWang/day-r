@@ -169,22 +169,32 @@ model AlbumPhoto {
   @@index([photoId])
 }
 
+enum CaptureTimeSource {
+  exif
+  xmp
+  c2pa
+  digitized
+  gps
+  modified
+}
+
 model Exif {
-  id                Int       @id @default(autoincrement())
-  photoId           String    @unique @db.VarChar(8)
-  shotTime          DateTime? @db.Timestamptz(0)
-  shotOffsetMinutes Int?      @db.SmallInt
-  cameraMake        String?   @db.VarChar(50)
-  cameraModel       String?   @db.VarChar(50)
-  iso               Int?      @db.SmallInt
+  id                Int               @id @default(autoincrement())
+  photoId           String            @unique @db.VarChar(8)
+  shotTime          DateTime?         @db.Timestamptz(0)
+  shotOffsetMinutes Int?              @db.SmallInt
+  captureTimeSource CaptureTimeSource @default(modified)
+  cameraMake        String?           @db.VarChar(50)
+  cameraModel       String?           @db.VarChar(50)
+  iso               Int?              @db.SmallInt
   exposureTime      Float?
   fNumber           Float?
-  metadataVersion   Int       @default(0)
-  gpsLatitude       Float?    @db.Real
-  gpsLongitude      Float?    @db.Real
-  createdAt         DateTime  @default(now()) @db.Timestamptz(0)
-  updatedAt         DateTime  @default(now()) @db.Timestamptz(0)
-  Photo             Photo     @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
+  metadataVersion   Int               @default(0)
+  gpsLatitude       Float?            @db.Real
+  gpsLongitude      Float?            @db.Real
+  createdAt         DateTime          @default(now()) @db.Timestamptz(0)
+  updatedAt         DateTime          @default(now()) @db.Timestamptz(0)
+  Photo             Photo             @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 }
 
 model Photo {

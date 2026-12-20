@@ -8,13 +8,24 @@
   `LIBRARY_TIME_ZONE` (IANA name, default `Asia/Shanghai`), never the host zone.
   For a repeated hour use the earlier instant; for a skipped hour advance by
   the gap. Preserve the original camera reading in both cases.
+- Prefer valid original timestamps in this order: standard EXIF, embedded
+  XMP `exif:DateTimeOriginal`, then JPEG C2PA `stds.exif` JSON assertions.
+  C2PA is a metadata source, not proof of authenticity. Do not guess between
+  conflicting ingredient dates. An embedded numeric offset or `Z` wins over
+  the EXIF offset. Ignore malformed dates and try the next source.
+- If none is available, try digitization time, then the GPS date and time pair
+  (UTC converted into the recorded offset or library zone). Label these
+  estimates in details. Show the source for XMP and C2PA, not for standard
+  EXIF. Never infer capture times from filenames or edit timestamps.
 - Without a usable shot time, use the first imported file's modification
   instant in the library zone. This may be staging time for an upload.
   Explain the fallback in details; never describe it as a recorded shot.
 - Store instants in UTC and return ISO strings ending in `Z`. `timelineAt`
   is the shot or fallback instant. `timelineLocal` stores calendar fields,
   not an instant. An absent recorded offset distinguishes inference from an
-  explicit offset. The library setting affects new imports, not past photos.
+  explicit offset. Refresh can fill missing shot times and update both timeline
+  fields together. Never reinterpret a saved capture using a new library zone
+  or a renamed copy.
 - Sort by local date and clock, then photo ID, before paging. Use the same
   calendar for groups, month offsets, inclusive date filters and album date
   suggestions. Suggestions exclude fallback dates. No global zone label
@@ -44,5 +55,4 @@
 
 Check midnight and year boundaries, different host and camera zones, fractional
 offsets, daylight-saving gaps and overlaps, missing metadata, paged groups and
-both languages at every relative-time threshold. A fresh schema is required;
-no historical data conversion is part of this change.
+both languages at every relative-time threshold.

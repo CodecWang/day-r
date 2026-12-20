@@ -26,10 +26,10 @@ import {
 import type { JobContext } from '@day-r/queue';
 
 import { backfillGps } from './backfill-gps.ts';
+import { captureTime } from './capture-time.ts';
 import { collectImages } from './files.ts';
 import {
   animationPlan,
-  captureTime,
   createImageProcessor,
   hashFile,
   readImageMetadata,
@@ -523,13 +523,124 @@ describe('image ingestion', () => {
     );
   });
 
-  it('uses file modification time for the timeline without inventing an EXIF date', async () => {
-    const source = await image();
+  it('uses modification time instead of guessing from a dated filename', async () => {
+    const source = await image('IMG_20261116_120853_edit.png');
     const modified = new Date('2001-02-03T04:05:06Z');
     await utimes(source, modified, modified);
     const result = await createImageProcessor(join(directory, 'media'), logger)(source);
     expect(result.timelineAt).toEqual(modified);
     expect(result.exif.shotTime).toBeNull();
+    expect(result.exif.captureTimeSource).toBe('modified');
+    const refreshed = await readImageMetadata(source, result.hash, logger);
+    expect(refreshed.exif.shotTime).toBeNull();
+    expect(refreshed.exif.captureTimeSource).toBe('modified');
+  });
+
+  it('reads a split C2PA EXIF assertion before digitization and GPS', async () => {
+    const box = (type: string, ...parts: Buffer[]) => {
+      const bytes = Buffer.concat([Buffer.alloc(4), Buffer.from(type), ...parts]);
+      bytes.writeUInt32BE(bytes.length);
+      return bytes;
+    };
+    const group = (label: string, child: Buffer) =>
+      box(
+        'jumb',
+        box(
+          'jumd',
+          Buffer.from(label === 'c2pa' ? 'c2pa' : 'json'),
+          Buffer.alloc(12),
+          Buffer.from(`\x03${label}\0`),
+        ),
+        child,
+      );
+    const date = box(
+      'json',
+      Buffer.from(JSON.stringify({ 'exif:DateTimeOriginal': '2026:11:16 12:07:47' })),
+    );
+    const store = group(
+      'c2pa',
+      group('urn:uuid:test', group('c2pa.assertions', group('stds.exif', date))),
+    );
+    const part = (sequence: number, payload: Buffer) => {
+      const header = Buffer.from([0xff, 0xeb, 0, 0, 0x4a, 0x50, 0, 1, 0, 0, 0, sequence]);
+      header.writeUInt16BE(payload.length + 10, 2);
+      return Buffer.concat([header, payload]);
+    };
+    const jpeg = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } })
+      .jpeg()
+      .withExif({
+        IFD2: { OffsetTimeOriginal: '+08:00', DateTimeDigitized: '2026:12:18 10:00:00' },
+        IFD3: { GPSDateStamp: '2026:11:16', GPSTimeStamp: '4/1 7/1 42/1' },
+      })
+      .toBuffer();
+    const source = join(directory, 'IMG_20261116_120853_edit.jpg');
+    const content = Buffer.concat([
+      jpeg.subarray(0, 2),
+      part(1, store.subarray(0, -10)),
+      part(2, Buffer.concat([store.subarray(0, 8), store.subarray(-10)])),
+      jpeg.subarray(2),
+    ]);
+    await writeFile(source, content);
+    const added = await createImageProcessor(join(directory, 'media'), logger)(source);
+    const refreshed = await readImageMetadata(source, added.hash, logger);
+    for (const item of [added, refreshed]) {
+      expect(item.exif).toMatchObject({
+        captureTimeSource: 'c2pa',
+        shotOffsetMinutes: 480,
+        shotTime: new Date('2026-11-16T04:07:47Z'),
+      });
+      expect(item.timelineLocal).toEqual(new Date('2026-11-16T12:07:47Z'));
+    }
+    expect(await readFile(source)).toEqual(content);
+    content[content.indexOf('{"exif:')] = 0x21;
+    await writeFile(source, content);
+    expect(
+      (await readImageMetadata(source, await hashFile(source), logger)).exif.captureTimeSource,
+    ).toBe('digitized');
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.any(SyntaxError),
+      expect.stringContaining('C2PA'),
+    );
+  });
+
+  it('prefers valid EXIF over XMP and accepts an XMP timestamp with its own zone', async () => {
+    const file = join(directory, 'photo.jpg');
+    const xmp = `<x:xmpmeta xmlns:x="adobe:ns:meta/" xmlns:e="http://ns.adobe.com/exif/1.0/">
+      <e:DateTimeOriginal>2022-01-01T00:30:12.123+05:45</e:DateTimeOriginal></x:xmpmeta>`;
+    for (const valid of [true, false]) {
+      await sharp({ create: { width: 8, height: 8, channels: 3, background: 'blue' } })
+        .jpeg()
+        .withExif({
+          IFD2: {
+            DateTimeOriginal: valid ? '2020:01:02 13:04:05' : '2020:02:31 00:00:00',
+            OffsetTimeOriginal: '+08:00',
+          },
+        })
+        .withXmp(xmp)
+        .toFile(file);
+      const { exif } = await readImageMetadata(file, await hashFile(file), logger);
+      expect(exif.captureTimeSource).toBe(valid ? 'exif' : 'xmp');
+      expect(exif.shotTime).toEqual(
+        new Date(valid ? '2020-01-02T05:04:05Z' : '2021-12-31T18:45:12Z'),
+      );
+    }
+  });
+
+  it('uses GPS as UTC across midnight', async () => {
+    const file = join(directory, 'IMG_20250913_190201.jpg');
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: 'green' } })
+      .jpeg()
+      .withExif({
+        IFD2: { OffsetTimeOriginal: '+08:00' },
+        IFD3: { GPSDateStamp: '2026:11:16', GPSTimeStamp: '19/1 7/1 475/10' },
+      })
+      .toFile(file);
+    const gps = await readImageMetadata(file, await hashFile(file), logger);
+    expect(gps.exif).toMatchObject({
+      captureTimeSource: 'gps',
+      shotTime: new Date('2026-11-16T19:07:47Z'),
+    });
+    expect(gps.timelineLocal).toEqual(new Date('2026-11-17T03:07:47Z'));
   });
 
   it('orients images, deduplicates small AVIF previews and preserves scanned originals', async () => {
@@ -568,7 +679,7 @@ describe('image ingestion', () => {
       fNumber: 2.8,
       gpsLatitude: -10.25,
       gpsLongitude: -22.5,
-      metadataVersion: 2,
+      metadataVersion: 3,
     });
     expect(result.blurHash).toHaveLength(28);
     expect(result.thumbnails.map(({ type }) => type)).toEqual(['sm']);
@@ -621,7 +732,7 @@ describe('image ingestion', () => {
         exposureTime: 1 / 125,
         gpsLatitude: null,
         gpsLongitude: null,
-        metadataVersion: 2,
+        metadataVersion: 3,
       });
     }
     expect(logger.warn).toHaveBeenCalledWith(
@@ -711,7 +822,7 @@ describe('image ingestion', () => {
       width: 80,
       height: 40,
       fileSize: BigInt((await readFile(source)).length),
-      exif: expect.objectContaining({ exposureTime: null, fNumber: null, metadataVersion: 2 }),
+      exif: expect.objectContaining({ exposureTime: null, fNumber: null, metadataVersion: 3 }),
     });
     expect(repo.saveImage).not.toHaveBeenCalled();
     expect(repo.library.reconcile).not.toHaveBeenCalled();

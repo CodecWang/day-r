@@ -3,12 +3,13 @@ import { libraryId } from '../scope.js';
 import { visiblePhotos } from '../visibility.js';
 import type { DaoClient } from './client.js';
 
-export const EXIF_METADATA_VERSION = 2;
+export const EXIF_METADATA_VERSION = 3;
 
 export type ExifData = Pick<
   Prisma.ExifCreateInput,
   | 'shotTime'
   | 'shotOffsetMinutes'
+  | 'captureTimeSource'
   | 'cameraMake'
   | 'cameraModel'
   | 'iso'
