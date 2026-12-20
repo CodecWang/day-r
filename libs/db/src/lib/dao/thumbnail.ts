@@ -10,7 +10,7 @@ export function createThumbnailDao(client: Pick<DaoClient, 'thumbnail' | 'conten
         where: {
           photoId,
           type,
-          format: 'avif',
+          format: type === 'an' ? { in: ['gif', 'webp'] } : 'avif',
           Photo: { ...(await visiblePhotos(client)), trashedAt: { not: null } },
         },
       });

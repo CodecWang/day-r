@@ -6,7 +6,9 @@ import {
   ChevronRight,
   Download,
   Info,
+  Play,
   RotateCw,
+  Square,
   Star,
   Trash2,
 } from 'lucide-react';
@@ -22,7 +24,7 @@ import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candi
 import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
-import { api } from '@/lib/api';
+import { api, thumbnailUrl } from '@/lib/api';
 import { errorKey } from '@/lib/error-message';
 import { selectPreview } from '@/lib/photo-previews';
 import { DOWNLOAD_SHORTCUT, isPlainKey } from '@/lib/shortcuts';
@@ -192,6 +194,10 @@ export function PhotoViewer({
     enabled: () => !trash && present && !listedPhoto && trashedRef.current?.id !== id,
   });
   const metadata = listedPhoto ?? metadataQuery.data;
+  const [playback, setPlayback] = useState<{ id: string; playing: boolean }>();
+  if (playback && playback.id !== id) setPlayback(undefined);
+  const animation = metadata?.animation;
+  const playing = !!animation && (playback?.playing ?? !reduced);
   const { candidate, commit } = usePreviewCandidate(
     id,
     metadata?.thumbnails ?? [],
@@ -615,6 +621,11 @@ export function PhotoViewer({
                     <PhotoViewerImage
                       key={frame.id}
                       frame={frame}
+                      animationSrc={
+                        present && frame.id === id && animation && playing
+                          ? thumbnailUrl(id, animation, trash)
+                          : undefined
+                      }
                       bounds={bounds}
                       zoomMode={
                         zoom?.id === id && (zoom.mode === 'pinch' || decoded?.id === id)
@@ -651,6 +662,14 @@ export function PhotoViewer({
                     <ArrowLeft />
                   </IconButton>
                   <ActionToolbar disabled={actionsDisabled}>
+                    {animation && (
+                      <IconButton
+                        label={t(playing ? 'stopAnimation' : 'playAnimation')}
+                        onClick={() => setPlayback({ id, playing: !playing })}
+                      >
+                        {playing ? <Square /> : <Play />}
+                      </IconButton>
+                    )}
                     {selection && (
                       <Button
                         variant={checked ? 'secondary' : 'ghost'}

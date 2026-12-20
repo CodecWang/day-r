@@ -32,7 +32,7 @@ and purge (up to 1,000 photos). Keep clear selection, the count and restore
 visible. When space is limited, move select-all and purge to More. Purge and
 empty require an administrator owner. A selection with unavailable originals cannot be restored.
 Only editors and owners can read `/photos/:photoId/thumbnails/trash`,
-which uses an existing AVIF preview for a trashed photo with a visible source
+which uses an existing AVIF poster or GIF/WebP animation for a trashed photo with a visible source
 in the current library. Unavailable originals show a placeholder and cannot
 be restored. Use the placeholder icon and an accessible description rather
 than a selection warning. A preview failure alone must not prevent restoration.

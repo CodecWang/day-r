@@ -18,6 +18,14 @@ Photos, album, tag and person details, and [search results](search.md) share the
 
 Use [Add to album](album-picker.md#add-to-album) from the gallery or viewer to choose a destination. Inside an [album](albums.md), select one photo to set its cover or use [Add photos](album-picker.md#add-photos) to add and remove members together.
 
+## Animated photos
+
+Mark photos with a generated animation in the grid, but show only static posters
+there and when preloading neighbors. Play the [GIF or WebP](media.md) in the active viewer only.
+With reduced motion, wait for an explicit play action. Stop returns to the
+poster; play starts again. Navigation and closing remove the animation.
+Keep the still visible and offer retry if playback cannot load.
+
 ## Selection preview
 
 Press `X` in a non-empty gallery to start with no photos selected and keep

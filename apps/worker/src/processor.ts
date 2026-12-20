@@ -96,6 +96,7 @@ export function createProcessor(
         await repository.updateTask(data.taskId, { ...counts, status: 'running' });
         let lastProgress = 0;
         const remaining = new Map(candidates.map((photo) => [photo.photoId, photo]));
+        let limitedPhoto: string | undefined;
         const order = remaining.keys();
         while (remaining.size) {
           const requested =
@@ -130,7 +131,9 @@ export function createProcessor(
                       await resolveStorageDirectory(storageConfig, directory);
                       await verifyStamp(file, stamp);
                       for (const write of publish) await write();
-                      return repository.savePreviews(photo.photoId, image);
+                      const saved = await repository.savePreviews(photo.photoId, image);
+                      if (saved && image.animationLimited) limitedPhoto ??= photo.photoId;
+                      return saved;
                     });
                   }
                   const metadata = await readImageMetadata(file, photo.hash, logger);
@@ -179,10 +182,11 @@ export function createProcessor(
         await assertSources();
         const pending = await cleanup();
         await repository.updateTask(data.taskId, {
-          ...issue,
+          ...(issue ??
+            (limitedPhoto ? { errorCode: 'animationLimit', errorItem: limitedPhoto } : {})),
           status:
             counts.failed === 0
-              ? pending
+              ? pending || limitedPhoto
                 ? 'partial'
                 : 'completed'
               : counts.failed === counts.total

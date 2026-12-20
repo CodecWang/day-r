@@ -34,11 +34,19 @@ RUN pnpm --filter-prod @day-r/api... --filter-prod @day-r/worker... install --pr
 COPY tools/docker/runtime.mjs tools/docker/
 RUN node tools/docker/runtime.mjs
 
-FROM node:26-trixie-slim
+FROM node:26-trixie-slim AS heic-build
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libheif-dev
+COPY apps/worker/tools/dayr-heic.c /
+RUN gcc -O2 -Wall -Wextra -o /dayr-heic /dayr-heic.c -lheif
+
+FROM node:26-trixie-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates libheif1 libheif-plugin-libde265 && \
     rm -rf /var/lib/apt/lists/* && install -d -o node -g node /data
+COPY --from=heic-build /dayr-heic /usr/local/bin/
+RUN dayr-heic --check
 COPY --from=production /runtime/ ./
 COPY --from=build /app/libs/db/dist libs/db/dist
 COPY --from=build /app/libs/dto/dist libs/dto/dist

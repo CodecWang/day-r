@@ -152,6 +152,18 @@ test('upload selection opens the destination dialog and handles settings failure
   expect(uploads).toBe(0);
 });
 
+test('accepts HEIC drops when the browser supplies no media type', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/photos');
+  await expect(page.getByRole('button', { name: /^照片 p/ }).first()).toBeVisible();
+  await dispatchFileDrag(page, { x: 8, y: 8 }, 'drop', {
+    name: 'IMG_1234.HEIC',
+    mimeType: '',
+    base64: Buffer.from('ftypheic').toString('base64'),
+  });
+  await expect(page.getByRole('dialog', { name: '上传照片', exact: true })).toBeVisible();
+});
+
 test('rejects non-image file drops without opening an upload dialog', async ({ page }) => {
   await mockApi(page);
   await page.goto('/photos');

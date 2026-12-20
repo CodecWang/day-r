@@ -1,7 +1,9 @@
 import type { InferenceSession } from 'onnxruntime-node';
-import sharp, { type Sharp } from 'sharp';
+import type { Sharp } from 'sharp';
 
 import { loadFaceModel } from '@day-r/queue';
+
+import { openStill } from './media.ts';
 
 export { uninstallFaceModels } from '@day-r/queue';
 
@@ -183,10 +185,7 @@ export async function openFaceEngine(
 
     async function detect(filePath: string, existing?: Box[]): Promise<DetectedFace[]> {
       if (existing?.length === 0) return [];
-      const photo = sharp(filePath, { limitInputPixels: 100_000_000 })
-        .autoOrient()
-        .toColourspace('srgb')
-        .removeAlpha();
+      const photo = (await openStill(filePath)).toColourspace('srgb').removeAlpha();
       const boxes = existing ?? (await findBoxes(photo.clone()));
       if (!boxes.length) return [];
       const original = await photo.raw().toBuffer({ resolveWithObject: true });

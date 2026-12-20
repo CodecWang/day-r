@@ -23,6 +23,7 @@ import {
 } from '@day-r/queue';
 
 import { eligible } from './files.ts';
+import { outdatedPreviews, PREVIEW_VERSION } from './repository.ts';
 
 const hour = 3_600_000;
 const recoveryDelay = 5 * 60_000;
@@ -246,14 +247,14 @@ export function startAutomation(
     };
     for (const type of ['preview', 'metadata-refresh'] as const) {
       if (closed || active.some((task) => task.type === type)) continue;
-      const version = type === 'preview' ? 1 : EXIF_METADATA_VERSION;
+      const version = type === 'preview' ? PREVIEW_VERSION : EXIF_METADATA_VERSION;
       const candidate = await db.photo.findFirst({
         select: { id: true, previewRequestedAt: true },
         orderBy: { id: 'desc' },
         where: {
           ...visible,
           ...(type === 'preview'
-            ? { previewVersion: { lt: version } }
+            ? outdatedPreviews
             : { OR: [{ Exif: null }, { Exif: { metadataVersion: { lt: version } } }] }),
         },
       });

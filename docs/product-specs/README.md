@@ -8,6 +8,7 @@ permissions and later work.
 | Specification | User goal |
 | --- | --- |
 | [Gallery and viewer](gallery.md) | Browse by date, inspect a photo and return to the same place. |
+| [Media previews](media.md) | View HEIC stills and animated images within predictable resource limits. |
 | [Photo downloads](downloads.md) | Save originals individually or download a selection as a ZIP. |
 | [Keyboard shortcuts](keyboard-shortcuts.md) | Search, change gallery controls and act on the current photo from the keyboard. |
 | [Dates and times](time.md) | Find photos by local capture date and inspect precise event times. |

@@ -224,9 +224,11 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request, reply) => {
-      const preview = await service.thumbnail(request.params.photoId, { trash: request.query.type });
+      const preview = await service.thumbnail(request.params.photoId, {
+        trash: request.query.type,
+      });
       if (!('stream' in preview)) throw new Error('Expected a trash preview stream');
-      return reply.type('image/avif').send(preview.stream);
+      return reply.type(preview.contentType).send(preview.stream);
     },
   );
 
@@ -250,7 +252,7 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
       );
       reply.header('ETag', preview.etag).header('Cache-Control', 'private, no-cache');
       if (!('stream' in preview)) return reply.code(304).send(undefined);
-      return reply.type('image/avif').send(preview.stream);
+      return reply.type(preview.contentType).send(preview.stream);
     },
   );
 };

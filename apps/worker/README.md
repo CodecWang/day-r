@@ -28,6 +28,26 @@ switching databases, finish uploads, drain old jobs and stop old workers.
 
 Node.js 26 or newer is required for native Temporal support.
 
+Docker includes `dayr-heic`, libheif and its libde265 HEVC decoder. No host
+installation or download is required. For local HEIC development install
+a C compiler, pkg-config and libheif with HEVC support (Debian Trixie:
+`gcc libc6-dev pkg-config libheif-dev libheif-plugin-libde265`; macOS:
+`brew install pkg-config libheif`). From the repository root run:
+
+```sh
+mkdir -p "$HOME/.local/bin"
+export DAYR_HEIC_PATH="$HOME/.local/bin/dayr-heic"
+cc -O2 apps/worker/tools/dayr-heic.c -o "$DAYR_HEIC_PATH" $(pkg-config --cflags --libs libheif)
+"$DAYR_HEIC_PATH" --check
+pnpm nx test worker
+```
+
+Set `DAYR_HEIC_PATH` to the executable to enable the native test. If the
+worker's `PATH` does not include `$HOME/.local/bin`, persist the absolute
+executable path in the repository root `.env`. The worker warns at startup if unavailable
+but continues processing other formats. Restart and rescan failed files after
+installing the decoder.
+
 Use your existing Redis instance. Configure these variables for **both API and worker**, using your process
 manager or workspace-root Nx environment configuration:
 
@@ -107,8 +127,15 @@ summary and exit status (nonzero on failure); fix source issues and rerun.
 - **Images:** auto-orient using EXIF, generate `sm` (320) and a 4x3 BlurHash.
   The `preview` job completes AVIF tiers `md` (640), `lg` (1280) and `xl`
   (2560) without enlargement. Decode
-  input is limited to 100 million pixels. Animated images use the first frame.
-  HEIC/HEIF support depends on the installed Sharp/libvips decoder.
+  input is limited to 100 million pixels (all frames combined for animation).
+  Multi-frame GIF and WebP use the first frame for static tiers. The preview job
+  copies small animations into managed storage without transcoding, encodes
+  larger ones to WebP, and keeps only static tiers for over-budget inputs.
+  See the [media policy](../../docs/product-specs/media.md) for all limits.
+  The initial scan or upload publishes only the poster, even for small animations.
+  If animation generation fails the existing poster remains usable.
+  Sharp reads HEIC metadata. libheif decodes the primary still into a bounded RGBA
+  buffer for Sharp and the face engine; the decoder times out after 30 seconds.
 - **Metadata:** original byte length and orientation-corrected pixel dimensions
   are stored on the deduplicated photo, even without EXIF. Shot time, camera
   make/model, ISO, exposure time in seconds,

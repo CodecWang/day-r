@@ -21,6 +21,7 @@ import {
 import { startAutomation } from './automation.ts';
 import { startDeletions } from './deletion.ts';
 import { createFaceScanner } from './face-scanner.ts';
+import { checkMediaTools } from './media.ts';
 import { createProcessor } from './processor.ts';
 import { createWorkerRepository } from './repository.ts';
 import { createSemanticEngine } from './semantic-engine.ts';
@@ -49,6 +50,7 @@ async function main() {
     warn: (error: unknown, message: string) => console.warn(message, error),
   };
   const redisError = (error: Error) => logger.error(error, 'Worker Redis error');
+  await checkMediaTools(logger);
   const events = createTaskPublisher(config.REDIS_URL, redisError);
   const queue = createIngestionQueue({ redisUrl: config.REDIS_URL }, redisError);
   let automation: ReturnType<typeof startAutomation> | undefined;

@@ -18,6 +18,7 @@ import type { PaginationQuery } from '../infinite-scroll';
 import { PhotoImage } from '../photo-image';
 import { PhotoViewer } from '../photo-viewer/photo-viewer';
 import { readImageOrigin, type ImageOrigin } from '../photo-viewer/photo-viewer-image';
+import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 
 import styles from './photo-list.module.css';
@@ -187,6 +188,15 @@ function PhotoTile({
           {selected && <Check className="size-4" />}
         </span>
       </button>
+      {photo.animation && (
+        <Badge
+          variant="secondary"
+          className="pointer-events-none absolute"
+          style={{ bottom: previewInset, left: previewInset }}
+        >
+          {t('animatedPhoto')}
+        </Badge>
+      )}
       {selecting && !unavailable && (
         <PhotoPreviewButton
           id={photo.photoId}

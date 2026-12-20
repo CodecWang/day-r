@@ -8,7 +8,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { DecodedPhoto } from '@/hooks/use-viewer-image';
 import { selectedPreviewRadius } from '@/lib/photo-previews';
+import { cn } from '@/lib/utils';
 
+import { MediaError } from '../feedback';
 import { useTrackpadZoom, type ZoomMode } from './use-trackpad-zoom';
 
 import styles from './photo-viewer.module.css';
@@ -93,6 +95,7 @@ function imagePose(bounds: ImageBounds, ratio: number, fit: 'cover' | 'contain',
 
 export function PhotoViewerImage({
   frame,
+  animationSrc,
   bounds,
   zoomMode,
   onPinch,
@@ -102,6 +105,7 @@ export function PhotoViewerImage({
   onExitComplete,
 }: {
   frame: ViewerFrame;
+  animationSrc?: string;
   bounds: ImageBounds;
   zoomMode: ZoomMode;
   onPinch: (active: boolean) => void;
@@ -114,6 +118,9 @@ export function PhotoViewerImage({
   const reduced = useReducedMotion();
   const [largeReady, setLargeReady] = useState(false);
   const [largeVisible, setLargeVisible] = useState(false);
+  const [animation, setAnimation] = useState<{ src: string; failed: boolean }>();
+  if (animation && animation.src !== animationSrc) setAnimation(undefined);
+  const animated = !!animationSrc && animation?.src === animationSrc && !animation.failed;
   const [fitted, setFitted] = useState(!frame.origin || !!reduced);
   const image = frame.large ?? frame.base;
   const ratio = image.width / image.height;
@@ -210,6 +217,7 @@ export function PhotoViewerImage({
         {!largeVisible && (
           <Image
             src={frame.base.src}
+            hidden={animated}
             alt={t('photoLabel', { id: frame.id })}
             fill
             unoptimized
@@ -220,6 +228,7 @@ export function PhotoViewerImage({
         )}
         {frame.large && frame.large.src !== frame.base.src && (
           <m.div
+            hidden={animated}
             className="absolute inset-0"
             initial={{ opacity: 0 }}
             animate={{ opacity: largeReady ? 1 : 0 }}
@@ -242,6 +251,24 @@ export function PhotoViewerImage({
             />
           </m.div>
         )}
+        {animationSrc &&
+          (animation?.failed ? (
+            <div className="pointer-events-auto absolute inset-x-0 bottom-4">
+              <MediaError retry={() => setAnimation(undefined)} />
+            </div>
+          ) : (
+            <Image
+              key={animationSrc}
+              src={animationSrc}
+              alt={animated ? t('photoLabel', { id: frame.id }) : ''}
+              fill
+              unoptimized
+              loading="eager"
+              className={cn('object-contain', !animated && 'opacity-0')}
+              onLoad={() => setAnimation({ src: animationSrc, failed: false })}
+              onError={() => setAnimation({ src: animationSrc, failed: true })}
+            />
+          ))}
       </m.div>
     </m.div>
   );

@@ -373,16 +373,27 @@ an upgrade is decoded; shrinking a container does not downgrade a decoded image.
 Previews are already encoded by the worker and are not re-encoded by Next.js.
 
 `GET /api/v1/photos/:photoId/thumbnails?type=sm&v=<version>` streams the selected
-stored preview with its actual MIME type. `type` accepts `sm`, `md`, `lg`, and
-`xl`; omission retains the legacy `md` default, which may not exist for a small
+stored preview with its actual MIME type. `type` accepts `sm`, `md`, `lg`, `xl`
+and `an`; omission retains the legacy `md` default, which may not exist for a small
 source. Clients must use advertised candidates rather than assume four files
 exist. Missing candidates return 404, never an original or an invented tier.
 The optional `v` is a 16-character lowercase hexadecimal cache key from metadata,
 not a historical-resource selector; the endpoint resolves the current stored
-candidate. Content-versioned AVIF filenames change the cache key when the
+candidate. Content-versioned filenames change the cache key when the
 encoded representation changes, without overwriting the old preview bytes.
 
-Only AVIF previews are listed and served. If an older library contains other
+The four static tiers remain AVIF. Multi-frame GIF and WebP originals may also
+get one `animation` candidate (`an`, `image/gif` or `image/webp`) separate from
+`thumbnails`. Small animations are copied byte for byte, including metadata,
+under the private preview root. See [media limits](product-specs/media.md)
+and [HEIC setup](../apps/worker/README.md#run). The worker checks the decoded format
+and frame count, not just the extension. Automatic preview maintenance revisits
+version 1 `.gif` and `.webp` files and version 2 animations once, leaving
+unrelated static previews alone. Policy-limited photos keep their static tiers.
+No reimport or schema migration is required for animation support. If automatic
+maintenance is disabled or a file is mislabeled, rebuild previews manually.
+
+If an older library contains other
 preview formats, run **Settings > Tasks > Advanced maintenance > Rebuild
 previews** with the originals mounted. Until rebuilt, those tiers are unavailable.
 Do not delete originals or clear the index. Apply the
