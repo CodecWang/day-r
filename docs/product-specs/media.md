@@ -33,7 +33,7 @@ navigation and close remove the animation. Keep a still and retry on failure.
 
 ### HEIC
 
-Use the worker's optional FFmpeg decoder for HEVC stills. Preserve the original
+Use the worker's libheif decoder (included in Docker) for HEVC stills. Preserve the original
 metadata, deduplication hash and oriented aspect ratio. Decode a complete still,
 not a single tile. Use the same orientation for the viewer and face coordinates.
 Report a missing decoder or unreadable input without blocking unrelated photos.

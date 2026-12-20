@@ -790,7 +790,7 @@
     "metadata": "无法读取原图的拍摄信息。请核对原图是否已变更，必要时重新扫描。",
     "preview": "无法从原图生成预览，请检查文件是否完整或已被替换。",
     "animationLimit": "部分动图超出预览限制，仅生成静态预览。原文件未被修改。",
-    "heicDecoder": "无法解码 HEIC 照片。请检查原文件和 Worker 的 FFmpeg 版本及 HEVC 支持，然后重试。",
+    "heicDecoder": "无法解码 HEIC 照片。请检查原文件及 Worker 的 libheif 是否支持 HEVC 解码，然后重试。",
     "faces": "照片读取或人脸分析失败，请检查原图后重试失败项。",
     "faceEngine": "人脸识别任务中断，请检查识别模型和存储状态。",
     "semanticDownload": "语义模型下载失败。请检查服务器网络和磁盘空间，然后在「AI 模型」中重新下载。",

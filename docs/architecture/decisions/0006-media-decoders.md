@@ -1,6 +1,6 @@
-# 0006. Keep images in Sharp and isolate FFmpeg decoding
+# 0006. Keep images in Sharp and isolate HEIC decoding
 
-Status: Accepted, 2026-12-18. Extends [0001](0001-use-avif-for-photo-previews.md)
+Status: Accepted, 2026-12-20. Extends [0001](0001-use-avif-for-photo-previews.md)
 and [0004](0004-private-preview-cache.md) for animation only.
 
 ## Context
@@ -18,15 +18,14 @@ even for small files.
   animation alongside the static tiers. Use a byte-preserving copy for small
   animations, bounded WebP encoding for larger ones and a poster for over-budget
   inputs. See the [media specification](../../product-specs/media.md).
-- Use FFmpeg for the HEVC-in-HEIF exception, returning the primary image to
+- Use libheif with libde265 for the HEVC-in-HEIF exception, returning the primary image to
   Sharp without an intermediate lossy encode. Use the same decode path for
   ingestion, preview maintenance and face processing. Keep AVIF on Sharp.
-- Discover local FFmpeg and FFprobe binaries in the worker. Do not require them
-  for other images, invoke a shell, or expose original-file URLs. Check codec
-  availability and validate the actual decoded dimensions: an HEVC decoder
-  alone does not guarantee support for tiled HEIC.
-- Reserve video decoding and future Live Photo motion resources for FFmpeg.
-  Neither video ingestion nor paired-asset management ships in this phase.
+- Bundle a target-native `dayr-heic` helper in Docker. Unlike `heif-dec`, it
+  selects only the primary image and writes packed RGBA to stdout without
+  temporary files. Verify dimensions before and after decoding. The worker
+  invokes it without a shell and limits output size and running time.
+- Defer video tooling until video ingestion or paired assets are supported.
 
 ## Alternatives considered
 
@@ -34,14 +33,13 @@ even for small files.
   maintaining platform-specific builds of Sharp and its codecs.
 - **heic-decode / libheif-js:** portable, but adds a second HEIF stack, WASM
   memory and main-thread decode work without solving video support.
-- **FFmpeg for everything:** unnecessary subprocesses for ordinary photos;
-  H.264 MP4 does not preserve transparent GIF backgrounds.
+- **Debian FFmpeg:** adds 165–170 MB of compressed layers for video capabilities
+  not needed for stills.
 
 ## Consequences
 
-Deployments that need HEIC must supply tested binaries. On Apple Silicon,
-FFmpeg 9.0.1 assembled a synthetic 4032×3024 HEIC from 48 tiles. This is not
-a guarantee for every phone, orientation, HDR gain map or color profile.
+Non-Docker deployments need the helper only for HEIC. Codec availability
+does not guarantee support for every phone, orientation, HDR gain map or color profile.
 The preview pipeline targets SDR, not archival color reproduction. Check
 codec and binary distribution terms before packaging a build.
 

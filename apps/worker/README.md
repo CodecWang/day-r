@@ -28,14 +28,25 @@ switching databases, finish uploads, drain old jobs and stop old workers.
 
 Node.js 26 or newer is required for native Temporal support.
 
-For HEVC-based HEIC stills, install FFmpeg with HEVC decoding and HEIF tile
-assembly (tested with FFmpeg 9.0.1). Install the matching FFprobe for media
-inspection. The worker checks both tools at startup and logs warnings rather
-than blocking other formats. Set `FFMPEG_PATH` and `FFPROBE_PATH` to executable
-paths if they are not on `PATH`; do not include shell arguments. HEIC uses
-FFmpeg only, not FFprobe. After installing or changing binaries, restart the
-worker and rescan files that previously failed. Set `FFMPEG_PATH` explicitly
-when running worker tests to enable the native HEIC decoding test.
+Docker includes `dayr-heic`, libheif and its libde265 HEVC decoder. No host
+installation or download is required. For local HEIC development install
+a C compiler, pkg-config and libheif with HEVC support (Debian Trixie:
+`gcc libc6-dev pkg-config libheif-dev libheif-plugin-libde265`; macOS:
+`brew install pkg-config libheif`). From the repository root run:
+
+```sh
+mkdir -p "$HOME/.local/bin"
+export DAYR_HEIC_PATH="$HOME/.local/bin/dayr-heic"
+cc -O2 apps/worker/tools/dayr-heic.c -o "$DAYR_HEIC_PATH" $(pkg-config --cflags --libs libheif)
+"$DAYR_HEIC_PATH" --check
+pnpm nx test worker
+```
+
+Set `DAYR_HEIC_PATH` to the executable to enable the native test. If the
+worker's `PATH` does not include `$HOME/.local/bin`, persist the absolute
+executable path in the repository root `.env`. The worker warns at startup if unavailable
+but continues processing other formats. Restart and rescan failed files after
+installing the decoder.
 
 Use your existing Redis instance. Configure these variables for **both API and worker**, using your process
 manager or workspace-root Nx environment configuration:
@@ -123,7 +134,7 @@ summary and exit status (nonzero on failure); fix source issues and rerun.
   See the [media policy](../../docs/product-specs/media.md) for all limits.
   The initial scan or upload publishes only the poster, even for small animations.
   If animation generation fails the existing poster remains usable.
-  Sharp reads HEIC metadata. FFmpeg decodes the still into a bounded RGBA
+  Sharp reads HEIC metadata. libheif decodes the primary still into a bounded RGBA
   buffer for Sharp and the face engine; the decoder times out after 30 seconds.
 - **Metadata:** original byte length and orientation-corrected pixel dimensions
   are stored on the deduplicated photo, even without EXIF. Shot time, camera

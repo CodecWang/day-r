@@ -790,7 +790,7 @@
     "metadata": "Could not extract capture information. Check for changed originals and rescan if needed.",
     "preview": "Could not generate a preview. Check for damaged or replaced originals.",
     "animationLimit": "Some animations exceeded preview limits. Only still previews were generated. Originals are unchanged.",
-    "heicDecoder": "Could not decode HEIC. Check the original and the worker’s FFmpeg version and HEVC support, then retry.",
+    "heicDecoder": "Could not decode HEIC. Check the original and the worker’s libheif HEVC decoder, then retry.",
     "faces": "Photo access or face analysis failed. Check originals and retry failed photos.",
     "faceEngine": "Recognition stopped. Check the current model and storage.",
     "semanticDownload": "Model download failed. Check the server connection and disk space, then download again under AI models.",

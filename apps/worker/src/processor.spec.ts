@@ -294,8 +294,8 @@ describe('image ingestion', () => {
     expect(repo.library.rememberPreviews).not.toHaveBeenCalled();
   });
 
-  it('reports unavailable FFmpeg for HEIC without affecting regular image imports', async () => {
-    vi.stubEnv('FFMPEG_PATH', join(directory, 'missing-ffmpeg'));
+  it('reports an unavailable HEIC decoder without affecting regular image imports', async () => {
+    vi.stubEnv('DAYR_HEIC_PATH', join(directory, 'missing-dayr-heic'));
     const file = join(directory, 'photo.heic');
     await writeFile(file, heic);
     const prepare = createImageProcessor(join(directory, 'media'), logger);
@@ -305,7 +305,7 @@ describe('image ingestion', () => {
     expect((await prepare(await image())).thumbnails[0].format).toBe('avif');
   });
 
-  it.skipIf(!process.env['FFMPEG_PATH'])(
+  it.skipIf(!process.env['DAYR_HEIC_PATH'])(
     'uses the same oriented HEIC pixels for posters and face input',
     async () => {
       const file = join(directory, 'staged upload');
