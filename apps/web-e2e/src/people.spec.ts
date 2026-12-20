@@ -44,6 +44,7 @@ test('AI models: compact tabs and model switching fit long labels', async ({ pag
   await expect(panel.getByText(/Active model: SFace INT8/)).toBeVisible();
   await semantic.click();
   const content = page.getByRole('tabpanel', { name: 'Semantic understanding' });
+  await expect(content.locator('[data-illustration="ai"]')).toBeVisible();
   await content.getByRole('button', { name: 'Offline setup' }).click();
   await expect(dialog.getByRole('link')).toHaveCount(3);
   await expect(dialog.getByRole('link', { name: /image\.onnx/ })).toHaveAttribute(
@@ -273,7 +274,7 @@ test('people: offline activation, person details, suggestion links, viewer names
   await page.getByRole('link', { name: 'AI 模型' }).click();
   const models = page.getByRole('region', { name: 'AI 模型' });
   const recognition = models.getByRole('tabpanel', { name: '人脸识别' });
-  await expect(recognition.locator('[data-illustration="cat"]')).toBeVisible();
+  await expect(recognition.locator('[data-illustration="ai"]')).toBeVisible();
   const manual = recognition.getByRole('button', { name: '离线安装' });
   await manual.click();
   const modelLink = page.getByRole('dialog').getByRole('link', { name: /face_recognition_sface/ });
@@ -352,7 +353,7 @@ test('people: offline activation, person details, suggestion links, viewer names
   await page.getByRole('button', { name: '停用人脸识别' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '停用人脸识别' }).click();
   await expect(page.getByRole('button', { name: '卸载模型' })).toBeVisible();
-  await expect(recognition.locator('[data-illustration="cat"]')).toHaveCount(0);
+  await expect(recognition.locator('[data-illustration="ai"]')).toHaveCount(0);
   await expect(recognition.getByRole('button', { name: '启用所选模型' })).toBeVisible();
   const clearPeople = page.getByRole('button', { name: '清空人脸数据' });
   await clearPeople.click();
@@ -362,11 +363,70 @@ test('people: offline activation, person details, suggestion links, viewer names
   await expect(confirmation).not.toBeVisible();
   await expect(clearPeople).toBeFocused();
   await page.goto('/explore');
-  await expect(page.getByRole('heading', { name: '探索' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '尚未启用人脸识别' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '人物' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '探索', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '暂无可探索的地点和人物' })).toBeVisible();
+  await expect(page.getByText(/添加带有位置信息的照片，或在设置中启用人脸识别/)).toBeVisible();
+  await expectCenteredIllustration(page);
+  await expect(page.getByRole('heading', { name: '人物', exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: '前往设置' }).click();
   await expect(page).toHaveURL(/\/settings\/people$/);
+});
+
+test('Explore distinguishes no faces from an empty people group', async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let empty = 2;
+  await page.route('**/people/settings', (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        busy: false,
+        model: 'standard',
+        error: null,
+        installed: ['standard'],
+        active: 'standard',
+        processed: 2,
+        total: 2,
+        empty,
+        failed: 0,
+      },
+    }),
+  );
+  await page.route('**/people?*', (route) =>
+    route.fulfill({ json: { people: [], skip: 0, take: 8, total: 0 } }),
+  );
+  await page.goto('/explore');
+  await expect(page.getByRole('heading', { name: '暂无可探索的地点和人物' })).toBeVisible();
+  await expect(page.getByText(/添加带有位置信息或包含人脸的照片/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: '地点', exact: true })).toHaveCount(0);
+  await expectCenteredIllustration(page);
+  const viewAll = page.getByRole('button', { name: '查看全部' });
+  await expect(viewAll).toHaveCount(0);
+
+  await page.route('**/api/v1/map/points', (route) =>
+    route.fulfill({
+      json: {
+        total: 2,
+        points: [{ photoId: 'p0000001', lat: 31.2, lng: 121.5, rating: null }],
+      },
+    }),
+  );
+  await page.reload();
+  const people = page.getByRole('region', { name: '人物' });
+  await expect(people.getByText(/添加包含人脸的照片后/)).toBeVisible();
+  await expect(people.getByRole('link')).toHaveCount(0);
+  await expect(page.locator('[data-slot="empty"]')).toHaveCount(0);
+
+  await page.unroute('**/api/v1/map/points');
+  empty = 1;
+  await page.reload();
+  await expect(page.getByText(/点击「查看全部」/)).toBeVisible();
+  await viewAll.click();
+  await expect(page.getByText('此分组暂无人物')).toBeVisible();
+  await page.getByRole('searchbox', { name: '搜索姓名' }).fill('林');
+  await expect(page.getByText('没有找到人物')).toBeVisible();
+  await expect(page.locator('[data-illustration]')).toHaveCount(0);
 });
 
 test('people: preview selected faces before moving or merging', async ({ page }) => {
@@ -449,6 +509,9 @@ test('people: mobile rename, hide and restore with keyboard', async ({ page }) =
   await page.goto('/explore');
   const manage = page.getByRole('button', { name: '管理人物：林' }).first();
   await expect(manage.locator('..')).toHaveCSS('opacity', '1');
+  const places = page.getByRole('region', { name: '地点' });
+  await expect(places.getByText(/添加带有位置信息的照片后/)).toBeVisible();
+  await expect(places.getByRole('link')).toHaveCount(0);
   await manage.press('Enter');
   await page.getByRole('menuitem', { name: '设置姓名' }).press('Enter');
   await expect(page.locator('[data-shell-panel]')).toBeVisible();
@@ -478,14 +541,13 @@ test('people: mobile rename, hide and restore with keyboard', async ({ page }) =
   await page.getByRole('button', { name: '管理人物：阿林' }).click();
   await page.getByRole('menuitem', { name: '恢复显示' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '恢复显示' }).click();
-  const cat = page.locator('[data-illustration="cat"]');
-  await expect(cat).toBeVisible();
-  await expectCenteredIllustration(page, page.getByRole('searchbox'));
-  expect(await cat.evaluate((art) => art.getAnimations({ subtree: true }).length)).toBe(0);
+  const emptyGroup = page.getByText('此分组暂无人物');
+  await expect(emptyGroup).toBeVisible();
+  await expect(page.locator('[data-illustration]')).toHaveCount(0);
   await page.getByRole('searchbox').fill('林');
-  await expect(page.locator('[data-illustration="search"]')).toBeVisible();
+  await expect(page.getByText('没有找到人物')).toBeVisible();
   await page.getByRole('searchbox').clear();
-  await expect(cat).toBeVisible();
+  await expect(emptyGroup).toBeVisible();
   await page.getByRole('radio', { name: '人物' }).click();
   await expect(page.getByRole('link', { name: /阿林/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);

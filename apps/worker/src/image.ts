@@ -22,6 +22,7 @@ export interface WorkerLogger {
 }
 
 export class ImageInputError extends Error {}
+export class ImagePixelLimitError extends ImageInputError {}
 
 const MiB = 1024 * 1024;
 
@@ -242,6 +243,9 @@ export function createImageProcessor(
       hash = options?.hash ?? (await hashFile(filePath));
       metadata = await sharp(filePath, { limitInputPixels: 100_000_000 }).metadata();
     } catch (error) {
+      // Sharp reports the pixel limit without a dedicated error code.
+      if (error instanceof Error && error.message === 'Input image exceeds pixel limit')
+        throw new ImagePixelLimitError(`Cannot read image: ${filePath}`, { cause: error });
       throw new ImageInputError(`Cannot read image: ${filePath}`, { cause: error });
     }
 

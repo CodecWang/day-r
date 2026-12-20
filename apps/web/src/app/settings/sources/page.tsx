@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Copy,
   Ellipsis,
@@ -23,7 +23,7 @@ import { EmptyState, ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { ActionButton, ActionIcon, SectionSkeleton } from '@/components/loading';
 import { TagChip } from '@/components/tags/tag-chip';
-import { useTaskActivity } from '@/components/tasks/tasks';
+import { useScanAvailability } from '@/components/tasks/tasks';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -140,11 +140,16 @@ function SourceMenu({
   );
 }
 
-function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
+function DirectorySettings({
+  sources,
+  canScan,
+}: {
+  sources: ContentSourceDto[];
+  canScan: boolean;
+}) {
   const notify = useNotify();
   const t = useTranslations();
   const client = useQueryClient();
-  const activity = useTaskActivity();
   const paths = sources.map(({ path }) => path);
   const labels = storageLabels(sources.map(displayPath));
   const [shownPath, setShownPath] = useState<string | null>(null);
@@ -159,7 +164,6 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
       setCopyFailed(source.path);
     }
   }
-  const hasEnabled = sources.some(({ enabled }) => enabled);
   const [editError, setEditError] = useState<Error | null>(null);
   const [removing, setRemoving] = useState<{ source: ContentSourceDto; label: string } | null>(
     null,
@@ -223,7 +227,6 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
       return client.invalidateQueries({ queryKey: ['tasks'] });
     },
   });
-  const scanning = activity.data?.tasks.some((task) => task.type === 'scan');
   const busy = save.isPending || scan.isPending;
 
   return (
@@ -307,7 +310,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                     <IconButton
                       label={t('scanSourceLabel', { path: label })}
                       aria-busy={scan.isPending && scan.variables?.[0] === path}
-                      disabled={busy || scanning || !enabled}
+                      disabled={busy || !canScan || !enabled}
                       onClick={() => scan.mutate([path])}
                     >
                       <ActionIcon
@@ -381,7 +384,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
           icon={ScanLine}
           busy={scan.isPending && !scan.variables}
           className="rounded-full"
-          disabled={busy || scanning || !hasEnabled}
+          disabled={busy || !canScan}
           onClick={() => scan.mutate(undefined)}
         >
           {t('scanAllSources')}
@@ -447,7 +450,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
 
 export default function SourcesPage() {
   const t = useTranslations();
-  const query = useQuery({ queryKey: ['content-sources'], queryFn: api.contentSources });
+  const { sources: query, activity, canScan } = useScanAvailability();
 
   return (
     <section aria-labelledby="sources-title" className="flex flex-col gap-6">
@@ -463,7 +466,8 @@ export default function SourcesPage() {
         message={query.error?.name === 'ZodError' ? t('invalidDirectories') : undefined}
         retry={() => void query.refetch()}
       />
-      {query.data && <DirectorySettings sources={query.data.sources} />}
+      <ErrorNotice error={activity.error} retry={() => void activity.refetch()} />
+      {query.data && <DirectorySettings sources={query.data.sources} canScan={canScan} />}
     </section>
   );
 }

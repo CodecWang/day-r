@@ -362,7 +362,23 @@ export function PhotoViewer({
     if (present) return;
     const request = requestAnimationFrame(() => {
       const source = getSource(displayedId, true);
-      setClosingOrigin(source?.thumbnail ? source : null);
+      if (!source?.thumbnail || !source.tile.isConnected) {
+        setClosingOrigin(null);
+        return;
+      }
+      const { x, y, width, height } = source.bounds;
+      const centerX = x + width / 2;
+      const centerY = y + height / 2;
+      setClosingOrigin(
+        width > 0 &&
+          height > 0 &&
+          centerX >= 0 &&
+          centerX < window.innerWidth &&
+          centerY >= 0 &&
+          centerY < window.innerHeight
+          ? source
+          : null,
+      );
     });
     return () => cancelAnimationFrame(request);
   }, [present, displayedId, getSource]);

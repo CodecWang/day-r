@@ -12,7 +12,7 @@ import { InfiniteScroll } from '@/components/infinite-scroll';
 import { PeopleSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
 import { PersonActions, PersonLink } from '@/components/person-actions';
-import { PlacesPreview } from '@/components/places';
+import { PlacesPreview, useMapPoints } from '@/components/places';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,7 +24,49 @@ import type { FaceSettings } from '@day-r/dto';
 
 import styles from '@/components/collection-card.module.css';
 
-function People({ settings }: { settings: FaceSettings }) {
+type EmptyLayout = 'pending' | 'page' | 'inline';
+
+function EmptyPeople({ layout, disabled }: { layout: EmptyLayout; disabled: boolean }) {
+  const t = useTranslations();
+  if (layout === 'pending') return null;
+  const settingsLink = disabled && (
+    <Link
+      href="/settings/people"
+      prefetch={false}
+      className={layout === 'inline' ? 'underline' : undefined}
+    >
+      {t('people.openSettings')}
+    </Link>
+  );
+  if (layout === 'inline') {
+    return (
+      <section className="flex flex-col gap-2 px-4" aria-labelledby="people-heading">
+        <h2 className="text-base font-medium" id="people-heading">
+          {t('people.title')}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {t(disabled ? 'people.disabledHint' : 'people.noFacesHint')} {settingsLink}
+        </p>
+      </section>
+    );
+  }
+  return (
+    <EmptyState
+      illustration="cat"
+      heading="h2"
+      title={t('emptyExplore')}
+      description={t(disabled ? 'emptyExploreSetup' : 'emptyExploreHint')}
+    >
+      {settingsLink && (
+        <Button asChild className="rounded-full">
+          {settingsLink}
+        </Button>
+      )}
+    </EmptyState>
+  );
+}
+
+function People({ settings, emptyLayout }: { settings: FaceSettings; emptyLayout: EmptyLayout }) {
   const t = useTranslations('people');
   const common = useTranslations();
   const params = useSearchParams();
@@ -53,6 +95,11 @@ function People({ settings }: { settings: FaceSettings }) {
   );
   const people = query.data?.pages.flatMap((page) => page.people);
   const failed = !!settings.error || settings.failed > 0;
+  const empty = query.isSuccess && !people?.length && !active && !failed;
+
+  if (empty && settings.empty === settings.processed) {
+    return <EmptyPeople layout={emptyLayout} disabled={false} />;
+  }
 
   return (
     <section className="empty-fill flex flex-col gap-3 px-4" aria-labelledby="people-heading">
@@ -130,12 +177,10 @@ function People({ settings }: { settings: FaceSettings }) {
           <ErrorNotice error={query.error} retry={() => void query.refetch()} />
         )
       )}
-      {query.isSuccess && !people?.length && !active && !failed && (
-        <EmptyState
-          illustration={expanded && term.trim() ? 'search' : 'cat'}
-          title={t('empty')}
-          description={!expanded ? t('emptyHint') : undefined}
-        />
+      {empty && (
+        <output className="text-sm text-muted-foreground">
+          {!expanded ? t('emptyHint') : term.trim() ? t('empty') : t('emptyGroup')}
+        </output>
       )}
       <div
         key={expanded ? group : 'preview'}
@@ -194,10 +239,18 @@ function People({ settings }: { settings: FaceSettings }) {
 export default function ExplorePage() {
   const t = useTranslations();
   const settings = useFaceSettings();
+  const places = useMapPoints();
+  const hasPeople =
+    settings.data?.enabled && settings.data.processed > settings.data.empty + settings.data.failed;
+  const emptyLayout: EmptyLayout = places.isPending
+    ? 'pending'
+    : places.isSuccess && !places.data.points.length && settings.isSuccess
+      ? 'page'
+      : 'inline';
   return (
     <div className="empty-page">
       <PageHeader title={t('explore')} />
-      <PlacesPreview />
+      <PlacesPreview query={places} showEmpty={!!hasPeople} />
       {settings.isPending && <PeopleSkeleton />}
       {settings.data ? (
         <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
@@ -208,23 +261,10 @@ export default function ExplorePage() {
           retry={() => void settings.refetch()}
         />
       )}
-      {settings.data?.enabled === false && (
-        <EmptyState
-          illustration="cat"
-          heading="h2"
-          title={t('people.disabledTitle')}
-          description={t('people.disabledHint')}
-        >
-          <Button asChild className="rounded-full">
-            <Link href="/settings/people" prefetch={false}>
-              {t('people.openSettings')}
-            </Link>
-          </Button>
-        </EmptyState>
-      )}
+      {settings.data?.enabled === false && <EmptyPeople layout={emptyLayout} disabled />}
       {settings.data?.enabled && (
         <Suspense fallback={<PeopleSkeleton />}>
-          <People settings={settings.data} />
+          <People settings={settings.data} emptyLayout={emptyLayout} />
         </Suspense>
       )}
     </div>

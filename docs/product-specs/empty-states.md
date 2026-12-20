@@ -13,7 +13,8 @@ separate states. Do not show an empty collection while fetching the first page.
 | Empty album list | Grouping is disabled. New album remains available in the toolbar and opens from the Shell bar when triggered in the empty state. |
 | Empty album | Add photos from the library or upload from the device. Offer Add photos and Settings. Local upload stays inside the [picker](album-picker.md). |
 | Empty person or tag gallery | Show the empty collection title without library setup actions. |
-| Face recognition off with no installed models, retained index or scan records | Show the cat, explain local processing and offer activation for the selected model. Keep manual downloads and offline setup accessible. Uninstalling models alone does not clear the index; show the status and clear action when data remains. |
+| Explore | When only one section has content, keep the other section's heading and show an inline hint. Link to settings inline if recognition is off. When neither places nor people are available, explain both ways to explore photos in one page-level prompt and offer settings if recognition is off. Empty people groups and name searches keep their controls and use inline feedback. |
+| Face recognition off with no installed models, retained index or scan records | Show the photo robot, explain local processing and offer activation for the selected model. Keep manual downloads and offline setup accessible. Uninstalling models alone does not clear the index; show the status and clear action when data remains. |
 | No search matches | Suggest different keywords. Keep Exit search in the header. |
 | Active filters with no matches | Prefer the filter hint, including during search. Clear filters without clearing the search term or changing collection scope. |
 
@@ -51,7 +52,7 @@ actions clear the bar. Compact and inline states stay in their local layouts.
 
 ## Illustration set
 
-Four SVG illustrations represent empty results. They use theme-aware colors,
+Five SVG illustrations represent empty results. They use theme-aware colors,
 soft outlines and sparse accents. [Errors and unavailable resources](notifications-and-errors.md)
 use separate illustrations.
 
@@ -60,7 +61,8 @@ use separate illustrations.
 | Photos | Overlapping prints fan out gently as the sun appears inside one frame. |
 | Albums | The cover opens slightly and photos peek out in sequence. |
 | Search | A magnifier scans, pauses and settles. Reuse for filtered results. |
-| Cat | A gentle head lift, blink and tail sway. Use for general illustrated empty states and Explore unless a search is active. |
+| Cat | A gentle head lift, blink and tail sway. Use for general illustrated empty states and page-level Explore prompts. |
+| Photo robot | A small robot holds a print, lifts its head and blinks as stars appear. Use for face recognition and semantic search setup in AI models. |
 
 ## Motion and accessibility
 

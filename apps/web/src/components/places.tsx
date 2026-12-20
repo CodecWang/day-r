@@ -117,10 +117,17 @@ function CityCollections({ points }: { points: MapPoint[] }) {
   );
 }
 
-export function PlacesPreview() {
+export function PlacesPreview({
+  query,
+  showEmpty,
+}: {
+  query: ReturnType<typeof useMapPoints>;
+  showEmpty: boolean;
+}) {
   const t = useTranslations('places');
-  const query = useMapPoints();
   const data = query.data;
+  const empty = query.isSuccess && !query.data.points.length;
+  if (empty && !showEmpty) return null;
   return (
     <section className="mb-6 flex flex-col gap-2 px-4" aria-labelledby="places-title">
       <header className="flex items-center justify-between">
@@ -137,16 +144,13 @@ export function PlacesPreview() {
         )}
       </header>
       {query.isPending && <InlineLoading />}
+      {empty && <p className="text-sm text-muted-foreground">{t('emptyHint')}</p>}
       <ErrorNotice error={query.error} retry={() => void query.refetch()} busy={query.isFetching} />
-      {data && (
+      {!!data?.points.length && (
         <>
-          {data.points.length ? (
-            <div className="h-48 overflow-hidden rounded-xl">
-              <PhotoMap points={data.points} />
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t('empty')}</p>
-          )}
+          <div className="h-48 overflow-hidden rounded-xl">
+            <PhotoMap points={data.points} />
+          </div>
           {data.placesEnabled && <CityCollections points={data.points} />}
         </>
       )}

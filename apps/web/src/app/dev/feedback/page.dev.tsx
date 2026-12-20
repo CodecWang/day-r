@@ -319,14 +319,19 @@ export default function Playground() {
           />
           <EmptyState
             illustration="cat"
-            title={t('people.empty')}
-            description={t('people.emptyHint')}
+            title={t('emptyExplore')}
+            description={t('emptyExploreHint')}
+          />
+          <EmptyState
+            illustration="ai"
+            title={t('recognition.setupTitle')}
+            description={t('recognition.privacy')}
           />
           <RetrySample>
             {(retry) => <ErrorState error={new NetworkError('Demo')} retry={retry} />}
           </RetrySample>
           <ErrorState error={new ApiError(404, 'Demo')} />
-          <div className="sm:col-span-2 lg:col-span-3">
+          <div className="lg:col-span-2">
             <EmptyState
               illustration="not-found"
               title={t('errors.pageMissing')}
