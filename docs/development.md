@@ -2,6 +2,40 @@
 
 Start with [developer setup](../README.md#developer-setup) or [开发者上手](../README.cn.md#development). For self-hosting without a checkout, use [Docker Compose](../README.md#docker-compose).
 
+## Development commands
+
+Run from the repository root. Use a dedicated development database and queue;
+never point the worker at production. Shell variables take precedence over `.env`.
+
+- `pnpm dev:setup` installs locked dependencies, generates Prisma Client, builds
+  the shared database and queue libraries, checks storage and services, and
+  reuses `pnpm auth:setup` for first sign-in. It preserves existing `.env` files,
+  claimed accounts and unexpired codes. Run `pnpm auth:setup` to replace a lost code.
+- `pnpm dev:doctor` checks the local setup without installing, starting services
+  or writing to the database. Required failures return a nonzero status.
+- `pnpm dev` runs all three application processes. Ctrl+C stops them, not Docker.
+
+On first setup without `.env`, Docker Compose starts MySQL 8.4 and Redis 8
+on loopback ports 13306 and 16379. Keep the generated `.env`: its `DAYR_DEV_ID`
+selects the project's persistent volumes. Application data and photos live under
+`data/dev/appdata` and `data/dev/photos`. To stop and later restart services:
+
+```sh
+docker compose --env-file .env -f tools/dev/compose.yaml stop
+pnpm dev:setup
+```
+
+For external services, copy `.env.example` to `.env` and configure it first.
+Use existing photo directories. Setup creates the application data directory
+and asks before loading the schema into an empty database or issuing an admin
+code. It does not migrate existing schemas.
+
+HEIC is optional. Setup checks `DAYR_HEIC_PATH` or `dayr-heic` on `PATH`.
+If neither is configured, it can build a workspace-local helper in
+`node_modules/.bin` and asks before installing missing Homebrew or Debian
+packages. For manual installation see the [worker guide](../apps/worker/README.md).
+An HEIC warning does not block development with other image formats.
+
 ## Workspace map
 
 | Nx project | Responsibility |
@@ -62,7 +96,7 @@ cp compose.yaml ../dayr-local/
 cd ../dayr-local
 ```
 
-Follow [the Compose configuration steps](../README.md#1-choose-your-photos-and-generate-passwords). Before starting, set `DAYR_IMAGE=dayr:local` in `.env`. Skip `docker compose pull` and run `docker compose up -d --wait`. MySQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
+Follow [the Compose configuration steps](docker-config.md#env). Before starting, set `DAYR_IMAGE=dayr:local` in `.env`. Skip `docker compose pull` and run `docker compose up -d --wait`. MySQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
 
 For a trusted npm mirror, add `--build-arg npm_config_registry=https://registry.example.org/` to `docker build`, substituting a credential-free URL. Never pass tokens in build arguments.
 

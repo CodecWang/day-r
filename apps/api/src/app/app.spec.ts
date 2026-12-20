@@ -270,6 +270,7 @@ describe('API', () => {
   let server: FastifyInstance;
   let database: Database;
   let storageDirectory: string;
+  let displayRoots: Record<string, string>;
   const photoPath = (...segments: string[]) => join(storageDirectory, ...segments);
   const newSource = (path: string) => ({ path, enabled: true, exclusions: [] });
   const source = (path: string, id = 1) => ({
@@ -283,12 +284,14 @@ describe('API', () => {
   beforeEach(async () => {
     database = createTestDatabase();
     storageDirectory = await realpath(await mkdtemp(join(tmpdir(), 'day-r-storage-api-')));
+    displayRoots = {};
     server = Fastify();
     await server.register(app, {
       database,
       storage: {
         appDataRoot: join(storageDirectory, '.day-r'),
         storageDirs: [storageDirectory],
+        displayRoots,
       },
     });
   });
@@ -2398,6 +2401,38 @@ describe('API', () => {
     expect(response.body).not.toContain('/private/');
     expect(response.json()).not.toHaveProperty('id');
     expect(response.json()).not.toHaveProperty('hash');
+  });
+
+  it('shows host locations without changing source identifiers or exposing unavailable files', async () => {
+    displayRoots[storageDirectory] = '/volume1/family';
+    const path = photoPath('trip');
+    await mkdir(path);
+    vi.mocked(database.library.sources).mockResolvedValue([source(path)]);
+    const stored = (await database.daos.photo.findByPhotoId('photo001'))!;
+    const file = stored.PhotoFile[0];
+    vi.mocked(database.daos.photo.findByPhotoId).mockResolvedValueOnce({
+      ...stored,
+      PhotoFile: [
+        { ...file, filePath: join(path, 'image.jpg') },
+        { ...file, id: 2, filePath: photoPath('trip-old', 'hidden.jpg') },
+      ],
+    });
+    expect((await server.inject('/api/v1/storage/roots')).json().roots).toEqual([
+      { path: storageDirectory, displayPath: '/volume1/family' },
+    ]);
+    expect(
+      (await server.inject(`/api/v1/storage/directories?path=${encodeURIComponent(path)}`)).json(),
+    ).toMatchObject({ path, displayPath: '/volume1/family/trip' });
+    expect((await server.inject('/api/v1/content-sources')).json().sources[0]).toMatchObject({
+      path,
+      displayPath: '/volume1/family/trip',
+    });
+    const detail = await server.inject('/api/v1/photos/photo001');
+    expect(detail.json().files).toMatchObject([
+      { fullPath: '/volume1/family/trip/image.jpg', directory: '/', sourceLabel: 'trip' },
+      { fullPath: null, directory: null, sourceLabel: null },
+    ]);
+    expect(detail.body).not.toContain(storageDirectory);
   });
 
   it('keeps duplicate names paired with their source-relative directories', async () => {

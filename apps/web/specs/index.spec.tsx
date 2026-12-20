@@ -116,6 +116,13 @@ it('limits exclusions to distinct subtrees and stores relative slash paths', () 
   expect(canIgnoreDirectory('D:\\Photos', 'D:\\Photos\\A\\b', ['a'])).toBe(false);
 });
 
+it('groups duplicate and deletion paths under the displayed source', () => {
+  const path = '/volume1/family/trip/image.jpg';
+  expect(
+    fileLocations([{ path }], [{ path: '/photos', displayPath: '/volume1/family' }]).get(path),
+  ).toEqual({ name: 'image.jpg', directory: '/trip', sourceLabel: 'family', fullPath: path });
+});
+
 it('distinguishes historical folders and keeps original Windows paths for copying', () => {
   const paths = ['/old/phone/2026/x.jpg', '/old/camera/2026/x.jpg', 'd:/Photos/trip/image.jpg'];
   const locations = fileLocations(

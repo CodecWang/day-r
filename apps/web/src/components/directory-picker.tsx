@@ -4,8 +4,13 @@ import { useTranslations } from 'next-intl';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { api, ApiError } from '@/lib/api';
-import { canIgnoreDirectory, relativeDirectory } from '@/lib/content-sources';
-import { directoryNameSchema, storageLabels, storagePathContains } from '@day-r/dto';
+import { canIgnoreDirectory, displayPath, relativeDirectory } from '@/lib/content-sources';
+import {
+  directoryNameSchema,
+  storageLabels,
+  storagePathContains,
+  type ContentSourceDto,
+} from '@day-r/dto';
 
 import { EmptyState, EmptyText, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
@@ -35,12 +40,12 @@ interface SourceSelection {
 }
 
 export function DirectoryPicker({
-  selectedPaths = [],
+  selectedSources = [],
   source,
   onClose,
   onSelect,
 }: {
-  selectedPaths?: string[];
+  selectedSources?: ContentSourceDto[];
   source?: { path: string; label: string; exclusions: string[] };
   onClose: () => void;
   onSelect: (path: string, replacePaths: string[]) => Promise<unknown>;
@@ -122,19 +127,23 @@ export function DirectoryPicker({
 
   const query = path === null ? roots : directory;
   const locations = roots.data?.roots ?? [];
-  const locationLabels = storageLabels(locations.map(({ path }) => path));
-  const sourceLabels = storageLabels(selectedPaths);
+  const locationLabels = storageLabels(locations.map(displayPath));
+  const sourceLabels = storageLabels(selectedSources.map(displayPath));
+  const sources = selectedSources.map((source, index) => ({
+    ...source,
+    label: sourceLabels[index],
+  }));
   const entries =
     path === null
       ? locations.map(({ path }, index) => ({ path, name: locationLabels[index] }))
       : directory.data?.directories;
   const coveringSource =
-    path === null ? undefined : selectedPaths.find((source) => storagePathContains(source, path));
+    path === null ? undefined : sources.find((source) => storagePathContains(source.path, path));
   const alreadyAdded =
-    path !== null && coveringSource !== undefined && storagePathContains(path, coveringSource);
+    path !== null && coveringSource !== undefined && storagePathContains(path, coveringSource.path);
   const coveredSources =
-    path === null ? [] : selectedPaths.filter((source) => storagePathContains(path, source));
-  const exceedsLimit = selectedPaths.length - coveredSources.length + 1 > 100;
+    path === null ? [] : sources.filter((source) => storagePathContains(path, source.path));
+  const exceedsLimit = sources.length - coveredSources.length + 1 > 100;
   const canGoUp = trail.length > home.length;
   const canIgnore = source && path && canIgnoreDirectory(source.path, path, source.exclusions);
   function navigate(next: typeof trail) {
@@ -378,7 +387,7 @@ export function DirectoryPicker({
             {coveringSource !== undefined && !alreadyAdded && (
               <output className="px-3 text-sm wrap-anywhere text-muted-foreground">
                 {t('sourceCoveredBy', {
-                  path: sourceLabels[selectedPaths.indexOf(coveringSource)],
+                  path: coveringSource.label,
                 })}
               </output>
             )}
@@ -418,7 +427,10 @@ export function DirectoryPicker({
                       if (relative && canIgnore) add.mutate({ path: relative, replacePaths: [] });
                       return;
                     }
-                    const selection = { path, replacePaths: coveredSources };
+                    const selection = {
+                      path,
+                      replacePaths: coveredSources.map((source) => source.path),
+                    };
                     if (coveredSources.length) setReplacement(selection);
                     else add.mutate(selection);
                   }
@@ -444,17 +456,21 @@ export function DirectoryPicker({
               </DialogTitle>
               <DialogDescription className="break-all">
                 {t('replaceCoveredSourcesHint', { path: current?.name ?? replacement.path })}
-                <code className="mt-2 block select-text">{replacement.path}</code>
+                <code className="mt-2 block select-text">
+                  {directory.data?.displayPath ?? replacement.path}
+                </code>
               </DialogDescription>
             </DialogHeader>
             <ul
               aria-label={t('coveredSources')}
               className="flex max-h-48 flex-col gap-2 overflow-y-auto"
             >
-              {replacement.replacePaths.map((source) => (
-                <li key={source} className="text-sm wrap-anywhere">
-                  {sourceLabels[selectedPaths.indexOf(source)]}
-                  <code className="block text-muted-foreground select-text">{source}</code>
+              {coveredSources.map((source) => (
+                <li key={source.path} className="text-sm wrap-anywhere">
+                  {source.label}
+                  <code className="block text-muted-foreground select-text">
+                    {displayPath(source)}
+                  </code>
                 </li>
               ))}
             </ul>

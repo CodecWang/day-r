@@ -162,7 +162,7 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
       },
     );
   fastify.addHook('onClose', () => maps.packages.close());
-  const photoService = createPhotoService(options.database, maps.places);
+  const photoService = createPhotoService(options.database, maps.places, options.storage);
   await fastify.register(mapRoutes, { prefix: '/api/v1/map', service: photoService, maps });
   await fastify.register(photoRoutes, {
     prefix: '/api/v1/photos',

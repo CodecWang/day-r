@@ -18,84 +18,25 @@ Only Web faces the browser. It proxies `/api/v1` to the API. The API and backgro
 
 **No clone, Node.js installation or local build required.** Install Docker Desktop or Docker Engine with Compose v2.20 or newer. The commands use Bash, curl and OpenSSL (on Windows, use WSL). Compose pulls DayR, MySQL and Redis.
 
-Download the Compose file from the [latest stable release](https://github.com/CodecWang/day-r/releases/latest). It defaults to `ghcr.io/codecwang/day-r:latest` for Linux amd64 and arm64. No version number is required. For an older release or if the first Compose asset is not yet published, see [Pin a version](#pin-a-version).
+### One-command installation
 
-```sh
-mkdir dayr && cd dayr &&
-curl -fsSL https://github.com/CodecWang/day-r/releases/latest/download/compose.yaml -o compose.yaml
+On the Docker host, enter an **empty directory** for DayR's configuration and persistent data, separate from your photos. Review the [installer](tools/configure-compose.sh) before running it:
+
+```bash
+script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.sh) && DAYR_LANG=en bash -c "$script" dayr
 ```
 
-### 1. Choose your photos and generate passwords
+Enter the absolute path to your existing photo directory. The installer defaults to **read/write** for uploads; choose `y` for read-only archives. It does not change photo permissions. Choose a local port (default `1224`) and confirm the settings. The installer validates Compose, saves `.env` and `compose.yaml`, pulls images, starts services and prints a 15-minute setup code. Open [http://localhost:1224](http://localhost:1224) for [first sign-in](#first-sign-in) and add your photo folder as a content source. On a NAS, use [HTTPS](#remote-access) for remote access.
 
-For a fresh install only, change the first line to an **existing directory on the Docker host**, not an entire disk. This creates two independent passwords and refuses to overwrite an existing `.env`.
+Linux amd64 and arm64 are supported. Append `v0.1.3` after `dayr` to pin both the Compose file and image. If the latest release asset returns 404, the installer offers `v0.1.3` before confirmation.
 
-```sh
-photos='/absolute/path/to/photos'
-(
-  set -euC
-  umask 077
-  test -d "$photos" || { echo "Directory not found: $photos"; exit 1; }
-  db=$(openssl rand -hex 32)
-  root=$(openssl rand -hex 32)
-  printf "PHOTOS_DIR='%s'\nMYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\n" \
-    "$photos" "$db" "$root" > .env
-)
-```
-
-Alternatively, create `.env` manually with `PHOTOS_DIR`, `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD`. Use separate random 64-character hex passwords. Keep this file private. [`.env.example`](.env.example) is for source installations, not Compose.
-
-| Optional setting | Default | Purpose |
-| --- | --- | --- |
-| `DAYR_IMAGE` | `ghcr.io/codecwang/day-r:latest` | Override with a [fixed version](#pin-a-version) or a [local build](docs/development.md#build-a-local-image). |
-| `DATA_DIR` | `./data` | Host data directory relative to `compose.yaml`, or an absolute path such as `/volume1/docker/dayr/data`. Keep it separate from `PHOTOS_DIR`. |
-| `PHOTOS_READ_ONLY` | `true` | For uploads or moving originals to `.dayr-trash`, set `false` and grant UID/GID 1000 write access to the intended directories. Keep archives read-only. |
-| `WEB_PORT` | `1224` | Host port, bound only to `127.0.0.1`. |
-| `LIBRARY_TIME_ZONE` | `Asia/Shanghai` | Set the library's IANA time zone. |
-| `BETTER_AUTH_URL` | Unset | For remote access, use the exact public HTTPS origin, e.g. `https://photos.example.org`. |
-
-### 2. Start DayR
-
-```sh
-docker compose config --quiet
-docker compose pull
-docker compose up -d --wait
-docker compose ps
-docker compose exec api node apps/api/dist/setup.js
-```
-
-Use the code from the last command at [http://localhost:1224](http://localhost:1224) for [first sign-in](#first-sign-in). On a NAS, `localhost` means the NAS itself. Configure [HTTPS](#remote-access) before signing in remotely.
-
-The one-shot `schema` service prepares the application directory, copies the [database snapshot](libs/db/prisma/schema.sql) from the image and exits with status 0. MySQL imports it **only on an empty database directory**. After editing `.env`, run `docker compose up -d --wait` to apply changes. A restart alone won't reload settings, and changing password variables won't rotate existing database passwords.
-
-| Data | Container path | Persistent location |
-| --- | --- | --- |
-| Originals and completed uploads | `/photos` | Host `PHOTOS_DIR` |
-| Previews, models, staged uploads and signing key | `/data` | `DATA_DIR/appdata` |
-| Accounts, libraries, albums and ratings | `/var/lib/mysql` | `DATA_DIR/mysql` |
-| Queued jobs | Redis `/data` | `DATA_DIR/redis` with AOF |
-
-Docker creates these subdirectories on first start. Use a dedicated local filesystem that supports Linux ownership and permissions. If you pre-create `appdata`, grant UID/GID 1000 write access. The only named volume, `mysql-init`, holds a disposable SQL snapshot, not your database.
-
-**Upgrading from named volumes?** Stop and [migrate the existing data](docs/storage.md#moving-compose-data) before switching. An empty `DATA_DIR` starts a fresh installation.
-
-For multiple folders, update both `x-backend.volumes` and `x-env.STORAGE_DIRS` in [Compose](compose.yaml). Use absolute container paths and keep existing paths stable. See [storage and migration](docs/storage.md).
-
-### Pin a version
-
-For a fresh install, choose a [published image](https://github.com/CodecWang/day-r/pkgs/container/day-r) and download the matching tagged file **instead of** the latest one:
-
-```sh
-mkdir dayr && cd dayr &&
-curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/v0.1.3/compose.yaml -o compose.yaml
-```
-
-After step 1, add `DAYR_IMAGE=ghcr.io/codecwang/day-r:v0.1.3` to `.env` before starting. Replace `v0.1.3` in both places to choose another version. Existing installations stay pinned until you change that setting.
+**Need multiple photo directories, custom permissions or a different data location?** See [Manual Docker Compose installation and configuration](docs/docker-config.md). Never rerun the installer on an existing installation. If startup failed after configuration, [resume at startup](docs/docker-config.md#start).
 
 ## First sign-in
 
 1. If you don't already have a setup code, run `docker compose exec api node apps/api/dist/setup.js` on the server, or `pnpm auth:setup` from a source checkout.
 2. Enter the code within **15 minutes** and choose an administrator username and password (12–128 characters). A new code invalidates any unused one. Keep it private. There's no public registration or email requirement.
-3. Add a [content source](docs/product-specs/content-sources.md). In Docker select `/photos` or a subfolder, not the host path. Mounting alone does not index photos. Check task progress and confirm a preview appears.
+3. Add a [content source](docs/product-specs/content-sources.md). In Docker select the mounted photo folder or a subfolder. Mounting alone does not index photos. Check task progress and confirm a preview appears.
 4. Optional: install [local recognition models](docs/product-specs/people.md). See [worker processing behavior](apps/worker/README.md#processing-behavior) for image format limitations.
 
 Open **Explore → Places** to browse GPS photos. Choose a [map source](docs/product-specs/places.md#map-source-and-consent) in **Settings → Map**. Maps stay offline until you confirm an online provider. See [GPS backfill](apps/worker/README.md#one-off-gps-backfill) for photos scanned before upgrading.
@@ -103,12 +44,24 @@ In **Settings → Map**, administrator owners can choose [built-in offline maps 
 
 ## Developer setup
 
-Use Node.js 26 (native Temporal), the [pinned pnpm version](package.json), MySQL 8.4 server and client, and a dedicated Redis instance (recommended: Redis 8 with `noeviction`).
+On macOS, Linux or WSL2, start Docker with Compose and install Node.js 26 (native Temporal). Use the [pinned pnpm version](package.json).
 
 ```sh
 git clone https://github.com/CodecWang/day-r.git
 cd day-r
 npm install -g pnpm@12.25.1
+pnpm dev:setup
+pnpm dev:doctor
+pnpm dev
+```
+
+Open http://localhost:1224 and use the setup code within 15 minutes. `pnpm dev` runs Web, API and worker together. Without an existing `.env`, setup creates a private configuration and starts dedicated MySQL and Redis containers. Put test photos in `data/dev/photos`. Never use production services. See [development commands](docs/development.md#development-commands) for HEIC, troubleshooting and stopping containers.
+
+### Existing services or manual setup
+
+For your own MySQL 8.4 and dedicated Redis (`noeviction`), configure `.env` **before** `pnpm dev:setup`. It will skip Docker and ask before initializing an empty database. Alternatively, to do everything manually with the MySQL client:
+
+```sh
 pnpm install --frozen-lockfile
 test -e .env || cp .env.example .env
 ```

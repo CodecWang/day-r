@@ -17,7 +17,7 @@ import type {
   PhotoAttributesBody,
   PhotoAttributesDto,
 } from '@day-r/dto';
-import { containsPath } from '@day-r/queue';
+import { containsPath, storageDisplayPath, type StorageConfig } from '@day-r/queue';
 
 import type { ApiDaos, Database } from '../database.ts';
 import { NotFoundError, ServiceUnavailableError } from '../http-errors.ts';
@@ -27,7 +27,12 @@ import { photoFilterWhere } from './photo-filters.ts';
 import { photoPreview } from './photo-preview.ts';
 import { literalLike, normalizeTagName } from './search-text.ts';
 
-export function createPhotoService(database: Database, getPlaces?: MapData['places']) {
+export function createPhotoService(
+  database: Database,
+  getPlaces?: MapData['places'],
+  storage?: StorageConfig,
+) {
+  const display = (path: string) => (storage ? storageDisplayPath(storage, path) : path);
   let places: Awaited<ReturnType<MapData['places']>>;
   const resolved = new Map<string, PlaceDto | undefined>();
   async function refreshPlaces() {
@@ -325,7 +330,7 @@ export function createPhotoService(database: Database, getPlaces?: MapData['plac
         throw new NotFoundError('Photo');
       }
 
-      const labels = storageLabels(sources.map((source) => source.path));
+      const labels = storageLabels(sources.map((source) => display(source.path)));
       if (photo.Exif) await refreshPlaces();
       const files = [...photo.PhotoFile]
         .sort((a, b) => a.id - b.id)
@@ -341,7 +346,7 @@ export function createPhotoService(database: Database, getPlaces?: MapData['plac
               index < 0 ? null : '/' + relative(sources[index].path, parent).split(sep).join('/'),
             sourceNumber: index >= 0 && sources.length > 1 ? index + 1 : null,
             sourceLabel: index < 0 ? null : labels[index],
-            fullPath: index < 0 ? null : normalize(filePath),
+            fullPath: index < 0 ? null : display(normalize(filePath)),
           };
         });
       return {

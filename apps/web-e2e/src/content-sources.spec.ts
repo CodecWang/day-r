@@ -41,6 +41,35 @@ test('same-named sources show distinguishing parents and reveal or copy exact pa
     .toBe('/mnt/phone/2026');
 });
 
+test('shows and copies the host path but saves the runtime source', async ({ page }) => {
+  await mockApi(page);
+  const source = savedSource('/photos', 1);
+  const displayPath = '/volume1/家庭照片';
+  await page.route('**/api/v1/content-sources', (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({ json: { sources: [{ ...source, displayPath }] } });
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => sessionStorage.setItem('copied', text) },
+    });
+  });
+  await page.goto('/settings/sources');
+  await sourceAction(page, '家庭照片', '查看完整路径');
+  await expect(page.getByRole('list', { name: '已配置的内容源' }).locator('code')).toHaveText(
+    displayPath,
+  );
+  await sourceAction(page, '家庭照片', '复制完整路径');
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('copied'))).toBe(displayPath);
+  const save = page.waitForRequest(
+    (request) => request.method() === 'PUT' && request.url().endsWith('/content-sources'),
+  );
+  await page.getByRole('switch', { name: '启用内容源「家庭照片」' }).click();
+  expect((await save).postDataJSON().sources).toEqual([
+    { ...newSource('/photos'), ...version(1), enabled: false },
+  ]);
+});
+
 test('creates a folder separately from adding a source and handles read-only storage', async ({
   page,
 }) => {

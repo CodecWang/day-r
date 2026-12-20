@@ -19,91 +19,45 @@ DayR 是自托管的照片管理应用。把已有的照片目录接入图库，
 
 **普通用户不需要 Git、源码、Node.js 或本地构建。** 准备 Docker Desktop 或 Docker Engine + Compose v2.20 以上。以下命令使用 Bash、curl 和 OpenSSL（Windows 可用 WSL）。Compose 会拉取 DayR、MySQL 和 Redis 镜像。
 
-从[最新稳定版](https://github.com/CodecWang/day-r/releases/latest)下载 Compose 文件。默认使用 `ghcr.io/codecwang/day-r:latest`，支持 Linux amd64 和 arm64，**无需填写版本号**。如需指定版本，或首个 Compose 附件尚未发布，请看[固定版本部署](#pin-a-version)。
+### 一键安装
 
-```sh
-mkdir dayr && cd dayr &&
-curl -fsSL https://github.com/CodecWang/day-r/releases/latest/download/compose.yaml -o compose.yaml
+在运行 Docker 的机器上，进入一个用于长期保存 DayR 数据的**空目录**（不要用照片目录）。先查看[安装脚本](tools/configure-compose.sh)，确认信任后执行：
+
+```bash
+script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.sh) && DAYR_LANG=zh bash -c "$script" dayr
 ```
 
-### 1. 配置照片目录和密码
+1. 输入已有照片目录的绝对路径，例如 `/volume1/photos`。**默认读写**，只需浏览原片时输入 `y` 改为只读。上传需要 UID/GID 1000 有写权限，脚本不修改照片目录权限。
+2. 选择 Web 端口（默认 `1224`）。核对目录、权限和版本，输入 `y` 确认安装。脚本下载并校验 Compose 配置，生成独立随机密码，保存 `.env` 和 `compose.yaml`，拉取镜像并等待服务启动。
+3. 使用终端显示的设置码，在 15 分钟内打开 [http://localhost:1224](http://localhost:1224) 完成[首次登录](#first-sign-in)，再将照片目录添加为内容源。改过端口时请替换地址中的端口。**NAS 上的 localhost 指 NAS 自己**，远程访问请配置 [HTTPS 反向代理](#https)。
 
-仅在新安装时执行。把第一行改成**运行 Docker 的机器上已存在的照片目录**，不要选整个磁盘或仓库。命令生成两个独立的随机密码，不覆盖已有 `.env`。
+支持 Linux amd64 和 arm64。默认使用[最新稳定版](https://github.com/CodecWang/day-r/releases/latest)；附件返回 404 时会提示并改用 `v0.1.3`。也可[指定版本](docs/docker-version.cn.md)。
 
-```sh
-photos='/absolute/path/to/photos'
-(
-  set -euC
-  umask 077
-  test -d "$photos" || { echo "目录不存在：$photos"; exit 1; }
-  db=$(openssl rand -hex 32)
-  root=$(openssl rand -hex 32)
-  printf "PHOTOS_DIR='%s'\nMYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\n" \
-    "$photos" "$db" "$root" > .env
-)
-```
-
-也可以手动创建 `.env`，填写 `PHOTOS_DIR`、`MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`，密码分别使用 64 位随机十六进制字符串。不要提交或分享这个文件。开发用的 [`.env.example`](.env.example) **不是** Compose 模板。
-
-| 可选设置 | 默认值 | 说明 |
-| --- | --- | --- |
-| `DAYR_IMAGE` | `ghcr.io/codecwang/day-r:latest` | 可改为[固定版本](#pin-a-version)或[本地构建的镜像](docs/development.md#build-a-local-image)。 |
-| `DATA_DIR` | `./data` | 默认在 `compose.yaml` 旁创建 `data`，也可指定绝对路径，如 `/volume1/docker/dayr/data`。不要与 `PHOTOS_DIR` 重叠。 |
-| `PHOTOS_READ_ONLY` | `true` | 只读扫描。需要上传时改为 `false`，并授予容器用户（UID/GID 1000）目标目录写权限。磁盘删除还需按内容源单独开启。 |
-| `WEB_PORT` | `1224` | 仅绑定宿主机 `127.0.0.1`，修改后用新端口访问。 |
-| `LIBRARY_TIME_ZONE` | `Asia/Shanghai` | 按图库所在地设置 IANA 时区。 |
-| `BETTER_AUTH_URL` | 留空 | 远程访问填浏览器实际使用的 HTTPS 源，例如 `https://photos.example.org`。 |
-
-### 2. 启动并检查
-
-```sh
-docker compose config --quiet
-docker compose pull
-docker compose up -d --wait
-docker compose ps
-docker compose exec api node apps/api/dist/setup.js
-```
-
-最后一条命令显示一次性设置码。打开 [http://localhost:1224](http://localhost:1224)，按[首次登录](#first-sign-in)完成设置。NAS 上的 `localhost` 指 NAS 自己；远程访问请先配置[反向代理](#https)。
-
-[Compose](compose.yaml) 的一次性 `schema` 服务准备应用目录并从镜像复制[初始化快照](libs/db/prisma/schema.sql)，正常完成后状态为 `Exited (0)`。MySQL 只在**数据库目录为空**时导入。修改 `.env` 后执行 `docker compose up -d --wait` 以重建受影响的容器；单纯 `restart` 不会应用新配置。已有数据库的密码不会随环境变量自动修改。
-
-| 数据 | 容器内位置 | 保存在哪里 |
-| --- | --- | --- |
-| 照片原件及成功上传的文件 | `/photos` | 宿主机 `PHOTOS_DIR`，不是 Docker 卷 |
-| 预览、模型、上传暂存、签名密钥 | `/data` | `DATA_DIR/appdata` |
-| 账号、图库、相册、评分等 | `/var/lib/mysql` | `DATA_DIR/mysql` |
-| 后台任务队列 | Redis 的 `/data` | `DATA_DIR/redis`，启用 AOF |
-
-首次启动时 Docker 自动创建这些子目录。请选用支持 Linux 文件权限和属主的本地磁盘。如果提前创建了 `appdata`，请确保 UID/GID 1000 可写。唯一的命名卷 `mysql-init` 只存放可重新生成的初始化 SQL，不存放用户数据。
-
-**从旧版命名卷升级时**，请先停机并[迁移已有数据](docs/storage.md#moving-compose-data)，再切换配置。直接指向空的 `DATA_DIR` 会启动一个全新实例。
-
-多目录部署需同时修改 [Compose](compose.yaml) 的 `x-backend.volumes` 和 `x-env.STORAGE_DIRS`，使用容器内绝对路径。不要随意改动已入库的路径，详见[存储与迁移](docs/storage.md)。
-
-<a id="pin-a-version"></a>
-### 固定版本部署
-
-首次安装时，从 [GHCR](https://github.com/CodecWang/day-r/pkgs/container/day-r) 选择已发布的版本，用以下命令**替代**顶部的最新版下载命令：
-
-```sh
-mkdir dayr && cd dayr &&
-curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/v0.1.3/compose.yaml -o compose.yaml
-```
-
-完成第 1 步后，在 `.env` 中加上 `DAYR_IMAGE=ghcr.io/codecwang/day-r:v0.1.3`，再启动服务。指定其他版本时，两处版本号要一起改。已有部署会继续使用原来指定的版本，不会自动切换。
+**需要挂载多个照片目录、自定义权限或更改数据位置？** 参阅 [Docker Compose 手动部署与配置指南](docs/docker-config.cn.md)。已有配置请勿重跑安装脚本，启动中断可[从启动步骤继续](docs/docker-config.cn.md#start)。
 
 <a id="development"></a>
 ## 开发者上手
 
 项目依赖边界、格式化、测试范围、本地镜像构建和版本发布见[开发与 CI 指南](docs/development.md)。
 
-需要 Node.js 26（原生 Temporal）、[项目指定的 pnpm](package.json)、MySQL 8.4 客户端和服务端、独立 Redis（推荐 8，策略 `noeviction`）。
+在 macOS、Linux 或 WSL2 上启动 Docker（含 Compose），安装 Node.js 26（原生 Temporal），使用[项目指定的 pnpm](package.json)。
 
 ```sh
 git clone https://github.com/CodecWang/day-r.git
 cd day-r
 npm install -g pnpm@12.25.1
+pnpm dev:setup
+pnpm dev:doctor
+pnpm dev
+```
+
+打开 http://localhost:1224，在 15 分钟内使用初始化码。`pnpm dev` 同时启动 Web、API 和 Worker。没有 `.env` 时，初始化脚本会创建本地配置，启动独立的 MySQL 和 Redis 容器。测试照片放在 `data/dev/photos`。切勿连接生产服务。HEIC 依赖、故障诊断和停止容器见[开发命令](docs/development.md#development-commands)。
+
+### 使用已有服务或手动配置
+
+自备 MySQL 8.4 和独立 Redis（策略 `noeviction`）时，在运行 `pnpm dev:setup` **之前**配置好 `.env`。脚本会跳过 Docker，初始化空库前会请求确认。也可使用 MySQL 客户端按以下步骤手动配置：
+
+```sh
 pnpm install --frozen-lockfile
 test -e .env || cp .env.example .env
 ```
@@ -166,7 +120,7 @@ API 默认监听 `127.0.0.1:1225`。Web 默认端口为 `1224`，运行时读取
 
 1. 在服务器上运行 `docker compose exec api node apps/api/dist/setup.js`，非 Docker 使用 `pnpm auth:setup`。已生成设置码则无需重复运行。
 2. 在 **15 分钟**内输入设置码，创建管理员用户名和密码（12–128 个字符）。未使用的码可以重新生成，旧码立即失效。没有公开注册，请勿分享设置码。
-3. 在[内容源](docs/product-specs/content-sources.md)中选择目录（Docker 选 `/photos` 或其子目录，而非宿主机路径），查看任务进度并确认预览生成。挂载目录本身不会自动将其加入图库。
+3. 在[内容源](docs/product-specs/content-sources.md)中选择已挂载的照片目录或其子目录，查看任务进度并确认预览生成。挂载目录本身不会自动将其加入图库。
 4. 可选：[离线人脸识别](docs/product-specs/people.md)需另行准备模型。图片格式限制见 [Worker 处理说明](apps/worker/README.md#processing-behavior)。
 
 在「探索 → 地点」按拍摄位置浏览照片。默认离线。所有成员都可以在「设置 → 地图 → 地图来源」选择内置基础地图、离线地图或在线地图。在线地图提供 OpenStreetMap、OpenTopoMap 和自定义 HTTPS 服务。确认后，探索页、照片详情和完整地图将向所选服务请求瓦片，服务商可获知浏览区域。选择仅保存在当前浏览器，退出账号时清除。详见[地图来源与隐私](docs/product-specs/places.md#map-source-and-consent)。升级前扫描的照片可按图库执行一次 [GPS 补录](apps/worker/README.md#one-off-gps-backfill)。
