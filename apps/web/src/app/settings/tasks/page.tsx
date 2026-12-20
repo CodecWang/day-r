@@ -12,7 +12,12 @@ import { InfiniteScroll } from '@/components/infinite-scroll';
 import { ActionButton, SectionSkeleton } from '@/components/loading';
 import { useSession } from '@/components/session';
 import { TaskCard } from '@/components/tasks/task-card';
-import { TaskStatus, TaskUpdatedAt, useTaskActivity } from '@/components/tasks/tasks';
+import {
+  TaskStatus,
+  TaskUpdatedAt,
+  useScanAvailability,
+  useTaskActivity,
+} from '@/components/tasks/tasks';
 import { Button } from '@/components/ui/button';
 import { CardContent } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -196,7 +201,7 @@ const actions = {
 export default function TasksPage() {
   const owner = useSession().user.role === 'OWNER';
   const t = useTranslations();
-  const activity = useTaskActivity();
+  const { activity, sources, canScan } = useScanAvailability(owner);
   const client = useQueryClient();
   const notify = useNotify();
   const submit = useMutation({
@@ -209,8 +214,9 @@ export default function TasksPage() {
     const { type, label } = item;
     const disabled =
       submit.isPending ||
-      !activity.isSuccess ||
-      activity.data.tasks.some((task) => task.type === type);
+      (type === 'scan'
+        ? !canScan
+        : !activity.isSuccess || activity.data.tasks.some((task) => task.type === type));
     if ('description' in item)
       return (
         <ConfirmDialog
@@ -249,6 +255,7 @@ export default function TasksPage() {
         <p className="text-sm text-muted-foreground">{t('taskCenterHint')}</p>
       </header>
       <ErrorNotice error={activity.error} retry={() => void activity.refetch()} />
+      {owner && <ErrorNotice error={sources.error} retry={() => void sources.refetch()} />}
       {submit.variables === 'scan' && <ErrorNotice error={submit.error} />}
       <div className="flex flex-wrap items-start gap-4">
         {taskColumns.map((column) => (

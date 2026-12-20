@@ -365,9 +365,17 @@ function MapContent({
   const listRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<number | null>(null);
   const ids = useMemo(() => area.points.map(({ photoId }) => photoId), [area.points]);
-  function getSource(id: string, scroll = false) {
-    const tile = listRef.current?.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
-    return tile?.offsetWidth ? readImageOrigin(tile, id, scroll) : null;
+  function getSource(id: string) {
+    const list = listRef.current;
+    if (!list || (desktop ? collapsed : panel === 0)) return null;
+    const tile = list.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
+    if (!tile?.offsetWidth) return null;
+    // A marker can open a photo outside the independently scrolled results.
+    const clip = list.getBoundingClientRect();
+    const rect = tile.getBoundingClientRect();
+    const centerY = rect.top + rect.height / 2;
+    if (centerY < clip.top || centerY >= clip.bottom) return null;
+    return readImageOrigin(tile, id, false);
   }
   return (
     <>

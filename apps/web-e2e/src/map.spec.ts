@@ -803,6 +803,13 @@ test('Explore maps a photo group, opens the viewer and keeps the location list',
   await page.goto('/explore');
   const openMap = page.getByRole('link', { name: '在地图中查看' });
   await expect(openMap).toBeVisible();
+  const people = page.getByRole('region', { name: '人物' });
+  await expect(people.getByText(/启用人脸识别后，就能按人物浏览照片/)).toBeVisible();
+  await expect(people.getByRole('link', { name: '前往设置' })).toHaveAttribute(
+    'href',
+    '/settings/people',
+  );
+  await expect(page.locator('[data-slot="empty"]')).toHaveCount(0);
   await expect(page.getByText('4 张照片中有 3 张可定位')).toHaveCount(0);
   await openMap.click();
   await expect(page.getByText('4 张照片中有 3 张可定位')).toBeVisible();

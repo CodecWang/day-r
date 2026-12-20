@@ -14,6 +14,7 @@ async function sampleViewer(page: Page, action: () => Promise<unknown>) {
         width: number;
         height: number;
         clip: string;
+        opacity: number;
         layers: number;
       }[] = [];
       const start = performance.now();
@@ -30,6 +31,7 @@ async function sampleViewer(page: Page, action: () => Promise<unknown>) {
             width: bounds.width,
             height: bounds.height,
             clip: getComputedStyle(layer).clipPath,
+            opacity: Number(getComputedStyle(layer).opacity),
             layers: layers.length,
           });
         }
@@ -38,6 +40,49 @@ async function sampleViewer(page: Page, action: () => Promise<unknown>) {
       return frames;
     });
   return sampleMotion(page, sample, action);
+}
+
+for (const width of [1200, 390]) {
+  test(`map viewer fades in place with a collapsed photo list at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await installMotionClock(page);
+    await mockApi(page, 1);
+    await page.route('**/api/v1/map/points', (route) =>
+      route.fulfill({
+        json: {
+          total: 1,
+          points: [{ photoId: 'p0000001', lat: 31.2, lng: 121.5, rating: null }],
+        },
+      }),
+    );
+    await page.goto('/explore/map');
+    const tile = page.locator('aside [data-photo="p0000001"]');
+    await tile.locator('img').evaluate((image: HTMLImageElement) => image.decode());
+    if (width >= 1024) {
+      await page.getByRole('button', { name: /收起照片列表/ }).click();
+    } else {
+      const handle = page.getByRole('button', { name: /调整照片列表高度/ });
+      await handle.press('Enter');
+      await handle.press('Enter');
+    }
+    await expect(tile).toBeHidden();
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const image = page.locator('[data-viewer-image="p0000001"]');
+    await expect(image).toHaveAttribute('data-fitted', 'true');
+    const closing = await sampleViewer(page, () => page.keyboard.press('Escape'));
+    await expect(image).toHaveCount(0);
+    await expect(tile).toBeHidden();
+    expect(closing.length).toBeGreaterThan(5);
+    expect(closing.some(({ opacity }) => opacity > 0 && opacity < 1)).toBe(true);
+    expect(
+      closing.every(
+        ({ x, y, width }) =>
+          Math.abs(x - closing[0].x) < 1 &&
+          Math.abs(y - closing[0].y) < 1 &&
+          Math.abs(width - closing[0].width) < 1,
+      ),
+    ).toBe(true);
+  });
 }
 
 singleDensityTest(

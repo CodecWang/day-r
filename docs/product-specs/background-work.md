@@ -8,6 +8,8 @@ guarantee that all maintenance actions are available on older deployments.
 
 ## 1. Incremental discovery
 
+- Scan all in Content sources and both scan actions in Task center require
+  a loaded, enabled source and a confirmed absence of active scans.
 - Default scans enumerate enabled sources, respecting exclusions and storage
   boundaries. Match **files**, not photos, by source, relative path, size and
   high-resolution modification time. An unchanged file needs no content read,
@@ -18,6 +20,9 @@ guarantee that all maintenance actions are available on older deployments.
   links before pruning orphans. Do not infer deletion from an interrupted,
   unreadable or stale scan. Revalidate source identity and file stability at
   publication. A change with identical size and timestamp requires deep check.
+- An image over the 100,000,000-pixel input limit still counts as a failure
+  and its path stays present. Only this failure permits reconciliation of
+  other confirmed missing files; any other image failure blocks it.
 - Throttle progress writes; always flush terminal state. Keep expensive work
   outside library mutation locks, coordinate publication with resource cleanup.
 - Read up to 4,096 paths ahead of indexing. While discovery is incomplete,

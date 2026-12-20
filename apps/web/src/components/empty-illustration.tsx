@@ -5,6 +5,7 @@ export type Illustration =
   | 'albums'
   | 'search'
   | 'cat'
+  | 'ai'
   | 'offline'
   | 'broken-link'
   | 'not-found';
@@ -60,6 +61,40 @@ function Albums() {
         <path d="M34 77h11m-11 14h11m-11 14h11" strokeWidth="5" />
         <rect x="88" y="80" width="42" height="22" rx="4" fill="var(--card)" />
         <path d="M98 91h22" />
+      </Layer>
+    </>
+  );
+}
+
+function PhotoBot() {
+  return (
+    <>
+      <Layer>
+        <rect x="65" y="85" width="70" height="40" rx="18" fill="var(--ridge)" />
+      </Layer>
+      <div className={styles.peek}>
+        <Layer>
+          <path d="M100 44V28" />
+          <circle cx="100" cy="24" r="6" fill="var(--sun)" />
+          <rect x="41" y="57" width="118" height="23" rx="9" fill="var(--ridge)" />
+          <rect x="51" y="38" width="98" height="59" rx="22" fill="var(--sky)" />
+          <rect x="62" y="49" width="76" height="37" rx="16" fill="var(--ink)" />
+          <path d="M95 73q5 6 10 0" stroke="var(--sky)" />
+        </Layer>
+        <Layer className={styles.eyes}>
+          <path d="M82 64v8m36-8v8" stroke="var(--sky)" strokeWidth="6" />
+        </Layer>
+      </div>
+      <Layer>
+        <g transform="translate(51 73) scale(.49) rotate(-8 100 75)" strokeWidth="5">
+          <Print />
+        </g>
+        <rect x="61" y="102" width="20" height="16" rx="8" fill="var(--sky)" />
+        <rect x="119" y="102" width="20" height="16" rx="8" fill="var(--sky)" />
+      </Layer>
+      <Layer className={styles.glint}>
+        <path d="M139 6q2 13 13 14-11 2-13 14-2-12-13-14 11-1 13-14Z" fill="var(--sun)" />
+        <path d="M44 32v10m-5-5h10" stroke="var(--sun)" />
       </Layer>
     </>
   );
@@ -167,6 +202,7 @@ export function EmptyIllustration({ name }: { name: Illustration }) {
       )}
       {name === 'albums' && <Albums />}
       {name === 'cat' && <Cat />}
+      {name === 'ai' && <PhotoBot />}
       {name === 'not-found' && <LostPage />}
       {name === 'offline' && (
         <Layer className={styles.peek}>

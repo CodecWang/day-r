@@ -1167,7 +1167,48 @@ describe('image ingestion', () => {
     expect(await readFile(source)).not.toHaveLength(0);
   });
 
-  it('reconciles confirmed missing paths only after a healthy complete scan', async () => {
+  it('reconciles missing paths only when every image failure exceeds the pixel limit', async () => {
+    const source = await image();
+    const jpeg = await sharp(source).jpeg().toBuffer();
+    // Set the JPEG frame dimensions without allocating a 100-megapixel image.
+    const frame = jpeg.indexOf(Buffer.from([0xff, 0xc0]));
+    expect(frame).toBeGreaterThan(0);
+    jpeg.writeUInt16BE(10_001, frame + 5);
+    jpeg.writeUInt16BE(10_000, frame + 7);
+    const large = join(directory, 'large.jpg');
+    await writeFile(large, jpeg);
+    const missing = join(directory, 'missing.png');
+    const repo = repository();
+    vi.mocked(repo.filesWithin).mockResolvedValue([{ filePath: large }, { filePath: missing }]);
+    const process = createProcessor(
+      repo,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    );
+    const scan = (taskId: string) =>
+      process(
+        { type: 'scan', ...jobScope, taskId, photoDirs: [directory] },
+        {
+          attempt: 1,
+          maxAttempts: 1,
+          progress: vi.fn<JobContext['progress']>().mockResolvedValue(),
+        },
+      );
+
+    expect(await scan('task0001')).toMatchObject({ success: 1, failed: 1 });
+    expect(repo.updateTask).toHaveBeenLastCalledWith('task0001', { status: 'partial' });
+    expect(repo.library.reconcile).toHaveBeenCalledExactlyOnceWith(
+      [directory],
+      [missing],
+      sourceVersions,
+    );
+
+    await writeFile(join(directory, 'broken.jpg'), 'not an image');
+    expect(await scan('task0002')).toMatchObject({ failed: 2 });
+    expect(repo.library.reconcile).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconciles confirmed missing paths after a healthy complete scan', async () => {
     const source = await image();
     const missing = join(directory, 'missing.png');
     const repo = repository();
