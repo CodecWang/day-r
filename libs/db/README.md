@@ -27,31 +27,6 @@ Do not run `prisma db push` over the snapshot. The database owns image ranking
 and uses `halfvec(1024)`; the face engine retains its own `bytea` format.
 See [ADR 0008](../../docs/architecture/decisions/0008-native-retrieval.md).
 
-## PostgreSQL upgrade
-
-Only for an existing **phase-one PostgreSQL** installation (ADR 0007), not
-for fresh databases. Stop API, worker and web, drain jobs, back up PostgreSQL
-and verify the backup. The [one-time script](prisma/changes/postgres-native.sql)
-rewrites tables, interprets existing instants as UTC and invalidates old
-CLIP encodings. It preserves photos, accounts, metadata and face data.
-Allow time and disk space for table rewrites and a new HNSW index.
-
-Run once from the repository root for a managed development database:
-
-```sh
-docker compose --env-file .env -f tools/dev/compose.yaml exec -T postgres \
-  psql -X -v ON_ERROR_STOP=1 -U postgres -d dayr < libs/db/prisma/changes/postgres-native.sql
-pnpm dev:setup
-pnpm dev:doctor
-```
-
-For production Compose use the deployment directory and `docker compose exec -T postgres`
-with the same `psql` arguments and the absolute path to the script. For native
-deployments run it as the table owner after enabling the extension. Rebuild
-and restart all services together. Enabled semantic indexes rebuild from
-previews; paused or disabled ones wait for resume or enable. Do not replay
-the snapshot. Roll back by restoring the matching backup and release.
-
 ### Keeping the two schemas aligned
 
 Update [schema.prisma](prisma/schema.prisma) for Prisma Client and the SQL

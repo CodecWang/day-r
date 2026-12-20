@@ -25,7 +25,9 @@ For display and copying only, a `STORAGE_DIRS` entry can specify an absolute
 `displayPath` or `displayPathEnv` (the name of a `DAYR_DISPLAY_*` variable),
 not both. Compose passes the host bind source separately so quotes in directory
 names do not break JSON. Example: `{"path":"/photos","displayPath":"/volume1/family"}`
-shows `/photos/trip/a.jpg` as `/volume1/family/trip/a.jpg`. Without a mapping,
+shows `/photos/trip/a.jpg` as `/volume1/family/trip/a.jpg`. Windows display
+roots such as `D:/Photos` or `//nas/share/Photos` use Windows separators even
+when the runtime is Linux. Without a mapping,
 paths are unchanged. Display roots must not overlap. Only configure locations
 you intend to disclose to users who can already see the corresponding paths.
 Changing a display path does not move data or require a rescan.

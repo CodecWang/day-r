@@ -6,6 +6,10 @@ For one photo directory, try the [one-command installer](../README.md#docker-com
 
 **Existing installation?** Back up `.env` and all Compose files in the original deployment directory. Skip the download and password generation. [Edit settings](#env), [add folders](#folders) or [resume startup](#start). Read [operations](../README.md#operations) before changing versions.
 
+**Windows PowerShell:** Run the [one-command installer](../README.md#docker-compose), then edit `.env` using the table in step 2. Skip the Bash commands below. Use paths such as `D:/Family Photos`; network shares must be accessible to Docker Desktop. Copied paths use Windows separators. To pin a version, append `-Version vX.Y.Z` to the PowerShell command with the actual release tag.
+
+The Windows installer stores application data, PostgreSQL and Redis in Docker named volumes instead of `DATA_DIR`. Include those volumes in backups. **Do not run `docker compose down -v` or overwrite the generated `compose.override.yaml`.** Merge extra mounts into its existing `api` and `worker` entries, keeping `appdata:/data`.
+
 ## 1. Download Compose
 
 Use Docker Compose v2.20 or later, Bash, curl and OpenSSL. Choose a persistent location outside your photo directories. Select a [published PostgreSQL release](https://github.com/CodecWang/day-r/releases) and use the same tag for the file and image. If no compatible release is available, use the [local image build](development.md#build-a-local-image).
@@ -135,7 +139,7 @@ docker compose exec api node apps/api/dist/setup.js
 
 Complete [first sign-in](../README.md#first-sign-in) within 15 minutes at [http://localhost:1224](http://localhost:1224), replacing the port if needed. On a NAS, `localhost` means the NAS itself. Configure [HTTPS](../README.md#remote-access) before remote sign-in.
 
-Mounting folders does not add them to the library. In Content sources, select the photo and archive folders or their subdirectories. Look for host folder names when display mapping is enabled, or `photos` and `archive` on older versions. Scan a small folder first and verify the photos appear and the read-only archive cannot receive uploads.
+Mounting folders does not add them to the library. In Content sources, select the photo and archive folders or their subdirectories by host folder name. Scan a small folder first and verify the photos appear and the read-only archive cannot receive uploads.
 
 ## Where data lives
 
@@ -148,4 +152,4 @@ Docker creates the data subdirectories on first start. Use a local filesystem su
 | Accounts, libraries, albums and ratings | `/var/lib/postgresql/data` | `DATA_DIR/postgres` |
 | Queued jobs | Redis `/data` | `DATA_DIR/redis` with AOF |
 
-The `schema` service stages the [database snapshot](../libs/db/prisma/schema.sql) and role setup in `postgres-init`, a disposable named volume without user data. PostgreSQL enables pgvector and imports the snapshot **only on an empty database directory**. Changing `.env` does not rotate existing passwords. Existing phase-one PostgreSQL installations need the [one-time upgrade](../libs/db/README.md#postgresql-upgrade).
+The `schema` service stages the [database snapshot](../libs/db/prisma/schema.sql) and role setup in `postgres-init`, a disposable named volume without user data. PostgreSQL enables pgvector and imports the snapshot **only on an empty database directory**. Changing `.env` does not rotate existing passwords.

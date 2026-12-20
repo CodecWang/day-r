@@ -29,7 +29,13 @@ switching databases, finish uploads, drain old jobs and stop old workers.
 Node.js 26 or newer is required for native Temporal support.
 
 Docker includes `dayr-heic`, libheif and its libde265 HEVC decoder. No host
-installation or download is required. For local HEIC development install
+installation or download is required. Native Windows development can use
+`dayr-heic.exe` on `PATH` or `DAYR_HEIC_PATH=C:/Tools/dayr-heic.exe` in `.env`.
+Use a build of [the helper](tools/dayr-heic.c) linked with HEVC-enabled libheif
+and keep its runtime DLLs beside it. Verify with `dayr-heic.exe --check`.
+Without it, only HEIC decoding is unavailable.
+
+For local HEIC development on macOS or Linux install
 a C compiler, pkg-config and libheif with HEVC support (Debian Trixie:
 `gcc libc6-dev pkg-config libheif-dev libheif-plugin-libde265`; macOS:
 `brew install pkg-config libheif`). From the repository root run:

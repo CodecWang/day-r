@@ -38,7 +38,7 @@ Sharing cached totals across sessions risks stale authorization and counts.
 
 ## Consequences
 
-The [upgrade](../../../libs/db/README.md#postgresql-upgrade) requires downtime
+The [schema change](../../../libs/db/prisma/changes/postgres-native.sql) requires downtime
 and rebuilds derived semantic data. ANN results can differ from exhaustive
 ranking, particularly around ties. Preserve the existing relevance thresholds
 until validated against a labeled corpus. Monitor real NAS indexing throughput,

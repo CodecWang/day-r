@@ -3,6 +3,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 static void check(struct heif_error error) {
   if (error.code != heif_error_Ok) {
@@ -52,6 +56,9 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
   }
   // The decoded plane can have alignment padding between rows.
+#ifdef _WIN32
+  if (_setmode(_fileno(stdout), _O_BINARY) == -1) return EXIT_FAILURE;
+#endif
   for (int y = 0; y < height; ++y) {
     if (fwrite(pixels + y * stride, 1, row, stdout) != row) return EXIT_FAILURE;
   }

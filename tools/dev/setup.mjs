@@ -10,8 +10,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
+import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
 import { parseEnv, styleText } from 'node:util';
 
 const doctor = process.argv.includes('--doctor');
@@ -30,7 +32,21 @@ function result(name, detail, status = 'pass') {
   stream.write(`  ${styleText(color, mark, { stream })} ${name.padEnd(16)} ${detail}\n`);
 }
 
-const run = (command, ...args) => execFileSync(command, args, { stdio: 'inherit' });
+const windows = process.platform === 'win32';
+function run(command, ...args) {
+  // Invoke the active pnpm CLI directly, not a Windows .cmd shim through a shell.
+  if (windows && command === 'pnpm') {
+    const cli = process.env.npm_execpath;
+    if (!cli) throw new Error('Run setup with pnpm dev:setup.');
+    if (/\.[cm]?js$/i.test(cli)) {
+      args.unshift(cli);
+      command = process.execPath;
+    } else {
+      command = cli;
+    }
+  }
+  execFileSync(command, args, { stdio: 'inherit' });
+}
 const output = (command, ...args) =>
   execFileSync(command, args, {
     encoding: 'utf8',
@@ -38,29 +54,100 @@ const output = (command, ...args) =>
     timeout: 5000,
   }).trim();
 
-async function confirm(message) {
-  if (!process.stdin.isTTY) return false;
-  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+async function ask(message, fallback = '', hidden = false) {
+  const suffix = fallback ? ` ${styleText('bold', `[${fallback}]`)}` : '';
+  const label = `  ${styleText('cyan', '?')} ${message}${suffix} `;
+  // Keep readline's terminal editing, but never echo a password or its redraws.
+  const prompt = createInterface({
+    input: process.stdin,
+    output: hidden
+      ? new Writable({
+          write(_chunk, _encoding, done) {
+            done();
+          },
+        })
+      : process.stdout,
+    terminal: true,
+  });
+  const controller = new AbortController();
+  prompt.once('SIGINT', () => controller.abort());
+  prompt.once('close', () => controller.abort());
   try {
-    const answer = await prompt.question(
-      `  ${styleText('cyan', '?')} ${message} ${styleText('bold', '[y/N]')} `,
-    );
-    return /^y(es)?$/i.test(answer.trim());
+    if (hidden) process.stdout.write(label);
+    const answer = await prompt.question(hidden ? '' : label, { signal: controller.signal });
+    return hidden ? answer : answer.trim() || fallback;
   } finally {
     prompt.close();
+    if (hidden) console.log();
   }
 }
 
-function createConfig() {
+async function confirm(message) {
+  return process.stdin.isTTY && /^y(es)?$/i.test(await ask(message, 'y/N'));
+}
+
+async function serviceUrl(postgres) {
+  step(
+    postgres ? 'PostgreSQL · existing development database' : 'Redis · dedicated development queue',
+  );
+  const host = await ask('Host', '127.0.0.1');
+  const ip = isIP(host);
+  if (!ip && !/^[a-z0-9_][a-z0-9_.-]*$/i.test(host))
+    throw new Error('Enter a hostname or IP address without a scheme or port.');
+  const port = await ask('Port', postgres ? '5432' : '6379');
+  if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535)
+    throw new Error('Use a port from 1 to 65535.');
+  const address = ip === 6 ? `[${host}]` : host;
+  const database = postgres ? await ask('Database', 'dayr') : '';
+  if (database === '.' || database === '..' || database.includes('/'))
+    throw new Error('Invalid database name.');
+  const user = postgres ? await ask('Username', 'dayr') : await ask('Username (optional)');
+  const password = await ask('Password (hidden, Enter for none)', '', true);
+  const encode = (value) => encodeURIComponent(value).replaceAll("'", '%27');
+  const credentials = user || password ? `${encode(user)}:${encode(password)}@` : '';
+  return `${postgres ? 'postgresql' : 'redis'}://${credentials}${address}:${port}/${encode(database)}`;
+}
+
+async function configureServices() {
+  let choice = '1';
+  if (process.stdin.isTTY) {
+    step('Choose development services');
+    console.log('    1  Start dedicated Docker Compose services (recommended)');
+    console.log('    2  Connect to existing PostgreSQL and Redis');
+    console.log('    3  Create .env from .env.example and edit it manually');
+    do {
+      choice = await ask('Choose 1, 2 or 3', '1');
+    } while (!['1', '2', '3'].includes(choice));
+  }
+  if (choice === '3') {
+    writeFileSync(file, readFileSync('.env.example'), { flag: 'wx', mode: 0o600 });
+    console.log('  Edit .env, then rerun pnpm dev:setup. No services started.');
+    return;
+  }
+  if (process.env.DATABASE_URL || process.env.REDIS_URL)
+    throw new Error('Unset DATABASE_URL and REDIS_URL or configure .env manually before setup.');
+  if (choice === '2') {
+    console.log('  Use development services only. Never share a production database or queue.');
+    console.log('  For containers, enter ports published to this host. For TLS, use manual setup.');
+    const database = await serviceUrl(true);
+    const redis = await serviceUrl(false);
+    return [`DATABASE_URL=${database}`, `REDIS_URL=${redis}`];
+  }
   const password = randomBytes(24).toString('hex');
-  const root = resolve('data/dev');
-  if (/['$\r\n]/.test(root)) throw new Error('Configure storage paths manually in .env');
-  const settings = [
+  return [
     `DAYR_DEV_ID=${randomBytes(6).toString('hex')}`,
     `DAYR_DEV_PASSWORD=${password}`,
     `DAYR_DEV_ADMIN_PASSWORD=${randomBytes(24).toString('hex')}`,
     `DATABASE_URL=postgresql://dayr:${password}@127.0.0.1:15432/dayr`,
     'REDIS_URL=redis://127.0.0.1:16379',
+  ];
+}
+
+function createConfig(services) {
+  const root = windows ? resolve('data/dev').replaceAll('\\', '/') : resolve('data/dev');
+  if (/['$\r\n]/.test(root)) throw new Error('Configure storage paths manually in .env');
+  const settings = [
+    ...services,
     `LIBRARY_TIME_ZONE=${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
     `APP_DATA_ROOT='${root}/appdata'`,
     `STORAGE_DIRS='${JSON.stringify([{ path: `${root}/photos` }])}'`,
@@ -76,6 +163,14 @@ async function checkDatabase(env) {
   const db = new Client({ connectionString: url.href, connectionTimeoutMillis: 5000 });
   await db.connect();
   try {
+    const {
+      rows: [server],
+    } = await db.query(`SELECT current_setting('server_version_num')::int AS version,
+      (SELECT COALESCE(installed_version, default_version) FROM pg_available_extensions WHERE name='vector') AS vector`);
+    if (server.version < 170000) throw new Error('PostgreSQL 17 or newer is required.');
+    const [major, minor] = (server.vector ?? '').split('.').map(Number);
+    if (!(major >= 1 || (major === 0 && minor >= 8)))
+      throw new Error('Install pgvector 0.8 or newer on the PostgreSQL server.');
     const { rows } = await db.query("SELECT tablename FROM pg_tables WHERE schemaname = 'public'");
     const tables = rows.map(({ tablename }) => tablename);
     if (!tables.length) {
@@ -99,7 +194,9 @@ async function checkDatabase(env) {
     const vector = await db.query(`SELECT format_type(atttypid, atttypmod) AS type
       FROM pg_attribute WHERE attrelid = '"PhotoEmbedding"'::regclass AND attname = 'vector'`);
     if (vector.rows[0]?.type !== 'halfvec(1024)')
-      throw new Error('Upgrade the PostgreSQL schema first. See libs/db/README.md.');
+      throw new Error(
+        'Expected PhotoEmbedding.vector to be halfvec(1024). Check the database schema.',
+      );
     const {
       rows: [admin],
     } = await db.query(
@@ -108,7 +205,10 @@ async function checkDatabase(env) {
        FROM "User" WHERE id = 1 AND "systemAdmin"`,
     );
     if (!admin) throw new Error('Missing default administrator. Check the development schema.');
-    return admin;
+    return {
+      ...admin,
+      server: `${Math.floor(server.version / 10000)} · pgvector ${server.vector}`,
+    };
   } finally {
     await db.end();
   }
@@ -139,11 +239,11 @@ async function checkRedis(env) {
 }
 
 async function checkHeic(env) {
-  const helper = env.DAYR_HEIC_PATH || 'dayr-heic';
+  const helper = env.DAYR_HEIC_PATH || (windows ? 'dayr-heic.exe' : 'dayr-heic');
   try {
     return output(helper, '--check');
   } catch (error) {
-    if (doctor || env.DAYR_HEIC_PATH || error.code !== 'ENOENT') throw error;
+    if (windows || doctor || env.DAYR_HEIC_PATH || error.code !== 'ENOENT') throw error;
   }
   const install =
     process.platform === 'darwin'
@@ -205,7 +305,8 @@ async function main() {
     !process.env.npm_config_user_agent?.startsWith(`${packageManager.replace('@', '/')} `)
   )
     throw new Error(`Use Node 26 and ${packageManager}`);
-  if (!['darwin', 'linux'].includes(process.platform)) throw new Error('Use macOS, Linux or WSL2');
+  if (!['darwin', 'linux', 'win32'].includes(process.platform))
+    throw new Error('Use Windows, macOS or Linux.');
   console.log(
     styleText(
       'dim',
@@ -214,9 +315,11 @@ async function main() {
   );
   const existing = existsSync(file);
   if (!doctor) {
+    const services = existing ? undefined : await configureServices();
+    if (!existing && !services) return;
     step('Installing workspace dependencies');
     run('pnpm', 'install', '--frozen-lockfile');
-    if (!existing) createConfig();
+    if (services) createConfig(services);
   }
   if (!existsSync(file)) throw new Error('Missing .env. Run pnpm dev:setup or copy .env.example.');
   const settings = parseEnv(readFileSync(file, 'utf8'));
@@ -260,7 +363,7 @@ async function main() {
     `${existing ? 'Using' : 'Created'} .env · ${settings.DAYR_DEV_ID ? 'Docker Compose' : 'external services'}`,
   );
   await check('Workspace', () => {
-    accessSync('node_modules/.bin/nx', constants.X_OK);
+    accessSync(windows ? 'node_modules/.bin/nx.cmd' : 'node_modules/.bin/nx', constants.X_OK);
     accessSync('libs/db/generated/prisma/client.ts');
     return 'Nx and Prisma Client available';
   });
@@ -271,10 +374,7 @@ async function main() {
       timeZone: env.LIBRARY_TIME_ZONE ?? 'Asia/Shanghai',
     }).resolvedOptions().timeZone;
     for (const dir of [appDataRoot, ...storageDirs]) {
-      if (
-        !doctor &&
-        (dir === appDataRoot || (settings.DAYR_DEV_ID && dir === resolve('data/dev/photos')))
-      )
+      if (!doctor && (dir === appDataRoot || dir === resolve('data/dev/photos')))
         mkdirSync(dir, { recursive: true });
       if (!statSync(dir).isDirectory()) throw new Error(`Not a directory: ${dir}`);
       accessSync(dir, constants.R_OK | constants.X_OK | (dir === appDataRoot ? constants.W_OK : 0));
@@ -285,18 +385,18 @@ async function main() {
   await check('HEIC', () => checkHeic(env), true);
   await check('PostgreSQL', async () => {
     const admin = await checkDatabase(env);
-    if (admin.claimed) return 'Connected · administrator configured';
-    if (admin.pending) return 'Setup code active · pnpm auth:setup replaces it';
+    if (admin.claimed) return `${admin.server} · administrator configured`;
+    if (admin.pending) return `${admin.server} · setup code active · pnpm auth:setup replaces it`;
     if (
       doctor ||
       process.exitCode ||
       (!settings.DAYR_DEV_ID &&
         !(await confirm('Issue a setup code for this development database?')))
     )
-      return 'Administrator unclaimed · run pnpm auth:setup';
+      return `${admin.server} · administrator unclaimed · run pnpm auth:setup`;
     step('Creating a one-time administrator code');
     run('pnpm', 'auth:setup');
-    return 'Use the code above within 15 minutes';
+    return `${admin.server} · use the code above within 15 minutes`;
   });
   console.log();
   if (failures) {
