@@ -5,10 +5,10 @@ import { useRouter } from 'next/navigation';
 import { Suspense, use } from 'react';
 
 import { EmptyState, ErrorState } from '@/components/feedback';
+import { PhotoGallery } from '@/components/gallery/photo-gallery';
 import { PhotoGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
-import { PhotoGallery } from '@/components/photo-gallery';
-import { TagActions } from '@/components/tag-management';
+import { TagActions } from '@/components/tags/tag-management';
 import { useSelectedTags } from '@/hooks/use-library';
 import { navigateBackFromCollection, returnFromCollection } from '@/lib/photo-search';
 

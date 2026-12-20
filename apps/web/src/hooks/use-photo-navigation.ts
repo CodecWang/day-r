@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { PAGE_SIZE } from '@/lib/api';
 import { photoScrollTarget, PHOTO_SCROLL_INSET } from '@/lib/photo-timeline';
@@ -32,13 +32,16 @@ export function usePhotoNavigation(
   if (nextTotal !== undefined && nextTotal !== total) setTotal(nextTotal);
   const firstSkip = query.data?.pages[0].skip ?? 0;
   const { hasPreviousPage, isFetching, fetchPreviousPage } = query;
-  const offsets = new Map(
-    query.data?.pages.flatMap((page) =>
-      page.groups
-        .flatMap((group) => group.photos)
-        .map((photo, index) => [photo.photoId, page.skip + index] as const),
-    ),
-  );
+  const pages = query.data?.pages;
+  const offsets = useMemo(() => {
+    const result = new Map<string, number>();
+    for (const page of pages ?? []) {
+      let offset = page.skip;
+      for (const group of page.groups)
+        for (const photo of group.photos) result.set(photo.photoId, offset++);
+    }
+    return result;
+  }, [pages]);
 
   // Several dates can share a scroll position. Keep the chosen date until the user scrolls.
   useEffect(() => {

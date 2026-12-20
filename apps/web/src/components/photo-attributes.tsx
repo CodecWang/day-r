@@ -10,7 +10,7 @@ import type { PhotoAttributesDto, Rating, TagChanges } from '@day-r/dto';
 import { ErrorNotice } from './feedback';
 import { ActionButton, SectionSkeleton } from './loading';
 import { useSession } from './session';
-import { TagPicker } from './tag-picker';
+import { TagPicker } from './tags/tag-picker';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from './ui/field';

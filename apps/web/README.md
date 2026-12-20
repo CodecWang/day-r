@@ -8,6 +8,21 @@ pnpm install
 pnpm exec nx dev web
 ```
 
+## Production loading
+
+The main and settings navigation links disable viewport prefetch so a single
+visit does not download every visible destination. Gallery routes include
+the viewer so opening a photo needs no extra viewer script. Photo details,
+selection actions, filters, search suggestions, album pickers and directory browsing
+load on demand. A smaller Turbopack minimum chunk size trades
+more requests for less duplicated code across routes and dynamic imports.
+Recheck both page loads and total output with the [quality gate](../../docs/architecture/quality-gate.md)
+when changing these boundaries or upgrading Next.js. See the
+[production loading benchmark](../../docs/architecture/benchmarks/2026-12-20-web-loading.md)
+for the prefetch comparison, tradeoffs and regression checks.
+
+## Development playgrounds
+
 Open [Feedback Playground](http://localhost:1224/dev/feedback) in development
 to exercise real empty states, delayed loading, progress, retries, alerts, toasts, field validation and
 media errors without the API or worker. Theme, language and material use the
@@ -30,6 +45,8 @@ D and F morph into dialogs; the others expand within their own column.
 H and I initially show partial and failed results. Replay animates their
 transitions to partial completion at 100% and failure at 42%.
 The preview uses simulated history and never starts a scan.
+
+## API connection
 
 Start the API and worker as described in the [root README](../../README.md).
 The browser uses same-origin `/api/v1` requests. A server-side Route Handler
@@ -165,6 +182,13 @@ container network. Existing MySQL/Redis connection ports are unchanged.
   and completion use the shared task bar. No previews or originals are rewritten.
 
 ## State and UI
+
+Keep shared controls and cross-feature components in [components](src/components/).
+Group related components and their dedicated CSS together:
+[gallery](src/components/gallery/), [photo viewer](src/components/photo-viewer/),
+[albums](src/components/albums/), [tags](src/components/tags/) and
+[tasks](src/components/tasks/). Import feature modules directly so lazy
+boundaries stay explicit. Keep shared styles such as the collection card at the root.
 
 TanStack Query owns remote data, cancellation, pagination, mutation state and
 task polling. Mutations are not retried automatically. Page boundary groups are

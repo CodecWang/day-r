@@ -11,7 +11,7 @@ import { CopyButton } from '@/components/copy-button';
 import { ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { SectionSkeleton } from '@/components/loading';
-import { TaskDetails, TaskProgress, TaskStatus, useTaskActivity } from '@/components/tasks';
+import { TaskDetails, TaskProgress, TaskStatus, useTaskActivity } from '@/components/tasks/tasks';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';

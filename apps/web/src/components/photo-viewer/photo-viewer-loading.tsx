@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 
 import { useLoadingDelay } from '../loading';
-import { useTaskActivity } from '../tasks';
+import { useTaskActivity } from '../tasks/tasks';
 import { Spinner } from '../ui/spinner';
 
 export function PreviewStatus() {

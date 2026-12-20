@@ -9,10 +9,10 @@ import { useLibraryMutation } from '@/hooks/use-library';
 import { api } from '@/lib/api';
 import type { AlbumDto } from '@day-r/dto';
 
-import { AlbumTitleDialog, ConfirmDialog } from './album-dialogs';
-import { IconButton } from './icon-button';
-import { ActionIcon } from './loading';
-import { useSession } from './session';
+import { ConfirmDialog } from '../confirm-dialog';
+import { IconButton } from '../icon-button';
+import { ActionIcon } from '../loading';
+import { useSession } from '../session';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,9 +20,10 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from './ui/dropdown-menu';
-import type { MorphOrigin } from './ui/morph-origin';
-import { useNotify } from './ui/sonner';
+} from '../ui/dropdown-menu';
+import type { MorphOrigin } from '../ui/morph-origin';
+import { useNotify } from '../ui/sonner';
+import { AlbumTitleDialog } from './album-dialogs';
 
 export function AlbumActions({
   album,

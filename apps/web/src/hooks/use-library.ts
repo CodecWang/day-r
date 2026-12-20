@@ -6,8 +6,17 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { useTimeZone } from 'next-intl';
+import { useMemo } from 'react';
 
-import { api, ApiError, mergeAlbumPages, nextPageOffset, PAGE_SIZE, request } from '@/lib/api';
+import {
+  api,
+  ApiError,
+  mergeAlbumPages,
+  mergePhotoPages,
+  nextPageOffset,
+  PAGE_SIZE,
+  request,
+} from '@/lib/api';
 import type { SearchQuery } from '@/lib/photo-search';
 import { useAppStore } from '@/lib/store';
 import {
@@ -17,10 +26,15 @@ import {
   type AlbumListQuery,
   type PhotoAttributesBody,
   type PhotoDetailDto,
+  type PhotoGroupDto,
   type PhotoConditions,
   type TagDto,
   type TagListQuery,
 } from '@day-r/dto';
+
+export function usePhotoGroups(pages: { groups: PhotoGroupDto[] }[] | undefined) {
+  return useMemo(() => mergePhotoPages(pages?.map((page) => page.groups) ?? []), [pages]);
+}
 
 export function useLocalMap(enabled = true) {
   return useQuery({

@@ -10,13 +10,13 @@ import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { AlbumSummaryDto } from '@day-r/dto';
 
+import { BrowseLink } from '../browse-link';
+import { IconButton } from '../icon-button';
+import { Button } from '../ui/button';
+import { morphTransition } from '../ui/morph-origin';
 import { AlbumDates, AlbumPreview } from './album-preview';
-import { BrowseLink } from './browse-link';
-import { IconButton } from './icon-button';
-import { Button } from './ui/button';
-import { morphTransition } from './ui/morph-origin';
 
-import styles from './collection-card.module.css';
+import styles from '../collection-card.module.css';
 
 function Slide({ album, direction }: { album: AlbumSummaryDto; direction: number }) {
   const present = useIsPresent();

@@ -3,6 +3,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: ['@day-r/dto'],
+  experimental: {
+    turbopackChunking: { minChunkSize: 7000 },
+  },
   ...(process.env.NODE_ENV === 'development' && {
     pageExtensions: ['dev.tsx', 'tsx', 'ts', 'jsx', 'js'],
   }),

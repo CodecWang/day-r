@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type R
 
 import { cn } from '@/lib/utils';
 
-import { BrowseLink } from './browse-link';
-import { Badge } from './ui/badge';
+import { BrowseLink } from '../browse-link';
+import { Badge } from '../ui/badge';
 
 import styles from './tag-chip.module.css';
 

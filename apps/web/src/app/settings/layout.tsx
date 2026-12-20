@@ -103,7 +103,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
                 const link = (
                   <CategoryLink
                     href={href}
-                    prefetch={href === '/settings/map' ? false : null}
+                    prefetch={false}
                     aria-current={active ? 'page' : undefined}
                   >
                     <Icon data-icon="inline-start" aria-hidden="true" />

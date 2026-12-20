@@ -14,10 +14,10 @@ import { useEffect, useRef, useState } from 'react';
 
 import { DeletionResults, PurgeDialog } from '@/components/deletion-dialog';
 import { EmptyState, ErrorNotice, ErrorState } from '@/components/feedback';
+import { PhotoList } from '@/components/gallery/photo-list';
 import { IconButton } from '@/components/icon-button';
 import { ActionIcon, PhotoGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
-import { PhotoList } from '@/components/photo-list';
 import { useSession } from '@/components/session';
 import { ActionToolbar } from '@/components/ui/action-toolbar';
 import { Alert } from '@/components/ui/alert';

@@ -12,12 +12,12 @@ import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { PhotoDto, PhotoGroupDto } from '@day-r/dto';
 
-import { IconButton } from './icon-button';
-import type { PaginationQuery } from './infinite-scroll';
-import { PhotoImage } from './photo-image';
-import { PhotoViewer } from './photo-viewer/photo-viewer';
-import { readImageOrigin, type ImageOrigin } from './photo-viewer/photo-viewer-image';
-import { Button } from './ui/button';
+import { IconButton } from '../icon-button';
+import type { PaginationQuery } from '../infinite-scroll';
+import { PhotoImage } from '../photo-image';
+import { PhotoViewer } from '../photo-viewer/photo-viewer';
+import { readImageOrigin, type ImageOrigin } from '../photo-viewer/photo-viewer-image';
+import { Button } from '../ui/button';
 
 import styles from './photo-list.module.css';
 
@@ -61,6 +61,9 @@ function photoInsets(radius: number) {
 
 function PhotoTile({
   photo,
+  radius,
+  insets,
+  cover,
   trash,
   selected,
   selecting,
@@ -73,6 +76,9 @@ function PhotoTile({
   offset,
 }: {
   photo: PhotoDto;
+  radius: number;
+  insets: ReturnType<typeof photoInsets>;
+  cover: boolean;
   trash?: ReadonlySet<string>;
   selected: boolean;
   selecting: boolean;
@@ -85,10 +91,8 @@ function PhotoTile({
   offset?: number;
 }) {
   const t = useTranslations();
-  const arrangement = useAppStore((state) => state.arrangement);
   const unavailable = trash?.has(photo.photoId);
-  const radius = useAppStore((state) => state.photoRadius);
-  const { selectionInset, previewInset } = photoInsets(radius);
+  const { selectionInset, previewInset } = insets;
   const tileRef = useRef<HTMLDivElement>(null);
   const previousSelectedRef = useRef(selected);
   useLayoutEffect(() => {
@@ -123,7 +127,7 @@ function PhotoTile({
           trash={!!trash}
           hash={photo.blurHash}
           thumbnails={photo.thumbnails}
-          fit={trash || arrangement === 'square' ? 'cover' : 'contain'}
+          fit={cover ? 'cover' : 'contain'}
           selectionRadius={radius}
           className={cn(styles.preview, 'rounded-[inherit] motion-reduce:transition-none')}
         />
@@ -276,18 +280,19 @@ function PhotoSections({
 }) {
   const t = useTranslations();
   const format = useFormatter();
-  const {
-    arrangement: preferredLayout,
-    photoSize: preferredSize,
-    photoSpacing,
-    photoRadius,
-  } = useAppStore();
-  const { selectionInset } = photoInsets(photoRadius);
+  const preferredLayout = useAppStore((state) => state.arrangement);
+  const preferredSize = useAppStore((state) => state.photoSize);
+  const photoSpacing = useAppStore((state) => state.photoSpacing);
+  const photoRadius = useAppStore((state) => state.photoRadius);
+  const insets = photoInsets(photoRadius);
   const arrangement = trash ? 'square' : preferredLayout;
   const photoSize = sizeOverride ?? preferredSize;
   const tileProps = (photo: PhotoDto) => {
     return {
       photo,
+      radius: photoRadius,
+      insets,
+      cover: arrangement === 'square',
       trash,
       offset: offsets?.get(photo.photoId),
       selected: selectedIds.has(photo.photoId),
@@ -440,7 +445,7 @@ function PhotoSections({
                   variant="ghost"
                   style={
                     {
-                      '--indicator-inset': `calc(0.5rem + ${selectionInset})`,
+                      '--indicator-inset': `calc(0.5rem + ${insets.selectionInset})`,
                     } as React.CSSProperties
                   }
                   className="group/header h-10 gap-3 rounded-full pr-3 pl-(--indicator-inset) transition-colors duration-200 ease-out motion-reduce:transition-none"

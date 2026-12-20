@@ -5,9 +5,9 @@ import { useLocale, useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import type { AlbumDto, AlbumSummaryDto } from '@day-r/dto';
 
-import { PhotoImage } from './photo-image';
+import { PhotoImage } from '../photo-image';
 
-import styles from './collection-card.module.css';
+import styles from '../collection-card.module.css';
 
 export function AlbumDates({ album }: { album: Pick<AlbumDto, 'startDate' | 'endDate'> }) {
   const locale = useLocale();

@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { useCallback, useId, useState, type ReactNode, type RefObject } from 'react';
 
-import { InlineLoading } from './loading';
+import { InlineLoading } from '../loading';
 import {
   Combobox,
   ComboboxCollection,
@@ -11,8 +11,8 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from './ui/combobox';
-import { Field, FieldError } from './ui/field';
+} from '../ui/combobox';
+import { Field, FieldError } from '../ui/field';
 
 type TagSearchItem = {
   id: string;

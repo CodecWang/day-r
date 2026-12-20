@@ -6,7 +6,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
 
-import { ConfirmDialog } from '@/components/album-dialogs';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FileChoices } from '@/components/deletion-dialog';
 import { EmptyState, ErrorNotice } from '@/components/feedback';
 import { FileWithLocation } from '@/components/file-location';

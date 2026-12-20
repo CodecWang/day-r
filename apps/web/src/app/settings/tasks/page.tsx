@@ -5,14 +5,14 @@ import { ChevronDown, ChevronRight, History, ScanLine, Wrench } from 'lucide-rea
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
-import { ConfirmDialog } from '@/components/album-dialogs';
 import { BrowseLink } from '@/components/browse-link';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EmptyState, EmptyText, ErrorNotice } from '@/components/feedback';
 import { InfiniteScroll } from '@/components/infinite-scroll';
 import { ActionButton, SectionSkeleton } from '@/components/loading';
 import { useSession } from '@/components/session';
-import { TaskCard } from '@/components/task-card';
-import { TaskStatus, TaskUpdatedAt, useTaskActivity } from '@/components/tasks';
+import { TaskCard } from '@/components/tasks/task-card';
+import { TaskStatus, TaskUpdatedAt, useTaskActivity } from '@/components/tasks/tasks';
 import { Button } from '@/components/ui/button';
 import { CardContent } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';

@@ -10,7 +10,7 @@ import { PHOTO_SCROLL_INSET, sharedRowOffset, timelineEntryAtOffset } from '@/li
 import { cn } from '@/lib/utils';
 import type { PhotoTimelineEntry } from '@day-r/dto';
 
-import { morphTransition } from './ui/morph-origin';
+import { morphTransition } from '../ui/morph-origin';
 
 function useVisiblePhotoOffset(gallery: RefObject<HTMLDivElement | null>, total: number) {
   const [offset, setOffset] = useState(0);

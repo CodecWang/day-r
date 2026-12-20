@@ -1,18 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  ChevronDown,
-  History,
-  Images,
-  ListFilter,
-  Search,
-  ScanSearch,
-  Tag,
-  UserRound,
-  X,
-} from 'lucide-react';
+import { ChevronDown, History, Images, ListFilter, Search, Tag, UserRound, X } from 'lucide-react';
 import { useIsPresent, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import {
   useContext,
   useEffect,
@@ -37,13 +28,14 @@ import { SEARCH_SHORTCUT } from '@/lib/shortcuts';
 import { photoSearchKey, useAppStore, type SearchCollection } from '@/lib/store';
 import { PHOTO_SEARCH_MAX_LENGTH, photoSearchTermSchema } from '@day-r/dto';
 
-import { FaceAvatar } from './face-avatar';
 import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
 import { InlineLoading } from './loading';
 import { Button } from './ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from './ui/input-group';
 import { morphTransition } from './ui/morph-origin';
+
+const SearchSuggestions = dynamic(() => import('./search-suggestions'), { ssr: false });
 
 export function ShellSearch({
   ref,
@@ -218,7 +210,7 @@ export function ShellSearch({
   return (
     <m.form
       ref={ref}
-      layout="position"
+      layout={reducedMotion ? false : 'position'}
       exit={{ opacity: 0 }}
       transition={{
         layout: reducedMotion ? { duration: 0 } : morphTransition,
@@ -239,7 +231,7 @@ export function ShellSearch({
       }}
     >
       <search aria-label={t('title')} className="flex flex-col-reverse">
-        <m.div layout="position" transition={reducedMotion ? { duration: 0 } : morphTransition}>
+        <m.div layout={reducedMotion ? false : 'position'} transition={morphTransition}>
           <InputGroup className="h-9 rounded-full border-transparent bg-transparent shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-transparent has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-transparent">
             <InputGroupInput
               ref={inputRef}
@@ -324,7 +316,7 @@ export function ShellSearch({
         </m.div>
         {panelOpen && (
           <m.div
-            layout="position"
+            layout={reducedMotion ? false : 'position'}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{
@@ -363,79 +355,15 @@ export function ShellSearch({
                     </span>
                   )}
                 </Button>
-                {enabled && !filename && (
-                  <Button
-                    type="button"
-                    data-search-option
-                    variant="ghost"
-                    className="justify-start rounded-full"
-                    onClick={() => finish({ q: term })}
-                  >
-                    <Tag data-icon="inline-start" />
-                    <span className="min-w-0 truncate">{t('keywordOnly', { term })}</span>
-                  </Button>
-                )}
-                {enabled && (
-                  <Button
-                    type="button"
-                    data-search-option
-                    variant="ghost"
-                    className="justify-start rounded-full"
-                    onClick={() => finish({ q: term, mode: 'semantic', place: committed.place })}
-                  >
-                    <ScanSearch data-icon="inline-start" />
-                    <span className="min-w-0 truncate">{t('semanticSearchFor', { term })}</span>
-                  </Button>
-                )}
-                {matching &&
-                  suggestions.data?.people?.map(({ personId, name, cover }) => (
-                    <Button
-                      type="button"
-                      key={personId}
-                      data-search-option
-                      variant="ghost"
-                      className="justify-start rounded-full"
-                      onClick={() => openCollection({ kind: 'person', id: personId, name })}
-                    >
-                      <FaceAvatar face={cover} className="size-7" />
-                      <span className="min-w-0 truncate">{name ?? common('people.unnamed')}</span>
-                      <span className="ms-auto text-xs text-muted-foreground">
-                        {common('people.title')}
-                      </span>
-                    </Button>
-                  ))}
-                {matching &&
-                  suggestions.data?.tags.map(({ tagId, name }) => (
-                    <Button
-                      type="button"
-                      key={tagId}
-                      data-search-option
-                      variant="ghost"
-                      className="justify-start rounded-full"
-                      onClick={() => openCollection({ kind: 'tag', id: tagId, name })}
-                    >
-                      <Tag data-icon="inline-start" />
-                      <span className="min-w-0 truncate">{name}</span>
-                      <span className="ms-auto text-xs text-muted-foreground">{t('tag')}</span>
-                    </Button>
-                  ))}
-                {matching &&
-                  suggestions.data?.albums.map(({ albumId, title }) => (
-                    <Button
-                      type="button"
-                      key={albumId}
-                      data-search-option
-                      variant="ghost"
-                      className="justify-start rounded-full"
-                      onClick={() => openCollection({ kind: 'album', id: albumId, name: title })}
-                    >
-                      <Images data-icon="inline-start" />
-                      <span className="min-w-0 truncate">{title}</span>
-                      <span className="ms-auto text-xs text-muted-foreground">
-                        {common('albums')}
-                      </span>
-                    </Button>
-                  ))}
+                <SearchSuggestions
+                  term={term}
+                  enabled={!!enabled}
+                  filename={filename}
+                  place={committed.place}
+                  data={matching ? suggestions.data : undefined}
+                  finish={finish}
+                  openCollection={openCollection}
+                />
                 {matching && suggestions.isError && (
                   <ErrorNotice error={suggestions.error} retry={() => void suggestions.refetch()} />
                 )}
