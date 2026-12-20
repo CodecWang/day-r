@@ -45,12 +45,17 @@ test('switching offline updates an open details map even when both sources credi
     });
   }
   await settings.goto('/settings/map');
-  const mode = settings.getByRole('combobox', { name: '地图来源' });
-  await mode.click();
-  await settings.getByRole('option', { name: '在线地图', exact: true }).click();
+  const current = settings.getByRole('definition');
+  await expect(current).toHaveText('离线地图 · Shanghai');
+  await expect(settings.getByText(/可安装多个数据包/)).toBeVisible();
+  await expect(settings.getByRole('heading', { name: '离线底图数据包' })).toHaveCount(0);
+  await settings.getByRole('radio', { name: '在线地图', exact: true }).click();
+  await expect(settings.getByText(/地图细节取决于服务商的覆盖范围/)).toBeVisible();
+  await expect(current).toHaveText('离线地图 · Shanghai');
   await settings.getByRole('combobox', { name: '地图服务' }).click();
   await settings.getByRole('option', { name: 'OpenStreetMap', exact: true }).click();
   await settings.getByRole('button', { name: '确认并启用在线地图' }).click();
+  await expect(current).toHaveText('在线地图 · tile.openstreetmap.org');
   await page.goto('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await page.getByRole('button', { name: '照片信息', exact: true }).click();
@@ -58,8 +63,7 @@ test('switching offline updates an open details map even when both sources credi
     .poll(() => requests.some((url) => url.startsWith('https://tile.openstreetmap.org/')))
     .toBe(true);
   await expect(page.getByText('在线地图', { exact: true })).toBeVisible();
-  await mode.click();
-  await settings.getByRole('option', { name: '离线地图', exact: true }).click();
+  await settings.getByRole('radio', { name: '离线地图', exact: true }).click();
   await expect(page.getByText(/Protomaps/)).toBeVisible();
   await expect(page.getByText('离线地图', { exact: true })).toBeVisible();
   await expect
@@ -117,12 +121,11 @@ test('online maps require consent, persist across all views and can be switched 
       });
     },
   );
-  const mode = page.getByRole('combobox', { name: '地图来源' });
   const service = page.getByRole('combobox', { name: '地图服务' });
   const enable = page.getByRole('button', { name: '确认并启用在线地图' });
   await page.goto('/settings/map');
-  await mode.click();
-  await page.getByRole('option', { name: '在线地图', exact: true }).click();
+  await expect(page.getByRole('tab', { name: '行政区边界' })).toHaveCount(0);
+  await page.getByRole('radio', { name: '在线地图', exact: true }).click();
   await service.click();
   await page.getByRole('option', { name: 'OpenStreetMap', exact: true }).click();
   await expect(page.getByText(/tile\.openstreetmap\.org/)).toBeVisible();
@@ -136,7 +139,9 @@ test('online maps require consent, persist across all views and can be switched 
   await page.getByRole('button', { name: '照片信息', exact: true }).click();
   await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible();
   await page.getByRole('link', { name: '在地图中查看' }).click();
-  await expect(page.getByRole('button', { name: '切换为离线地图' })).toBeVisible();
+  await expect(page.locator('[data-slot="map-browser"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: '切换为离线地图' })).toHaveCount(0);
+  await expect(page.getByText('tile.openstreetmap.org', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible();
   await page.getByRole('link', { name: '地图来源' }).click();
   await service.click();
@@ -156,9 +161,9 @@ test('online maps require consent, persist across all views and can be switched 
   const toolbar = await page.locator('header [data-slot="toolbar-surface"]').boundingBox();
   const tile = await page.locator('aside [data-photo]').first().boundingBox();
   expect(tile!.y - toolbar!.y - toolbar!.height).toBeCloseTo(10, 1);
-  await page.getByRole('button', { name: '切换为离线地图' }).click();
-  await expect(page.getByText('Example attribution')).toHaveCount(0);
-  await page.reload();
+  await page.getByRole('link', { name: '地图来源' }).click();
+  await page.getByRole('radio', { name: '离线地图', exact: true }).click();
+  await page.goto('/explore/map');
   await expect(page.locator('.maplibregl-marker img')).toBeVisible();
   await expect(page.getByText('Example attribution')).toHaveCount(0);
   await expect(page.getByRole('link', { name: '地图来源' })).toBeVisible();
@@ -190,16 +195,31 @@ test('searching the local catalog reveals off-page regions without downloading',
   });
   await page.goto('/settings/map');
   const install = page.getByRole('button', { name: '安装', exact: true });
-  await expect(install).toHaveCount(10);
-  await expect(page.getByText(/Natural Earth.*OpenStreetMap/)).toBeVisible();
+  const sources = page.getByRole('tabpanel', { name: '地图来源' });
+  await expect(sources.getByRole('radio', { name: '离线地图' })).toBeChecked();
+  await sources.getByRole('radio', { name: '内置基础地图' }).click();
+  await expect(page.getByRole('region', { name: '离线底图数据包' })).toHaveCount(0);
+  await expect(sources.getByText(/不显示街道和建筑/)).toBeVisible();
+  await expect(page.getByRole('combobox')).toHaveCount(0);
   await expect(page.getByText(/中国 ADM1–3/)).toHaveCount(0);
-  await page.getByRole('tab', { name: '地点识别' }).click();
+  await page.getByRole('tab', { name: '行政区边界' }).click();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '行政区边界' })).toHaveCount(0);
   await expect(page.getByText(/geoBoundaries gbOpen.*2017–2019/)).toBeVisible();
-  await expect(page.getByText(/中国 ADM1–3/)).toBeVisible();
   await expect(page.getByText(/Natural Earth/)).toHaveCount(0);
-  await expect(install).toHaveCount(1);
-  await page.getByRole('tab', { name: '离线地图' }).click();
-  await page.getByRole('searchbox').fill('杭州');
+  const picker = page.getByRole('combobox', { name: '搜索地区、拼音或行政区代码' });
+  await expect(install).toHaveCount(0);
+  await picker.fill('中国');
+  await page.getByRole('option', { name: /中国 ADM1–3/ }).click();
+  await expect(install).toBeVisible();
+  await page.getByRole('tab', { name: '地图来源' }).click();
+  await expect(sources.getByRole('radio', { name: '内置基础地图' })).toBeChecked();
+  await expect(picker).toHaveCount(0);
+  await sources.getByRole('radio', { name: '离线地图' }).click();
+  await expect(page.getByText(/Natural Earth.*OpenStreetMap/)).toBeVisible();
+  await expect(install).toHaveCount(0);
+  await picker.fill('杭州');
+  await page.getByRole('option', { name: /浙江省 · 杭州市/ }).click();
   await expect(install).toHaveCount(1);
   await install.click();
   await expect(page.getByRole('dialog').getByText(/11\.pmtiles/)).toBeVisible();
@@ -221,6 +241,9 @@ test('map settings show downloaded bytes against the package size', async ({ pag
   const progress = page.getByRole('progressbar', { name: /region/ });
   await expect(progress).toHaveAttribute('value', '1000');
   await expect(progress).toHaveAttribute('max', '4000');
+  await page.getByRole('radio', { name: '在线地图' }).click();
+  await expect(page.getByRole('region', { name: '离线底图数据包' })).toHaveCount(0);
+  await expect(progress).toBeVisible();
 });
 
 test('map settings require download consent and support local import on a compact screen', async ({
@@ -240,7 +263,7 @@ test('map settings require download consent and support local import on a compac
     attribution: 'Map provider',
   };
   const actions: string[] = [];
-  const installed: object[] = [];
+  const installed: { active: boolean; bytes: number; sha256: string }[] = [];
   const state = () => ({
     catalogSource: 'custom',
     catalog: [entry],
@@ -261,6 +284,9 @@ test('map settings require download consent and support local import on a compac
         const { url, ...meta } = entry;
         expect(url).toBe(body.url);
         installed.push({ ...meta, active: true });
+      } else if (body.action === 'select') {
+        expect(body.id).toBeNull();
+        installed[0].active = false;
       } else if (body.action === 'remove') installed.pop();
     }
     await route.fulfill({ json: state() });
@@ -282,6 +308,8 @@ test('map settings require download consent and support local import on a compac
   await page.getByRole('link', { name: '地图', exact: true }).click();
   await expect(page.getByText(/maps\/catalog\.json/)).toBeVisible();
   const install = page.getByRole('button', { name: '安装', exact: true });
+  await page.getByRole('combobox', { name: '搜索地区、拼音或行政区代码' }).fill('Region');
+  await page.getByRole('option', { name: /Region/ }).click();
   await install.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText(/https:\/\/download.example.invalid/)).toBeVisible();
@@ -290,24 +318,48 @@ test('map settings require download consent and support local import on a compac
   expect(actions).toEqual([]);
   await install.click();
   await dialog.getByRole('button', { name: '确认下载并安装' }).click();
-  await expect(page.getByText(/Region · 离线地图 · 使用中/)).toBeVisible();
+  await expect(page.getByText('Region · 使用中')).toBeVisible();
+  await expect(page.getByRole('button', { name: '使用', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '停用', exact: true }).click();
+  await expect(page.getByRole('button', { name: '使用', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '卸载', exact: true }).click();
   await dialog.getByRole('button', { name: '卸载' }).click();
-  await expect(install).toBeVisible();
-  await page.getByLabel('导入本地文件').setInputFiles({
+  await expect(page.getByRole('combobox', { name: '搜索地区、拼音或行政区代码' })).toBeVisible();
+  const local = page.getByRole('button', { name: '导入本地文件' });
+  await local.click();
+  await expect(dialog.getByRole('button', { name: '上传并安装' })).toBeDisabled();
+  await dialog.getByLabel('数据包文件').setInputFiles({
+    name: 'wrong-tab.geojson',
+    mimeType: 'application/geo+json',
+    buffer: Buffer.from('not a map'),
+  });
+  await expect(dialog.getByText(/请选择非空/)).toBeVisible();
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('tab', { name: '行政区边界' }).click();
+  await local.click();
+  await expect(dialog.getByLabel('数据包文件')).toHaveAttribute('accept', '.geojson');
+  await expect(dialog.getByLabel('数据包文件')).toHaveValue('');
+  await dialog.getByLabel('数据包文件').setInputFiles({
     name: 'area.geojson',
     mimeType: 'application/geo+json',
     buffer: Buffer.from('test boundaries'),
   });
-  await page.getByLabel('数据来源及署名').fill('Local data');
-  expect(actions).toEqual(['download', 'remove']);
+  await page
+    .getByLabel('数据来源及署名')
+    .fill('Local data · OpenStreetMap contributors · Administrative boundaries · '.repeat(4));
+  expect(actions).toEqual(['download', 'select', 'remove']);
   await page.getByRole('button', { name: '上传并安装' }).click();
-  await expect(page.getByText(/area.geojson · 行政区边界 · 使用中/)).toBeVisible();
-  await expect(page.getByRole('tab', { name: '地点识别' })).toHaveAttribute(
+  await expect(dialog).toHaveCount(0);
+  const boundary = page.getByText('area.geojson · 使用中');
+  await expect(boundary).toBeVisible();
+  const remove = page.getByRole('button', { name: '卸载', exact: true });
+  expect((await remove.boundingBox())!.y).toBeCloseTo((await boundary.boundingBox())!.y, 0);
+  await expect(page.getByRole('tab', { name: '行政区边界' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
-  await page.getByRole('tab', { name: '离线地图' }).click();
+  await page.getByRole('tab', { name: '地图来源' }).click();
   await expect(page.getByText(/area.geojson/)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
@@ -359,8 +411,7 @@ test('local PMTiles are requested only from DayR and credited on the map', async
     }),
   );
   await page.getByRole('link', { name: '地图来源' }).click();
-  await page.getByRole('combobox', { name: '地图来源' }).click();
-  await page.getByRole('option', { name: '内置基础地图' }).click();
+  await page.getByRole('radio', { name: '内置基础地图' }).click();
   requests.length = 0;
   await page.goto('/explore');
   await expect(page.locator('.maplibregl-marker img')).toBeVisible();
@@ -696,7 +747,20 @@ test('wide list toggles independently of the compact panel without resetting the
   await expect(list).toHaveCSS('height', '288px');
   await expect(canvas).toHaveCSS('width', '800px');
   await expect(canvas).toHaveCSS('height', '432px');
+  await list.evaluate((element) => {
+    const frames: number[] = [];
+    const sample = () => {
+      if (window.innerWidth >= 1024) {
+        const style = getComputedStyle(element);
+        frames.push(style.visibility === 'visible' ? Number(style.opacity) : 0);
+      }
+      if (frames.length < 8) requestAnimationFrame(sample);
+      else element.setAttribute('data-peak-opacity', String(Math.max(...frames)));
+    };
+    requestAnimationFrame(sample);
+  });
   await page.setViewportSize({ width: 1200, height: 720 });
+  await expect(list).toHaveAttribute('data-peak-opacity', '0');
   await expect(list).toBeHidden();
   await expect(canvas).toHaveCSS('width', '1200px');
   await toggle.click();

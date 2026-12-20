@@ -63,7 +63,8 @@ Choosing an online option or typing an address does not activate it. Show the
 host and explain that the provider sees the IP address and viewed areas. After
 confirmation, all three views (Explore, details, full map) use the approved
 template. Store the exact URL and credit in this browser for the current
-account. The full map links to the same settings and can switch back offline.
+account. Use the full map's toolbar link to switch back offline in Settings.
+Keep provider attribution on the map without a persistent source switcher.
 Select the new service and confirm it to change providers. Never enter private
 keys. Switching back to an offline choice or signing out clears the approval.
 Source changes apply to open tabs for the same account, including an open
@@ -157,7 +158,7 @@ still work; there is no fallback to a nearby city or external service.
    })' districts.geojson > places.geojson
    ```
 
-3. In Settings → Map, choose `places.geojson`, supply attribution and select
+3. In Settings → Map → Administrative boundaries, choose `places.geojson`, supply attribution and select
    **Upload and install**. The API activates the package without a restart.
 4. Reload Explore and check a known photo in the covered region. No database
    migration or new photo scan is needed for photos with GPS.
@@ -184,10 +185,20 @@ administrative data or downloadable fonts. Starting DayR, opening Settings or br
 never downloads a package. No automatic update checks against remote hosts.
 The personal source preference is independent of server package management.
 
-Settings → Map separates **Offline maps** (one active basemap) from
-**Place names** (multiple active boundary packages). Each tab lists its
-installed and available packages. Storage, transfer progress and import
-are shared. A successful local import opens its corresponding tab.
+Settings → Map separates **Map source** (personal selection and one active
+server basemap) from **Administrative boundaries** (multiple active boundary packages).
+Only administrator owners see both tabs. Other members can still choose
+their personal map source. Only the offline map
+source displays the server's basemap. Active administrative boundaries apply
+to all sources, including online maps and the built-in overview. Basemap
+management appears when Offline map is selected or when opened directly
+from Dashboard without changing the browser's preference. Switching sources
+does not uninstall packages or cancel transfers. Each tab lists installed
+packages and offers a searchable download picker. Selecting a download
+reveals its version, size and host; installation still requires confirmation.
+Import `.pmtiles` in Map source and `.geojson` in Administrative boundaries.
+Follow the storage link to **Dashboard → Storage usage** for installed
+sizes and free disk space; package management stays on the Map page.
 
 Only a library owner who is also a system administrator can manage packages
 at `/settings/map`. They are **server-wide**, not per library. Installed data
@@ -217,7 +228,9 @@ space. Verify the publisher's checksum independently before importing.
   No remote glyphs or sprites are fetched. Individual compressed and
   decompressed blocks are limited to 32 MiB. Use only trusted data.
 - The first tile pack activates automatically. Choose **Use** to switch
-  between installed tile packs or the bundled overview. Only one archive
+  between installed tile packs. **Deactivate** returns all libraries using
+  the server basemap to the built-in overview without uninstalling the pack.
+  The overview is not an installed package. Only one archive
   is active at a time. Explore, photo details and the full map request its
   tiles from DayR, with the overview underneath. The archive itself is
   never transferred to the browser. Uninstalling the active pack returns

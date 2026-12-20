@@ -182,7 +182,11 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
       (error, message) => fastify.log.warn({ err: error }, message),
     ),
   });
-  await fastify.register(storageRoutes, { prefix: '/api/v1/storage', service: storageService });
+  await fastify.register(storageRoutes, {
+    prefix: '/api/v1/storage',
+    service: storageService,
+    maps,
+  });
 
   if (options.ingestion) {
     await fastify.register(multipart, {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Tabs } from 'radix-ui';
 import { useState } from 'react';
@@ -22,12 +22,12 @@ import {
 } from '@/components/ui/dialog';
 import { FieldDescription, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Separator } from '@/components/ui/separator';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useFaceAction, useFaceSettings } from '@/hooks/use-people';
 import { api, ApiError } from '@/lib/api';
-import { cn } from '@/lib/utils';
 import { faceModelSchema, type FaceModel, type FaceSettings } from '@day-r/dto';
 
+import { ChoiceGroup } from '../choice-group';
+import { SettingsTabList } from '../settings-tab-list';
 import { OfflineModelSetup } from './offline-model-setup';
 import { SemanticSettings } from './semantic-settings';
 
@@ -95,36 +95,17 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
       <FieldLegend variant="label" className={empty ? 'sr-only' : undefined}>
         {t('model')}
       </FieldLegend>
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        spacing={2}
-        className={cn('max-w-full flex-wrap', empty && 'justify-center self-center')}
-        aria-label={t('model')}
+      <ChoiceGroup
+        label={t('model')}
+        centered={empty}
+        options={faceModelSchema.options.map((value) => ({ value, label: t(value) }))}
         value={model}
         disabled={mutation.isPending}
-        onValueChange={(value) => {
-          if (!value) return;
+        onChange={(value) => {
           mutation.reset();
-          setSelection(faceModelSchema.parse(value));
+          setSelection(value);
         }}
-      >
-        {faceModelSchema.options.map((choice) => (
-          <ToggleGroupItem
-            key={choice}
-            value={choice}
-            className="group h-auto min-h-11 max-w-full gap-0 rounded-full px-4 whitespace-normal"
-          >
-            <span
-              aria-hidden
-              className="flex w-0 shrink-0 overflow-hidden text-success opacity-0 group-data-[state=on]:w-6 group-data-[state=on]:opacity-100 motion-safe:transition-[width,opacity] motion-safe:duration-200 motion-safe:ease-out"
-            >
-              <CheckCircle2 />
-            </span>
-            <span>{t(choice)}</span>
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      />
       <FieldDescription>
         {t(invalid ? 'invalid' : installed ? 'installed' : 'missing')} · {files[model][2]} ·{' '}
         {t('platform')}
@@ -284,20 +265,13 @@ export default function AIModelsPage() {
         <p className="text-sm text-muted-foreground">{t('aiModelsHint')}</p>
       </header>
       <Tabs.Root defaultValue="recognition" className="@container flex min-w-0 flex-col gap-5">
-        <Tabs.List
-          aria-labelledby="ai-models-title"
-          className="flex max-w-full flex-wrap gap-x-2 border-b"
-        >
-          {(['recognition', 'semantic'] as const).map((value) => (
-            <Tabs.Trigger
-              key={value}
-              value={value}
-              className="min-h-11 min-w-0 flex-auto cursor-pointer border-b-2 border-transparent px-3 py-2 text-sm font-medium text-balance wrap-anywhere text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:border-foreground data-[state=active]:text-foreground motion-safe:transition-colors @md:flex-initial"
-            >
-              {t(value === 'recognition' ? 'recognition.title' : 'semanticUnderstanding')}
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
+        <SettingsTabList
+          labelledBy="ai-models-title"
+          tabs={[
+            { value: 'recognition', label: t('recognition.title') },
+            { value: 'semantic', label: t('semanticUnderstanding') },
+          ]}
+        />
         <Tabs.Content
           value="recognition"
           forceMount

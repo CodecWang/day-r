@@ -2,13 +2,22 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFormatter, useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { Tabs } from 'radix-ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ErrorNotice } from '@/components/feedback';
 import { ActionButton, SectionSkeleton } from '@/components/loading';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from '@/components/ui/combobox';
 import {
   Dialog,
   DialogClose,
@@ -17,6 +26,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -31,10 +41,13 @@ import {
   type MapFile,
 } from '@day-r/dto';
 
+import { SettingsTabList } from '../settings-tab-list';
+import { useSettingsAnchor } from '../use-settings-anchor';
+
 type Operation = MapPackageAction | { action: 'import'; file: File; meta: MapFile };
-const categories = ['tiles', 'boundaries'] as const;
+type CatalogItem = MapPackages['catalog'][number];
 type Confirmation =
-  | { action: 'download'; item: MapPackages['catalog'][number] }
+  | { action: 'download'; item: CatalogItem }
   | { action: 'remove'; item: MapPackages['installed'][number] };
 
 async function run(operation: Operation) {
@@ -51,26 +64,37 @@ async function run(operation: Operation) {
   });
 }
 
-export function MapPackagesPanel() {
+export function MapPackagesPanel({
+  children,
+  showTiles,
+}: {
+  children: React.ReactNode;
+  showTiles: boolean;
+}) {
   const t = useTranslations('mapSettings');
   const common = useTranslations();
   const format = useFormatter();
   const size = (bytes: number) => formatFileSize(bytes, format);
   const client = useQueryClient();
   const [confirm, setConfirm] = useState<Confirmation>();
+  const [importOpen, setImportOpen] = useState(false);
   const [file, setFile] = useState<File>();
   const [credit, setCredit] = useState('');
   const [category, setCategory] = useState<MapFile['kind']>('tiles');
-  const [search, setSearch] = useState('');
-  const [limit, setLimit] = useState(10);
+  const [selectedId, setSelectedId] = useState<string>();
+  const showPackages = category === 'boundaries' || showTiles;
   function showCategory(kind: MapFile['kind']) {
     setCategory(kind);
-    setSearch('');
-    setLimit(10);
+    setSelectedId(undefined);
   }
-  const fileRef = useRef<HTMLInputElement>(null);
-  const query = useQuery({
+  function closeImport() {
+    setImportOpen(false);
+    setFile(undefined);
+    setCredit('');
+  }
+  const query = useQuery<MapPackages>({
     queryKey: ['map-packages'],
+    enabled: (query) => showPackages || !!query.state.data?.job,
     queryFn: async ({ signal }) => {
       const current = client.getQueryData<MapPackages>(['map-packages']);
       if (current?.job && current.job.state !== 'failed') {
@@ -87,6 +111,7 @@ export function MapPackagesPanel() {
       state.data?.job && state.data.job.state !== 'failed' ? 750 : false,
   });
   const data = query.data;
+  useSettingsAnchor('map-packages', showTiles && !query.isPending);
   const signature = JSON.stringify(data?.installed);
   useEffect(() => {
     if (!signature) return;
@@ -98,11 +123,10 @@ export function MapPackagesPanel() {
     onSuccess: (result, operation) => {
       client.setQueryData(['map-packages'], result);
       setConfirm(undefined);
+      if (operation.action === 'download') setSelectedId(undefined);
       if (operation.action === 'import') {
         showCategory(operation.meta.kind);
-        if (fileRef.current) fileRef.current.value = '';
-        setFile(undefined);
-        setCredit('');
+        closeImport();
       }
     },
     onError: () => void query.refetch(),
@@ -110,19 +134,13 @@ export function MapPackagesPanel() {
   const job = data?.job;
   const busy = mutation.isPending || (!!job && job.state !== 'failed');
   const installed = data?.installed.filter((item) => item.kind === category) ?? [];
-  const active = installed.some((item) => item.active);
   const catalog = data?.catalog.filter((item) => item.kind === category) ?? [];
   const available = catalog.filter(
     (entry) => !installed.some((item) => item.id === entry.id && item.sha256 === entry.sha256),
   );
-  const term = search.trim().toLowerCase();
-  const matches = available.filter((entry) =>
-    `${entry.name} ${entry.id} ${t(entry.kind)} ${entry.id.startsWith('cn-') ? '中国大陆 China' : ''}`
-      .toLowerCase()
-      .includes(term),
-  );
-  const importKind = file?.name.toLowerCase().endsWith('.pmtiles') ? 'tiles' : 'boundaries';
-  const invalidFile = file && (!/\.(pmtiles|geojson)$/i.test(file.name) || !file.size);
+  const selected = available.find((item) => item.id === selectedId) ?? null;
+  const extension = category === 'tiles' ? '.pmtiles' : '.geojson';
+  const invalidFile = file && (!file.name.toLowerCase().endsWith(extension) || !file.size);
   const error = (
     <ErrorNotice
       error={mutation.error}
@@ -133,255 +151,109 @@ export function MapPackagesPanel() {
       }
     />
   );
-  return (
-    <section aria-labelledby="map-packages" className="flex flex-col gap-5">
-      <h3 id="map-packages" className="font-medium">
-        {t('packages')}
-      </h3>
-      <p className="text-sm text-muted-foreground">{t('privacy')}</p>
+  const progress =
+    job &&
+    (job.state === 'failed' ? (
+      <Alert>
+        {t('failure', { id: job.id })} {job.error}
+      </Alert>
+    ) : (
+      <div className="flex flex-col items-start gap-2 text-sm">
+        <output>
+          {t(job.state, { id: job.id })} · {size(job.received)} / {size(job.bytes)}
+        </output>
+        <Progress value={job.received} max={job.bytes} aria-label={t(job.state, { id: job.id })} />
+        <Button
+          className="rounded-full"
+          variant="outline"
+          disabled={mutation.isPending}
+          onClick={() => mutation.mutate({ action: 'cancel' })}
+        >
+          {common('cancel')}
+        </Button>
+      </div>
+    ));
+  const packages = (
+    <section
+      id="map-packages"
+      aria-label={t(category === 'tiles' ? 'tilePackages' : 'boundaries')}
+      className="flex scroll-mt-20 flex-col gap-5"
+    >
+      {category === 'boundaries' && (
+        <p className="text-sm text-muted-foreground">{t('boundaryGuide')}</p>
+      )}
       {query.isPending && <SectionSkeleton />}
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />
-      {!confirm && error}
-      {data && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm tabular-nums">
-              {t('storage', {
-                used: size(data.installed.reduce((sum, item) => sum + item.bytes, 0)),
-                free: size(data.freeBytes),
-              })}
-            </p>
-            <ActionButton
-              variant="ghost"
-              size="sm"
-              className="rounded-full"
-              busy={query.isFetching && !busy}
-              disabled={busy}
-              onClick={() => void query.refetch()}
-            >
-              {common('refresh')}
-            </ActionButton>
-          </div>
-          {job &&
-            (job.state === 'failed' ? (
-              <Alert>
-                {t('failure', { id: job.id })} {job.error}
-              </Alert>
-            ) : (
-              <div className="flex flex-col items-start gap-2 text-sm">
-                <output>
-                  {t(job.state, { id: job.id })} · {size(job.received)} / {size(job.bytes)}
-                </output>
-                <Progress
-                  value={job.received}
-                  max={job.bytes}
-                  aria-label={t(job.state, { id: job.id })}
-                />
-                <Button
-                  className="rounded-full"
-                  variant="outline"
-                  disabled={mutation.isPending}
-                  onClick={() => mutation.mutate({ action: 'cancel' })}
-                >
-                  {common('cancel')}
-                </Button>
-              </div>
-            ))}
-          <Separator />
-          <Tabs.Root
-            value={category}
-            onValueChange={(value) => {
-              if (value === 'tiles' || value === 'boundaries') showCategory(value);
-            }}
-            className="flex flex-col gap-4"
-          >
-            <Tabs.List
-              aria-labelledby="map-packages"
-              className="flex w-fit max-w-full rounded-full bg-muted p-1"
-            >
-              {categories.map((kind) => (
-                <Tabs.Trigger key={kind} value={kind} asChild>
-                  <Button
-                    variant="ghost"
-                    className="h-auto min-h-9 rounded-full whitespace-normal data-[state=active]:bg-background data-[state=active]:shadow-xs"
-                  >
-                    {t(kind === 'tiles' ? 'tiles' : 'recognition')}
-                  </Button>
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
-            <Tabs.Content key={category} value={category} className="flex flex-col gap-4">
-              <p className="text-sm text-muted-foreground">
-                {t(category === 'tiles' ? 'tileGuide' : 'boundaryGuide')}
-              </p>
-              <h3 className="font-medium">{t('installed')}</h3>
-              {category === 'tiles' && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span>{common('places.offline')} · Natural Earth</span>
-                  {!active ? (
-                    <span>{t('active')}</span>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      className="rounded-full"
+      {!confirm && !importOpen && error}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button asChild variant="outline" className="rounded-full">
+          <Link href="/settings/overview#map-storage">{t('manageStorage')}</Link>
+        </Button>
+        <Dialog
+          open={importOpen}
+          onOpenChange={(open) => {
+            if (mutation.isPending) return;
+            mutation.reset();
+            if (open) setImportOpen(true);
+            else closeImport();
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button variant="outline" className="rounded-full" disabled={!data || busy}>
+              {t('local')}
+            </Button>
+          </DialogTrigger>
+          {data && (
+            <DialogContent morphFrom="shell">
+              <DialogHeader>
+                <DialogTitle>{t('local')}</DialogTitle>
+                <DialogDescription>
+                  {t(category === 'tiles' ? 'tileFormat' : 'boundaryFormat')}
+                </DialogDescription>
+              </DialogHeader>
+              <form
+                id="map-import"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!file || busy || invalidFile || !credit.trim() || file.size > data.freeBytes)
+                    return;
+                  mutation.mutate({
+                    action: 'import',
+                    file,
+                    meta: {
+                      id: `local-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`,
+                      kind: category,
+                      name: file.name.slice(0, 100),
+                      bytes: file.size,
+                      version: new Date(file.lastModified).toISOString().slice(0, 10),
+                      attribution: credit.trim(),
+                    },
+                  });
+                }}
+              >
+                <FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor="map-file">{t('file')}</FieldLabel>
+                    <Input
+                      id="map-file"
+                      type="file"
+                      accept={extension}
+                      required
                       disabled={busy}
-                      onClick={() => mutation.mutate({ action: 'select', id: null })}
-                    >
-                      {t('use')}
-                    </Button>
-                  )}
-                </div>
-              )}
-              {category === 'boundaries' && !installed.length && (
-                <p className="text-sm text-muted-foreground">{t('noBoundaries')}</p>
-              )}
-              {installed.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-3 text-sm"
-                >
-                  <div className="min-w-0 wrap-anywhere">
-                    <p className="font-medium">
-                      {item.name} · {t(item.kind)} {item.active && `· ${t('active')}`}
-                    </p>
-                    <p className="text-muted-foreground">
-                      {item.version} · {size(item.bytes)} · {item.attribution}
-                    </p>
-                  </div>
-                  <div className="flex gap-1">
-                    {!item.active && (
-                      <Button
-                        variant="outline"
-                        className="rounded-full"
-                        disabled={busy}
-                        onClick={() => mutation.mutate({ action: 'select', id: item.id })}
-                      >
-                        {t('use')}
-                      </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      className="rounded-full"
-                      disabled={busy}
-                      onClick={() => {
+                      onChange={(event) => {
                         mutation.reset();
-                        setConfirm({ action: 'remove', item });
+                        setFile(event.target.files?.[0]);
                       }}
-                    >
-                      {t('remove')}
-                    </Button>
-                  </div>
-                </div>
-              ))}
-              <Separator />
-              <div className="flex flex-col gap-1">
-                <h3 className="font-medium">{t('catalog')}</h3>
-                <p className="text-xs wrap-anywhere text-muted-foreground">
-                  <span aria-hidden>* </span>
-                  {data.catalogSource === 'custom'
-                    ? t('customCatalogNote')
-                    : `${t(category === 'tiles' ? 'tileSources' : 'boundarySources')} ${t('catalogNote')}`}
-                </p>
-              </div>
-              {!!available.length && (
-                <>
-                  <Input
-                    type="search"
-                    aria-label={t('find')}
-                    placeholder={t('find')}
-                    value={search}
-                    onChange={(event) => {
-                      setSearch(event.target.value);
-                      setLimit(10);
-                    }}
-                  />
-                  {!matches.length && (
-                    <p className="text-sm text-muted-foreground">{t('noResults')}</p>
-                  )}
-                </>
-              )}
-              {!available.length && (
-                <p className="text-sm text-muted-foreground">
-                  {t(catalog.length ? 'current' : 'empty')}
-                </p>
-              )}
-              {matches.slice(0, limit).map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-3 text-sm"
-                >
-                  <div className="min-w-0 wrap-anywhere">
-                    <p className="font-medium">
-                      {item.name} · {t(item.kind)}
-                    </p>
-                    <p className="text-muted-foreground">
-                      {item.version} · {size(item.bytes)} · {new URL(item.url).host}
-                    </p>
-                    {item.bytes > data.freeBytes && <p>{t('space')}</p>}
-                  </div>
-                  <Button
-                    variant="outline"
-                    className="rounded-full"
-                    disabled={busy || item.bytes > data.freeBytes}
-                    onClick={() => {
-                      mutation.reset();
-                      setConfirm({ action: 'download', item });
-                    }}
-                  >
-                    {job?.id === item.id && job.state === 'failed'
-                      ? common('retry')
-                      : t(data.installed.some(({ id }) => id === item.id) ? 'update' : 'install')}
-                  </Button>
-                </div>
-              ))}
-              {matches.length > limit && (
-                <Button
-                  className="self-start rounded-full"
-                  variant="ghost"
-                  onClick={() => setLimit(limit + 30)}
-                >
-                  {t('more', { count: matches.length - limit })}
-                </Button>
-              )}
-            </Tabs.Content>
-          </Tabs.Root>
-          <Separator />
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!file || busy || invalidFile || !credit.trim() || file.size > data.freeBytes)
-                return;
-              mutation.mutate({
-                action: 'import',
-                file,
-                meta: {
-                  id: `local-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`,
-                  kind: importKind,
-                  name: file.name.slice(0, 100),
-                  bytes: file.size,
-                  version: new Date(file.lastModified).toISOString().slice(0, 10),
-                  attribution: credit.trim(),
-                },
-              });
-            }}
-          >
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="map-file">{t('local')}</FieldLabel>
-                <Input
-                  ref={fileRef}
-                  id="map-file"
-                  type="file"
-                  accept=".pmtiles,.geojson"
-                  disabled={busy}
-                  onChange={(event) => setFile(event.target.files?.[0])}
-                />
-                <FieldDescription>{t('formats')}</FieldDescription>
-              </Field>
-              {file &&
-                (invalidFile || file.size > data.freeBytes ? (
-                  <Alert>{t(invalidFile ? 'invalid' : 'space')}</Alert>
-                ) : (
+                    />
+                    {file &&
+                      (invalidFile || file.size > data.freeBytes ? (
+                        <Alert>{invalidFile ? t('invalid', { extension }) : t('space')}</Alert>
+                      ) : (
+                        <FieldDescription className="wrap-anywhere">
+                          {file.name} · {t(category)} · {size(file.size)}
+                        </FieldDescription>
+                      ))}
+                  </Field>
                   <Field>
                     <FieldLabel htmlFor="map-credit">{t('credit')}</FieldLabel>
                     <Input
@@ -392,21 +264,168 @@ export function MapPackagesPanel() {
                       disabled={busy}
                       onChange={(event) => setCredit(event.target.value)}
                     />
-                    <FieldDescription>
-                      {file.name} · {t(importKind)} · {size(file.size)}
-                    </FieldDescription>
-                    <ActionButton
-                      type="submit"
-                      className="self-start rounded-full"
-                      disabled={busy || !credit.trim()}
-                      busy={mutation.isPending && mutation.variables.action === 'import'}
-                    >
-                      {t('import')}
-                    </ActionButton>
                   </Field>
-                ))}
-            </FieldGroup>
-          </form>
+                </FieldGroup>
+              </form>
+              {error}
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button className="rounded-full" variant="ghost" disabled={mutation.isPending}>
+                    {common('cancel')}
+                  </Button>
+                </DialogClose>
+                <ActionButton
+                  type="submit"
+                  form="map-import"
+                  className="rounded-full"
+                  disabled={
+                    busy || !file || invalidFile || file.size > data.freeBytes || !credit.trim()
+                  }
+                  busy={mutation.isPending && mutation.variables.action === 'import'}
+                >
+                  {t('import')}
+                </ActionButton>
+              </DialogFooter>
+            </DialogContent>
+          )}
+        </Dialog>
+      </div>
+      {data && (
+        <>
+          {progress}
+          <Separator />
+          <div className="flex flex-col gap-4">
+            <h3 className="font-medium">{t('installed')}</h3>
+            {!installed.length && (
+              <p className="text-sm text-muted-foreground">
+                {t(category === 'tiles' ? 'noTiles' : 'noBoundaries')}
+              </p>
+            )}
+            {installed.map((item) => (
+              <div key={item.id} className="flex items-start gap-3 text-sm">
+                <div className="min-w-0 flex-1 wrap-anywhere">
+                  <p className="font-medium">
+                    {item.name}
+                    {item.active && ` · ${t('active')}`}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {item.version} · {size(item.bytes)} · {item.attribution}
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1 @md:flex-row">
+                  {category === 'tiles' && (
+                    <Button
+                      variant="outline"
+                      className="rounded-full"
+                      disabled={busy}
+                      onClick={() =>
+                        mutation.mutate({ action: 'select', id: item.active ? null : item.id })
+                      }
+                    >
+                      {t(item.active ? 'deactivate' : 'use')}
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    className="rounded-full"
+                    disabled={busy}
+                    onClick={() => {
+                      mutation.reset();
+                      setConfirm({ action: 'remove', item });
+                    }}
+                  >
+                    {t('remove')}
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <Separator />
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-medium">{t('catalog')}</h3>
+                <ActionButton
+                  variant="ghost"
+                  size="sm"
+                  className="rounded-full"
+                  busy={query.isFetching && !busy}
+                  disabled={busy}
+                  onClick={() => void query.refetch()}
+                >
+                  {common('refresh')}
+                </ActionButton>
+              </div>
+              <p className="text-xs wrap-anywhere text-muted-foreground">
+                <span aria-hidden>* </span>
+                {data.catalogSource === 'custom'
+                  ? t('customCatalogNote')
+                  : `${t(category === 'tiles' ? 'tileSources' : 'boundarySources')} ${t('catalogNote')}`}
+              </p>
+            </div>
+            {available.length ? (
+              <Combobox<CatalogItem>
+                items={available}
+                value={selected}
+                itemToStringLabel={(item) => item.name}
+                isItemEqualToValue={(item, value) => item.id === value.id}
+                filter={(item, query) =>
+                  `${item.name} ${item.id} ${t(item.kind)} ${item.id.startsWith('cn-') ? '中国大陆 China' : ''}`
+                    .toLowerCase()
+                    .includes(query.trim().toLowerCase())
+                }
+                onValueChange={(item) => setSelectedId(item?.id)}
+                onInputValueChange={(_, details) => {
+                  if (details.reason === 'input-change') setSelectedId(undefined);
+                }}
+              >
+                <ComboboxInput
+                  aria-label={t('find')}
+                  placeholder={t('find')}
+                  triggerLabel={t('catalog')}
+                  showClear
+                />
+                <ComboboxContent>
+                  <ComboboxEmpty>{t('noResults')}</ComboboxEmpty>
+                  <ComboboxList aria-label={t('catalog')}>
+                    {(item: CatalogItem) => (
+                      <ComboboxItem key={item.id} value={item}>
+                        <span className="min-w-0 flex-1 wrap-anywhere">{item.name}</span>
+                        <span className="shrink-0 text-muted-foreground tabular-nums">
+                          {size(item.bytes)}
+                        </span>
+                      </ComboboxItem>
+                    )}
+                  </ComboboxList>
+                </ComboboxContent>
+              </Combobox>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {t(catalog.length ? 'current' : 'empty')}
+              </p>
+            )}
+            {selected && (
+              <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                <div className="min-w-0 wrap-anywhere">
+                  <p className="text-muted-foreground">
+                    {selected.version} · {size(selected.bytes)} · {new URL(selected.url).host}
+                  </p>
+                  {selected.bytes > data.freeBytes && <p>{t('space')}</p>}
+                </div>
+                <Button
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={busy || selected.bytes > data.freeBytes}
+                  onClick={() => {
+                    mutation.reset();
+                    setConfirm({ action: 'download', item: selected });
+                  }}
+                >
+                  {job?.id === selected.id && job.state === 'failed'
+                    ? common('retry')
+                    : t(data.installed.some(({ id }) => id === selected.id) ? 'update' : 'install')}
+                </Button>
+              </div>
+            )}
+          </div>
           <Dialog
             open={!!confirm}
             onOpenChange={(open) => {
@@ -422,6 +441,9 @@ export function MapPackagesPanel() {
                   <DialogDescription className="wrap-anywhere">
                     {confirm.action === 'download'
                       ? t('consent', {
+                          activation: t(
+                            confirm.item.kind === 'tiles' ? 'activateTiles' : 'activateBoundaries',
+                          ),
                           url:
                             confirm.item.layers?.map(({ url }) => url).join(' · ') ??
                             confirm.item.url,
@@ -463,5 +485,33 @@ export function MapPackagesPanel() {
         </>
       )}
     </section>
+  );
+  return (
+    <Tabs.Root
+      value={category}
+      onValueChange={(value) => {
+        if (value === 'tiles' || value === 'boundaries') showCategory(value);
+      }}
+      className="@container flex min-w-0 flex-col gap-5"
+    >
+      <SettingsTabList
+        labelledBy="map-settings"
+        tabs={[
+          { value: 'tiles', label: t('source') },
+          { value: 'boundaries', label: t('boundaries') },
+        ]}
+      />
+      <Tabs.Content
+        value="tiles"
+        forceMount
+        className="flex min-w-0 flex-col gap-5 data-[state=inactive]:hidden"
+      >
+        {children}
+        {category === 'tiles' && (showTiles ? packages : progress)}
+      </Tabs.Content>
+      <Tabs.Content value="boundaries" className="min-w-0">
+        {category === 'boundaries' && packages}
+      </Tabs.Content>
+    </Tabs.Root>
   );
 }

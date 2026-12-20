@@ -3,6 +3,8 @@ import { createReadStream } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+export const semanticModelFolder = 'chinese-clip-rn50';
+
 // Pinned exporter output, not a manifest supplied alongside the weights.
 export const semanticFiles = {
   'vocab.txt': [109540, '45bbac6b341c319adc98a532532882e91a9cefc0329aa57bac9ae761c27b291c'],
@@ -14,7 +16,7 @@ const names = Object.keys(semanticFiles) as Name[];
 export class InvalidSemanticModel extends Error {}
 
 async function filePath(directory: string, name: Name) {
-  const path = join(directory, 'chinese-clip-rn50', name);
+  const path = join(directory, semanticModelFolder, name);
   const stat = await lstat(path).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
   });

@@ -55,6 +55,72 @@ test('dashboard hides duplicate metrics and actions when only originals remain',
   await expect(page.getByRole('link', { name: '管理重复文件' })).toHaveCount(0);
 });
 
+test('dashboard separates shared storage from library files and refreshes usage', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await mockApi(page);
+  await page.route('**/api/v1/map/packages', (route) =>
+    route.fulfill({
+      json: { catalogSource: 'builtin', installed: [], catalog: [], freeBytes: 8000000000 },
+    }),
+  );
+  await page.goto('/settings/map');
+  const offline = page.getByRole('radio', { name: '离线地图' });
+  await expect(offline).toBeChecked();
+  await expect(page.getByRole('definition')).toHaveText('内置基础地图（未启用离线底图）');
+  await offline.press('ArrowLeft');
+  const builtIn = page.getByRole('radio', { name: '内置基础地图' });
+  await expect(builtIn).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(builtIn).toBeChecked();
+  await expect(builtIn).toBeFocused();
+  await expect(page.getByText(/不受地图来源影响/)).toBeVisible();
+  await expect(page.getByRole('region', { name: '离线底图数据包' })).toHaveCount(0);
+  await page.getByRole('tab', { name: '行政区边界' }).click();
+  await page.getByRole('link', { name: '查看离线数据包存储占用' }).click();
+  await expect(page).toHaveURL(/\/settings\/overview#map-storage$/);
+  await expect(
+    page.locator('[aria-labelledby="overview-photos"]').getByText('磁盘文件'),
+  ).toBeVisible();
+  const storage = page.locator('#storage');
+  await expect(storage.getByText('磁盘文件')).toHaveCount(0);
+  for (const value of [
+    '12 MB',
+    '232.59 KB',
+    '38.7 MB',
+    '308.42 MB',
+    '64 MB',
+    '3 MB',
+    '67 MB',
+    '8 GB',
+  ]) {
+    await expect(storage.getByText(value, { exact: true })).toBeVisible();
+  }
+  await expect(storage.getByText('67 MB', { exact: true })).toBeInViewport();
+  await page.route('**/api/v1/storage/resources', (route) =>
+    route.fulfill({
+      json: {
+        models: { detector: 0, standard: 0, light: 0, semantic: 0 },
+        maps: { tiles: 0, boundaries: 0, freeBytes: 9000000000 },
+      },
+    }),
+  );
+  await storage.getByRole('button', { name: '刷新' }).click();
+  await expect(storage.getByText('9 GB')).toBeVisible();
+  await expect(storage.getByRole('link', { name: '管理 AI 模型' })).toHaveAttribute(
+    'href',
+    '/settings/people',
+  );
+  await storage.getByRole('link', { name: '管理离线数据包' }).click();
+  await expect(page).toHaveURL(/\/settings\/map#map-packages$/);
+  await expect(page.getByRole('region', { name: '离线底图数据包' })).toBeInViewport();
+  await expect(builtIn).toBeChecked();
+  await page.getByRole('radio', { name: '在线地图' }).click();
+  await expect(page.getByRole('region', { name: '离线底图数据包' })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/settings\/map$/);
+});
+
 test('settings defaults follow available space until the user overrides them', async ({ page }) => {
   await mockApi(page);
   await page.setViewportSize({ width: 640, height: 800 });

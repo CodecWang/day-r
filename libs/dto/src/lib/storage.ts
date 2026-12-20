@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+const bytes = z.int().nonnegative();
+export const resourceStorageSchema = z.strictObject({
+  models: z.strictObject({ detector: bytes, standard: bytes, light: bytes, semantic: bytes }),
+  maps: z.strictObject({ tiles: bytes, boundaries: bytes, freeBytes: bytes }),
+});
+
 export const storageRootsDtoSchema = z.strictObject({
   roots: z.array(z.strictObject({ path: z.string().min(1) })),
 });

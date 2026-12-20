@@ -28,7 +28,8 @@ directly.
 /volume1/.day-r/         # APP_DATA_ROOT; writable by API and worker
   uploads/<taskId>/      # temporary upload staging, not always safe to discard
   thumbnails/           # generated previews
-  models/               # optional verified face recognition weights
+  models/               # optional face and semantic model files
+  maps/                 # installed basemaps and administrative boundaries
 /volume1/photos/         # storage root; may be read-only
   school/               # enabled source; can receive uploads if writable
   2025/                 # another source
@@ -146,6 +147,13 @@ needed.
 
 All paths below are relative to `/api/v1`:
 
+- `GET /storage/resources` is restricted to library owners who are system
+  administrators. It reports server-wide file sizes for YuNet, both SFace
+  variants and Chinese-CLIP (including its vocabulary), installed tile and
+  boundary package bytes, and available space on the map package volume.
+  Model sizes count existing regular files, not download estimates or staging
+  files; they do not indicate whether a model passed verification. These
+  resources are separate from the indexed originals in `GET /storage/summary`.
 - `GET /storage/roots` returns
   `{ "roots": [{ "path": "/volume1/photos" }, { "path": "/volume1/family" }] }`.
   This reads deployment configuration, not `sources`, and reveals no container

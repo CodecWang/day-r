@@ -27,6 +27,7 @@ const models = {
 };
 
 type Model = (typeof models)[keyof typeof models];
+export { models as faceModelFiles };
 
 function valid(data: Buffer, model: Model) {
   return (

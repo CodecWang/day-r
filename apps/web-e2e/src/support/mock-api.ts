@@ -442,6 +442,12 @@ export async function mockApi(
       }
       return respond(contentSources);
     }
+    if (path === '/storage/resources') {
+      return respond({
+        models: { detector: 232589, standard: 38696353, light: 0, semantic: 308418015 },
+        maps: { tiles: 64000000, boundaries: 3000000, freeBytes: 8000000000 },
+      });
+    }
     if (path === '/storage/summary') {
       return respond({
         files: 12,
