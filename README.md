@@ -2,37 +2,43 @@
 
 English · [简体中文](README.cn.md)
 
-DayR is a self-hosted photo library. Browse your existing folders by date, organize albums, rate photos and optionally [recognize people offline](docs/product-specs/people.md). Scanning leaves originals in place. **DayR is not a backup**: keep independent copies of your originals and database.
+DayR is a self-hosted photo library. Browse your existing photos by date, organize albums, rate photos and optionally [recognize people offline](docs/product-specs/people.md).
 
-| I want to… | Start here |
-| --- | --- |
-| Run DayR on a computer or NAS | [Docker Compose](#docker-compose) |
-| Search photo content offline | [Semantic search and model setup](docs/product-specs/semantic-search.md) |
-| Contribute or test changes | [Developer setup](#developer-setup) · [Development and CI](docs/development.md) |
-| Use my own PostgreSQL, Redis and process manager | [Run without Docker](#run-without-docker) |
-| Manage an installation | [First sign-in](#first-sign-in) · [Account recovery](#password-changes-and-administrator-recovery) · [Operations](#operations) |
-
-Only Web faces the browser. It proxies `/api/v1` to the API. The API and background worker share PostgreSQL, Redis and the same storage paths. The worker handles scans, previews and uploads without exposing a port.
+| Who it's for     | I want to…                                                     | Start here                                                                                                                     |
+| ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| First-time users | Run DayR on a computer or NAS with my existing photos          | [One-command Docker Compose installation](#docker-compose)                                                                     |
+| Library users    | Search photo content offline                                   | [Semantic search](docs/product-specs/semantic-search.md)                                                                       |
+| Administrators   | Sign in for the first time, recover an account or troubleshoot | [First sign-in](#first-sign-in) · [Account recovery](#password-changes-and-administrator-recovery) · [Operations](#operations) |
+| Administrators   | Mount multiple photo folders or set permissions per folder     | [Manual Docker Compose installation](docs/docker-config.md)                                                                    |
+| Administrators   | Use my own PostgreSQL, Redis and process manager               | [Run without Docker](#run-without-docker)                                                                                      |
+| Developers       | Contribute or test changes                                     | [Developer setup](#developer-setup) · [Development and CI](docs/development.md)                                                |
 
 ## Docker Compose
 
-**No clone, Node.js installation or local build required.** Install Docker Desktop or Docker Engine with Compose v2.20 or newer. The commands use Bash, curl and OpenSSL (on Windows, use WSL). Compose pulls DayR, PostgreSQL and Redis.
+- Prerequisite: Docker Desktop (Linux containers on Windows) or Docker Engine with Compose v2.20 or newer.
 
 ### One-command installation
 
-On the Docker host, enter an **empty directory** for DayR's configuration and persistent data, separate from your photos. Review the [installer](tools/configure-compose.sh) before running it:
+Enter an **empty directory** for DayR's configuration, separate from your photos. Choose the command for your platform.
+
+**Windows · PowerShell** (no WSL terminal required, [review script](tools/configure-compose.ps1)):
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.ps1'))) -Language en
+```
+
+**macOS / Linux / NAS · Bash** ([review script](tools/configure-compose.sh)):
 
 ```bash
 script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.sh) && DAYR_LANG=en bash -c "$script" dayr
 ```
 
-Enter the absolute path to your existing photo directory. The installer defaults to **read/write** for uploads; choose `y` for read-only archives. It does not change photo permissions. Choose a local port (default `1224`) and confirm the settings. The installer validates Compose, saves `.env` and `compose.yaml`, pulls images, starts services and prints a 15-minute setup code. Open [http://localhost:1224](http://localhost:1224) for [first sign-in](#first-sign-in) and add your photo folder as a content source. On a NAS, use [HTTPS](#remote-access) for remote access.
+1. Enter an existing photo folder, e.g. `D:\Photos` or `/volume1/photos`. Access defaults to **read/write**. Enter `y` for read-only access. Uploads require write permission.
+2. Choose a local port (default `1224`) and confirm the folder, permissions and version. The installer validates Compose, generates separate passwords, saves the configuration, pulls images and starts DayR.
+3. Use the setup code within 15 minutes at [http://localhost:1224](http://localhost:1224) for [first sign-in](#first-sign-in). Add your photo folder as a content source. Adjust the port if needed. On a NAS, `localhost` means the NAS itself; use [HTTPS](#remote-access) for remote access.
 
-Linux amd64 and arm64 are supported. Append a PostgreSQL release tag after `dayr` to pin Compose and the image. The installer stops if the requested release is unavailable.
-
-**PostgreSQL 17 with pgvector is required.** For an existing phase-one PostgreSQL installation, [upgrade the database](libs/db/README.md#postgresql-upgrade) before starting the new services.
-
-**Need multiple photo directories, custom permissions or a different data location?** See [Manual Docker Compose installation and configuration](docs/docker-config.md). Never rerun the installer on an existing installation. If startup failed after configuration, [resume at startup](docs/docker-config.md#start).
+- [Run a specific DayR version](docs/docker-config.md#1-download-compose)
+- **Need multiple folders, custom permissions or a different data location?** See [Manual Docker Compose installation](docs/docker-config.md). If configuration already exists, [resume at startup](docs/docker-config.md#start) instead of rerunning the installer.
 
 ## First sign-in
 
@@ -46,7 +52,11 @@ In **Settings → Map**, administrator owners can choose [built-in offline maps 
 
 ## Developer setup
 
-On macOS, Linux or WSL2, start Docker with Compose and install Node.js 26 (native Temporal). Use the [pinned pnpm version](package.json).
+See [Development and CI](docs/development.md) for dependency boundaries, formatting, tests, local builds and releases.
+
+### Prerequisites
+
+- Windows, macOS or Linux, Node.js 26 (native Temporal) and the [pinned pnpm version](package.json). Only managed development services require Docker Compose.
 
 ```sh
 git clone https://github.com/CodecWang/day-r.git
@@ -57,15 +67,17 @@ pnpm dev:doctor
 pnpm dev
 ```
 
-Open http://localhost:1224 and use the setup code within 15 minutes. `pnpm dev` runs Web, API and worker together. Without an existing `.env`, setup creates a private configuration and starts dedicated PostgreSQL and Redis containers. Put test photos in `data/dev/photos`. Never use production services. See [development commands](docs/development.md#development-commands) for HEIC, troubleshooting and stopping containers.
+Without `.env`, press Enter for dedicated Docker services, choose `2` to connect to existing PostgreSQL and Redis, or `3` to create a template, edit it and rerun `pnpm dev:setup`. Existing configuration is reused without scanning ports or containers.
+
+Open http://localhost:1224 and use the setup code within 15 minutes. `pnpm dev` runs Web, API and worker together. The first two options use `data/dev/photos` for test photos. Never use production services. See [development commands](docs/development.md#development-commands) for HEIC, troubleshooting and stopping containers.
 
 ### Existing services or manual setup
 
-For your own PostgreSQL 17 and dedicated Redis (`noeviction`), configure `.env` **before** `pnpm dev:setup`. It will skip Docker and ask before initializing an empty database. Alternatively, to do everything manually with the PostgreSQL client:
+For existing services, provision a PostgreSQL 17 database with pgvector and a dedicated Redis (`noeviction`) first. Use host-reachable addresses and published ports for containers. Setup skips Docker and asks before initializing an empty database. Alternatively, to do everything manually with the PostgreSQL client:
 
 ```sh
 pnpm install --frozen-lockfile
-test -e .env || cp .env.example .env
+node -e "const fs = require('node:fs'); fs.copyFileSync('.env.example', '.env', fs.constants.COPYFILE_EXCL)"
 ```
 
 1. Create an empty `dayr` database, enable pgvector with `CREATE EXTENSION vector` as an administrator in that database, grant `dayr` usage and create privileges on the public schema, and start Redis. Never share production data or queues with development. The queue prefix is fixed to `day-r`.
@@ -87,7 +99,20 @@ pnpm nx serve worker  # background jobs
 pnpm nx dev web       # http://localhost:1224
 ```
 
-Follow [first sign-in](#first-sign-in). See the [development and CI guide](docs/development.md) for the code map, formatting, tests, local image builds and publishing. See [product specifications](docs/product-specs/README.md) for expected behavior.
+### Code navigation and verification
+
+- [Web](apps/web/README.md): Next.js, proxy, localization and themes. Read the [frontend guidelines](apps/web/AGENTS.md) before editing UI.
+- [API](apps/api/README.md): Fastify routes, authentication and services. [DTO](libs/dto/README.md) defines shared contracts; [DB](libs/db/README.md) manages Prisma and SQL.
+- [Worker](apps/worker/README.md): media jobs via the [queue](libs/queue/README.md). See [product specifications](docs/product-specs/README.md).
+
+```sh
+pnpm nx show project api
+pnpm nx test dto
+pnpm nx run-many -t lint typecheck
+pnpm nx run-many -t build -p api worker web
+```
+
+Format with `pnpm exec oxfmt path/to/file.ts`. Use isolated databases for [integration tests](libs/db/README.md) and [ingestion E2E](apps/api-e2e/README.md#ingestion-e2e). See the [quality gate](docs/architecture/quality-gate.md), [CI](.github/workflows/ci.yml) and [regression suite](.github/workflows/regression.yml).
 
 ## Run without Docker
 
@@ -128,16 +153,18 @@ Proxy HTTPS to `127.0.0.1:1224` on the same host. Set `BETTER_AUTH_URL` to the e
      > "$HOME/dayr-$(date +%Y%m%d-%H%M%S).sql")
    ```
 
-2. Run `docker compose stop`. Back up originals, `.env`, `compose.yaml` and the entire `DATA_DIR`. Staged uploads may be the only copies. Back up equivalent paths on native installations. Removing containers does not delete bind-mounted data. Verify the host paths before restarting, especially after moving the Compose file.
+   In PowerShell use `cmd /c "docker compose exec -T postgres pg_dump -U dayr -d dayr --no-owner --no-privileges > dayr-backup.sql"` in a private directory with no existing backup of that name.
+
+2. Run `docker compose stop`. Back up originals, `.env`, all Compose files and the entire `DATA_DIR`. The Windows installer uses [named volumes](docs/docker-config.md) instead of `DATA_DIR`; back them up before moving or deleting the stack. Staged uploads may be the only copies. Verify the storage locations before restarting.
 3. Record the current version. Check the [database instructions](libs/db/README.md) before changing versions. Never replay the snapshot or run `prisma db push` on an existing database. Rescanning cannot restore metadata.
 4. Docker: `latest` does not update running containers automatically. Check the [release notes](https://github.com/CodecWang/day-r/releases/latest) and merge any Compose changes without overwriting custom mounts or passwords. To switch from a pinned version, use the latest Compose file and remove `DAYR_IMAGE` from `.env`. To stay pinned, update the file and image tag together. Run `docker compose pull && docker compose up -d --wait`. Native: update source, reinstall locked dependencies, regenerate Prisma Client, rebuild and restart all three processes.
 5. Verify sign-in, scans and previews. To roll back, restore matching application, database, queue, storage and keys in isolation and verify before switching back.
 
 ### Troubleshooting
 
-| Symptom | Check first |
-| --- | --- |
-| Startup failure or 502 | `docker compose ps -a` and `docker compose logs --tail=100 schema api worker web`; check ports, PostgreSQL initialization and Redis. |
-| Sign-in rejected | Browser origin, `WEB_PORT`, `BETTER_AUTH_URL`, proxy headers and setup code expiry. |
-| Empty folders or failed uploads | Host mount, Docker file sharing and enabled sources. Uploads need an explicit writable, non-ignored destination. |
+| Symptom                           | Check first                                                                                                                              |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Startup failure or 502            | `docker compose ps -a` and `docker compose logs --tail=100 schema api worker web`; check ports, PostgreSQL initialization and Redis.     |
+| Sign-in rejected                  | Browser origin, `WEB_PORT`, `BETTER_AUTH_URL`, proxy headers and setup code expiry.                                                      |
+| Empty folders or failed uploads   | Host mount, Docker file sharing and enabled sources. Uploads need an explicit writable, non-ignored destination.                         |
 | Stalled scans or missing previews | Worker logs, Redis, free space and image decoder support. For unreliable network filesystem events, use [scheduled scans](.env.example). |

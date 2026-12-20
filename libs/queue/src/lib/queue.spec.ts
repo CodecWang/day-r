@@ -164,6 +164,34 @@ describe('job and storage contracts', () => {
       });
     });
 
+    it('displays Windows drive and UNC host paths independently of the runtime platform', () => {
+      const path = join(tmpdir(), 'dayr-photos');
+      const archive = join(tmpdir(), 'dayr-archive');
+      const config = storageEnvSchema.parse({
+        APP_DATA_ROOT: join(tmpdir(), 'dayr-data'),
+        STORAGE_DIRS: JSON.stringify([
+          { path, displayPathEnv: 'DAYR_DISPLAY_PHOTOS' },
+          { path: archive, displayPath: '//nas/share/Family' },
+        ]),
+        DAYR_DISPLAY_PHOTOS: 'D:/My Photos/旅行',
+      });
+      expect(storageDisplayPath(config, join(path, '2026', 'a.jpg'))).toBe(
+        'D:\\My Photos\\旅行\\2026\\a.jpg',
+      );
+      expect(storageDisplayPath(config, join(archive, '2025', 'b.jpg'))).toBe(
+        '\\\\nas\\share\\Family\\2025\\b.jpg',
+      );
+      expect(() =>
+        storageEnvSchema.parse({
+          APP_DATA_ROOT: join(tmpdir(), 'dayr-data'),
+          STORAGE_DIRS: JSON.stringify([
+            { path, displayPath: 'D:/Photos' },
+            { path: archive, displayPath: 'd:\\photos\\2026' },
+          ]),
+        }),
+      ).toThrow('Displayed storage roots must not overlap');
+    });
+
     it('rejects invalid paths and overlapping deployment roots', () => {
       expect(() =>
         storageEnvSchema.parse({ APP_DATA_ROOT: '/data', STORAGE_DIRS: 'bad json' }),

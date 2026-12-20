@@ -8,8 +8,7 @@ search field. Keyword search, autocomplete, people and maps remain available.
 ## Phase 1 — install and index
 
 1. The [PostgreSQL snapshot](../../libs/db/README.md) includes the tables.
-   pgvector is required. Existing phase-one PostgreSQL installs must
-   [upgrade](../../libs/db/README.md#postgresql-upgrade) before starting the new services.
+   pgvector is required.
 2. In Settings → AI models → Semantic understanding (`/settings/people`),
    a library owner with system administrator rights selects **Download and
    enable**. Only this explicit action contacts GitHub for

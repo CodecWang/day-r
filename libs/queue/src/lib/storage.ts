@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
 import { access, lstat, realpath } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path';
 
 import { z } from 'zod';
 
@@ -32,6 +32,19 @@ const absolutePath = z
     (value) => isAbsolute(value) && !value.includes('\0'),
     'An absolute path without null bytes is required',
   );
+
+// Docker can run on Linux while the displayed host path belongs to Windows.
+function displayFormat(path: string) {
+  return /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+)/i.test(path) ? win32 : posix;
+}
+
+const displayPathSchema = z
+  .string()
+  .refine(
+    (value) => displayFormat(value).isAbsolute(value) && !value.includes('\0'),
+    'An absolute path without null bytes is required',
+  );
+
 const storageDirsEnvSchema = z
   .string()
   .transform((value) => JSON.parse(value))
@@ -40,7 +53,7 @@ const storageDirsEnvSchema = z
       .array(
         z.strictObject({
           path: absolutePath,
-          displayPath: absolutePath.optional(),
+          displayPath: displayPathSchema.optional(),
           displayPathEnv: z
             .string()
             .regex(/^DAYR_DISPLAY_[A-Z0-9_]+$/)
@@ -51,9 +64,13 @@ const storageDirsEnvSchema = z
       .max(100),
   );
 
+function contains(root: string, path: string, format: typeof posix) {
+  const child = format.relative(root, path);
+  return child !== '..' && !child.startsWith(`..${format.sep}`) && !format.isAbsolute(child);
+}
+
 export function containsPath(root: string, path: string) {
-  const child = relative(resolve(root), resolve(path));
-  return child === '' || (child !== '..' && !child.startsWith(`..${sep}`) && !isAbsolute(child));
+  return contains(root, path, sep === '\\' ? win32 : posix);
 }
 
 export const storageEnvSchema = z
@@ -67,11 +84,11 @@ export const storageEnvSchema = z
       if (displayPath && displayPathEnv) throw new Error('Specify only one display path per root');
       let display = displayPath;
       if (displayPathEnv) {
-        const parsed = absolutePath.safeParse(env[displayPathEnv]);
+        const parsed = displayPathSchema.safeParse(env[displayPathEnv]);
         if (!parsed.success) throw new Error(`${displayPathEnv} must be an absolute display path`);
         display = parsed.data;
       }
-      if (display) displayRoots[resolve(path)] = resolve(display);
+      if (display) displayRoots[resolve(path)] = displayFormat(display).resolve(display);
     }
     const config = {
       appDataRoot: resolve(APP_DATA_ROOT),
@@ -89,7 +106,9 @@ export const storageEnvSchema = z
         }
         const left = displayRoots[root] ?? root;
         const right = displayRoots[other] ?? other;
-        if (containsPath(left, right) || containsPath(right, left)) {
+        const format = displayFormat(left);
+        if (format !== displayFormat(right)) continue;
+        if (contains(left, right, format) || contains(right, left, format)) {
           throw new Error('Displayed storage roots must not overlap');
         }
       }
@@ -103,7 +122,9 @@ export function storageDisplayPath(config: StorageConfig, path: string) {
   if (!config.displayRoots || !isAbsolute(path)) return path;
   const root = config.storageDirs.find((root) => containsPath(root, path));
   const display = root && config.displayRoots[root];
-  return root && display ? join(display, relative(root, path)) : path;
+  return root && display
+    ? displayFormat(display).join(display, ...relative(root, path).split(sep))
+    : path;
 }
 
 export class StorageAccessError extends Error {

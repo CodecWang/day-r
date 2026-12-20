@@ -168,10 +168,43 @@ jobs:
           path: apps/web-e2e/test-output/playwright/
           retention-days: 7
 
+  windows:
+    name: Windows onboarding
+    needs: checks
+    if: needs.checks.outputs.mode == 'all' || needs.checks.outputs.backend == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Check installer prompts and configuration
+        shell: powershell
+        run: ./tools/dev/windows-smoke.ps1
+      - name: Check native paths and workspace setup without running containers
+        shell: pwsh
+        run: |
+          pnpm nx run queue:test -- --run src/lib/queue.spec.ts -t 'Windows drive and UNC'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          @(
+            'DATABASE_URL=postgresql://dayr@127.0.0.1:1/dayr'
+            'REDIS_URL=redis://127.0.0.1:1'
+            "APP_DATA_ROOT=$PWD/data/dev/appdata"
+            "STORAGE_DIRS='[{`"path`":`"$($PWD.Path.Replace('\','/'))/data/dev/photos`"}]'"
+          ) | Set-Content .env -Encoding utf8NoBOM
+          foreach ($command in 'dev:setup','dev:doctor') {
+            $output = pnpm $command 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0 -or $output -notmatch 'Nx and Prisma Client available' -or
+                $output -notmatch '1 photo directory' -or $output -notmatch '2 required checks failed') {
+              Write-Host $output
+              throw "Unexpected $command result with two deliberately unavailable services"
+            }
+          }
+          exit 0
+
   required:
     name: CI / Required
     if: ${{ always() && !inputs.regression }}
-    needs: [checks, integration, browsers]
+    needs: [checks, integration, browsers, windows]
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
@@ -183,7 +216,11 @@ jobs:
           WEB: ${{ needs.checks.outputs.web }}
           INTEGRATION: ${{ needs.integration.result }}
           BROWSERS: ${{ needs.browsers.result }}
+          WINDOWS: ${{ needs.windows.result }}
         run: |
+          if [[ "$MODE" == all || "$BACKEND" == true ]]; then
+            [[ "$WINDOWS" == success ]] || { echo "::error::Windows onboarding: $WINDOWS"; exit 1; }
+          fi
           state="$CHECKS:$MODE:$BACKEND:$WEB:$INTEGRATION:$BROWSERS"
           case "$state" in
             success:docs:::skipped:skipped) echo "Documentation only" ;;

@@ -15,25 +15,44 @@ never point the worker at production. Shell variables take precedence over `.env
   or writing to the database. Required failures return a nonzero status.
 - `pnpm dev` runs all three application processes. Ctrl+C stops them, not Docker.
 
-On first setup without `.env`, Docker Compose starts PostgreSQL 17 and Redis 8
+Without `.env`, interactive setup asks how to configure the two services.
+It does not discover containers or probe default ports.
+
+1. **Managed Docker** (Enter, also the non-interactive default): start dedicated containers.
+2. **Existing services**: enter PostgreSQL host, port, database, username and
+   password, then Redis host, port and optional credentials. Passwords are
+   hidden and stored in the private `.env`. Use a dedicated development
+   database and queue. Container ports must be reachable from the process
+   running setup; internal Compose names only work on the same network.
+3. **Manual**: create `.env` from `.env.example` and stop. Edit the URLs and
+   storage settings, then rerun setup. Use this for TLS or custom URL options.
+
+Existing `.env` files skip the menu. For a new guided configuration, unset
+shell overrides for `DATABASE_URL` and `REDIS_URL` first.
+
+In managed mode, Docker Compose starts PostgreSQL 17 and Redis 8
 on loopback ports 15432 and 16379. Keep the generated `.env`: its `DAYR_DEV_ID`
 selects the project's persistent volumes. Application data and photos live under
-`data/dev/appdata` and `data/dev/photos`. For an existing phase-one PostgreSQL
-database, follow the [one-time pgvector upgrade](../libs/db/README.md#postgresql-upgrade).
-To stop and later restart services:
+`data/dev/appdata` and `data/dev/photos`. To stop and later restart services:
 
 ```sh
 docker compose --env-file .env -f tools/dev/compose.yaml stop
 pnpm dev:setup
 ```
 
-For external services, copy `.env.example` to `.env` and configure it first.
-Use existing photo directories. Setup creates the application data directory
+For external services, create the database and enable pgvector 0.8+ first.
+Use dedicated Redis with `noeviction`. Setup creates the application data directory
 and asks before loading the schema into an empty database or issuing an admin
 code. It does not migrate existing schemas.
 
+On Windows run the same pnpm commands in PowerShell or Command Prompt.
+Use Docker Desktop with Linux containers for managed services. For manual
+configuration use `APP_DATA_ROOT=C:/DayR/data` and `STORAGE_DIRS='[{"path":"D:/Photos"}]'`
+to avoid escaping backslashes in JSON. Keep `.env` private.
+
 HEIC is optional. Setup checks `DAYR_HEIC_PATH` or `dayr-heic` on `PATH`.
-If neither is configured, it can build a workspace-local helper in
+On Windows supply `dayr-heic.exe`; setup skips system package installation.
+On macOS and Linux it can build a workspace-local helper in
 `node_modules/.bin` and asks before installing missing Homebrew or Debian
 packages. For manual installation see the [worker guide](../apps/worker/README.md).
 An HEIC warning does not block development with other image formats.

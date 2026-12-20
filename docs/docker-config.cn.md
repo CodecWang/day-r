@@ -6,6 +6,10 @@
 
 **已有部署**：在原部署目录备份 `.env` 和所有 Compose 文件，跳过下载和密码生成。直接[编辑配置](#env)、[添加目录](#folders)或[继续启动](#start)。更换版本前先看[升级说明](docker-version.cn.md)。
 
+**Windows PowerShell**：先运行[一键安装](../README.cn.md#docker-compose)，再按第 2 步的表格编辑 `.env`，无需执行下方 Bash 命令。路径可用 `D:/家庭照片`；网络共享需 Docker Desktop 有权访问。复制路径时显示 Windows 反斜杠。指定版本可在 PowerShell 安装命令末尾加 `-Version vX.Y.Z`，替换为实际版本号。
+
+Windows 安装脚本将应用数据、PostgreSQL 和 Redis 放在 Docker 命名卷中，而非 `DATA_DIR`。备份时请同时备份这些卷。**不要运行 `docker compose down -v`，也不要覆盖脚本生成的 `compose.override.yaml`**。多目录配置请合并到已有的 `api`、`worker` 中，保留 `appdata:/data` 等挂载。
+
 ## 1. 下载 Compose 文件
 
 准备 Docker Compose v2.20 以上、Bash、curl 和 OpenSSL。在照片目录之外选择长期保存数据的位置。从[发布页](https://github.com/CodecWang/day-r/releases)选择使用 PostgreSQL 的版本，配置与镜像必须同版本。没有适用版本时，请先[本地构建镜像](development.md#build-a-local-image)。
@@ -48,7 +52,7 @@ EOF
 
 | 变量 | 说明 |
 | --- | --- |
-| `DAYR_IMAGE` | 建议显式固定完整镜像名和版本，部分旧版必填。`latest` 会在下次拉取时更新。 |
+| `DAYR_IMAGE` | 建议显式固定完整镜像名和版本。`latest` 会在下次拉取时更新。 |
 | `PHOTOS_DIR` | 必填，宿主机上已有照片目录的绝对路径。容器内为 `/photos`。 |
 | `PHOTOS_READ_ONLY` | 安装脚本默认写入 `false`（读写），手动省略时 Compose 默认只读。仅扫描或归档时建议设为 `true`。上传需要宿主机允许 UID/GID 1000 写入；磁盘删除还需按内容源开启。 |
 | `DAYR_DB_PASSWORD` | 必填，DayR 连接 PostgreSQL 的密码。保留上面生成的 64 位十六进制值。 |
@@ -141,7 +145,7 @@ docker compose exec api node apps/api/dist/setup.js
 
 15 分钟内在 [http://localhost:1224](http://localhost:1224) 完成[首次登录](../README.cn.md#first-sign-in)。如修改了端口，请替换 `1224`。NAS 的 `localhost` 指 NAS 自己，远程访问请先配置 [HTTPS 反向代理](../README.cn.md#https)。
 
-挂载目录不会自动加入图库。在「内容源」中选择照片、归档目录或各自的子目录。启用映射后按宿主机目录名查找；旧版显示 `photos`、`archive`。先扫描一个小目录，确认照片可见、只读归档不可上传。
+挂载目录不会自动加入图库。在「内容源」中按宿主机目录名选择照片、归档目录或各自的子目录。先扫描一个小目录，确认照片可见、只读归档不可上传。
 
 <a id="data"></a>
 
@@ -156,4 +160,4 @@ docker compose exec api node apps/api/dist/setup.js
 | 账号、图库、相册、评分等 | `/var/lib/postgresql/data` | `DATA_DIR/postgres` |
 | 后台任务队列 | Redis 的 `/data` | `DATA_DIR/redis`，启用 AOF |
 
-`schema` 服务把[初始化快照](../libs/db/prisma/schema.sql)和账号初始化脚本复制到命名卷 `postgres-init`，该卷不存放用户数据。PostgreSQL 只在**数据库目录为空**时启用 pgvector 并导入快照。修改 `.env` 不会更改已有数据库的密码。阶段一 PostgreSQL 实例请执行[一次性升级](../libs/db/README.md#postgresql-upgrade)。
+`schema` 服务把[初始化快照](../libs/db/prisma/schema.sql)和账号初始化脚本复制到命名卷 `postgres-init`，该卷不存放用户数据。PostgreSQL 只在**数据库目录为空**时启用 pgvector 并导入快照。修改 `.env` 不会更改已有数据库的密码。

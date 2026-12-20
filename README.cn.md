@@ -2,47 +2,55 @@
 
 [English](README.md) · 简体中文
 
-DayR 是自托管的照片管理应用。把已有的照片目录接入图库，按时间浏览、整理相册、评分或开启本地人脸识别。扫描不移动原片。**DayR 不是备份工具**，请另行备份原片和数据库。
+DayR 是自托管的照片管理应用。把已有的照片目录接入图库，按时间浏览、整理相册、评分或开启本地人脸识别。
 
-| 目标 | 从这里开始 |
-| --- | --- |
-| 在电脑或 NAS 上试用，已有照片希望只读接入 | [Docker Compose 部署](#docker-compose) |
-| 在本地按画面内容搜索照片 | [智能搜索和模型安装](docs/product-specs/semantic-search.md) |
-| 修改代码、运行测试 | [开发者上手](#development) |
-| 已有 PostgreSQL、Redis，用系统服务运行 | [非 Docker 部署](#native) |
-| 已启动服务 | [首次登录](#first-sign-in) · [账号恢复](#password-changes-and-administrator-recovery) · [运维与排错](#operations) |
-
-浏览器只访问 Web。Web 将 `/api/v1` 转发给 API；API 和 Worker 共用 PostgreSQL、Redis、应用数据目录和照片目录。Worker 在后台扫描、生成预览和处理上传，不监听端口。
+| 适合谁         | 我想…                                   | 从这里开始                                                                                                        |
+| -------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 首次安装的用户 | 在电脑或 NAS 上运行 DayR，接入已有照片  | [Docker Compose 一键安装](#docker-compose)                                                                        |
+| 图库用户       | 在本地按画面内容搜索照片                | [智能搜索](docs/product-specs/semantic-search.md)                                                                 |
+| 管理员         | 首次登录、恢复账号或排查故障            | [首次登录](#first-sign-in) · [账号恢复](#password-changes-and-administrator-recovery) · [运维与排错](#operations) |
+| 管理员         | 挂载多个照片目录或分别设置读写权限      | [Docker Compose 手动部署](docs/docker-config.cn.md)                                                               |
+| 管理员         | 使用已有的 PostgreSQL、Redis 和系统服务 | [非 Docker 部署](#native)                                                                                         |
+| 开发者         | 修改代码、运行测试                      | [开发者上手](#development) · [开发与 CI](docs/development.md)                                                     |
 
 <a id="docker-compose"></a>
+
 ## Docker Compose 部署
 
-**普通用户不需要 Git、源码、Node.js 或本地构建。** 准备 Docker Desktop 或 Docker Engine + Compose v2.20 以上。以下命令使用 Bash、curl 和 OpenSSL（Windows 可用 WSL）。Compose 会拉取 DayR、PostgreSQL 和 Redis 镜像。
+- 前提：Docker Desktop（Windows 使用 Linux 容器）或 Docker Engine + Compose v2.20 以上。
 
 ### 一键安装
 
-在运行 Docker 的机器上，进入一个用于长期保存 DayR 数据的**空目录**（不要用照片目录）。先查看[安装脚本](tools/configure-compose.sh)，确认信任后执行：
+进入一个用于保存 DayR 配置的**空目录**（不要用照片目录），按平台选择命令。
+
+**Windows · PowerShell**（无需 WSL 终端，[查看脚本](tools/configure-compose.ps1)）：
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.ps1'))) -Language zh
+```
+
+**macOS / Linux / NAS · Bash**（[查看脚本](tools/configure-compose.sh)）：
 
 ```bash
 script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.sh) && DAYR_LANG=zh bash -c "$script" dayr
 ```
 
-1. 输入已有照片目录的绝对路径，例如 `/volume1/photos`。**默认读写**，只需浏览原片时输入 `y` 改为只读。上传需要 UID/GID 1000 有写权限，脚本不修改照片目录权限。
+1. 输入已有照片目录的绝对路径，例如 `D:\Photos` 或 `/volume1/photos`。**默认读写**，只需浏览原片时输入 `y` 改为只读。上传前请确保容器有写权限。
 2. 选择 Web 端口（默认 `1224`）。核对目录、权限和版本，输入 `y` 确认安装。脚本下载并校验 Compose 配置，生成独立随机密码，保存 `.env` 和 `compose.yaml`，拉取镜像并等待服务启动。
 3. 使用终端显示的设置码，在 15 分钟内打开 [http://localhost:1224](http://localhost:1224) 完成[首次登录](#first-sign-in)，再将照片目录添加为内容源。改过端口时请替换地址中的端口。**NAS 上的 localhost 指 NAS 自己**，远程访问请配置 [HTTPS 反向代理](#https)。
 
-支持 Linux amd64 和 arm64。默认使用[最新稳定版](https://github.com/CodecWang/day-r/releases/latest)，也可[指定版本](docs/docker-version.cn.md)。未找到对应的部署文件时安装会停止。
-
-**需要 PostgreSQL 17 和 pgvector。** 已使用阶段一 PostgreSQL 的用户，请在启动新服务前[升级数据库](libs/db/README.md#postgresql-upgrade)。
-
-**需要挂载多个照片目录、自定义权限或更改数据位置？** 参阅 [Docker Compose 手动部署与配置指南](docs/docker-config.cn.md)。已有配置请勿重跑安装脚本，启动中断可[从启动步骤继续](docs/docker-config.cn.md#start)。
+- [运行指定版本的 DayR](docs/docker-version.cn.md)
+- **需要挂载多个照片目录、自定义权限或更改数据位置？** 参阅 [Docker Compose 手动部署与配置指南](docs/docker-config.cn.md)。已有配置请勿重跑安装脚本，启动中断可[从启动步骤继续](docs/docker-config.cn.md#start)。
 
 <a id="development"></a>
+
 ## 开发者上手
 
 项目依赖边界、格式化、测试范围、本地镜像构建和版本发布见[开发与 CI 指南](docs/development.md)。
 
-在 macOS、Linux 或 WSL2 上启动 Docker（含 Compose），安装 Node.js 26（原生 Temporal），使用[项目指定的 pnpm](package.json)。
+### 前提
+
+- Windows、macOS 或 Linux，Node.js 26（原生 Temporal）和[项目指定的 pnpm](package.json)。仅自动创建容器时需要 Docker Compose。
 
 ```sh
 git clone https://github.com/CodecWang/day-r.git
@@ -53,15 +61,17 @@ pnpm dev:doctor
 pnpm dev
 ```
 
-打开 http://localhost:1224，在 15 分钟内使用初始化码。`pnpm dev` 同时启动 Web、API 和 Worker。没有 `.env` 时，初始化脚本会创建本地配置，启动独立的 PostgreSQL 和 Redis 容器。测试照片放在 `data/dev/photos`。切勿连接生产服务。HEIC 依赖、故障诊断和停止容器见[开发命令](docs/development.md#development-commands)。
+首次运行没有 `.env` 时，按回车创建独立 Docker 服务，输入 `2` 连接已有 PostgreSQL 和 Redis，或输入 `3` 生成配置模板，编辑后重新运行 `pnpm dev:setup`。已有配置会直接沿用，不扫描端口或容器。
+
+`pnpm dev` 同时启动 Web、API 和 Worker。打开 http://localhost:1224，在 15 分钟内使用初始化码。前两种模式的测试照片目录为 `data/dev/photos`。切勿连接生产服务。HEIC 依赖、故障诊断和停止容器见[开发命令](docs/development.md#development-commands)。
 
 ### 使用已有服务或手动配置
 
-自备 PostgreSQL 17 和独立 Redis（策略 `noeviction`）时，在运行 `pnpm dev:setup` **之前**配置好 `.env`。脚本会跳过 Docker，初始化空库前会请求确认。也可使用 PostgreSQL 客户端按以下步骤手动配置：
+选择已有服务时，需要提前创建开发数据库并准备 pgvector 和独立 Redis（策略 `noeviction`）。容器服务请填写开发机可访问的地址和映射端口。脚本会跳过 Docker，初始化空库前会请求确认。也可使用 PostgreSQL 客户端按以下步骤手动配置：
 
 ```sh
 pnpm install --frozen-lockfile
-test -e .env || cp .env.example .env
+node -e "const fs = require('node:fs'); fs.copyFileSync('.env.example', '.env', fs.constants.COPYFILE_EXCL)"
 ```
 
 1. 创建空数据库 `dayr`，由管理员在该库中执行 `CREATE EXTENSION vector`，授予用户 `dayr` 对 public schema 的 USAGE 和 CREATE 权限，启动 Redis。不要与生产共用数据库或队列（队列前缀固定为 `day-r`）。
@@ -99,6 +109,7 @@ pnpm nx run-many -t build -p api worker web
 使用 `pnpm exec oxfmt path/to/file.ts` 格式化文件。Lint 会检查跨平台导入边界。[数据库集成测试](libs/db/README.md)和[导入 E2E](apps/api-e2e/README.md#ingestion-e2e)需要隔离的测试库，切勿指向真实图库。另见 [PR 质量门禁](docs/architecture/quality-gate.md)、[日常 CI](.github/workflows/ci.yml) 和[完整回归](.github/workflows/regression.yml)。
 
 <a id="native"></a>
+
 ## 非 Docker 部署
 
 按[开发者上手](#development)准备依赖、配置和数据库，生成 Prisma Client；不要启动开发服务器。使用独立的低权限系统账号，确保它可以访问原片、写入应用数据目录。
@@ -118,6 +129,7 @@ node --env-file=.env apps/web/scripts/next.mjs start --hostname 127.0.0.1
 API 默认监听 `127.0.0.1:1225`。Web 默认端口为 `1224`，运行时读取 `API_PORT`；跨主机时显式设置服务端 `API_ORIGIN`，限制 API 仅允许内网访问。Worker 不需开放端口。检查 `curl -fsS http://127.0.0.1:1225/health`，再从 Web 登录并实际扫描一张照片；健康端点只检查进程，不验证数据库或后台任务。
 
 <a id="first-sign-in"></a>
+
 ## 首次登录
 
 1. 在服务器上运行 `docker compose exec api node apps/api/dist/setup.js`，非 Docker 使用 `pnpm auth:setup`。已生成设置码则无需重复运行。
@@ -130,6 +142,7 @@ API 默认监听 `127.0.0.1:1225`。Web 默认端口为 `1224`，运行时读取
 兼任系统管理员的图库所有者可在「设置 → 地图」直接选择[全球地形、中国大陆分城市地图、日本地图及中日行政区包](docs/product-specs/places.md#built-in-downloads)，也可以导入 `.pmtiles` 和 [WGS84 GeoJSON](docs/product-specs/places.md#installation)。底图提供地图细节，行政区包用于地点识别。镜像只带清单，不带数据包；确认后才下载或更新，无需重启。数据包由所有图库共享，保存在 `DATA_DIR/appdata/maps/`。可用 [catalog.json](docs/product-specs/places.md#administrator-download-catalog) 替换默认清单，写入 `[]` 可禁用下载。
 
 <a id="password-changes-and-administrator-recovery"></a>
+
 ## 密码修改与管理员恢复
 
 在「设置 → 账号」中用当前密码修改用户名或密码。改名保留会话，改密码会让所有设备退出。
@@ -137,9 +150,11 @@ API 默认监听 `127.0.0.1:1225`。Web 默认端口为 `1224`，运行时读取
 忘记密码时，在服务器上运行 `docker compose exec api node apps/api/dist/setup.js --reset`，非 Docker 使用 `pnpm auth:reset`。核对数据库和管理员后输入 `RESET`，再用新设置码重新认领。此操作撤销管理员会话，保留图库、成员关系、相册、评分和置顶。**不要清空数据库重置密码。**
 
 <a id="operations"></a>
+
 ## 运维与排错
 
 <a id="https"></a>
+
 ### 远程访问与 HTTPS
 
 在同一宿主机用反向代理将 HTTPS 请求转给 `127.0.0.1:1224`。将 `BETTER_AUTH_URL` 设为完整外部源（含非默认端口，不含路径），不要填内部 API 地址。保留 `Origin`、Cookie、`Set-Cookie`、`X-DayR-Request`，不要缓存 `/api/v1`，为上传预留请求大小和超时时间（每批最多 10 个文件，每个 50 MiB，另有表单开销）。不要公开 API、PostgreSQL、Redis。妥善保存自动生成的 `APP_DATA_ROOT/auth.secret`，详见[认证配置](apps/api/README.md#authentication)。
@@ -153,15 +168,17 @@ API 默认监听 `127.0.0.1:1225`。Web 默认端口为 `1224`，运行时读取
      > "$HOME/dayr-$(date +%Y%m%d-%H%M%S).sql")
    ```
 
-2. `docker compose stop` 后备份原片、`.env`、`compose.yaml` 和整个 `DATA_DIR`。未完成上传的暂存文件可能是唯一副本。非 Docker 同样备份对应目录和数据库。删除容器不会删除宿主机上的挂载数据。移动 Compose 文件后，重启前务必确认实际路径。
+   PowerShell 可在私有部署目录中执行 `cmd /c "docker compose exec -T postgres pg_dump -U dayr -d dayr --no-owner --no-privileges > dayr-backup.sql"`，请先确认没有同名备份。
+
+2. `docker compose stop` 后备份原片、`.env`、所有 Compose 文件和整个 `DATA_DIR`。Windows 安装脚本使用 [Docker 命名卷](docs/docker-config.cn.md)而非 `DATA_DIR`，移动或删除部署前请一并备份。未完成上传的暂存文件可能是唯一副本。重启前务必确认实际存储位置。
 3. 记录当前版本，检查[数据库说明](libs/db/README.md)。不要向旧库重放快照或运行 `prisma db push`。重新扫描原片不能恢复旧元数据。
 4. Docker：`latest` 不会自动升级运行中的容器。先查看[发布说明](https://github.com/CodecWang/day-r/releases/latest)，合并 Compose 配置变更，保留自定义挂载和密码。从固定版本切换到最新版时，先更新为最新的 Compose 文件，再移除 `.env` 中的 `DAYR_IMAGE`。如需继续固定版本，请同步更新配置文件和镜像标签。执行 `docker compose pull && docker compose up -d --wait`。非 Docker：更新源码、重新安装锁定依赖、生成 Prisma Client、构建并重启三个进程。验证登录、扫描和预览。若需回滚，在隔离环境恢复匹配版本的数据库、队列、目录和密钥，验证后再切换；不要只回退应用代码。
 
 ### 常见问题
 
-| 现象 | 先检查 |
-| --- | --- |
+| 现象                    | 先检查                                                                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | 无法启动或 Web 返回 502 | `docker compose ps -a`、`docker compose logs --tail=100 schema api worker web`；确认端口无冲突、PostgreSQL 初始化成功、Redis 可用。 |
-| 登录被拒绝 | 核对浏览器地址、`WEB_PORT`、`BETTER_AUTH_URL` 和代理转发的请求头；检查设置码是否过期。 |
-| 目录为空或上传失败 | 确认 NAS 已挂载、Docker 有文件共享权限、内容源已启用且未被忽略。上传还需要可写挂载和明确的目标目录。 |
-| 扫描卡住或没有预览 | 查看 Worker 日志、Redis 队列、磁盘空间及图片解码支持；网络盘事件不可靠时使用定时扫描，见[自动化参数](.env.example)。 |
+| 登录被拒绝              | 核对浏览器地址、`WEB_PORT`、`BETTER_AUTH_URL` 和代理转发的请求头；检查设置码是否过期。                                              |
+| 目录为空或上传失败      | 确认 NAS 已挂载、Docker 有文件共享权限、内容源已启用且未被忽略。上传还需要可写挂载和明确的目标目录。                                |
+| 扫描卡住或没有预览      | 查看 Worker 日志、Redis 队列、磁盘空间及图片解码支持；网络盘事件不可靠时使用定时扫描，见[自动化参数](.env.example)。                |

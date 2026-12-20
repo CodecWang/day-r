@@ -4,7 +4,9 @@
 
 ## 首次安装
 
-按[部署说明](../README.cn.md#docker-compose)准备 Bash、Docker、curl 和 OpenSSL，进入用于长期保存数据的空目录。查看[安装脚本](../tools/configure-compose.sh)后执行：
+Windows 使用[一键安装](../README.cn.md#docker-compose)中的 PowerShell 命令，在末尾添加 `-Version vX.Y.Z`，替换为实际版本号。
+
+其他平台准备 Bash、Docker、curl 和 OpenSSL，进入用于长期保存数据的空目录。查看[安装脚本](../tools/configure-compose.sh)后执行：
 
 ```bash
 read -r -p '版本标签（vX.Y.Z）：' version
