@@ -12,9 +12,9 @@ pnpm exec nx dev web
 
 The main and settings navigation links disable viewport prefetch so a single
 visit does not download every visible destination. Gallery routes include
-the viewer so opening a photo needs no extra viewer script. Photo details,
-selection actions, filters, search suggestions, album pickers and directory browsing
-load on demand. A smaller Turbopack minimum chunk size trades
+the viewer and selection toolbar so preview and keyboard actions are ready
+immediately. Photo details, bulk attribute editing, filters, search suggestions,
+album pickers and directory browsing load on demand. A smaller Turbopack minimum chunk size trades
 more requests for less duplicated code across routes and dynamic imports.
 Recheck both page loads and total output with the [quality gate](../../docs/architecture/quality-gate.md)
 when changing these boundaries or upgrading Next.js. See the

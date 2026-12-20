@@ -11,6 +11,7 @@ import {
   Tags,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import { useRef, useState } from 'react';
 
 import { useLibraryMutation } from '@/hooks/use-library';
@@ -24,11 +25,15 @@ import { AddToAlbumDialog } from '../albums/album-dialogs';
 import { ConfirmDialog } from '../confirm-dialog';
 import { IconButton } from '../icon-button';
 import { ActionIcon } from '../loading';
-import { BulkPhotoAttributesDialog } from '../photo-attributes';
 import { PhotoSelectionMenu } from '../photo-download';
 import { ActionToolbar } from '../ui/action-toolbar';
 import { DropdownMenuGroup, DropdownMenuItem } from '../ui/dropdown-menu';
 import { useNotify } from '../ui/sonner';
+
+const BulkPhotoAttributesDialog = dynamic(
+  () => import('../photo-attributes').then((module) => module.BulkPhotoAttributesDialog),
+  { ssr: false },
+);
 
 export default function PhotoSelectionToolbar({
   selected,
@@ -63,9 +68,8 @@ export default function PhotoSelectionToolbar({
     else selectionMenuTriggerRef.current?.focus();
   };
 
-  const cover = useLibraryMutation(
-    (value: { albumId: string; photoId: string }) => api.cover(value.albumId, value.photoId),
-    clear,
+  const cover = useLibraryMutation(({ albumId, photoId }: { albumId: string; photoId: string }) =>
+    api.cover(albumId, photoId),
   );
   const setCover = (id: string) => {
     const key = `cover:${id}`;
@@ -73,7 +77,10 @@ export default function PhotoSelectionToolbar({
       { albumId: id, photoId: selected[0] },
       {
         onError: (error) => notify.error(key, t('errors.cover'), error),
-        onSuccess: () => notify.success(key, t('errors.coverSet')),
+        onSuccess: () => {
+          notify.success(key, t('errors.coverSet'));
+          clear();
+        },
       },
     );
   };

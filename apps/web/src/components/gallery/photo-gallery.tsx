@@ -3,7 +3,6 @@
 import { RotateCcw, Upload, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from 'react';
@@ -45,9 +44,8 @@ import { UploadButton, UploadProvider, useUploadController } from '../upload';
 import { PhotoLayoutDialog, PhotoSortDialog, TimelineToggle } from './photo-controls';
 import { PhotoFilterPanel, usePhotoFilterControls } from './photo-filter-panel';
 import { PhotoList } from './photo-list';
+import PhotoSelectionToolbar from './photo-selection-toolbar';
 import { PhotoTimeline, useGalleryOverflow } from './photo-timeline';
-
-const PhotoSelectionToolbar = dynamic(() => import('./photo-selection-toolbar'), { ssr: false });
 
 const EMPTY_TAG_IDS: string[] = [];
 type GallerySearch = { draft: FilterDraft; query: SearchQuery };

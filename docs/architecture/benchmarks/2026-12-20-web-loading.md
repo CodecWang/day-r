@@ -21,12 +21,19 @@ classification, not the cost of any one route.
 | Explore | 558.08 | 425.79 | 426.85 |
 | Appearance | 598.18 | 414.94 | 415.63 |
 
-The final core total is 77.60 KiB below the initial build and 53.60 KiB
+The grouped core total is 77.60 KiB below the initial build and 53.60 KiB
 below the 680 KiB review threshold. The main saving is deferring JS, not
 shrinking CSS. Compared with the intermediate build, regrouping and the
 motion fix increased total JS by 8.61 KiB and JS + CSS by 8.35 KiB (both
 WARN). No measured page grew by more than 1.28 KiB. Recheck emitted chunks
 after moving files: a source-only reorganization can change bundling.
+
+**Selection follow-up:** Loading the entire selection toolbar on demand left
+a gap before the first frame and shortcut registration. Keeping it synchronous
+and deferring only the bulk attribute dialog brought core JS + CSS to
+627.77 KiB (Photos 478.49 KiB, Search 478.46 KiB). The 17 targeted Chromium
+cases passed without retries, including immediate Escape, shortcut help and
+cover update feedback.
 
 ## Navigation prefetch experiment
 
@@ -53,7 +60,7 @@ This decision does not disable photo pagination or adjacent-image loading.
   deferring the entire viewer saved only 11.36 KiB on Photos and increased
   core JS + CSS by 5.77 KiB. Defer details and editing instead.
 - Keep the search input and its motion surface available immediately. Defer
-  suggestions, filter fields, selection actions, album pickers and directory
+  suggestions, filter fields, bulk attribute editing, album pickers and directory
   browsing. First use can require a chunk request. Keep the two locales
   synchronous: the unused language costs roughly 13–15 KiB gzip, but switching
   languages then needs no extra network or error state.
@@ -75,7 +82,7 @@ pnpm nx run web:build
 node --experimental-strip-types tools/quality-gate/measure.mjs . "$TMPDIR/dayr-web.json" merge
 ```
 
-The final build passed both write/keyboard contracts, 75 unit tests and
+The grouped build passed both write/keyboard contracts, 75 unit tests and
 90 focused Chromium/WebKit cases covering navigation, viewer transitions,
 filters, selection, uploads, tags, tasks, search and dialog motion.
 On WebKit at 375px with reduced motion, a zero-duration layout transition
