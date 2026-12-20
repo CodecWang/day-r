@@ -936,9 +936,9 @@ test('a failed cover update keeps selection and replaces the error toast on succ
   await expect(cover).toHaveCount(0);
 });
 
-for (const [action, label] of [
-  ['edit', '编辑相册'],
-  ['delete', '删除'],
+for (const [action, label, title] of [
+  ['edit', '编辑相册', '编辑相册'],
+  ['delete', '删除', '删除相册'],
 ] as const) {
   test(`album ${action} dialog follows its toolbar with filters open and closed`, async ({
     page,
@@ -970,7 +970,7 @@ for (const [action, label] of [
 
       await trigger.click();
       await page.getByRole('menuitem', { name: label, exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: label, exact: true });
+      const dialog = page.getByRole('dialog', { name: title, exact: true });
       await expect(dialog).toHaveAttribute('data-morph-origin', 'toolbar');
       await expect(dialog.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
       const panel = (await dialog.boundingBox())!;

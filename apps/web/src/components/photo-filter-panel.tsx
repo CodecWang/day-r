@@ -261,11 +261,11 @@ function FilterFields({
             key={group.name}
             defaultOpen={changed || (!state.count && group.name === 'attributes')}
           >
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-end gap-1">
               <CollapsibleTrigger asChild>
                 <Button
                   variant="ghost"
-                  className="group min-w-0 flex-1 justify-between rounded-full"
+                  className="group min-w-0 flex-auto justify-between rounded-full"
                 >
                   <span>{groupLabel}</span>
                   <ChevronDown
