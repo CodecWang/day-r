@@ -29,13 +29,20 @@ test('username changes validate, retain edits on conflict and update the signed-
   const name = dialog.getByLabel('新用户名');
   const save = dialog.getByRole('button', { name: '保存' });
   await expect(name).toHaveValue('owner');
-  await dialog.getByLabel('当前密码').fill(currentPassword);
+  const current = dialog.getByLabel('当前密码');
+  await save.click();
+  await expect(current).toBeFocused();
+  await expect(current).toHaveAccessibleDescription('请填写「当前密码」。');
+  await current.fill(currentPassword);
   for (const value of ['owner', 'bad name', 'taken']) {
     await name.fill(value);
     await save.click();
     await expect(name).toHaveAttribute('aria-invalid', 'true');
   }
   await expect(name).toHaveAccessibleDescription(/已被使用/);
+  await current.fill('another test password');
+  await expect(name).toHaveAccessibleDescription(/已被使用/);
+  await current.fill(currentPassword);
   await name.fill('DayR.Test');
   await save.click();
   await expect(dialog).toHaveCount(0);
@@ -108,6 +115,9 @@ test('account validates password changes, handles errors and clears private stat
   await submit.click();
   await expect(confirm).toBeFocused();
   await expect(confirm).toHaveAccessibleDescription("The new passwords don't match.");
+  await next.fill('another test password');
+  await expect(confirm).toHaveAttribute('aria-invalid', 'false');
+  await next.fill(newPassword);
   await confirm.fill(newPassword);
   for (const message of [/Incorrect current password/, /Invalid request/, /Too many requests/]) {
     await submit.click();
@@ -220,6 +230,16 @@ test('claims once, restores the session, signs out and signs in without exposing
 
   await page.goto('/settings');
   await page.getByRole('button', { name: 'English' }).click();
+  await page.getByRole('button', { name: 'Create administrator' }).click();
+  await expect(page.getByLabel('Setup code')).toBeFocused();
+  await expect(page.getByLabel('Setup code')).toHaveAccessibleDescription(
+    'Enter a value for “Setup code”.',
+  );
+  await page.getByLabel('Setup code').fill('bad');
+  await page.getByRole('button', { name: 'Create administrator' }).click();
+  await expect(page.getByLabel('Setup code')).toHaveAccessibleDescription(
+    /32-character hexadecimal code/,
+  );
   await page.getByLabel('Setup code').fill(code);
   await page.getByLabel('Username').fill(credentials.username);
   await page.getByLabel('Password').fill(credentials.password);
@@ -233,7 +253,14 @@ test('claims once, restores the session, signs out and signs in without exposing
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByLabel('Setup code')).toHaveCount(0);
   await expect(page.locator('[data-slot="shell-bar"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByLabel('Username')).toHaveAccessibleDescription(
+    'Enter a value for “Username”.',
+  );
   await page.getByLabel('Username').fill(credentials.username);
+  await page.getByLabel('Password').fill('short');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByLabel('Password')).toHaveAccessibleDescription('Use 12-128 characters.');
   await page.getByLabel('Password').fill(credentials.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.locator('[data-slot="shell-bar"]')).toBeVisible();

@@ -95,7 +95,7 @@ export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
           previousFocusRef.current?.focus({ preventScroll: true });
         }}
       >
-        <DialogHeader className="pe-8">
+        <DialogHeader>
           <DialogTitle>{t('shortcutHelp.title')}</DialogTitle>
           <DialogDescription>{t('shortcutHelp.hint')}</DialogDescription>
         </DialogHeader>

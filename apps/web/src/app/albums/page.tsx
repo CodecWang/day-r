@@ -4,13 +4,13 @@ import { ChevronRight } from 'lucide-react';
 import { AnimatePresence, useIsPresent, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { useLayoutEffect, useRef } from 'react';
 
 import { AlbumActions } from '@/components/album-actions';
 import { AlbumTitleDialog } from '@/components/album-dialogs';
 import { AlbumPreview } from '@/components/album-preview';
 import { AlbumShowcase } from '@/components/album-showcase';
+import { BrowseLink } from '@/components/browse-link';
 import { EmptyState, ErrorNotice, ErrorState } from '@/components/feedback';
 import { SelectField } from '@/components/form-controls';
 import { InfiniteScroll } from '@/components/infinite-scroll';
@@ -28,6 +28,8 @@ import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { AlbumGroupDto, AlbumSummaryDto } from '@day-r/dto';
 
+import styles from '@/components/collection-card.module.css';
+
 function AlbumCard({
   album,
   variant = 'regular',
@@ -37,17 +39,20 @@ function AlbumCard({
 }) {
   const t = useTranslations();
   return (
-    <div className="group relative min-w-0">
-      <Link
+    <div className={cn(styles.card, 'relative min-w-0')}>
+      <BrowseLink
         href={`/albums/${album.albumId}`}
-        className="relative flex h-full flex-col rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        returnKey={`${variant}:${album.albumId}`}
+        className={cn(styles.link, 'relative flex h-full flex-col rounded-2xl')}
         title={album.title}
         aria-label={`${album.title} ${t('photoCount', { count: album.photosCount })}${album.featured ? ` ${t('featuredAlbum')}` : ''}`}
       >
         <AlbumPreview album={album} variant={variant} />
-      </Link>
+      </BrowseLink>
       {variant !== 'featured' && (
-        <div className="absolute top-2 right-2 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none sm:fine-hover:opacity-0">
+        <div
+          className={cn(styles.actions, 'absolute top-2 right-2 motion-safe:transition-opacity')}
+        >
           <AlbumActions album={album} className="glass" morphFrom="shell" />
         </div>
       )}
@@ -75,6 +80,7 @@ function PinnedAlbums({ albums }: { albums: AlbumSummaryDto[] }) {
       <div className="pb-2">
         <m.div
           layoutScroll
+          data-return-scroll
           className="relative flex snap-x snap-proximity gap-3 overflow-x-auto overscroll-x-contain px-1 pt-1 pb-5"
         >
           <AnimatePresence initial={false} mode="popLayout">

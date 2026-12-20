@@ -177,7 +177,7 @@ test('settings and explore share the sticky header scrim on narrow screens', asy
   });
   for (const [path, heading] of [
     ['/settings/appearance', '界面与偏好'],
-    ['/explore', '尚未开启人脸识别'],
+    ['/explore', '尚未启用人脸识别'],
   ]) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
@@ -377,7 +377,7 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
     await expect(page.locator('[data-illustration="search"]')).toBeVisible();
     await expectCenteredIllustration(page, page.locator('main output[aria-live="polite"]').first());
     const reset = page.getByRole('button', {
-      name: path.startsWith('/search') ? '清除筛选' : '重置全部筛选',
+      name: path.startsWith('/search') ? '重置筛选' : '重置全部筛选',
       exact: true,
     });
     await reset.click();

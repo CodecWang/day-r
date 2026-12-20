@@ -120,7 +120,7 @@ for (const path of ['/photos', '/albums/album001']) {
       const rating = page.getByRole('dialog', { name: '设置星级', exact: true });
       await expect(rating).toHaveAccessibleDescription(/所选 2 张照片.*星级.*应用.*生效/);
       await expect(rating.getByRole('button', { name: '应用' })).toBeDisabled();
-      await expect(rating.getByRole('button', { name: /清除评分|未评分/ })).toHaveCount(0);
+      await expect(rating.getByRole('button', { name: /清除星级|未评分/ })).toHaveCount(0);
       await rating.getByRole('radio', { name: '3 星', exact: true }).click();
       await rating.getByRole('radio', { name: '2 星', exact: true }).click();
       await expect(rating.getByRole('radio', { name: '2 星', exact: true })).toHaveAttribute(
@@ -150,6 +150,21 @@ for (const path of ['/photos', '/albums/album001']) {
       await page.getByRole('menuitem', { name: '编辑标签', exact: true }).click();
       const tags = page.getByRole('dialog', { name: '编辑标签', exact: true });
       await expect(tags).toHaveAccessibleDescription('编辑所选 2 张照片的标签。');
+      if (width === 390) {
+        const clear = tags.getByRole('radio', { name: '清空标签', exact: true });
+        await expect(clear).toHaveCSS('border-left-width', '0px');
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '20px';
+        });
+        await expect(clear).toHaveCSS('border-left-width', '1px');
+        await expect(clear).not.toHaveCSS('border-top-left-radius', '0px');
+        const first = tags.getByRole('radio', { name: '添加标签', exact: true });
+        const firstBox = (await first.boundingBox())!;
+        expect((await clear.boundingBox())!.y).toBeGreaterThan(firstBox.y + firstBox.height);
+        await page.evaluate(() => {
+          document.documentElement.style.removeProperty('font-size');
+        });
+      }
       const available = page.getByRole('listbox', { name: '可用标签', exact: true });
       const search = tags.getByPlaceholder('搜索标签');
       await expect(tags.getByRole('button', { name: '旅行', exact: true })).toHaveCount(0);
@@ -226,7 +241,9 @@ for (const path of ['/photos', '/albums/album001']) {
       await select();
       await page.getByRole('menuitem', { name: '编辑标签', exact: true }).click();
       await tags.getByRole('radio', { name: '清空标签', exact: true }).click();
-      await expect(tags.getByRole('alert')).toHaveText('清空所选照片的全部标签？');
+      await expect(tags.getByRole('alert')).toHaveText(
+        '将移除所选 2 张照片的全部标签。图库中的标签仍会保留。此操作无法撤销。',
+      );
       const rect = await tags.getByRole('button', { name: '确认清空标签' }).boundingBox();
       expect(rect!.x).toBeGreaterThanOrEqual(0);
       expect(rect!.x + rect!.width).toBeLessThanOrEqual(width);
@@ -390,7 +407,7 @@ test('photo attributes: failed inline saves are retryable and phone tag input is
   await expect(details.locator('[aria-label="3 星"]')).toHaveAttribute('aria-checked', 'false');
   await details.getByRole('button', { name: '重试', exact: true }).click();
   await expect(details.locator('[aria-label="3 星"]')).toHaveAttribute('aria-checked', 'true');
-  await expect(details.getByRole('button', { name: /清除评分|未评分/ })).toHaveCount(0);
+  await expect(details.getByRole('button', { name: /清除星级|未评分/ })).toHaveCount(0);
   await details.getByRole('radio', { name: '2 星', exact: true }).click();
   await expect(details.getByRole('radio', { name: '2 星', exact: true })).toHaveAttribute(
     'aria-checked',

@@ -19,7 +19,7 @@ import {
 } from './morph-origin';
 import { PortalContainerContext } from './portal-scope';
 
-const DialogOpenContext = React.createContext(false);
+const DialogContext = React.createContext({ open: false, dismissDisabled: false });
 
 const reducedMotionMedia =
   typeof window === 'undefined' ? null : window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -65,23 +65,25 @@ const dialogBounds = [
 function Dialog({
   open: controlledOpen,
   defaultOpen = false,
+  dismissDisabled = false,
   onOpenChange,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root>) {
+}: React.ComponentProps<typeof DialogPrimitive.Root> & { dismissDisabled?: boolean }) {
   const [internalOpen, setOpen] = React.useState(defaultOpen);
   const open = controlledOpen ?? internalOpen;
   return (
-    <DialogOpenContext value={open}>
+    <DialogContext value={{ open, dismissDisabled }}>
       <DialogPrimitive.Root
         data-slot="dialog"
         open={open}
         onOpenChange={(value) => {
+          if (!value && dismissDisabled) return;
           if (controlledOpen === undefined) setOpen(value);
           onOpenChange?.(value);
         }}
         {...props}
       />
-    </DialogOpenContext>
+    </DialogContext>
   );
 }
 
@@ -166,7 +168,8 @@ function DialogContent({
           ? taskAnchor
           : null;
   const bottomOrigin = morphFrom === 'shell' || morphFrom === 'tasks';
-  const open = React.useContext(DialogOpenContext);
+  const { open, dismissDisabled } = React.useContext(DialogContext);
+  const titleClearance = showCloseButton && '**:data-[slot=dialog-title]:mr-6';
   const reducedMotion = React.useSyncExternalStore(
     open ? subscribeToMotionPreference : skipSubscription,
     () => reducedMotionMedia?.matches ?? false,
@@ -218,22 +221,27 @@ function DialogContent({
     return () => cancelAnimationFrame(frame);
   }, [followsAnchor, followsShell, anchor, open, anchorPosition, frameMaxWidth]);
   const closeButton = showCloseButton && (
-    <DialogPrimitive.Close
-      data-slot="dialog-close"
-      className={cn(
-        'rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
-        !isMorphPanel && 'absolute top-4 right-4',
-      )}
-    >
-      <XIcon />
-      <span className="sr-only">{t('close')}</span>
+    <DialogPrimitive.Close asChild>
+      <Button
+        data-slot="dialog-close"
+        variant="ghost"
+        size="icon-sm"
+        disabled={dismissDisabled}
+        aria-label={t('close')}
+        className={cn(
+          'rounded-full motion-reduce:transition-none',
+          !isMorphPanel && 'absolute top-2 right-2',
+        )}
+      >
+        <XIcon />
+      </Button>
     </DialogPrimitive.Close>
   );
   const morphCloseButton = closeButton && (
     <m.div
       layout={bottomOrigin ? 'position' : undefined}
       layoutDependency={morphFrom === 'shell' ? true : undefined}
-      className="absolute top-4 right-4 flex"
+      className="absolute top-2 right-2 flex"
       initial="closed"
       animate="open"
       exit="closed"
@@ -322,6 +330,7 @@ function DialogContent({
                     layoutId={anchor.layoutId}
                     className={cn(
                       'material-surface relative isolate grid min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden border p-6 shadow-sm ring-1 ring-(--material-border)',
+                      titleClearance,
                       className,
                     )}
                     style={{ borderRadius: 32 }}
@@ -370,6 +379,7 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2*var(--dialog-edge))] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-3xl border p-6 outline-none sm:max-w-lg',
+          titleClearance,
           (placement === 'center' || placement === 'bottom') && [
             dialogBounds,
             'scroll-p-1 grid-cols-1 overflow-y-auto overscroll-contain',
@@ -501,7 +511,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('text-lg leading-none font-semibold wrap-anywhere', className)}
+      className={cn('text-lg leading-snug font-semibold wrap-anywhere', className)}
       {...props}
     />
   );

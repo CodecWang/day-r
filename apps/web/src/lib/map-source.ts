@@ -10,32 +10,33 @@ export const terrain: TileProvider = {
   attribution: '© OpenStreetMap contributors, SRTM · © OpenTopoMap (CC BY-SA 3.0)',
 };
 
-export function validTileProvider(value: unknown): value is TileProvider {
+export function tileUrlError(value: string) {
+  const url = URL.parse(value);
+  if (!url) return 'invalidUrl';
+  if (url.protocol !== 'https:') return 'httpsRequired';
   if (
-    !value ||
-    typeof value !== 'object' ||
-    !('url' in value) ||
-    typeof value.url !== 'string' ||
-    !('attribution' in value) ||
-    typeof value.attribution !== 'string' ||
-    !value.attribution.trim()
-  )
-    return false;
-  const url = URL.parse(value.url);
-  if (
-    !url ||
-    url.protocol !== 'https:' ||
     url.username ||
     url.password ||
     url.hash ||
-    !value.url.startsWith(`${url.origin}/`) ||
-    /[\s\\]/.test(value.url)
+    !value.startsWith(`${url.origin}/`) ||
+    /[\s\\]/.test(value)
   )
-    return false;
-  const template = value.url.slice(url.origin.length);
+    return 'invalidUrl';
+  const template = value.slice(url.origin.length);
+  if (!['{z}', '{x}', '{y}'].every((token) => template.includes(token))) return 'missingTokens';
+  return /[{}]/.test(template.replaceAll(/\{[xyz]\}/g, '')) ? 'invalidUrl' : null;
+}
+
+export function validTileProvider(value: unknown): value is TileProvider {
   return (
-    ['{z}', '{x}', '{y}'].every((token) => template.includes(token)) &&
-    !/[{}]/.test(template.replaceAll(/\{[xyz]\}/g, ''))
+    value !== null &&
+    typeof value === 'object' &&
+    'url' in value &&
+    typeof value.url === 'string' &&
+    'attribution' in value &&
+    typeof value.attribution === 'string' &&
+    !!value.attribution.trim() &&
+    !tileUrlError(value.url)
   );
 }
 

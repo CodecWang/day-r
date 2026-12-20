@@ -16,7 +16,7 @@ import {
 import { AnimatePresence } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import {
   useCallback,
   useContext,
@@ -36,11 +36,11 @@ import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { api, mergePhotoPages } from '@/lib/api';
 import {
   SearchFilterContext,
-  galleryHistoryDepth,
   navigateBackFromCollection,
   normalizeSearchMode,
   searchHref,
   updateGalleryHistory,
+  updateViewerHistory,
   withSearchFilters,
   type SearchQuery,
 } from '@/lib/photo-search';
@@ -106,7 +106,6 @@ function PhotoGalleryContent({
   const { user } = useSession();
   const canEdit = user.role !== 'VIEWER';
   const state = useAppStore();
-  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const searchParams = params.toString();
@@ -325,16 +324,12 @@ function PhotoGalleryContent({
       for (const type of events) window.removeEventListener(type, onDrag);
     };
   }, []);
-  const setViewer = (id: string | null, replace = false) => {
+  const setViewer = (id: string | null) => {
     const next = new URLSearchParams(params);
     if (id) next.set('photo', id);
     else next.delete('photo');
     const href = search ? searchHref(next) : `${pathname}${next.size ? `?${next}` : ''}`;
-    if (search) updateGalleryHistory('photoSearchDepth', href, replace);
-    else if (backHref && galleryHistoryDepth('collectionDepth'))
-      updateGalleryHistory('collectionDepth', href, replace);
-    else if (replace) router.replace(href, { scroll: false });
-    else router.push(href, { scroll: false });
+    updateViewerHistory(search ? 'photoSearchDepth' : 'collectionDepth', href, id);
   };
   const cover = useLibraryMutation(
     (value: { albumId: string; photoId: string }) => api.cover(value.albumId, value.photoId),
@@ -895,8 +890,8 @@ function PhotoGalleryContent({
             origin={openingSource?.thumbnail?.id === viewerId ? openingSource : null}
             getSource={getSource}
             onDisplayChange={setHiddenPhoto}
-            onNavigate={(id) => setViewer(id, true)}
-            onClose={() => setViewer(null, true)}
+            onNavigate={setViewer}
+            onClose={() => setViewer(null)}
           />
         )}
       </AnimatePresence>

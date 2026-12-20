@@ -1,14 +1,6 @@
 'use client';
 
-import {
-  ChevronRight,
-  CircleAlert,
-  CircleCheck,
-  CircleX,
-  ListChecks,
-  LoaderCircle,
-  TriangleAlert,
-} from 'lucide-react';
+import { ChevronRight, CircleAlert, ListChecks } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useFormatter, useTranslations } from 'next-intl';
@@ -22,7 +14,7 @@ import type { TaskDto } from '@day-r/dto';
 
 import { EmptyState, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
-import { TaskStatus, useTaskActivity } from './tasks';
+import { TaskStatus, taskStatusIcons, useTaskActivity } from './tasks';
 import { Button } from './ui/button';
 import {
   Dialog,
@@ -62,7 +54,7 @@ function TaskPreview({ task }: { task: TaskDto }) {
         >
           <span className="flex min-w-0 flex-col">
             <span className="text-sm font-medium wrap-anywhere">{t(taskLabels[task.type])}</span>
-            <span className="truncate text-xs text-muted-foreground" title={task.taskId}>
+            <span className="truncate font-mono text-xs text-muted-foreground" title={task.taskId}>
               {task.taskId}
             </span>
           </span>
@@ -138,14 +130,7 @@ export function TaskBar({ onOpen, onIdleClose }: { onOpen: () => void; onIdleClo
   const label = activity.isError
     ? t('taskStatusUnavailable')
     : groups.map(({ status, count }) => t('taskBarSummary', { status, count })).join(' · ');
-  const Icon = {
-    error: CircleAlert,
-    failed: CircleX,
-    partial: TriangleAlert,
-    running: LoaderCircle,
-    completed: CircleCheck,
-    cancelled: CircleX,
-  }[status];
+  const Icon = status === 'error' ? CircleAlert : taskStatusIcons[status];
   const visible = tasks.length > 0 || activity.notifications.length > 0 || activity.isError;
   const visibleRef = useRef(visible);
   useLayoutEffect(() => {

@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useLayoutEffect, useRef } from 'react';
 
 import { useButtonShortcut } from '@/hooks/use-shortcut';
+import { navigateBackFromCollection } from '@/lib/photo-search';
 import { cn } from '@/lib/utils';
 
 import { IconButton } from './icon-button';
@@ -23,7 +24,7 @@ export function PageHeader({
   overlay,
   backHref,
   backClassName,
-  onBackNavigate,
+  onBackNavigate = navigateBackFromCollection,
   backButton,
   center,
   children,
@@ -85,13 +86,13 @@ export function PageHeader({
         {backButton}
         {backHref && (
           <IconButton label={t('back')} className={backClassName} asChild>
-            <Link href={backHref} onNavigate={onBackNavigate} {...back}>
+            <Link href={backHref} replace onNavigate={onBackNavigate} {...back}>
               <ArrowLeft />
             </Link>
           </IconButton>
         )}
         <div className="max-w-[35cqw] min-w-0">
-          <h1 className="truncate text-base font-medium sm:text-xl" title={title}>
+          <h1 tabIndex={-1} className="truncate text-base font-medium sm:text-xl" title={title}>
             {title}
           </h1>
           {subtitle && <p className="text-xs text-foreground">{subtitle}</p>}

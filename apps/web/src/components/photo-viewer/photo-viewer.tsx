@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Download,
   Info,
+  RotateCw,
   Star,
   Sun,
   Timer,
@@ -318,6 +319,7 @@ export function PhotoViewer({
   const previous = requestedIndex > 0 ? ids[requestedIndex - 1] : undefined;
   const next = requestedIndex >= 0 ? ids[requestedIndex + 1] : undefined;
   const canLoadNext = requestedIndex >= 0 && !next && hasNextPage;
+  const retryNextPage = canLoadNext && !!nextPageError;
   const loading =
     present &&
     ((canLoadNext && isFetchingNextPage) ||
@@ -823,7 +825,7 @@ export function PhotoViewer({
                 transition={{ duration: reduced ? 0 : 0.15 }}
               >
                 <div className="absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-2">
-                  {nextPageError && canLoadNext && (
+                  {retryNextPage && (
                     <div className="pointer-events-auto w-full max-w-xl px-4">
                       <ErrorNotice error={nextPageError} retry={onLoadNextPage} />
                     </div>
@@ -908,14 +910,14 @@ export function PhotoViewer({
                     className={`${styles.navigation} absolute inset-y-0 right-0 z-10 flex items-center justify-end pr-[max(.75rem,env(safe-area-inset-right))] sm:pr-[max(1rem,env(safe-area-inset-right))]`}
                   >
                     <IconButton
-                      label={nextPageError && canLoadNext ? t('retry') : t('next')}
+                      label={retryNextPage ? t('retry') : t('next')}
                       disabled={!present || (canLoadNext && isFetchingNextPage)}
                       tabIndex={-1}
                       className="pointer-events-auto transition-opacity duration-150 motion-reduce:transition-none"
                       onClick={() => navigate(1)}
                     >
                       <span className="glass flex size-9 items-center justify-center">
-                        <ChevronRight />
+                        {retryNextPage ? <RotateCw /> : <ChevronRight />}
                       </span>
                     </IconButton>
                   </div>

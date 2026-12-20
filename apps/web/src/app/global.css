@@ -26,10 +26,15 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-destructive-fill: var(--destructive-fill);
+  --color-destructive-hover: color-mix(in oklab, var(--destructive-fill) 93%, black);
+  --color-destructive-pressed: color-mix(in oklab, var(--destructive-fill) 85%, black);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-field-edge: var(--field-edge);
   --color-ring: var(--ring);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -63,10 +68,13 @@
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
+  --destructive-fill: var(--destructive);
+  --destructive-ink: oklch(0.51 0.2 27.325);
   --success: oklch(0.527 0.154 150.069);
   --warning: oklch(0.555 0.163 48.998);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
+  --field-edge: rgb(0 0 0 / 47%);
   --ring: oklch(0.708 0 0);
 
   /* Browser chrome can stay dark while the app behind the viewer stays light. */
@@ -102,10 +110,13 @@
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
+  --destructive-fill: color-mix(in oklab, var(--destructive) 68%, var(--background));
+  --destructive-ink: var(--destructive);
   --success: oklch(0.792 0.209 151.711);
   --warning: oklch(0.828 0.189 84.429);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
+  --field-edge: rgb(255 255 255 / 50%);
   --ring: oklch(0.556 0 0);
 }
 
@@ -169,14 +180,46 @@
   /* Fixed light grays can match the composited glass. Blend inner edges with
      the actual backdrop, keeping the material's own border independent. */
   :is(.glass, .material-surface):not(.dark *, [data-material='solid'] *) {
-    --input: rgb(0 0 0 / 47%);
+    --muted-foreground: rgb(0 0 0 / 65%);
+    --destructive-ink: oklch(0.365 0.14 27.325);
+    --input: var(--field-edge);
     --ring: rgb(0 0 0 / 56%);
     --border: rgb(0 0 0 / 14%);
+  }
+
+  :is(.glass, .material-surface):is(.dark *):not([data-material='solid'] *) {
+    --muted-foreground: rgb(255 255 255 / 72%);
+    --destructive-ink: oklch(0.89 0.06 22.216);
   }
 
   /* Floating controls add pill geometry to the shared panel material. */
   .glass {
     @apply rounded-full border p-1;
+  }
+}
+
+@utility choice-control {
+  @media (hover: hover) {
+    &:not(:disabled):hover {
+      @apply bg-foreground/5;
+    }
+  }
+
+  &:is([data-state='on'], [aria-pressed='true']) {
+    @apply inset-ring-2 inset-ring-field-edge;
+
+    &:not(:active) {
+      @apply bg-foreground/10;
+    }
+
+    @media (forced-colors: active) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+
+  &:not(:disabled):active {
+    @apply bg-foreground/20;
   }
 }
 

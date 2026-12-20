@@ -322,10 +322,10 @@ for (const width of [1280, 375]) {
     }
     await page.goto('/settings');
     const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
-    await expect(navigation.getByRole('region', { name: '资料库' }).getByRole('link')).toHaveText([
+    await expect(navigation.getByRole('region', { name: '图库' }).getByRole('link')).toHaveText([
       '内容源',
       '任务中心',
-      'AI模型',
+      'AI 模型',
       '地图',
       '标签管理',
       '仪表板',

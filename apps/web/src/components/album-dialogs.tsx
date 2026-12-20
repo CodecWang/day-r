@@ -2,10 +2,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, FolderPlus, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 
 import { invalidateLibraryQueries, useAlbums, useLibraryMutation } from '@/hooks/use-library';
 import { api, ApiError, DeletionTaskError, mergeAlbumPages } from '@/lib/api';
+import { SearchFilterContext } from '@/lib/photo-search';
 import {
   albumDatesSchema,
   type AlbumCreateBody,
@@ -29,9 +30,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from './ui/dialog';
-import { Field, FieldDescription, FieldError } from './ui/field';
+import { Field, FieldDescription, FieldError, FieldLabel } from './ui/field';
 import { Input } from './ui/input';
-import { Label } from './ui/label';
 import type { MorphOrigin } from './ui/morph-origin';
 
 function useAlbumMutation(onSuccess: (saved: AlbumDto) => void, albumId?: string) {
@@ -64,12 +64,17 @@ export function AlbumTitleDialog({
   const t = useTranslations();
   const [open, setOpen] = useState(defaultOpen);
   const router = useRouter();
+  const navigation = useContext(SearchFilterContext);
   const client = useQueryClient();
   const savedRef = useRef(false);
   const mutation = useAlbumMutation((saved) => {
     savedRef.current = true;
     setOpen(false);
-    if (!album) router.push(`/albums/${saved.albumId}`);
+    if (!album) {
+      const href = `/albums/${saved.albumId}`;
+      navigation?.markCollectionEntry(href, `regular:${saved.albumId}`);
+      router.push(href);
+    }
   }, album?.albumId);
   const label = t(album ? 'editAlbum' : 'createAlbum');
 
@@ -123,12 +128,15 @@ function AlbumTitleForm({
 }: {
   label: string;
   album?: AlbumDto;
-  inputRef?: React.Ref<HTMLInputElement>;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
   mutation: ReturnType<typeof useAlbumMutation>;
   onCancel: () => void;
 }) {
   const t = useTranslations();
   const [title, setTitle] = useState(album?.title ?? '');
+  const [titleEdited, setTitleEdited] = useState(false);
+  const localTitleRef = useRef<HTMLInputElement>(null);
+  const titleRef = inputRef ?? localTitleRef;
   const [startDate, setStartDate] = useState(album?.startDate ?? '');
   const [endDate, setEndDate] = useState(album?.endDate ?? '');
   const fill = useMutation({
@@ -140,11 +148,18 @@ function AlbumTitleForm({
     },
   });
   const conflict = mutation.error instanceof ApiError && mutation.error.status === 409;
-  const invalid = conflict || (title.length > 0 && !title.trim());
+  useLayoutEffect(() => {
+    if (conflict) titleRef.current?.focus();
+  }, [conflict, titleRef]);
+  const invalid = conflict || (titleEdited && !title.trim());
   const dates = { startDate: startDate || null, endDate: endDate || null };
-  const invalidDates =
-    !albumDatesSchema.safeParse(dates).success ||
-    (!!endDate && (!startDate || endDate < startDate));
+  const endOutOfRange = !albumDatesSchema.shape.endDate.safeParse(dates.endDate).success;
+  const missingStart = !endOutOfRange && !!endDate && !startDate;
+  const invalidStart =
+    missingStart || !albumDatesSchema.shape.startDate.safeParse(dates.startDate).success;
+  const reversed = !invalidStart && !endOutOfRange && !!endDate && endDate < startDate;
+  const invalidEnd = endOutOfRange || reversed;
+  const invalidDates = invalidStart || invalidEnd;
   const busy = mutation.isPending || fill.isPending;
   return (
     <>
@@ -165,17 +180,22 @@ function AlbumTitleForm({
         }}
       >
         <Field data-invalid={invalid}>
-          <Label htmlFor="album-title">{t('albumTitle')}</Label>
+          <FieldLabel htmlFor="album-title">{t('albumTitle')}</FieldLabel>
           <Input
-            ref={inputRef}
+            ref={titleRef}
             id="album-title"
             aria-invalid={invalid}
             aria-describedby={invalid ? 'album-title-error' : undefined}
             value={title}
             disabled={mutation.isPending}
             onChange={(e) => {
+              setTitleEdited(true);
               setTitle(e.target.value);
-              if (mutation.isError) mutation.reset();
+              if (
+                mutation.isError &&
+                (!conflict || e.target.value.trim() !== mutation.variables?.title)
+              )
+                mutation.reset();
             }}
             maxLength={64}
             required
@@ -205,7 +225,7 @@ function AlbumTitleForm({
               </span>
               <ChevronDown
                 data-icon="inline-end"
-                className="transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+                className="transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
               />
             </Button>
           </CollapsibleTrigger>
@@ -213,8 +233,8 @@ function AlbumTitleForm({
             <div className="@container flex min-w-0 flex-col gap-3 px-3 pt-3 text-sm [&_input]:text-sm [&_label:not([data-invalid=true]_*)]:text-muted-foreground">
               <FieldDescription className="nth-last-2:mt-0">{t('albumDateHint')}</FieldDescription>
               <div className="grid min-w-0 grid-cols-1 gap-3 @min-[21rem]:grid-cols-2">
-                <Field className="min-w-0">
-                  <Label htmlFor="album-start">{t('albumStart')}</Label>
+                <Field className="min-w-0" data-invalid={invalidStart}>
+                  <FieldLabel htmlFor="album-start">{t('albumStart')}</FieldLabel>
                   <Input
                     id="album-start"
                     className="px-2"
@@ -223,14 +243,16 @@ function AlbumTitleForm({
                     max="9999-12-31"
                     value={startDate}
                     disabled={busy}
+                    aria-invalid={invalidStart}
+                    aria-describedby={invalidStart ? 'album-date-error' : undefined}
                     onChange={(event) => {
                       setStartDate(event.target.value);
                       fill.reset();
                     }}
                   />
                 </Field>
-                <Field className="min-w-0" data-invalid={invalidDates}>
-                  <Label htmlFor="album-end">{t('albumEnd')}</Label>
+                <Field className="min-w-0" data-invalid={invalidEnd}>
+                  <FieldLabel htmlFor="album-end">{t('albumEnd')}</FieldLabel>
                   <Input
                     id="album-end"
                     className="px-2"
@@ -239,8 +261,8 @@ function AlbumTitleForm({
                     max="9999-12-31"
                     value={endDate}
                     disabled={busy}
-                    aria-invalid={invalidDates}
-                    aria-describedby={invalidDates ? 'album-date-error' : undefined}
+                    aria-invalid={invalidEnd}
+                    aria-describedby={invalidEnd ? 'album-date-error' : undefined}
                     onChange={(event) => {
                       setEndDate(event.target.value);
                       fill.reset();
@@ -270,7 +292,13 @@ function AlbumTitleForm({
           </CollapsibleContent>
           {invalidDates && (
             <FieldError id="album-date-error" className="px-3">
-              {t('albumDateError')}
+              {t(
+                missingStart
+                  ? 'albumStartRequired'
+                  : reversed
+                    ? 'albumDateError'
+                    : 'albumDateInvalid',
+              )}
             </FieldError>
           )}
         </Collapsible>
@@ -302,6 +330,7 @@ function AlbumTitleForm({
 export function ConfirmDialog({
   label,
   description,
+  destructive = true,
   details,
   action,
   onDone,
@@ -318,6 +347,7 @@ export function ConfirmDialog({
 }: {
   label: string;
   description: React.ReactNode;
+  destructive?: boolean;
   details?: React.ReactNode;
   action: () => Promise<unknown>;
   onDone?: () => void;
@@ -416,7 +446,7 @@ export function ConfirmDialog({
           </Button>
           <ActionButton
             className="rounded-full"
-            variant="destructive"
+            variant={destructive ? 'destructive' : 'default'}
             busy={mutation.isPending}
             disabled={submitted}
             onClick={() => mutation.mutate(undefined)}
@@ -427,6 +457,10 @@ export function ConfirmDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function useAddToAlbum(photoIds: string[], onDone: () => void) {
+  return useLibraryMutation((id: string) => api.albumPhotos(id, photoIds, 'POST'), onDone);
 }
 
 export function AddToAlbumDialog({
@@ -456,6 +490,10 @@ export function AddToAlbumDialog({
     setCreatedAlbum(saved);
     setCreating(false);
   });
+  const add = useAddToAlbum(photoIds, () => {
+    completedRef.current = true;
+    setOpen(false);
+  });
   useLayoutEffect(() => {
     if (creating) titleInputRef.current?.focus();
     else (createdButtonRef.current ?? createButtonRef.current)?.focus();
@@ -463,8 +501,9 @@ export function AddToAlbumDialog({
   return (
     <Dialog
       open={open}
+      dismissDisabled={create.isPending || add.isPending}
       onOpenChange={(value) => {
-        if (create.isPending) return;
+        if (value) add.reset();
         if (!value && creating) setCreating(false);
         else setOpen(value);
       }}
@@ -535,11 +574,7 @@ export function AddToAlbumDialog({
               setCreatedAlbum(null);
               setCreating(true);
             }}
-            photoIds={photoIds}
-            onDone={() => {
-              completedRef.current = true;
-              setOpen(false);
-            }}
+            mutation={add}
           />
         )}
       </DialogContent>
@@ -548,16 +583,14 @@ export function AddToAlbumDialog({
 }
 
 function AlbumPicker({
-  photoIds,
-  onDone,
+  mutation,
   hidden,
   createButtonRef,
   createdAlbum,
   createdButtonRef,
   onCreate,
 }: {
-  photoIds: string[];
-  onDone: () => void;
+  mutation: ReturnType<typeof useAddToAlbum>;
   hidden: boolean;
   createButtonRef: React.Ref<HTMLButtonElement>;
   createdAlbum: AlbumDto | null;
@@ -567,10 +600,6 @@ function AlbumPicker({
   const t = useTranslations();
   const query = useAlbums('none', 'pinned');
   const gridClassName = 'grid grid-cols-2 gap-3 p-1 @2xs:grid-cols-3';
-  const mutation = useLibraryMutation(
-    (id: string) => api.albumPhotos(id, photoIds, 'POST'),
-    onDone,
-  );
   const albums: Omit<AlbumSummaryDto, 'createdAt'>[] = mergeAlbumPages(
     query.data?.pages.map((page) => page.groups) ?? [],
   ).flatMap((group) => group.albums);

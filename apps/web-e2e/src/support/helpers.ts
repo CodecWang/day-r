@@ -4,27 +4,46 @@ export function tabKey(browserName: string) {
   return browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
 }
 
-export async function expectGlassControlContrast(control: Locator) {
+export async function expectFieldContrast(control: Locator) {
   await expect(control).toHaveCSS('border-top-width', '1px');
-  const ratios = await control.evaluate((element) => {
-    const surface = element.closest('.material-surface')!;
+  await expectContrast(control, 'border');
+}
+
+export async function expectContrast(control: Locator, part: 'text' | 'border' | 'fill' | 'focus') {
+  const ratios = await control.evaluate((element, part) => {
+    const surface = element.closest('.material-surface') ?? document.body;
     const panel = getComputedStyle(surface).backgroundColor;
-    const edge = getComputedStyle(element).borderTopColor;
+    const field = getComputedStyle(element);
+    const foreground = {
+      text: field.color,
+      border: field.borderTopColor,
+      fill: field.backgroundColor,
+      focus: field.getPropertyValue('--tw-ring-color'),
+    }[part];
     // Composite the actual browser colors over both extremes and a dimmed white page.
     const ctx = document.createElement('canvas').getContext('2d')!;
     const paint = (color: string) => {
       ctx.fillStyle = color;
       ctx.fillRect(0, 0, 1, 1);
-      const channel = ctx.getImageData(0, 0, 1, 1).data[0] / 255;
-      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (byte) => {
+        const channel = byte / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     return ['black', '#b3b3b3', 'white'].map((backdrop) => {
       paint(backdrop);
-      const background = paint(panel);
-      return (background + 0.05) / (paint(edge) + 0.05);
+      const surfaceColor = paint(panel);
+      const fill =
+        part === 'text' || part === 'border' ? paint(field.backgroundColor) : surfaceColor;
+      const background = part === 'text' ? fill : surfaceColor;
+      const color = paint(foreground);
+      return (Math.max(background, color) + 0.05) / (Math.min(background, color) + 0.05);
     });
-  });
-  expect(Math.min(...ratios)).toBeGreaterThanOrEqual(3);
+  }, part);
+  expect(Math.min(...ratios), `${part} contrast on ${control}`).toBeGreaterThanOrEqual(
+    part === 'text' ? 4.5 : 3,
+  );
 }
 
 export async function loadAllPhotoPages(page: Page, count: number) {

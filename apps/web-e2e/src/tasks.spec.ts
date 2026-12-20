@@ -178,12 +178,26 @@ test('preview rebuild requires confirmation and does not rescan sources', async 
   const rebuild = page.getByRole('button', { name: '重建预览图', exact: true });
   await rebuild.click();
   const dialog = page.getByRole('dialog', { name: '重建预览图' });
+  await expect(dialog.getByRole('button', { name: '重建预览图' })).toHaveAttribute(
+    'data-variant',
+    'default',
+  );
   await expect(dialog).toHaveAccessibleDescription(/替换已有预览图/);
+  await expect(dialog.getByRole('heading')).toHaveCSS('margin-right', '0px');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('[data-shell-panel]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   expect(submitted).toEqual([]);
+  await page.route('**/api/v1/photos/preview', (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+  await rebuild.click();
+  await dialog.getByRole('button', { name: '重建预览图' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('服务暂时不可用');
+  await expect(page.getByText(/服务暂时不可用/)).toHaveCount(1);
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(page.getByText(/服务暂时不可用/)).toHaveCount(0);
   await rebuild.click();
   await dialog.getByRole('button', { name: '重建预览图' }).click();
   await expect(dialog).toHaveCount(0);
@@ -315,6 +329,27 @@ test('task center discovers server history, expands details and recovers paginat
   await expect(page.locator('[data-task-type="scan"]')).toContainText('资源清理未完成');
   await expect(scan).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('[data-task-type] button[aria-expanded="true"]')).toHaveCount(1);
+  const header = page.locator('[data-task-type="scan"] [data-slot="card-header"]');
+  const description = header.locator('[data-slot="card-description"]');
+  const historyTitle = page.locator('[data-task-type="scan"] h4');
+  await expect(historyTitle).toBeVisible();
+  expect((await historyTitle.boundingBox())!.x).toBeCloseTo(
+    (await description.boundingBox())!.x,
+    0,
+  );
+  const headerTint = () =>
+    scan.evaluate((button) => getComputedStyle(button, '::after').backgroundColor);
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.mouse.move(0, 0);
+  const idle = await headerTint();
+  await header.hover();
+  await expect.poll(headerTint).not.toBe(idle);
+  const hovered = await headerTint();
+  await page.mouse.down();
+  await expect.poll(headerTint).not.toBe(hovered);
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  await expect.poll(headerTint).toBe(idle);
   await scan.focus();
   await scan.press('Enter');
   await expect(scan).toHaveAttribute('aria-expanded', 'false');
@@ -401,6 +436,12 @@ test('preview limits explain partial results on the task card and detail page', 
   await card.getByRole('link', { name: /warn0001/ }).click();
   const details = page.getByRole('region', { name: '任务详情' });
   await expect(details.getByRole('alert')).toHaveText(warning);
+  const count = details.locator('dd').first();
+  await expect(count).toHaveCSS('font-size', '14px');
+  await expect(count).toHaveCSS('font-weight', '500');
+  await expect(count).toHaveCSS('font-variant-numeric', 'tabular-nums');
+  await page.getByRole('link', { name: '返回任务中心', exact: true }).click();
+  await expect(card.getByRole('link', { name: /warn0001/ })).toBeFocused();
 });
 
 test('task activity failure stays discoverable and retries without reporting idle', async ({
@@ -615,6 +656,35 @@ test('task summaries prefer active work and retain the latest completed result w
   );
 });
 
+test('compact task bar distinguishes cancellation from failure and matches the task row', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await mockApi(page);
+  const cancelled = {
+    taskId: 'scan0001',
+    type: 'scan',
+    status: 'cancelled',
+    total: 2,
+    processed: 0,
+    success: 0,
+    failed: 0,
+    skipped: 0,
+    createdAt: date,
+    updatedAt: date,
+  };
+  await page.route('**/api/v1/photos/tasks/activity**', (route) => {
+    const finished = new URL(route.request().url()).searchParams.has('since') ? [cancelled] : [];
+    return route.fulfill({ json: { tasks: [], finished, completionCursor: date } });
+  });
+  await page.goto('/photos');
+  const trigger = page.getByRole('button', { name: '已取消 1' });
+  await expect(trigger.locator('svg.lucide-ban')).toBeVisible({ timeout: 10000 });
+  await trigger.click();
+  const row = page.getByRole('link', { name: /scan0001/ });
+  await expect(row.locator('svg.lucide-ban')).toBeVisible();
+});
+
 test('task bar counts only the semantic warning when three scans succeeded', async ({ page }) => {
   await mockApi(page);
   const taskNotifications = Array.from({ length: 4 }, (_, index) => ({
@@ -755,7 +825,7 @@ test('task results retain simultaneous failures and fast completions until viewe
       value: { writeText: async (text: string) => sessionStorage.setItem('copied', text) },
     });
   });
-  const copy = page.getByRole('button', { name: '复制任务 ID' });
+  const copy = page.getByRole('button', { name: '复制任务 ID', exact: true });
   const taskId = page.locator('code').filter({ hasText: 'fail0001' });
   const copyGroup = taskId.locator('..');
   await page.mouse.move(0, 0);
@@ -771,8 +841,15 @@ test('task results retain simultaneous failures and fast completions until viewe
   await expect(copy).toHaveCSS('opacity', '1');
   await expect(copyGroup).not.toHaveCSS('background-color', idleBackground);
   await copy.click();
-  await expect(page.getByText('已复制任务 ID', { exact: true })).toBeVisible();
+  const copied = page.getByRole('button', { name: '已复制任务 ID' });
+  await copied.blur();
+  await page.mouse.move(0, 0);
+  await expect(copied).toHaveCSS('opacity', '1');
+  await expect(
+    page.locator('[data-sonner-toast]').filter({ hasText: '已复制任务 ID' }),
+  ).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toBe('fail0001');
+  await expect(copy).toHaveCSS('opacity', '0');
   await expect(page.getByText('30%', { exact: true })).toBeVisible();
   await expect(page.getByText(/无法读取或解码图片/)).toBeVisible();
   await expect(page.getByText('首个失败项：broken.jpg')).toBeVisible();

@@ -203,7 +203,7 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await expect(help.getByText('Shift+D')).toHaveCount(0);
   await expect.poll(columnCount).toBe(2);
   await expect(help.getByText('设置星级')).toHaveCount(0);
-  await expect(help.getByText('清除评分')).toHaveCount(0);
+  await expect(help.getByText('清除星级')).toHaveCount(0);
   await expect(help.getByText('照片布局')).toHaveCount(0);
   await expect(help.getByText('上传照片')).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -229,7 +229,7 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await expect(help.getByText('编辑标签')).toBeVisible();
   await expect(help.getByText('下一张')).toBeVisible();
   await expect(help.getByText('设置星级')).toBeVisible();
-  await expect(help.getByText('清除评分')).toBeVisible();
+  await expect(help.getByText('清除星级')).toBeVisible();
   await expect(help.getByText('0', { exact: true })).toBeVisible();
   await expect(help.getByText('上一张')).toHaveCount(0);
   await expect(help.getByText('按日分组')).toHaveCount(0);
@@ -354,7 +354,7 @@ test('gallery shortcuts toggle square without resizing and preserve search text 
   await expect(fit).toHaveAttribute('aria-pressed', 'true');
   await expect(size).toHaveAttribute('aria-valuenow', '220');
   await page.goto('/search?q=img_1&rating=5');
-  await expect(page.getByRole('button', { name: '清除筛选', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '重置筛选', exact: true })).toBeVisible();
   await page.keyboard.press('r');
   await expect(page).toHaveURL(/\/search\?q=img_1$/);
 });
@@ -497,8 +497,8 @@ test('person filter morph follows the shifted Shell bar on opening and closing',
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page, 30);
   await page.goto('/settings/people');
-  await page.getByRole('button', { name: '下载并开启' }).click();
-  await expect(page.getByRole('button', { name: '关闭识别' })).toBeVisible();
+  await page.getByRole('button', { name: '下载并启用' }).click();
+  await expect(page.getByRole('button', { name: '停用人脸识别' })).toBeVisible();
   await page.goto('/photos');
   await page.getByRole('button', { name: '筛选照片', exact: true }).click();
   const trigger = page.getByRole('button', { name: '添加人物', exact: true });
@@ -640,10 +640,12 @@ test('uses matching top-right icon close buttons in photo control panels', async
           return text.getBoundingClientRect().right;
         });
       await expect(close).toHaveAttribute('data-slot', 'dialog-close');
-      expect(closeBox.width).toBe(16);
+      expect(closeBox.width).toBe(32);
       expect(closeBox.width).toBe(closeBox.height);
-      expect(panelBox.x + panelBox.width - closeBox.x - closeBox.width).toBeCloseTo(16, 0);
-      expect(closeBox.y - panelBox.y).toBeCloseTo(16, 0);
+      const iconBox = (await close.locator('svg').boundingBox())!;
+      expect(iconBox).toMatchObject({ width: 16, height: 16 });
+      expect(panelBox.x + panelBox.width - iconBox.x - iconBox.width).toBeCloseTo(16, 0);
+      expect(iconBox.y - panelBox.y).toBeCloseTo(16, 0);
       expect(titleRight).toBeLessThanOrEqual(closeBox.x);
       await close.focus();
       await expect(close).toBeFocused();

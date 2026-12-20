@@ -120,8 +120,8 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
     return (
       <Dialog
         open={confirm === action}
+        dismissDisabled={mutation.isPending}
         onOpenChange={(open) => {
-          if (mutation.isPending) return;
           mutation.reset();
           setConfirm(open ? action : undefined);
         }}
@@ -192,8 +192,8 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
       {needsSetup && (
         <Dialog
           open={manualOpen}
+          dismissDisabled={mutation.isPending}
           onOpenChange={(open) => {
-            if (mutation.isPending) return;
             mutation.reset();
             setManualOpen(open);
           }}

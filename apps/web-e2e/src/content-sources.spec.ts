@@ -90,6 +90,8 @@ test('creates a folder separately from adding a source and handles read-only sto
   await create.click();
   const input = dialog.getByLabel('文件夹名称');
   await expect(input).toBeFocused();
+  await input.press('Enter');
+  await expect(input).toHaveAccessibleDescription('请填写文件夹名称。');
   await input.fill('../trip');
   await input.press('Enter');
   await expect(input).toHaveAttribute('aria-invalid', 'true');
@@ -250,7 +252,10 @@ test('content source edits use canonical revisions, bounded exclusions and manua
   await expect(page.getByRole('button', { name: '扫描全部', exact: true })).toBeDisabled();
   const ignored = page.getByText('school/trip', { exact: true });
   await expect(ignored).toHaveCount(0);
-  await sourceAction(page, 'photos', '忽略文件夹');
+  await page.getByRole('button', { name: '「photos」的更多操作' }).click();
+  const ignoreItem = page.getByRole('menuitem', { name: '忽略文件夹' });
+  await expect(ignoreItem.locator('svg.lucide-folder-minus')).toBeVisible();
+  await ignoreItem.click();
   const dialog = page.getByRole('dialog', { name: '忽略文件夹' });
   const ignore = dialog.getByRole('button', { name: '忽略此文件夹' });
   await expect(ignore).toBeDisabled();
@@ -480,8 +485,11 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   await picker.getByRole('button', { name: 'photos', exact: true }).click();
   await picker.getByRole('button', { name: '添加此文件夹', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: '替换已有内容源', exact: true });
+  await expect(
+    confirm.getByRole('button', { name: '替换已有内容源', exact: true }),
+  ).toHaveAttribute('data-variant', 'destructive');
   await expect(confirm).toHaveAccessibleDescription(
-    /将添加「photos」，并移除以下内容源及其设置。没有其他来源的照片将从图库中移除，不会删除原始文件。是否继续？/,
+    /将添加「photos」，并移除以下内容源及其设置。没有其他来源的照片将从图库中移除，不会删除原始文件。/,
   );
   const childPaths = confirm
     .getByRole('list', { name: '将被替换的内容源', exact: true })

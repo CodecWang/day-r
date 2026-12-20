@@ -1,11 +1,10 @@
-import { Check, Copy } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { cn } from '@/lib/utils';
 import type { PhotoDetailDto } from '@day-r/dto';
 
-import { IconButton } from './icon-button';
+import { CopyButton } from './copy-button';
 import { Alert } from './ui/alert';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 
@@ -38,12 +37,7 @@ export function FileLocation({
 }) {
   const t = useTranslations();
   const [expanded, setExpanded] = useState(false);
-  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
-  useEffect(() => {
-    if (status !== 'copied') return;
-    const timer = setTimeout(() => setStatus('idle'), 1800);
-    return () => clearTimeout(timer);
-  }, [status]);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const { fullPath } = file;
   const location = fileLocationLabel(file);
@@ -80,23 +74,15 @@ export function FileLocation({
             {children}
           </>
         )}
-        <IconButton
-          size="icon-xs"
-          label={t(status === 'copied' ? 'filePathCopied' : 'copyFilePath')}
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(fullPath);
-              setStatus('copied');
-            } catch {
-              setStatus('failed');
-            }
-          }}
-        >
-          {status === 'copied' ? <Check /> : <Copy />}
-        </IconButton>
+        <CopyButton
+          text={fullPath}
+          label={t('copyFilePath')}
+          copiedLabel={t('filePathCopied')}
+          onFailureChange={setCopyFailed}
+        />
       </div>
-      {status === 'failed' && <Alert>{t('filePathCopyFailed')}</Alert>}
-      {(expanded || status === 'failed') && (
+      {copyFailed && <Alert>{t('filePathCopyFailed')}</Alert>}
+      {(expanded || copyFailed) && (
         <code className="block wrap-anywhere select-all">{fullPath}</code>
       )}
     </div>

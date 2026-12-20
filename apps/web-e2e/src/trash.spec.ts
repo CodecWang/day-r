@@ -321,11 +321,11 @@ test('editors can restore available photos but cannot purge', async ({ page }) =
   const unavailable = trash.getByRole('button', { name: '照片 p0000002', exact: true });
   await unavailable.click();
   await expect(trash.locator('p').filter({ hasText: /原始?文件不可用/ })).toHaveCount(0);
-  await expect(unavailable).toHaveAccessibleDescription('原文件不可用，无法恢复');
+  await expect(unavailable).toHaveAccessibleDescription('原始文件不可用，无法恢复');
   await expect(restore).toBeDisabled();
   await unavailable.click();
   await expect(page.getByRole('button', { name: '清空回收站' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '删除磁盘原文件' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '删除原始文件' })).toHaveCount(0);
   await restore.click();
   await expect(page.getByText('回收站为空')).toBeVisible();
   await page.getByRole('link', { name: '返回', exact: true }).click();
@@ -383,17 +383,19 @@ for (const action of ['restore', 'purge'] as const) {
     if (action === 'restore') await page.getByRole('button', { name: '恢复' }).click();
     else {
       await more.press('Enter');
-      const purge = page.getByRole('menuitem', { name: '删除磁盘原文件' });
+      const purge = page.getByRole('menuitem', { name: '删除原始文件' });
       await purge.press('Enter');
       const dialog = page.getByRole('dialog');
-      await expect(dialog).toContainText('所选的 2 张照片');
+      await expect(dialog).toHaveAccessibleDescription(
+        '将删除所选 2 张照片的全部原始文件。已删除照片的星级、标签和相册关联将无法恢复。',
+      );
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
       await expect(more).toBeFocused();
       expect(done).toBe(false);
       await more.click();
       await purge.click();
-      await dialog.getByRole('button', { name: '删除磁盘原文件' }).click();
+      await dialog.getByRole('button', { name: '删除原始文件' }).click();
     }
     await expect(page.getByText('回收站为空')).toBeVisible();
   });
@@ -423,7 +425,9 @@ test('single original uses a short confirmation and history opens on demand even
     return route.fulfill({ json: { items: [] } });
   });
   await page.goto('/trash');
-  const hint = page.getByText('回收站不会自动清空，从回收站移除将会删除磁盘文件。');
+  const hint = page.getByText(
+    '回收站不会自动清空。清空回收站或删除其中的照片时，将一并删除原始文件。',
+  );
   await expect(hint.locator('sup')).toHaveText('*');
   const note = page.getByText(/\.dayr-trash/);
   await expect(note).toBeVisible();
@@ -431,11 +435,13 @@ test('single original uses a short confirmation and history opens on demand even
   await expect(tile).toBeVisible();
   expect((await note.boundingBox())!.y).toBeGreaterThan((await tile.boundingBox())!.y);
   await page.getByRole('button', { name: '选择已加载照片' }).click();
-  await page.getByRole('button', { name: '删除磁盘原文件' }).click();
-  const dialog = page.getByRole('dialog', { name: '删除磁盘原文件' });
-  await expect(dialog).toContainText('确定删除这张照片的原文件吗');
+  await page.getByRole('button', { name: '删除原始文件' }).click();
+  const dialog = page.getByRole('dialog', { name: '删除原始文件' });
+  await expect(dialog).toContainText(
+    '将删除这张照片的原始文件。删除后，照片的星级、标签和相册关联将无法恢复。',
+  );
   await expect(dialog).not.toContainText(/副本|跳过|移动|dayr-trash/);
-  await dialog.getByRole('button', { name: '删除磁盘原文件' }).click();
+  await dialog.getByRole('button', { name: '删除原始文件' }).click();
   await expect(page.getByText('回收站为空')).toBeVisible();
   expect(historyRequests).toBe(0);
   const more = page.getByRole('button', { name: '更多操作' });
@@ -491,7 +497,7 @@ test('missing originals allow record cleanup without file movement warnings', as
   );
   await page.goto('/trash');
   await page.getByRole('button', { name: '选择已加载照片' }).click();
-  await page.getByRole('button', { name: '删除磁盘原文件' }).click();
+  await page.getByRole('button', { name: '删除原始文件' }).click();
   const dialog = page.getByRole('dialog', { name: '删除图库记录' });
   await expect(dialog).toHaveAccessibleDescription(
     /未找到.*原始文件.*删除图库记录及相关信息.*无法撤销/,
@@ -521,16 +527,16 @@ test('purge rejects stale confirmations and disables all-skipped plans', async (
   });
   await page.goto('/trash');
   await page.getByRole('button', { name: '选择已加载照片' }).click();
-  await page.getByRole('button', { name: '删除磁盘原文件' }).click();
+  await page.getByRole('button', { name: '删除原始文件' }).click();
   const dialog = page.getByRole('dialog');
-  const submit = dialog.getByRole('button', { name: '删除磁盘原文件' });
+  const submit = dialog.getByRole('button', { name: '删除原始文件' });
   await submit.click();
   await expect(dialog).toContainText('请关闭对话框并重新确认');
   await expect(submit).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: '删除磁盘原文件' }).click();
-  await expect(dialog).toContainText('暂时无法删除原文件');
+  await page.getByRole('button', { name: '删除原始文件' }).click();
+  await expect(dialog).toContainText('暂时无法删除原始文件');
   await expect(submit).toBeDisabled();
 });
 
@@ -572,7 +578,7 @@ for (const mode of ['orphan', 'move'] as const) {
     const dialog = page.getByRole('dialog', { name: '清空回收站' });
     await expect(dialog).toContainText('共有 2 张照片');
     await expect(dialog.getByRole('checkbox')).toHaveCount(0);
-    await expect(dialog).toContainText('1 张照片的原文件无法删除');
+    await expect(dialog).toContainText('1 张照片的原始文件无法删除');
     if (mode === 'orphan') await expect(dialog).toContainText('1 张照片已无原始文件');
     await expect(dialog).not.toContainText('.dayr-trash');
     const input = dialog.getByRole('textbox', { name: /DELETE/ });
@@ -605,7 +611,7 @@ test('non-admin owner can only restore', async ({ page }) => {
   await expect(page.getByRole('button', { name: '清空回收站' })).toHaveCount(0);
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await expect(page.getByRole('button', { name: '恢复' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: '删除磁盘原文件' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '删除原始文件' })).toHaveCount(0);
   expect(requests).toEqual([]);
 });
 
@@ -621,7 +627,7 @@ test('pending purges block restore, purge and empty until list polling finishes'
   await page.goto('/trash');
   await expect(page.getByRole('button', { name: '清空回收站' })).toBeDisabled();
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
-  const purge = page.getByRole('button', { name: '删除磁盘原文件' });
+  const purge = page.getByRole('button', { name: '删除原始文件' });
   const restore = page.getByRole('button', { name: '恢复' });
   await expect(restore).toBeDisabled();
   await expect(purge).toBeDisabled();
@@ -680,16 +686,16 @@ test('purge shows worker failures inline and retries only from history', async (
   await page.goto('/trash');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await page.getByRole('button', { name: '更多操作', exact: true }).click();
-  await page.getByRole('menuitem', { name: '删除磁盘原文件' }).click();
+  await page.getByRole('menuitem', { name: '删除原始文件' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('涉及 2 份原文件');
+  await expect(dialog).toContainText('涉及 2 份原始文件');
   await expect(dialog).toContainText('其中 1 份副本无法删除');
   await expect(dialog.getByRole('checkbox')).toHaveCount(0);
   await expect(dialog).not.toContainText(file.path);
   await expect(dialog).not.toContainText('.dayr-trash');
-  await dialog.getByRole('button', { name: '删除磁盘原文件' }).click();
+  await dialog.getByRole('button', { name: '删除原始文件' }).click();
   await expect(dialog.getByRole('alert')).toContainText('1 个文件删除失败');
-  await expect(dialog.getByRole('button', { name: '删除磁盘原文件' })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: '删除原始文件' })).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await page.getByRole('button', { name: '更多操作', exact: true }).click();

@@ -148,7 +148,7 @@ touchTest(
       photoIds: ['p0000002', 'p0000001'],
       timestamp: expect.stringMatching(/^\d{8}-\d{6}$/),
     });
-    const dialog = page.getByRole('dialog', { name: 'Download available photos?' });
+    const dialog = page.getByRole('dialog', { name: 'Download available photos' });
     await expect(dialog).toContainText('1 original is unavailable. 1 photo is available');
     await dialog.getByRole('button', { name: 'Cancel' }).tap();
     await expect(dialog).toHaveCount(0);
@@ -234,6 +234,15 @@ test('gallery keeps selection and scroll while checking originals and reporting 
   await page.getByRole('button', { name: '选择 p0000002' }).click();
   await activate();
   await expect(page.getByText(/请分批下载/)).toBeVisible();
+  const notice = page.locator('[data-sonner-toast]');
+  await expect(notice).toHaveAttribute('data-type', 'warning');
+  await page.route('**/api/v1/downloads', (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await activate();
+  await expect(notice).toHaveAttribute('data-type', 'error');
+  await expect(notice).toContainText('服务暂时不可用');
+  await activate();
+  await expect(notice).toHaveAttribute('data-type', 'warning');
+  await expect(notice).not.toContainText('服务暂时不可用');
   await expect(button).toBeEnabled();
   await expect(page.getByText('已选择：2')).toBeVisible();
 });

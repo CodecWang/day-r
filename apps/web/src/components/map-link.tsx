@@ -32,13 +32,15 @@ export function MapLink({
   }
   if (focus) params.set('focus', focus);
   const search = params.toString();
+  const href = search ? `/explore/map?${search}` : '/explore/map';
   return (
     <Link
       {...props}
-      href={search ? `/explore/map?${search}` : '/explore/map'}
+      href={href}
+      data-return-key={href}
       prefetch={false}
       onNavigate={(event) => {
-        if (!map) return navigation?.markCollectionEntry('/explore/map');
+        if (!map) return navigation?.markCollectionEntry('/explore/map', href);
         event.preventDefault();
         map.navigate(search);
       }}

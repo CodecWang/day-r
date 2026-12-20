@@ -2,15 +2,31 @@
 
 import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
-import { Toaster as Sonner, toast } from 'sonner';
+import { useEffect } from 'react';
+import { Toaster as Sonner, toast, useSonner } from 'sonner';
 
 import { useCompactLayout } from '@/hooks/use-responsive-layout';
 import { errorKey } from '@/lib/error-message';
+
+const durations = { success: 2500, info: 3000, warning: 5000, error: 7000 };
 
 export function Toaster() {
   const t = useTranslations();
   const { resolvedTheme } = useTheme();
   const compact = useCompactLayout();
+  const { toasts } = useSonner();
+  useEffect(() => {
+    // Sonner times even obscured notices. Give each warning or error its full
+    // reading time at the front, without reviving dismissed or replaced IDs.
+    const front = toasts[0]?.id;
+    for (const notice of toast.getToasts()) {
+      if ('dismiss' in notice) continue;
+      const { id, type, title, duration } = notice;
+      if (type !== 'warning' && type !== 'error') continue;
+      const lifetime = id === front ? durations[type] : Infinity;
+      if (duration !== lifetime) toast[type](title, { id, duration: lifetime });
+    }
+  }, [toasts]);
   const bottom = 'calc(var(--shell-clearance) + 1rem)';
   return (
     <Sonner
@@ -29,7 +45,8 @@ export function Toaster() {
         closeButtonAriaLabel: t('close'),
         classNames: {
           toast:
-            'material-surface shadow-sm! focus-visible:ring-2 focus-visible:ring-ring/50 [--normal-bg:var(--material-background)] [--normal-border:var(--material-border)] [--normal-text:var(--card-foreground)]',
+            'material-surface shadow-sm! focus-visible:ring-2 focus-visible:ring-ring/50 data-[visible=false]:invisible [--normal-bg:var(--material-background)] [--normal-border:var(--material-border)] [--normal-text:var(--card-foreground)]',
+          closeButton: 'after:absolute after:size-8',
           description: 'text-muted-foreground!',
           error: '**:data-icon:text-destructive',
           warning: '**:data-icon:text-warning',
@@ -44,11 +61,13 @@ export function useNotify() {
   const t = useTranslations();
   return {
     error: (id: string, title: string, error: Error) =>
-      toast.error(title, { id, description: t(errorKey(error)), duration: 7000 }),
-    warning: (id: string, message: string) => toast.warning(message, { id, duration: 5000 }),
-    info: (id: string, message: string) => toast.info(message, { id, duration: 3000 }),
-    success: (id: string, message: string) =>
-      toast.success(message, { id, description: null, duration: 2500 }),
+      toast.error(title, { id, description: t(errorKey(error)), duration: durations.error }),
+    warning: (id: string, message: string) =>
+      toast.warning(message, { id, description: null, duration: durations.warning }),
+    info: (id: string, message: string) =>
+      toast.info(message, { id, description: null, duration: durations.info }),
+    success: (id: string, message: string, duration = durations.success) =>
+      toast.success(message, { id, description: null, duration }),
     dismiss: toast.dismiss,
   };
 }

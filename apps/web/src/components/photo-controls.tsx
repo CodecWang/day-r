@@ -141,11 +141,8 @@ export function PhotoLayoutDialog({ disabled = false }: { disabled?: boolean }) 
             ).map(([value, Icon]) => (
               <Button
                 key={value}
-                variant="ghost"
-                className={cn(
-                  'h-16 min-w-0 flex-col gap-2 rounded-2xl px-2 font-normal',
-                  arrangement === value && 'bg-muted',
-                )}
+                variant="choice"
+                className="h-16 min-w-0 flex-col gap-2 rounded-2xl px-2 font-normal"
                 aria-pressed={arrangement === value}
                 onClick={() => setPreferences({ arrangement: value })}
               >

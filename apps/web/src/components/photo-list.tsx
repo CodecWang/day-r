@@ -42,7 +42,7 @@ function PhotoPreviewButton({
       size="icon-sm"
       disabled={disabled}
       style={{ bottom: inset, right: inset }}
-      className="absolute z-21 bg-black/45 text-white group-hover:opacity-100 hover:bg-black/65 hover:text-white focus-visible:opacity-100 motion-reduce:transition-none fine-hover:opacity-0"
+      className="absolute z-21 bg-black/45 text-white group-hover:opacity-100 hover:bg-black/65 hover:text-white focus-visible:opacity-100 active:bg-black/75 motion-reduce:transition-none dark:hover:bg-black/65 dark:active:bg-black/75 fine-hover:opacity-0"
       onClick={(event) => onPreview(event.currentTarget)}
     >
       <Maximize2 />
@@ -133,7 +133,7 @@ function PhotoTile({
         aria-describedby={unavailable ? `missing-${photo.photoId}` : undefined}
         aria-pressed={selecting ? selected : undefined}
         disabled={disabled}
-        className="absolute inset-0 h-full w-full"
+        className="absolute inset-0 h-full w-full rounded-[inherit] focus-visible:z-1 focus-visible:inset-ring-4 focus-visible:inset-ring-black focus-visible:-outline-offset-2 focus-visible:outline-white"
         onClick={selecting ? onSelect : onOpen}
         onKeyDown={(event) => {
           if (event.key === ' ') {
@@ -144,7 +144,7 @@ function PhotoTile({
       />
       <div
         className={cn(
-          'pointer-events-none absolute inset-x-0 top-0 h-16 bg-linear-to-b from-black/25 to-transparent opacity-0 transition-opacity group-hover:opacity-100',
+          'pointer-events-none absolute inset-x-0 top-0 h-16 bg-linear-to-b from-black/25 to-transparent opacity-0 group-hover:opacity-100 motion-safe:transition-opacity',
           selected && 'opacity-100',
         )}
       />

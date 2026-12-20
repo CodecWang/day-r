@@ -95,6 +95,10 @@ test('photo attributes: searches and creates tags in the settings dropdown, then
   await expect(rename.getByRole('alert')).toHaveText('该标签名称已存在，请换一个名称。');
   await expect(rename.getByRole('textbox')).toHaveValue(' 风景 ');
   await expect(rename.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
+  await expect(rename.getByRole('textbox')).toBeFocused();
+  await expect(rename.getByRole('button', { name: '保存' })).toBeDisabled();
+  await rename.getByRole('textbox').fill('风景');
+  await expect(rename.getByRole('button', { name: '保存' })).toBeDisabled();
   await rename.getByRole('textbox').fill('家人');
   await expect(rename.getByRole('alert')).toHaveCount(0);
   await expect(rename.getByRole('textbox')).toHaveAttribute('aria-invalid', 'false');
@@ -103,7 +107,7 @@ test('photo attributes: searches and creates tags in the settings dropdown, then
   await settings.getByText('家人', { exact: true }).hover();
   await page.getByRole('button', { name: '删除标签「家人」' }).click();
   const deletion = page.getByRole('dialog', { name: '删除标签', exact: true });
-  await expect(deletion).toContainText('删除标签「家人」，并从图库的 0 张照片中移除此标签？');
+  await expect(deletion).toContainText('将删除标签「家人」。此操作无法撤销。');
   await deletion.getByRole('button', { name: '删除标签', exact: true }).click();
   await expect(deletion).toHaveCount(0);
   await expect(page.getByRole('button', { name: '删除标签「家人」' })).toHaveCount(0);
@@ -159,6 +163,9 @@ test('managed tag links keep the detail scope through viewer navigation and filt
   fixture.setPhotoTags('p0000003', ['tag00001']);
   await page.goto('/settings/tags');
 
+  const search = page.getByPlaceholder('搜索标签');
+  await search.fill('旅');
+  await search.press('Escape');
   await page.getByRole('link', { name: /旅行/ }).click();
   await expect(page).toHaveURL('/tags/tag00001');
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
@@ -167,6 +174,9 @@ test('managed tag links keep the detail scope through viewer navigation and filt
 
   await page.goBack();
   await expect(page).toHaveURL(/\/settings\/tags$/);
+  await expect(search).toHaveValue('旅');
+  await expect(page.getByRole('link', { name: /旅行/ })).toBeFocused();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
   await page.getByRole('link', { name: /旅行/ }).click();
   await expect(page).toHaveURL('/tags/tag00001');
   await page.reload();

@@ -30,6 +30,22 @@ Text action buttons include save, cancel, retry, reset, create, and load-more
 actions. This rule does not turn every semantic `button` into a pill: menu
 items, photo hit areas, and specialized selection controls retain their roles.
 Inputs, cards, menus, and dialogs are not covered by the pill-button rule.
+
+- Use `default` for the primary action, including confirmation of long-running
+  maintenance. Requiring confirmation alone does not make an action destructive.
+- Use `destructive` for actions that delete or overwrite user data or settings,
+  including merging people and replacing content sources. Mark destructive menu
+  items and final confirmations, but keep toolbar icon triggers neutral.
+- Use `outline` for Cancel in standard dialogs and `ghost` for Back in multi-step
+  flows. If one button serves both roles, change its style with its label.
+
+Use `CopyButton` for inline file paths, coordinates and task IDs. Show a checkmark
+and updated accessible name for 1.8 seconds after each successful copy, even
+after hover or focus leaves. Show failures inline with selectable text. A copy
+action in a menu that closes can still use a success toast.
+
+Open single-select lists below or above the trigger (`popper`) rather than
+aligning the selected item over it. Keep compact and full-width trigger shapes.
 An expanded toolbar panel is a dialog surface, not a pill-shaped action bar.
 
 In morphing dialogs, reserve 4px inside the scrolling body for the 3px
@@ -74,6 +90,16 @@ typing, IME composition, modified shortcuts, dialogs and the viewer alone.
 `B` activates the visible back control, including Exit search, rather than
 stepping through browser history. Use the shared [keyboard shortcut bindings](../product-specs/keyboard-shortcuts.md)
 for page, gallery and viewer controls. The viewer's `B` only closes the preview.
+Return to a known origin using its history entry, not a new link to the same
+list. Without a recorded origin, replace the current entry with the designated
+parent. Opening a photo adds one entry; changing photos replaces it. Closing a
+direct photo link removes only its photo parameter.
+
+Restore the originating card and scroll position on return, or focus the page
+heading if the item disappeared. Keep valid local gallery filters and list
+queries in memory per visit, not in shared URLs or user preferences. Reloading
+or entering from primary navigation starts fresh. Search and map filters still
+follow their URLs. Do not restore selections, open menus or edit dialogs.
 Shared icon button tooltips append the enabled shortcut from `aria-keyshortcuts`
 without changing the accessible button name or repeating the key to screen readers.
 Shortcut help has no spatial trigger. Use the default centered dialog rather
@@ -130,6 +156,106 @@ Shared Collapsible content animates height and opacity on toggle (200ms open,
 160ms close), not on initial render or with reduced motion. Put vertical padding
 inside the animated element so it can shrink to zero.
 
+### Spacing, corners and elevation
+
+- Use 4px gaps inside compact bars, 8px between closely related controls,
+  12px for rows and fields, 16–20px inside groups and 24px between sections.
+  Use 16px settings group padding (24px from `sm`). Align the task card
+  summary, history heading, rows and errors to the same 20px inset.
+- Use `rounded-md` for fields and menus, `rounded-xl` for information cards
+  and `rounded-2xl` for settings groups and task cards. Preserve the pill,
+  photo and Motion exceptions below.
+- Joined outline toggles share borders only in a single row. Give the group
+  a query container (a `FieldGroup` already provides one). Below 15.25rem
+  of available width, allow wrapping with separate rounded borders and 8px
+  gaps. Keep the five rating stars together; the comparison control may sit
+  above them. Never hide overflowing choices or reduce label size to fit.
+- Keep structural borders quiet. Use `shadow-xs` for subtle control depth,
+  `shadow-sm` for information cards, expanded task cards and transient
+  overlays, and no drop shadow for settings groups, resting bars or docked
+  panels. Map markers may use `shadow-md` over detailed map imagery.
+
+### Control states
+
+- A hovered choice must not look selected. Outlined toggles and layout choices
+  keep a neutral fill and inset outline while selected, including on hover.
+  Press feedback is temporary and does not resize controls. Preserve the
+  dedicated bar states, tab underline, rating fills and selection checkmarks.
+- Keep keyboard focus distinct from selection. Use a high-contrast ring on
+  buttons and switches. Photos use an inset white and black outline following
+  the tile radius so neither clipping nor image brightness hides focus.
+- Keep the off switch track visible and distinguish on/off by thumb position.
+  Disabled controls retain their state but do not respond to hover or press.
+
+### Typography
+
+- Keep the system sans-serif stack and Tailwind's existing type scale. Use
+  medium 20px page and settings titles, 18px settings groups and 16px content
+  groups. Compact page headers use 16px to leave room for actions.
+- Use semibold 18px dialog and 16px card titles with `leading-snug`. Wrap long
+  titles rather than truncating them. Where a close button is present, keep
+  the title at least 8px clear of its hit area without narrowing the body.
+- Use 14px regular body text, medium labels and actions, and 12px secondary
+  details. Prefer `FieldLabel` for standard form labels. Allow long material
+  names to wrap beside the radio without shrinking it or stacking the cards.
+- Use monospace for task IDs, paths, checksums and shortcut keys. Use tabular
+  figures for changing counts, progress and comparable statistics. Task details
+  pair muted 12px labels with medium 14px values. Keep overview totals and
+  decorative task percentages at their dedicated display sizes.
+- Reserve single-line truncation for constrained navigation and list previews.
+  Keep full paths, errors and confirmation text readable across lines.
+
+### Interface copy
+
+- Name the action in the dialog title and submit button. Use the description
+  for consequences, not a second “Are you sure?” question. Identify the item
+  or count, who is affected, and what stays available. Keep explicit consent
+  labels for downloads, network access and bulk changes.
+- Use “This cannot be undone.” / “此操作无法撤销。” for irreversible changes.
+  When only some data is lost, name what cannot be restored instead. Distinguish
+  removing an album membership, moving to library-wide Trash, and deleting
+  originals. Keep manual recovery instructions in the [Trash footnote](../product-specs/deletion.md).
+- Name the failed action and give a useful next step. Keep specific causes
+  instead of replacing them with a generic failure.
+- In Chinese use 启用/停用 for features, 打开/关闭 for panels, 星级 for the
+  attribute and 评分 for the act of rating. Use 原图 for viewing and downloading,
+  原始文件 for storage. 清空 empties a collection, 清除 removes a value and
+  重置 restores defaults. Space Latin terms such as AI 模型 and 任务 ID.
+- Quote names with 「」 in Chinese and “ ” in English. Keep both locales aligned
+  on consequences and scope; localize counts and plurals rather than copying syntax.
+
+### Form validation
+
+- Keep labels, required semantics and autocomplete. Show localized `FieldError`
+  text next to the affected input, with `data-invalid` on its field and
+  `aria-invalid` and `aria-describedby` on the control. Focus the first invalid
+  input on submission, including after a name conflict. Preserve the draft.
+- Validate accounts on submit. Clear a field error when its value or a value
+  it depends on changes, not on unrelated edits. Keep sign-in failures generic.
+- Do not mark a pristine empty form as invalid. Check names and date ranges
+  during editing. Block repeat submissions of a known duplicate until its
+  normalized value changes. Keep transient failures retryable. Prevent edits
+  to values being saved.
+- Keep map consent visible but disabled until the URL and attribution are
+  valid. Show file format problems at the file input; use an alert for
+  insufficient disk space. Keep live search, filters and confirmation keywords
+  independent of submit-time validation.
+
+### Icons
+
+- Use Lucide's default strokes. Let buttons and menus size their icons (normally
+  16px); use 12px for compact inline actions and 14px for compact statuses.
+  Larger heading and placeholder icons need not change the size of action icons.
+  Keep touch targets independent of glyph size.
+- Prefer outlines. Fill stars for selected ratings and featured albums, using
+  the current foreground. Keep translated names on icon-only controls.
+- Use `FolderMinus` to ignore a directory and `FolderPlus` to create one.
+  Distinguish refresh (`RefreshCw`), retry (`RotateCw`) and reset (`RotateCcw`).
+  When viewer pagination fails, change the next arrow and its label to retry.
+- Share `taskStatusIcons` between the task pill and task rows. Cancellation
+  uses `Ban`, not the failure `CircleX`. Spin the running icon in the pill,
+  keep rows static and respect reduced motion.
+
 ### Reset Actions
 
 - Use a rounded ghost Button with a leading `RotateCcw` icon and visible text
@@ -143,6 +269,27 @@ inside the animated element so it can shrink to zero.
   accessible name identifying the group.
 - Resetting presentation or a draft is not clearing saved photo metadata,
   clearing selection, or confirming discarded edits; retain those distinct actions.
+
+### Motion timing
+
+Use these ranges as guidance, not a single duration for every interaction:
+
+- 100–150ms for hover, tooltips and small feedback; 150–200ms for menus,
+  selection and disclosures. Standard disclosure arrows rotate over 200ms.
+  Buttons transition colors, borders, shadows and opacity only. Opt in to
+  movement or resizing where the interaction calls for it.
+- 200–320ms for panel changes. Sheets ease out over 300ms on entry and close
+  over 200ms; the backdrop fades over 150ms. Use the shared `morphTransition`
+  spring for shared layouts rather than imposing a fixed duration.
+- 320–480ms for viewer entry and album slides; 500–1000ms for temporary
+  emphasis such as locating a date. Keep illustration and progress timing
+  independent.
+
+Gate CSS entry and exit animations with `motion-safe` on the animation itself:
+state selectors can override a plain `motion-reduce:animate-none`. With reduced
+motion, show the final panel, overlay, menu, tooltip, suggestion list or
+selection state immediately. Preserve interaction delays such as tooltip
+dwell time, keyboard navigation and focus restoration.
 
 ### Accepted Motion Exceptions
 
@@ -180,6 +327,21 @@ pre-update layout snapshots so child projections cancel document-scroll changes,
 including scroll clamping when gallery loading temporarily shortens the page.
 Keep toolbar-to-dialog shared-layout transitions enabled; do not compensate
 for document scrolling with manually calculated toolbar transforms.
+
+### Dialog dismissal
+
+- Keep a visible close control in place during submission. Use `dismissDisabled`
+  to disable it and block Escape and outside dismissal until the request settles.
+  Disable footer actions too. Keep failed submissions open for correction or retry.
+  This includes adding photos to an existing album, not just creating one.
+- Use a 32px round ghost target for the dialog's 16px close icon. Keep the
+  icon inset 16px from the top and right and anchored while the body scrolls.
+  Confirmation dialogs with Cancel need not add a redundant close button.
+- In multi-step person edits, Back, Escape, outside dismissal and the close
+  button return one step at a time. Preserve selected faces and the destination
+  search when returning from confirmation. Dismiss the dialog at the first step.
+- Restore focus to the triggering control. When a map package operation removes
+  or disables that control, focus the package section without scrolling.
 
 ### Explicit Dialog Origins
 
@@ -497,8 +659,8 @@ Show a keyboard focus ring, not a persistent outline after pointer activation.
   Open all groups with active filters when the panel opens. If there are no
   filters, open only organization. Allow manual collapse while filtering.
   Animate chevron rotation as in the album date section unless motion is reduced.
-  Date range
-  endpoints share a row; include both [local photo dates](../product-specs/time.md).
+  Date range endpoints share a row when at least 15rem is available and stack
+  below that. Include both [local photo dates](../product-specs/time.md).
   Omit a global time zone label. Keep ISO ranges, but no import/modified dates, metadata-presence,
   file-path or album-membership filters in the UI or API.
 - Separate filter groups only between sections, with 12px of space on either
@@ -506,7 +668,8 @@ Show a keyboard focus ring, not a persistent outline after pointer activation.
   the trigger's 12px horizontal inset and leave 12px below the header.
   Keep group titles at the default 14px medium button typography. Expanded
   option content uses `text-sm` (14px), including labels, control text, values,
-  and feedback; retain existing control hit areas and icon sizes. Use muted
+  and feedback. Editable text and search inputs retain the shared 16px size
+  below `md`; date controls stay compact. Retain existing control hit areas and icon sizes. Use muted
   foreground for field labels except when they indicate a validation error.
 - Preserve sorting and date grouping as a separate toolbar dialog with its
   existing toolbar morph. Use multiple-selection ToggleGroups for orientation,
@@ -765,6 +928,20 @@ rest of the row inert and the divider full width. Rotate the chevron unless
 motion is reduced and use the shared Collapsible animation for the whole grid.
 Label the last year's count as loaded while more pages may extend that year.
 Keep the ungrouped grid free of year controls.
+
+## Card interactions
+
+- Album, person and city links share a 2px theme focus outline, inset for
+  clipped showcases. Shade the cover by 6% on hover and 12% on press without
+  scaling or moving it. Fade over 150ms unless reduced motion is requested.
+  Keep circular portraits, `rounded-xl` city covers and `rounded-2xl` albums.
+- Keep album and person menus visible on compact screens and touch devices.
+  On wider fine-pointer screens reveal them on card hover or focus within,
+  keep them visible while open, and prevent hidden controls intercepting clicks.
+- Only the expandable task header responds to hover and press. Preserve the
+  progress layer and independent history links. Static summaries and settings
+  groups have no whole-card interaction. Material radios, album pickers and
+  photo tiles retain their selection and preview behavior.
 
 ## Incremental Lists
 
