@@ -61,9 +61,11 @@ export async function mockApi(
     { tagId: 'tag00001', name: '旅行' },
     { tagId: 'tag00002', name: '风景' },
   ];
+  const favorites = new Set<string>();
   const attributes = new Map<string, { rating: number | null; tagIds: string[] }>();
   const getAttributes = (id: string) => attributes.get(id) ?? { rating: null, tagIds: [] };
   const detailAttributes = (id: string) => ({
+    favorite: favorites.has(id),
     rating: getAttributes(id).rating,
     tags: tags.filter((tag) => getAttributes(id).tagIds.includes(tag.tagId)),
   });
@@ -140,6 +142,47 @@ export async function mockApi(
     const path = url.pathname.replace('/api/v1', '');
     const method = request.method();
     const respond = (body: unknown, status = 200) => route.fulfill({ json: body, status });
+    if (path === '/shared') return respond([]);
+    if (path === '/libraries') {
+      return respond({
+        currentId: 1,
+        libraries: [
+          {
+            id: 1,
+            name: 'Default',
+            role: 'OWNER',
+            memberCount: 1,
+            sources: contentSources.sources.map(({ path, enabled }) => ({
+              label: path,
+              enabled,
+              managed: false,
+            })),
+          },
+        ],
+      });
+    }
+    if (path === '/libraries/members') {
+      return respond({
+        userId: 1,
+        members: [{ userId: 1, username: 'owner', role: 'OWNER' }],
+        invitations: [],
+      });
+    }
+    if (path === '/storage/locations') {
+      return respond({
+        defaultRoot: '/photos',
+        roots: [
+          {
+            path: '/photos',
+            displayPath: '/photos',
+            writable: true,
+            available: true,
+            freeBytes: 123456789,
+          },
+        ],
+        retained: [],
+      });
+    }
     if (path === '/auth/session') {
       return respond({
         setupRequired: false,
@@ -249,6 +292,8 @@ export async function mockApi(
       const ids: string[] = path === '/photos/attributes' ? body.photoIds : [path.split('/')[2]];
       for (const id of ids) {
         const previous = getAttributes(id);
+        if (body.favorite === true) favorites.add(id);
+        if (body.favorite === false) favorites.delete(id);
         attributes.set(id, {
           rating: 'rating' in body ? body.rating : previous.rating,
           tagIds: !body.tags
@@ -588,6 +633,8 @@ export async function mockApi(
         const scopeTagId = url.searchParams.get('scopeTagId');
         const scopePersonId = url.searchParams.get('scopePersonId');
         const attrs = getAttributes(item.photoId);
+        if (url.searchParams.get('favorite') === 'true' && !favorites.has(item.photoId))
+          return false;
         const q = url.searchParams.get('q')?.toLowerCase();
         return (
           (ranked ||
@@ -651,7 +698,7 @@ export async function mockApi(
                       : timeline === 'year'
                         ? '2026'
                         : '2026-01',
-                photos: items,
+                photos: items.map((item) => ({ ...item, favorite: favorites.has(item.photoId) })),
               },
             ]
           : [],

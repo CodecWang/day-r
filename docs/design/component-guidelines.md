@@ -1006,6 +1006,17 @@ Keep the ungrouped grid free of year controls.
 - Keep interface preferences at `/settings/appearance` and server directory
   settings at `/settings/sources`. Desktop `/settings` also shows interface
   preferences by default.
+- Link to `/settings/libraries` from personal settings and the current library
+  row in Account. Keep the current library and a switch link visible in
+  settings, including Content sources. Show source labels, not server paths,
+  in the library list. Everyone can switch or create libraries. Only owners see
+  member and invitation controls for the current library. Show a new link
+  only in its creation dialog, with a copy action and selectable fallback.
+- Reserve `/settings/storage` for system administrators. Show availability,
+  write access and free space separately. Changing the default affects new
+  managed libraries only. Keep recovery of retained originals separate from
+  location selection. Content source configuration also requires an editor
+  or owner role; managed sources cannot be removed or replaced.
 - Material preview cards are left-aligned and capped at 14.5rem each. Keep both
   cards in one row, shrinking them equally to fit narrower content areas. Keep
   the border neutral and use a muted fill and the radio indicator for selection.

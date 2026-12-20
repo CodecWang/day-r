@@ -15,14 +15,16 @@ enum LibraryRole {
 }
 
 model User {
-  id          Int             @id @default(autoincrement())
-  name        String          @db.VarChar(64)
-  systemAdmin Boolean         @default(false)
-  Memberships LibraryMember[]
-  Ratings     PhotoRating[]
-  Pins        AlbumPin[]
-  Identity    AuthUser?
-  Setup       AdminSetup?
+  id             Int             @id @default(autoincrement())
+  name           String          @db.VarChar(64)
+  systemAdmin    Boolean         @default(false)
+  Memberships    LibraryMember[]
+  Ratings        PhotoRating[]
+  Pins           AlbumPin[]
+  Favorites      PhotoFavorite[]
+  ReceivedShares AlbumShare[]
+  Identity       AuthUser?
+  Setup          AdminSetup?
 }
 
 model AdminSetup {
@@ -49,15 +51,16 @@ model AuthUser {
 }
 
 model Session {
-  id        String   @id
-  token     String   @unique
-  expiresAt DateTime @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  ipAddress String?
-  userAgent String?
-  userId    String
-  user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeLibraryId Int?
+  id              String   @id
+  token           String   @unique
+  expiresAt       DateTime @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  ipAddress       String?
+  userAgent       String?
+  userId          String
+  user            AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
@@ -93,17 +96,30 @@ model Verification {
   @@index([identifier])
 }
 
+model StorageSettings {
+  id          Int     @id
+  defaultRoot String?
+}
+
+model RetainedLibrary {
+  id   Int    @id
+  name String @db.VarChar(64)
+  path String @unique
+}
+
 model Library {
-  id       Int             @id @default(autoincrement())
-  name     String          @db.VarChar(64)
-  Members  LibraryMember[]
-  Albums   Album[]
-  Photos   Photo[]
-  Tags     Tag[]
-  Sources  ContentSource[]
-  Tasks    QueueTask[]
-  Index    FaceIndex?
-  Semantic SemanticIndex?
+  managedPath String?             @unique
+  id          Int                 @id @default(autoincrement())
+  name        String              @db.VarChar(64)
+  Members     LibraryMember[]
+  Invitations LibraryInvitation[]
+  Albums      Album[]
+  Photos      Photo[]
+  Tags        Tag[]
+  Sources     ContentSource[]
+  Tasks       QueueTask[]
+  Index       FaceIndex?
+  Semantic    SemanticIndex?
 }
 
 model LibraryMember {
@@ -114,6 +130,41 @@ model LibraryMember {
   Library   Library     @relation(fields: [libraryId], references: [id], onDelete: Cascade)
 
   @@id([userId, libraryId])
+}
+
+model LibraryInvitation {
+  id        String      @id @default(uuid())
+  libraryId Int
+  role      LibraryRole
+  digest    String      @unique @db.VarChar(64)
+  expiresAt DateTime    @db.Timestamptz(3)
+  Library   Library     @relation(fields: [libraryId], references: [id], onDelete: Cascade)
+
+  @@index([libraryId, expiresAt])
+}
+
+model AlbumShare {
+  id          String    @id @default(uuid())
+  albumId     String    @db.VarChar(8)
+  recipientId Int?
+  digest      String?   @unique @db.VarChar(64)
+  expiresAt   DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  Album       Album     @relation(fields: [albumId], references: [albumId], onDelete: Cascade)
+  Recipient   User?     @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([albumId, recipientId])
+  @@index([recipientId])
+}
+
+model PhotoFavorite {
+  userId  Int
+  photoId String @db.VarChar(8)
+  User    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Photo   Photo  @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
+
+  @@id([userId, photoId])
+  @@index([photoId])
 }
 
 model PhotoRating {
@@ -145,6 +196,7 @@ model Album {
   title      String       @db.VarChar(64)
   coverId    String?      @db.VarChar(8)
   Pins       AlbumPin[]
+  Shares     AlbumShare[]
   featured   Boolean      @default(false)
   startDate  DateTime?    @db.Date
   endDate    DateTime?    @db.Date
@@ -218,6 +270,7 @@ model Photo {
   createdAt          DateTime        @default(now()) @db.Timestamptz(0)
   updatedAt          DateTime        @default(now()) @db.Timestamptz(0)
   Ratings            PhotoRating[]
+  Favorites          PhotoFavorite[]
   PhotoTag           PhotoTag[]
   Album              Album[]
   AlbumPhoto         AlbumPhoto[]

@@ -112,7 +112,10 @@ export default function AppearancePage() {
         <SelectField
           label={t('theme')}
           value={theme ?? 'system'}
-          onValueChange={setTheme}
+          onValueChange={(value) => {
+            setTheme(value);
+            setPreferences({ preferredTheme: value });
+          }}
           options={(['system', 'light', 'dark'] as const).map((value) => ({
             value,
             label: t(value),

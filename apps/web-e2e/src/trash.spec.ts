@@ -74,7 +74,9 @@ test('viewers cannot see or request trash even by direct link', async ({ page })
   });
   await page.goto('/photos');
   await expect(page.getByRole('heading', { name: '照片', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '更多操作' })).toHaveCount(0);
+  await page.getByRole('button', { name: '更多操作' }).click();
+  await expect(page.getByRole('menuitem', { name: '我的收藏' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /回收站/ })).toHaveCount(0);
   await page.goto('/trash');
   await expect(page.getByRole('alert').filter({ hasText: '没有访问权限' })).toBeVisible();
   expect(requests).toEqual([]);

@@ -50,7 +50,7 @@ export default function TrashPage() {
 function TrashContent() {
   const t = useTranslations();
   const { user } = useSession();
-  const canPurge = user.role === 'OWNER' && user.systemAdmin;
+  const canPurge = user.role === 'OWNER' && (user.systemAdmin || !!user.managed);
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['trash'],
@@ -242,7 +242,9 @@ function TrashContent() {
       <section aria-label={t('trash.title')} className="flex flex-col gap-4 px-3 pb-6 sm:px-4">
         <div className="flex flex-col gap-1 text-sm text-muted-foreground">
           <p aria-describedby={canPurge ? 'trash-note' : undefined}>
-            {t(canPurge ? 'trash.diskNote' : 'trash.hint')}
+            {t(
+              !canPurge ? 'trash.hint' : user.systemAdmin ? 'trash.diskNote' : 'trash.managedNote',
+            )}
             {canPurge && <sup aria-hidden="true">*</sup>}
           </p>
           {pending > 0 && <output>{t('trash.purging', { count: pending })}</output>}

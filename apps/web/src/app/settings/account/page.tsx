@@ -1,10 +1,12 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { ErrorNotice } from '@/components/feedback';
-import { ActionButton } from '@/components/loading';
+import { ActionButton, InlineLoading } from '@/components/loading';
 import { useSession } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { ApiError } from '@/lib/api';
 
+import { librariesQuery } from '../libraries/api';
 import { SignOutButton } from '../sign-out-button';
 
 const fields = {
@@ -185,7 +188,10 @@ function AccountDialog({ kind }: { kind: keyof typeof fields }) {
 
 export default function AccountPage() {
   const t = useTranslations('auth');
+  const libraries = useTranslations('libraries');
   const { user } = useSession();
+  const query = useQuery(librariesQuery);
+  const current = query.data?.libraries.find(({ id }) => id === query.data?.currentId);
 
   return (
     <section aria-labelledby="account-title" className="flex flex-col gap-6">
@@ -211,6 +217,18 @@ export default function AccountPage() {
           <AccountDialog kind="password" />
         </div>
         <Separator />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1 text-sm">
+            <span className="font-medium">{libraries('current')}</span>
+            <div className="wrap-anywhere text-muted-foreground">
+              {query.isPending ? <InlineLoading compact /> : current?.name}
+            </div>
+          </div>
+          <Button asChild variant="outline" className="rounded-full">
+            <Link href="/settings/libraries">{libraries('manage')}</Link>
+          </Button>
+        </div>
+        <ErrorNotice error={query.error} retry={() => query.refetch()} busy={query.isFetching} />
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-sm">
           <dt className="text-muted-foreground">{t('role')}</dt>
           <dd>{t(`roles.${user.role}`)}</dd>

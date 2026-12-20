@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Ellipsis, Trash2 } from 'lucide-react';
+import { Ellipsis, Heart, Trash2 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Suspense } from 'react';
 
@@ -29,7 +29,7 @@ function TrashMenuItem() {
   });
   return (
     <DropdownMenuItem asChild>
-      <BrowseLink href="/trash" prefetch={false}>
+      <BrowseLink href="/trash" returnKey="photos-more" prefetch={false}>
         <Trash2 />
         {t('title')}
         <span className="ml-auto text-xs text-muted-foreground tabular-nums">
@@ -51,20 +51,24 @@ export default function PhotosPage() {
     <Suspense fallback={<PhotoGridSkeleton />}>
       <PhotoGallery
         actions={
-          user.role !== 'VIEWER' && (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <IconButton label={t('more')} data-return-key="/trash">
-                  <Ellipsis />
-                </IconButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-40">
-                <DropdownMenuGroup>
-                  <TrashMenuItem />
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <IconButton label={t('more')} data-return-key="photos-more">
+                <Ellipsis />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-40">
+              <DropdownMenuGroup>
+                <DropdownMenuItem asChild>
+                  <BrowseLink href="/favorites" returnKey="photos-more">
+                    <Heart />
+                    {t('favorites.title')}
+                  </BrowseLink>
+                </DropdownMenuItem>
+                {user.role !== 'VIEWER' && <TrashMenuItem />}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         }
       />
     </Suspense>

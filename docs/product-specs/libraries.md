@@ -6,11 +6,11 @@ An installation starts with a default user (system administrator) and a
 default library. The user is its OWNER through a unique user/library membership.
 Membership roles are OWNER, EDITOR and VIEWER. Users and libraries have
 independent lifetimes. Phase 2 replaces the initial implicit user with
-sign-in. There is still no public registration or library picker.
+sign-in. Phase 3 adds invite-only registration and a library picker.
 
-The server resolves the signed-in user's default-library membership, never a user or library supplied
+The server resolves the signed-in user's active-library membership, never a user or library supplied
 by the browser. Missing membership is an error, not access to all libraries.
-Keep the existing HTTP shapes and single-library experience. All reads,
+Within a library, keep the single-library experience. All reads,
 writes and transactions run in the resolved scope. Foreign IDs must behave
 like absent IDs, including bulk operations, covers, joins and media delivery.
 Apply scope before pagination, grouping, counts and search.
@@ -19,8 +19,8 @@ Apply scope before pagination, grouping, counts and search.
   people, face index and tasks. Hash deduplication, album title uniqueness
   and normalized tag uniqueness are per library. Public object IDs remain
   globally unique. Children such as EXIF and thumbnails inherit photo scope.
-- Personal data: a user rates a photo and pins an album independently of
-  other members. Absent state means unrated/unpinned. Filtering, ordering
+- Personal data: a user favorites and rates photos and pins albums independently of
+  other members. Absent state means not favorited, unrated and unpinned. Filtering, ordering
   and counts must reflect the requesting user's state.
 - [Storage boundaries](../storage.md): only system administrators allocate
   non-overlapping sources. Uploads must use an eligible destination in the
@@ -57,12 +57,12 @@ pending uploads before switching databases.
    objects. Check permissions centrally, not just in UI controls.
 4. VIEWER reads and manages personal state; EDITOR additionally uploads
    and edits shared content; OWNER additionally manages library settings.
-   Only system admins browse deployment roots, allocate sources and manage
+   Only system admins browse deployment roots, allocate external sources and manage
    installation settings. Editors can list their library's sources for
    upload. Owners run scans, maintenance and face settings; downloading
    or uninstalling shared models additionally requires system admin.
-   Editors can move photos to shared trash and restore them. Purge, empty
-   trash and moving disk copies require both owner and system admin.
+   Editors can move photos to shared trash and restore them. Owners can
+   recycle their managed originals. External originals also require system admin.
    See [deletion and trash](deletion.md). Admin status alone grants no library membership.
    Verify revocation, logout, direct URLs and role restrictions in tests.
 5. Settings → Account shows username, library role and system admin status.
@@ -75,8 +75,44 @@ pending uploads before switching databases.
    the identity untouched. Reclaim the same application user through the
    initial setup screen. No remote recovery endpoint or public registration.
 
-## Later (TBD)
+## Phase 3 — multiple users and libraries
 
-Phase 3: invitations, member management, library creation/switching,
-source transfer and splitting an existing index. Later: share links,
-cross-library operations, SSO, passkeys and MFA. No per-photo ACL today.
+- **Settings → My libraries** lists memberships. A signed-in account can create
+  a private library with an independent [managed upload source](../storage.md).
+  Its creator is its only member and owner. This does not grant administrator
+  privileges. No photos or external sources are copied from another library.
+- A library owner can invite an editor or viewer. The invitation URL contains a
+  random token in the fragment, shown once and stored only as a digest on the
+  server. It expires after seven days and can be revoked before acceptance.
+  Opening a link previews the name and role without consuming it. An existing
+  user confirms membership; a new user chooses a username and password.
+  Registration, membership creation and single-use consumption are atomic.
+  Existing members cannot redeem a link to change roles.
+- Owners can change non-owners between editor and viewer or remove them.
+  Removal does not delete the account or photos. It takes effect on subsequent
+  private requests. Editors and viewers can leave. An owner may transfer
+  ownership to another member and become an editor before leaving. A user without
+  any memberships may still accept an invitation or create a library.
+- Each login starts in the first accessible library by ID. Switching changes
+  only that session. Tabs sharing a cookie reload together. The server checks
+  membership for each request and rejects stale client scopes. If the active
+  membership was removed, refreshing the session selects a remaining library.
+- **Photos → More → Favorites** is personal to the signed-in account and
+  restricted to the current library. A heart is independent of a star rating.
+  Appearance and browsing preferences are local to an account on this device;
+  switching libraries clears selections, recent searches and task notices.
+- [Album shares](albums.md) are separate from membership. An owner can grant
+  another registered account read-only access or create a revocable expiring
+  link. Both expose only the shared album's current visible photo previews,
+  never the originals or general library access.
+
+- Owners can rename the current library without moving files. The bootstrap
+  library (ID 1) cannot be deleted or transferred, even after a rename.
+  Deletion requires a name confirmation and no active work. External
+  originals always remain on disk. Managed originals default to retention;
+  administrators can reattach them as a new library and rescan. Opting into
+  recycling instead moves the entire managed directory to the root's
+  `.dayr-trash`, including unindexed files. Neither option restores metadata.
+
+Source transfers, splitting an existing index, SSO,
+passkeys and MFA remain out of scope.

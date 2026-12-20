@@ -50,6 +50,20 @@ script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools
 Open **Explore → Places** to browse GPS photos. Choose a [map source](docs/product-specs/places.md#map-source-and-consent) in **Settings → Map**. Maps stay offline until you confirm an online provider. See [GPS backfill](apps/worker/README.md#one-off-gps-backfill) for photos scanned before upgrading.
 In **Settings → Map**, administrator owners can choose [built-in offline maps and administrative boundaries](docs/product-specs/places.md#built-in-downloads) or import local files. Only catalog metadata ships with DayR. Optional server-wide packages never download automatically. An administrator catalog replaces the defaults.
 
+### Family and private libraries
+
+In **Settings → My libraries**, create a private library or switch libraries.
+Owners can send single-use invitation links to editors and viewers. Links last
+seven days; no mail server is required. For read-only access to one album,
+use **Share album** instead. See [libraries and identity](docs/product-specs/libraries.md).
+
+Upgrading from a single-library installation requires the
+[multi-user database upgrade](libs/db/README.md#multi-user-upgrade).
+Managed originals live in `.dayr-private` under a writable photo root.
+Include hidden folders in backups. Administrators can select the default
+in **Settings → Storage locations**. See [storage](docs/storage.md) or
+the [中文图库、存储与权限指南](docs/libraries.cn.md).
+
 ## Developer setup
 
 See [Development and CI](docs/development.md) for dependency boundaries, formatting, tests, local builds and releases.

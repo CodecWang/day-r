@@ -7,8 +7,10 @@ import { withLibrary, type Library, type Prisma, type PrismaClient } from '@day-
 import {
   cleanupResources,
   containsPath,
-  isTrashPath,
+  isPrivatePath,
+  libraryStorage,
   resolveDataDirectory,
+  storageSourceContains,
   resolveStorageDirectory,
   resolveWithin,
   TRASH_DIRECTORY,
@@ -62,13 +64,11 @@ async function verifyPath(storage: StorageConfig, source: Source, file: IndexedF
   const exclusions = source.Exclusions.map((item) => item.relativePath);
   if (
     resolve(source.path) !== source.path ||
-    !storage.storageDirs.some((root) => containsPath(root, source.path)) ||
-    isTrashPath(filePath) ||
-    !eligible({ ...source, exclusions }, filePath) ||
+    !storageSourceContains(storage, source.path, filePath) ||
+    !eligible({ ...source, managed: source.path === storage.managedRoot, exclusions }, filePath) ||
     relative(source.path, filePath).split(sep).join('/') !== relativePath ||
     resolveWithin(source.path, relativePath) !== filePath ||
     relativePath.includes('\\') ||
-    containsPath(storage.appDataRoot, filePath) ||
     (await resolveStorageDirectory(storage, dirname(filePath))) !== dirname(filePath)
   )
     throw new Refused('Invalid or excluded file path');
@@ -220,16 +220,24 @@ async function moveFile(
   const { libraryId, userId, photoId, hash, filePath } = job;
   const owner = await tx.libraryMember.findUnique({
     where: { userId_libraryId: { userId, libraryId } },
-    select: { role: true, User: { select: { systemAdmin: true } } },
+    select: {
+      role: true,
+      User: { select: { systemAdmin: true } },
+      Library: { select: { managedPath: true } },
+    },
   });
-  if (owner?.role !== 'OWNER' || !owner.User.systemAdmin) throw new Refused('Permission revoked');
+  if (owner?.role !== 'OWNER') throw new Refused('Permission revoked');
+  storage = libraryStorage(storage, owner.Library.managedPath);
   const sources = await tx.contentSource.findMany({ include: { Exclusions: true } });
   const source = sources.find((row) => row.id === job.sourceId && row.libraryId === libraryId);
   if (!source?.enabled || source.revision !== job.revision)
     throw new Refused('Source changed or paused');
+  if (!owner.User.systemAdmin && source.path !== storage.managedRoot)
+    throw new Refused('Permission revoked');
   for (const other of sources) {
     if (other.libraryId === libraryId) continue;
     const path = await realpath(other.path);
+    if (path === other.path && isPrivatePath(path) !== isPrivatePath(source.path)) continue;
     if (
       containsPath(path, source.path) ||
       containsPath(source.path, path) ||

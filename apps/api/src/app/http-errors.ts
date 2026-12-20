@@ -22,6 +22,20 @@ export class NotFoundError extends Error {
 }
 
 export class BadRequestError extends Error {}
+export class ManagedStorageError extends Error {
+  readonly code:
+    | 'NO_WRITABLE_ROOT'
+    | 'DEFAULT_ROOT_REQUIRED'
+    | 'ROOT_UNAVAILABLE'
+    | 'ROOT_FULL'
+    | 'RESERVED_DIRECTORY'
+    | 'CONFLICT';
+
+  constructor(code: ManagedStorageError['code'], message: string = code, options?: ErrorOptions) {
+    super(message, options);
+    this.code = code;
+  }
+}
 export class ServiceUnavailableError extends Error {}
 export class TagNameConflictError extends Error {
   constructor() {
@@ -36,7 +50,14 @@ export function installErrorHandler(fastify: FastifyInstance) {
     });
   });
 
+  installRequestErrors(fastify);
+}
+
+export function installRequestErrors(fastify: FastifyInstance) {
   fastify.setErrorHandler((error, request, reply) => {
+    if (error instanceof ManagedStorageError) {
+      return reply.code(409).send({ error: { code: error.code, message: error.message } });
+    }
     if (error instanceof StorageAccessError) {
       const status = error.kind === 'invalid' ? 400 : error.kind === 'missing' ? 404 : 503;
       if (status === 503) request.log.error({ err: error }, 'Storage access failed');
@@ -92,6 +113,11 @@ export function installErrorHandler(fastify: FastifyInstance) {
 
     if (error instanceof Error && 'statusCode' in error) {
       const status = error.statusCode;
+      if (status === 429) {
+        return reply
+          .code(status)
+          .send({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } });
+      }
       if (status === 400 || status === 413 || status === 415) {
         return reply.code(status).send({
           error: { code: 'INVALID_REQUEST', message: 'Invalid request body or content type' },

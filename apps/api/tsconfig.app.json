@@ -7,6 +7,7 @@
     "rootDir": "src",
     "moduleResolution": "nodenext",
     "emitDeclarationOnly": false,
+    "erasableSyntaxOnly": true,
     "rewriteRelativeImportExtensions": true,
     "tsBuildInfoFile": "dist/tsconfig.app.tsbuildinfo"
   },

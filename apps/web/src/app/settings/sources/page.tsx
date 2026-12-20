@@ -22,9 +22,11 @@ import { RelativeTime } from '@/components/date-time';
 import { EmptyState, ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { ActionButton, ActionIcon, SectionSkeleton } from '@/components/loading';
+import { useSession } from '@/components/session';
 import { TagChip } from '@/components/tags/tag-chip';
 import { useTaskActivity } from '@/components/tasks/tasks';
 import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -40,6 +42,8 @@ import { api, ApiError } from '@/lib/api';
 import { displayPath, sourceUpdate } from '@/lib/content-sources';
 import { errorKey } from '@/lib/error-message';
 import { storageLabels, type ContentSourceDto } from '@day-r/dto';
+
+import { CurrentLibrary } from '../libraries/current-library';
 
 const DirectoryPicker = dynamic(
   () => import('@/components/directory-picker').then((module) => module.DirectoryPicker),
@@ -111,18 +115,22 @@ function SourceMenu({
               <FolderMinus />
               {t('ignoreDirectory')}
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              disabled={disabled}
-              onSelect={() => {
-                openingDialogRef.current = true;
-                onRemove(triggerRef.current);
-              }}
-            >
-              <Trash2 />
-              {t('removeSource')}
-            </DropdownMenuItem>
+            {!source.managed && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={disabled}
+                  onSelect={() => {
+                    openingDialogRef.current = true;
+                    onRemove(triggerRef.current);
+                  }}
+                >
+                  <Trash2 />
+                  {t('removeSource')}
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -142,6 +150,7 @@ function SourceMenu({
 
 function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
   const notify = useNotify();
+  const canScan = useSession().user.role === 'OWNER';
   const t = useTranslations();
   const client = useQueryClient();
   const activity = useTaskActivity();
@@ -192,6 +201,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
           'photos',
           'photo',
           'albums',
+          'libraries',
           'album',
           'tags',
           'people',
@@ -285,6 +295,9 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                     <Folder aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
                     <div className="flex min-w-0 flex-col gap-1">
                       <span className="text-sm font-medium wrap-anywhere">{label}</span>
+                      {source.managed && (
+                        <Badge variant="secondary">{t('storageSettings.managed')}</Badge>
+                      )}
                       <p className="text-xs text-muted-foreground">
                         {lastScannedAt
                           ? t.rich('lastScanned', {
@@ -304,17 +317,19 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                         void update(source, { enabled }).catch(setEditError)
                       }
                     />
-                    <IconButton
-                      label={t('scanSourceLabel', { path: label })}
-                      aria-busy={scan.isPending && scan.variables?.[0] === path}
-                      disabled={busy || scanning || !enabled}
-                      onClick={() => scan.mutate([path])}
-                    >
-                      <ActionIcon
-                        busy={scan.isPending && scan.variables?.[0] === path}
-                        icon={ScanLine}
-                      />
-                    </IconButton>
+                    {canScan && (
+                      <IconButton
+                        label={t('scanSourceLabel', { path: label })}
+                        aria-busy={scan.isPending && scan.variables?.[0] === path}
+                        disabled={busy || scanning || !enabled}
+                        onClick={() => scan.mutate([path])}
+                      >
+                        <ActionIcon
+                          busy={scan.isPending && scan.variables?.[0] === path}
+                          icon={ScanLine}
+                        />
+                      </IconButton>
+                    )}
                     <SourceMenu
                       source={source}
                       label={label}
@@ -375,18 +390,20 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
         </ul>
       )}
       <ErrorNotice error={editError} />
-      <div className="flex flex-wrap items-center gap-3" aria-live="polite">
-        <ActionButton
-          variant="outline"
-          icon={ScanLine}
-          busy={scan.isPending && !scan.variables}
-          className="rounded-full"
-          disabled={busy || scanning || !hasEnabled}
-          onClick={() => scan.mutate(undefined)}
-        >
-          {t('scanAllSources')}
-        </ActionButton>
-      </div>
+      {canScan && (
+        <div className="flex flex-wrap items-center gap-3" aria-live="polite">
+          <ActionButton
+            variant="outline"
+            icon={ScanLine}
+            busy={scan.isPending && !scan.variables}
+            className="rounded-full"
+            disabled={busy || scanning || !hasEnabled}
+            onClick={() => scan.mutate(undefined)}
+          >
+            {t('scanAllSources')}
+          </ActionButton>
+        </div>
+      )}
       <ErrorNotice error={scan.error} />
       {cleanupPending > 0 && (
         <Alert
@@ -451,6 +468,7 @@ export default function SourcesPage() {
 
   return (
     <section aria-labelledby="sources-title" className="flex flex-col gap-6">
+      <CurrentLibrary />
       <header className="flex flex-col gap-2">
         <h2 id="sources-title" className="text-xl font-medium">
           {t('contentSources')}

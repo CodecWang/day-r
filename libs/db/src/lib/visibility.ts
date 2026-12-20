@@ -6,11 +6,16 @@ type SourceClient = Pick<Prisma.TransactionClient, 'contentSource'>;
 export interface SourceRecord {
   id: number;
   path: string;
+  managed?: boolean;
   enabled: boolean;
   revision: number;
   lastScannedAt: Date | null;
   lastScannedRevision: number | null;
   exclusions: string[];
+}
+
+export function reservedPath(path: string) {
+  return /(?:^|[\\/])\.dayr-(?:private|trash)(?:[\\/]|$)/i.test(path);
 }
 
 export async function readSources(
@@ -23,6 +28,7 @@ export async function readSources(
     select: {
       id: true,
       path: true,
+      Library: { select: { managedPath: true } },
       enabled: true,
       revision: true,
       lastScannedAt: true,
@@ -30,10 +36,13 @@ export async function readSources(
       Exclusions: { orderBy: { id: 'asc' }, select: { relativePath: true } },
     },
   });
-  return rows.map(({ Exclusions, ...row }) => ({
-    ...row,
-    exclusions: Exclusions.map(({ relativePath }) => relativePath),
-  }));
+  return rows
+    .filter(({ path, Library }) => !reservedPath(path) || Library?.managedPath === path)
+    .map(({ Exclusions, Library, ...row }) => ({
+      ...row,
+      ...(Library?.managedPath === row.path && { managed: true }),
+      exclusions: Exclusions.map(({ relativePath }) => relativePath),
+    }));
 }
 
 export type SourceVersion = Pick<SourceRecord, 'id' | 'revision'>;
@@ -48,6 +57,10 @@ export function sameSourceVersions(sources: SourceVersion[], versions: SourceVer
 }
 
 export function fileScope(sources: SourceRecord[]): Prisma.PhotoFileWhereInput {
+  const reserved = ['.dayr-private/', '.dayr-trash/'].flatMap((segment) => [
+    { relativePath: { startsWith: segment, mode: 'insensitive' as const } },
+    { relativePath: { contains: '/' + segment, mode: 'insensitive' as const } },
+  ]);
   return {
     OR: sources
       .filter((source) => source.enabled)
@@ -55,9 +68,12 @@ export function fileScope(sources: SourceRecord[]): Prisma.PhotoFileWhereInput {
         sourceId: id,
         // A concurrent change must not allow an outdated set of exclusions.
         Source: { libraryId: libraryId(), enabled: true, revision },
-        NOT: exclusions.map((path) => ({
-          relativePath: { startsWith: path.replace(/[\\%_]/g, '\\$&') + '/' },
-        })),
+        NOT: [
+          ...reserved,
+          ...exclusions.map((path) => ({
+            relativePath: { startsWith: path.replace(/[\\%_]/g, '\\$&') + '/' },
+          })),
+        ],
       })),
   };
 }
@@ -81,6 +97,10 @@ export function visibleFileSql(condition = Prisma.sql`TRUE`) {
   return Prisma.sql`EXISTS (
     SELECT 1 FROM "PhotoFile" f JOIN "ContentSource" s ON s.id = f."sourceId"
     WHERE f."photoId" = p."photoId" AND s."libraryId" = p."libraryId" AND s.enabled
+      AND f."relativePath" !~* '(^|/)[.]dayr-(private|trash)/'
+      AND (s.path !~* '(^|/)[.]dayr-(private|trash)(/|$)' OR s.path = (
+        SELECT "managedPath" FROM "Library" WHERE id = s."libraryId"
+      ))
       AND NOT EXISTS (
         SELECT 1 FROM "ContentSourceExclusion" x
         WHERE x."sourceId" = s.id AND starts_with(f."relativePath", x."relativePath" || '/')

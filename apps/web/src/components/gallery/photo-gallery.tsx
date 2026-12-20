@@ -52,7 +52,7 @@ type GallerySearch = { draft: FilterDraft; query: SearchQuery };
 
 type GalleryProps = {
   albumId?: string;
-  collection?: { scopeTagId: string } | { scopePersonId: string };
+  collection?: { scopeTagId: string } | { scopePersonId: string } | { favorite: 'true' };
   title?: string;
   subtitle?: React.ReactNode;
   actions?: React.ReactNode;
@@ -197,13 +197,16 @@ function PhotoGalleryContent({
         ]
       : []),
   ];
+  const favorites = collection && 'favorite' in collection;
   const backHref = albumId
     ? '/albums'
-    : collection
-      ? 'scopeTagId' in collection
-        ? '/settings/tags'
-        : '/explore'
-      : undefined;
+    : favorites
+      ? '/photos'
+      : collection
+        ? 'scopeTagId' in collection
+          ? '/settings/tags'
+          : '/explore'
+        : undefined;
   const timeline = usePhotoTimeline(albumId, conditions);
   const listScope = JSON.stringify([
     albumId,
@@ -515,11 +518,15 @@ function PhotoGalleryContent({
                       ? 'photoSearch.empty'
                       : filter.count
                         ? 'photoFilters.empty'
-                        : 'emptyPhotos',
+                        : favorites
+                          ? 'favorites.empty'
+                          : 'emptyPhotos',
                   )}
                   description={
                     collection && !filter.count
-                      ? undefined
+                      ? favorites
+                        ? t('favorites.hint')
+                        : undefined
                       : t(
                           filter.count
                             ? 'photoFilters.emptyHint'

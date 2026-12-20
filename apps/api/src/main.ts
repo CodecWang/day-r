@@ -61,8 +61,9 @@ async function main() {
     await semantic.ready();
     void publisher.ready().catch(onEventError);
     void subscriber.ready().catch(onEventError);
-    const membership = await installAuth(server, prisma, config.storage.appDataRoot);
+    const membership = await installAuth(server, prisma, config.storage);
     await server.register(app, {
+      client: prisma,
       database: createDatabase(prisma, membership, config.storage, semantic.encode),
       storage: config.storage,
       ingestion: {

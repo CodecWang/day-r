@@ -27,6 +27,19 @@ Creating from the toolbar or empty state opens the new album. Back returns to th
 | Start and later end | A range. A cross-year album appears once, in its starting year. | 2024-12-29 to 2025-01-03 → 2024 |
 | End only, or end before start | Explain the invalid range and prevent saving. | — |
 
+## Share an album
+
+Library owners can choose **More → Share album** to grant an existing account
+outside the library read-only access by username. The album appears under
+**Albums → Shared with me** for that account, without adding library membership.
+
+Alternatively, create a public link for 1, 7 or 30 days. Copy it before
+closing the dialog; only its digest is stored. Anyone with the link can view
+the album until expiry. Revoke either kind of access in the same dialog.
+Each grant is independent. Access includes previews of currently visible
+photos, including later additions, not originals, metadata or editing tools.
+Revoking access stops new requests; it cannot recall previews already viewed.
+
 ## Browse by date
 
 Order albums newest first by start date, falling back to creation time, **before** pagination. **Year** is the default. Remember **Year** or **No grouping** locally across reloads, independently of photo grouping.

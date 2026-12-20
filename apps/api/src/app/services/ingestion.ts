@@ -154,7 +154,7 @@ export function createIngestionService(
         const source = (await database.library.sources()).find(
           (row) =>
             row.enabled &&
-            containsPath(row.path, targetDir) &&
+            storage.sourceContains(row.path, targetDir) &&
             !row.exclusions.some((child) => containsPath(join(row.path, child), targetDir)),
         );
         if (!source) throw new BadRequestError('Select an enabled, non-ignored upload directory');

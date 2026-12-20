@@ -23,7 +23,7 @@ import {
   type Library,
   type SourceRecord,
 } from '@day-r/db';
-import type { JobContext } from '@day-r/queue';
+import { PRIVATE_MARKER, PRIVATE_MARKER_CONTENT, type JobContext } from '@day-r/queue';
 
 import { backfillGps } from './backfill-gps.ts';
 import { captureTime } from './capture-time.ts';
@@ -153,6 +153,69 @@ describe('image ingestion', () => {
     expect(repo.library.assertSources).not.toHaveBeenCalled();
     expect(repo.library.pending).not.toHaveBeenCalled();
     expect(repo.updateTask).not.toHaveBeenCalled();
+  });
+
+  it('scans only the managed originals for the job library', async () => {
+    const media = join(directory, 'media');
+    root.path = join(directory, '.dayr-private', 'family-1234abcd');
+    root.managed = true;
+    await mkdir(root.path, { recursive: true });
+    await writeFile(join(directory, '.dayr-private', PRIVATE_MARKER), PRIVATE_MARKER_CONTENT);
+    const filePath = await image('.dayr-private/family-1234abcd/image.png');
+    await mkdir(join(root.path, '.DAYR-PRIVATE'));
+    await image('.dayr-private/family-1234abcd/.DAYR-PRIVATE/nested.png');
+    await image('unrelated.png');
+    const repo = repository();
+    const run = createProcessor(repo, { appDataRoot: media, storageDirs: [directory] }, logger);
+    const job = { type: 'scan' as const, ...jobScope, taskId: 'task0001', photoDirs: [root.path] };
+    const context = { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() };
+    expect(await run(job, context)).toMatchObject({ total: 1, success: 1 });
+    vi.mocked(repo.metadataCandidates).mockResolvedValue([
+      { photoId: 'photo001', hash: await hashFile(filePath), PhotoFile: [{ filePath }] },
+    ]);
+    expect(await run({ ...job, type: 'metadata-refresh' }, context)).toMatchObject({ success: 1 });
+    vi.mocked(repo.library.assertSources).mockResolvedValue([{ ...root, managed: false }]);
+    await expect(run({ ...job, libraryId: 2 }, context)).rejects.toThrow('outside');
+    expect(repo.saveImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not collapse or misattribute a managed source when scanning its parent mount', async () => {
+    const managed = {
+      ...root,
+      id: 8,
+      managed: true,
+      path: join(directory, '.dayr-private', 'family-1234abcd'),
+    };
+    await mkdir(managed.path, { recursive: true });
+    await writeFile(join(directory, '.dayr-private', PRIVATE_MARKER), PRIVATE_MARKER_CONTENT);
+    await image('.dayr-private/family-1234abcd/image.png');
+    await image('outside.png');
+    const repo = repository();
+    vi.mocked(repo.library.assertSources).mockResolvedValue([root, managed]);
+    const run = createProcessor(
+      repo,
+      { appDataRoot: join(directory, 'media'), storageDirs: [directory] },
+      logger,
+    );
+    const result = await run(
+      {
+        type: 'scan',
+        libraryId: 1,
+        sourceVersions: [...sourceVersions, { id: 8, revision: 2 }],
+        taskId: 'task0001',
+        photoDirs: [directory, managed.path],
+      },
+      { attempt: 1, maxAttempts: 1, progress: vi.fn<JobContext['progress']>() },
+    );
+    expect(result.total).toBe(2);
+    expect(repo.saveImage).toHaveBeenCalledWith(
+      expect.anything(),
+      [],
+      expect.objectContaining({
+        sourceId: managed.id,
+        relativePath: 'image.png',
+      }),
+    );
   });
 
   it('keeps previews separate for identical content in different libraries', async () => {
@@ -1030,6 +1093,8 @@ describe('image ingestion', () => {
     await image('temp/nested/ignored.png');
     await mkdir(join(directory, '.dayr-trash'));
     await image('.dayr-trash/moved.png');
+    await mkdir(join(directory, '.DAYR-PRIVATE', 'other-1234abcd'), { recursive: true });
+    await image('.DAYR-PRIVATE/other-1234abcd/private.png');
     await mkdir(join(directory, 'temp-backup'));
     const kept = await image('temp-backup/kept.png');
     const missing = join(directory, 'temp-backup/deleted.png');
@@ -1038,6 +1103,7 @@ describe('image ingestion', () => {
       { filePath: kept },
       { filePath: missing },
       { filePath: join(directory, 'temp/nested/old.png') },
+      { filePath: join(directory, '.DAYR-PRIVATE/other-1234abcd/missing.png') },
       { filePath: join(`${directory}-other`, 'old.png') },
     ]);
     const result = await createProcessor(

@@ -4,9 +4,9 @@ import { lstat, open, type FileHandle } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 import {
-  containsPath,
   resolveStorageDirectory,
   StorageAccessError,
+  storageSourceContains,
   type StorageConfig,
 } from '@day-r/queue';
 
@@ -45,9 +45,7 @@ export async function openOriginal(
       !Number.isSafeInteger(Number(indexedSize)) ||
       !relativePath ||
       resolve(Source.path) !== Source.path ||
-      !storage.storageDirs.some((root) => containsPath(root, Source.path)) ||
-      !containsPath(Source.path, filePath) ||
-      containsPath(storage.appDataRoot, filePath) ||
+      !storageSourceContains(storage, Source.path, filePath) ||
       relativePath.includes('\\') ||
       relative(Source.path, filePath).split(sep).join('/') !== relativePath ||
       resolve(Source.path, relativePath) !== filePath
@@ -60,7 +58,12 @@ export async function openOriginal(
       const filename = basename(filePath);
       const path = join(parent, filename);
       const before = await lstat(path, { bigint: true });
-      if (!before.isFile() || before.size !== indexedSize || before.mtimeNs !== indexedMtimeNs)
+      if (
+        !before.isFile() ||
+        before.nlink !== 1n ||
+        before.size !== indexedSize ||
+        before.mtimeNs !== indexedMtimeNs
+      )
         continue;
 
       handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);

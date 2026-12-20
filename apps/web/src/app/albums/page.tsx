@@ -10,6 +10,7 @@ import { AlbumActions } from '@/components/albums/album-actions';
 import { AlbumTitleDialog } from '@/components/albums/album-dialogs';
 import { AlbumPreview } from '@/components/albums/album-preview';
 import { AlbumShowcase } from '@/components/albums/album-showcase';
+import { SharedAlbums } from '@/components/albums/shares';
 import { BrowseLink } from '@/components/browse-link';
 import { EmptyState, ErrorNotice, ErrorState } from '@/components/feedback';
 import { SelectField } from '@/components/form-controls';
@@ -193,6 +194,7 @@ export default function AlbumsPage() {
         </ActionToolbar>
       </PageHeader>
       <div className="empty-fill flex flex-col gap-6 p-4">
+        <SharedAlbums />
         {query.isPending && <AlbumGridSkeleton grouped={groupBy === 'year'} />}
         {!query.data ? (
           <ErrorState

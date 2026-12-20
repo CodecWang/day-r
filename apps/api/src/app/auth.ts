@@ -11,15 +11,22 @@ import { username } from 'better-auth/plugins/username';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
-import type { MemberScope, PrismaClient } from '@day-r/db';
+import { Prisma, type MemberScope, type PrismaClient } from '@day-r/db';
+import type { StorageConfig } from '@day-r/queue';
 
 import type { Database } from './database.ts';
+import { installRequestErrors } from './http-errors.ts';
+import { invitationDigest } from './libraries.ts';
+import { restoreLibrary } from './services/library-lifecycle.ts';
+import { createPrivateLibrary } from './services/private-library.ts';
 
 const credentials = z.strictObject({
   username: z.string().regex(/^[a-zA-Z0-9_.]{3,32}$/),
   password: z.string().min(12).max(128),
 });
 const claim = credentials.extend({ code: z.string().regex(/^[a-f0-9]{32}$/) });
+const invitation = z.strictObject({ token: z.string().regex(/^[a-f0-9]{64}$/) });
+const joinLibrary = invitation.extend({ registration: credentials.optional() });
 const usernameChange = z.strictObject({
   currentPassword: credentials.shape.password,
   newUsername: credentials.shape.username,
@@ -55,10 +62,24 @@ function reject(reply: FastifyReply, status: number, code: string, message: stri
   return reply.code(status).send({ error: { code, message } });
 }
 
+function newIdentity(username: string, password: string) {
+  const id = randomUUID();
+  return {
+    id,
+    username: username.toLowerCase(),
+    displayUsername: username,
+    name: username,
+    email: `${id}@dayr.invalid`,
+    accounts: {
+      create: { id: randomUUID(), providerId: 'credential', accountId: id, password },
+    },
+  };
+}
+
 export async function installAuth(
   server: FastifyInstance,
   db: PrismaClient,
-  root: string,
+  storage: StorageConfig,
 ): Promise<Database['membership']> {
   const port = process.env.WEB_PORT ?? '1224';
   const origins = process.env.BETTER_AUTH_URL
@@ -72,28 +93,34 @@ export async function installAuth(
     throw new Error('BETTER_AUTH_URL requires HTTPS outside localhost');
   const auth = betterAuth({
     baseURL: origin.origin,
-    secret: await signingSecret(root),
+    secret: await signingSecret(storage.appDataRoot),
     database: prismaAdapter(db, { provider: 'postgresql', transaction: true }),
     user: { modelName: 'authUser' },
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
     plugins: [username({ maxUsernameLength: 32 })],
-    session: { expiresIn: 7 * 86400, disableSessionRefresh: true },
+    session: {
+      expiresIn: 7 * 86400,
+      disableSessionRefresh: true,
+      additionalFields: { activeLibraryId: { type: 'number', required: false, input: false } },
+    },
     advanced: { cookiePrefix: 'dayr', useSecureCookies: origin.protocol === 'https:' },
   });
 
-  async function membership(id: string): Promise<MemberScope | null> {
+  async function membership(id: string, libraryId?: number | null): Promise<MemberScope | null> {
     const row = await db.libraryMember.findFirst({
-      where: { libraryId: 1, User: { Identity: { id } } },
+      where: { libraryId: libraryId ?? undefined, User: { Identity: { id } } },
+      orderBy: { libraryId: 'asc' },
       select: {
         userId: true,
         libraryId: true,
         role: true,
         User: { select: { systemAdmin: true } },
+        Library: { select: { managedPath: true } },
       },
     });
     if (!row) return null;
-    const { User, ...member } = row;
-    return { ...member, systemAdmin: User.systemAdmin };
+    const { User, Library, ...member } = row;
+    return { ...member, systemAdmin: User.systemAdmin, managedPath: Library.managedPath };
   }
 
   const session = (request: FastifyRequest) => auth.api.getSession({ headers: cookies(request) });
@@ -107,12 +134,35 @@ export async function installAuth(
     id: string,
     name: string | null | undefined,
     expiresAt: Date,
+    sessionId: string,
+    activeLibraryId?: number | null,
   ) {
-    const member = await membership(id);
-    if (!member) return reject(reply, 403, 'FORBIDDEN', 'Library membership required');
+    // Only a session refresh can select a replacement after removal, never a media request.
+    const member =
+      (activeLibraryId && (await membership(id, activeLibraryId))) || (await membership(id));
+    if (!member)
+      return reply.send({
+        setupRequired: false,
+        user: null,
+        unassigned: name,
+        expiresAt: expiresAt.toISOString(),
+      });
+    if (member.libraryId !== activeLibraryId) {
+      await db.session.update({
+        where: { id: sessionId },
+        data: { activeLibraryId: member.libraryId },
+      });
+    }
     return reply.send({
       setupRequired: false,
-      user: { username: name, role: member.role, systemAdmin: member.systemAdmin },
+      user: {
+        username: name,
+        userId: member.userId,
+        libraryId: member.libraryId,
+        role: member.role,
+        systemAdmin: member.systemAdmin,
+        managed: !!member.managedPath,
+      },
       expiresAt: expiresAt.toISOString(),
     });
   }
@@ -138,6 +188,8 @@ export async function installAuth(
       current.user.id,
       current.user.displayUsername,
       current.session.expiresAt,
+      current.session.id,
+      current.session.activeLibraryId,
     );
   });
 
@@ -146,10 +198,16 @@ export async function installAuth(
       const { headers, response } = await auth.api.signInUsername({ body, returnHeaders: true });
       const record = await db.session.findUniqueOrThrow({
         where: { token: response.token },
-        select: { expiresAt: true },
+        select: { id: true, expiresAt: true },
       });
       reply.header('set-cookie', headers.getSetCookie());
-      return sendSession(reply, response.user.id, response.user.displayUsername, record.expiresAt);
+      return sendSession(
+        reply,
+        response.user.id,
+        response.user.displayUsername,
+        record.expiresAt,
+        record.id,
+      );
     } catch (error) {
       if (error instanceof APIError && error.status === 'UNAUTHORIZED')
         return reject(reply, 401, 'INVALID_CREDENTIALS', 'Invalid username or password');
@@ -176,7 +234,6 @@ export async function installAuth(
         where: { userId: 1, digest, expiresAt: { gt: new Date() } },
       });
       if (!consumed.count) return false;
-      const id = randomUUID();
       await tx.user.update({
         where: {
           id: 1,
@@ -186,29 +243,138 @@ export async function installAuth(
         },
         data: {
           name: username,
-          Identity: {
-            create: {
-              id,
-              username: username.toLowerCase(),
-              displayUsername: username,
-              name: username,
-              email: `${id}@dayr.invalid`,
-              accounts: {
-                create: {
-                  id: randomUUID(),
-                  providerId: 'credential',
-                  accountId: id,
-                  password: hashed,
-                },
-              },
-            },
-          },
+          Identity: { create: newIdentity(username, hashed) },
         },
       });
       return true;
     });
     if (!claimed) return reject(reply, 401, 'INVALID_SETUP_CODE', 'Invalid or expired setup code');
     return login({ username, password }, reply);
+  });
+
+  server.post('/api/v1/auth/invitation', limits, async (request, reply) => {
+    const parsed = invitation.safeParse(request.body);
+    if (!parsed.success) return reject(reply, 400, 'INVALID_INVITATION', 'Invalid invitation');
+    const row = await db.libraryInvitation.findUnique({
+      where: { digest: invitationDigest(parsed.data.token), expiresAt: { gt: new Date() } },
+      select: { Library: { select: { name: true } }, role: true },
+    });
+    if (!row) return reject(reply, 404, 'INVALID_INVITATION', 'Invitation unavailable');
+    return { name: row.Library.name, role: row.role };
+  });
+
+  server.post('/api/v1/auth/join', limits, async (request, reply) => {
+    const parsed = joinLibrary.safeParse(request.body);
+    if (!parsed.success)
+      return reject(reply, 400, 'VALIDATION_ERROR', 'Invalid invitation details');
+    const { registration, token } = parsed.data;
+    const current = await session(request);
+    if (current && registration)
+      return reject(reply, 409, 'ALREADY_SIGNED_IN', 'Already signed in');
+    if (!current && !registration) return reject(reply, 401, 'UNAUTHORIZED', 'Sign in required');
+    const digest = invitationDigest(token);
+    const invite = await db.libraryInvitation.findUnique({
+      where: { digest, expiresAt: { gt: new Date() } },
+    });
+    if (!invite) return reject(reply, 404, 'INVALID_INVITATION', 'Invitation unavailable');
+    const identity =
+      registration && newIdentity(registration.username, await hashPassword(registration.password));
+    try {
+      const accepted = await db.$transaction(async (tx) => {
+        // A conflict rolls back consumption, including a duplicate username or existing membership.
+        const consumed = await tx.libraryInvitation.deleteMany({
+          where: { id: invite.id, digest, expiresAt: { gt: new Date() } },
+        });
+        if (!consumed.count) return false;
+        const { libraryId, role } = invite;
+        if (identity) {
+          await tx.user.create({
+            data: {
+              name: identity.name,
+              Identity: { create: identity },
+              Memberships: { create: { libraryId, role } },
+            },
+          });
+        } else if (current) {
+          const { appUserId } = await tx.authUser.findUniqueOrThrow({
+            where: { id: current.user.id },
+          });
+          await tx.libraryMember.create({ data: { userId: appUserId, libraryId, role } });
+          await tx.session.update({
+            where: { id: current.session.id },
+            data: { activeLibraryId: libraryId },
+          });
+        }
+        return true;
+      });
+      if (!accepted) return reject(reply, 404, 'INVALID_INVITATION', 'Invitation unavailable');
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+        return reject(reply, 409, registration ? 'USERNAME_TAKEN' : 'ALREADY_MEMBER', 'Conflict');
+      throw error;
+    }
+    if (registration) return login(registration, reply);
+    return { libraryId: invite.libraryId };
+  });
+
+  await server.register(async (libraries) => {
+    installRequestErrors(libraries);
+    libraries.post('/api/v1/libraries', limits, async (request, reply) => {
+      const current = await session(request);
+      if (!current) return reject(reply, 401, 'UNAUTHORIZED', 'Sign in required');
+      const parsed = z
+        .strictObject({
+          name: z.string().trim().min(1).max(64),
+          root: z.string().min(1).optional(),
+          paths: z.array(z.string().min(1)).min(1).max(100).optional(),
+        })
+        .refine(({ root, paths }) => !(root && paths))
+        .safeParse(request.body);
+      if (!parsed.success) return reject(reply, 400, 'VALIDATION_ERROR', 'Invalid library name');
+      const { appUser } = await db.authUser.findUniqueOrThrow({
+        where: { id: current.user.id },
+        select: { appUser: { select: { id: true, systemAdmin: true } } },
+      });
+      const { name, ...options } = parsed.data;
+      if ((options.paths || options.root) && !appUser.systemAdmin)
+        return reject(reply, 403, 'FORBIDDEN', 'Administrator required');
+      const libraryId = await createPrivateLibrary(db, appUser.id, name, storage, options);
+      await db.session.update({
+        where: { id: current.session.id },
+        data: { activeLibraryId: libraryId },
+      });
+      return { libraryId };
+    });
+    libraries.post('/api/v1/storage/locations/restore', limits, async (request, reply) => {
+      const current = await session(request);
+      if (!current) return reject(reply, 401, 'UNAUTHORIZED', 'Sign in required');
+      const { appUser } = await db.authUser.findUniqueOrThrow({
+        where: { id: current.user.id },
+        select: { appUser: { select: { id: true, systemAdmin: true } } },
+      });
+      if (!appUser.systemAdmin) return reject(reply, 403, 'FORBIDDEN', 'Administrator required');
+      const parsed = z.strictObject({ id: z.int().positive() }).safeParse(request.body);
+      if (!parsed.success)
+        return reject(reply, 400, 'VALIDATION_ERROR', 'Invalid retained library');
+      return restoreLibrary(db, storage, parsed.data.id, appUser.id, current.session.id);
+    });
+  });
+
+  server.post('/api/v1/libraries/switch', async (request, reply) => {
+    const current = await session(request);
+    if (!current) return reject(reply, 401, 'UNAUTHORIZED', 'Sign in required');
+    const parsed = z
+      .strictObject({ libraryId: z.number().int().positive() })
+      .safeParse(request.body);
+    if (!parsed.success) return reject(reply, 400, 'VALIDATION_ERROR', 'Invalid library');
+    const { libraryId } = parsed.data;
+    if (!(await membership(current.user.id, libraryId)))
+      return reject(reply, 403, 'FORBIDDEN', 'Library membership required');
+    await db.session.update({
+      where: { id: current.session.id },
+      data: { activeLibraryId: libraryId },
+    });
+    return { libraryId };
   });
 
   async function signOut(request: FastifyRequest, reply: FastifyReply) {
@@ -250,7 +416,14 @@ export async function installAuth(
         appUser: { update: { name: newUsername } },
       },
     });
-    return sendSession(reply, current.user.id, newUsername, current.session.expiresAt);
+    return sendSession(
+      reply,
+      current.user.id,
+      newUsername,
+      current.session.expiresAt,
+      current.session.id,
+      current.session.activeLibraryId,
+    );
   });
 
   server.post('/api/v1/auth/change-password', limits, async (request, reply) => {
@@ -282,6 +455,7 @@ export async function installAuth(
   return async (request: FastifyRequest) => {
     const current = await session(request);
     if (!current) return null;
-    return (await membership(current.user.id)) ?? 'forbidden';
+    if (!current.session.activeLibraryId) return 'forbidden';
+    return (await membership(current.user.id, current.session.activeLibraryId)) ?? 'forbidden';
   };
 }

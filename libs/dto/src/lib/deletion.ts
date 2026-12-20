@@ -20,6 +20,7 @@ export const trashListSchema = z.strictObject({
   ),
 });
 export const deletionPreviewSchema = z.strictObject({
+  retainedCopy: z.boolean().optional(),
   files: z.array(
     z.strictObject({
       id: fileId,
@@ -42,6 +43,7 @@ export const emptyTrashRequestSchema = z.strictObject({
 });
 export const purgeTrashRequestSchema = photoDeleteBodySchema.extend(emptyTrashRequestSchema.shape);
 export const emptyTrashPreviewSchema = emptyTrashRequestSchema.extend({
+  restricted: z.boolean().optional(),
   count,
   eligible: count,
   skipped: count,

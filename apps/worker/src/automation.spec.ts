@@ -285,6 +285,8 @@ describe('worker automation', () => {
     await tick();
     finish();
     change('change', 'data/thumb.avif');
+    change('rename', '.DAYR-private/family-1234abcd/new.jpg');
+    change('change', 'nested/.dayr-private/photo.jpg');
     change('rename', 'private/ignored.jpg');
     change('rename', '../elsewhere');
     await tick(6000);

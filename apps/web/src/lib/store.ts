@@ -64,6 +64,7 @@ export function photoSearchKey(item: RecentPhotoSearch) {
 }
 
 type Preferences = GalleryPreferences & {
+  preferredTheme: string;
   sessionOwner: string | null;
   mapView: MapView | null;
   mapSource: MapSource;
@@ -112,6 +113,7 @@ type State = Preferences & {
 export const useAppStore = create<State>()(
   persist(
     (set) => ({
+      preferredTheme: 'system',
       sessionOwner: null,
       mapView: null,
       mapSource: 'offline',
@@ -212,6 +214,7 @@ export const useAppStore = create<State>()(
         if (error) console.error('Unable to restore DayR preferences', error);
       },
       partialize: ({
+        preferredTheme,
         sessionOwner,
         mapView,
         mapSource,
@@ -235,6 +238,7 @@ export const useAppStore = create<State>()(
         taskNotifications,
         recentPhotoSearches,
       }) => ({
+        preferredTheme,
         sessionOwner,
         mapView,
         mapSource,
@@ -276,4 +280,26 @@ export function resetPrivateState(sessionOwner: string | null) {
     explicitSelection: false,
     viewerActive: false,
   });
+}
+
+export function selectAccountPreferences(userId: number | undefined, theme: string) {
+  const storage = useAppStore.persist;
+  const name = userId ? `day-r-preferences:${userId}` : 'day-r-preferences';
+  if (storage.getOptions().name === name) return;
+  const previous = useAppStore.getState();
+  const initial = useAppStore.getInitialState();
+  const merge = storage.getOptions().merge;
+  // Hydrate from defaults, not from the last account's in-memory preferences.
+  storage.setOptions({
+    name,
+    merge: (saved) => {
+      const defaults =
+        userId === 1
+          ? { ...previous, preferredTheme: theme }
+          : { ...initial, language: previous.language };
+      return merge && saved ? merge(saved, defaults) : defaults;
+    },
+  });
+  void storage.rehydrate();
+  storage.setOptions({ merge });
 }

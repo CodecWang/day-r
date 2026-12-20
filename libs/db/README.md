@@ -152,6 +152,28 @@ pnpm exec tsc --project libs/db/tsconfig.spec.json --noEmit
 
 DAO unit tests mock Prisma delegates and do not connect to a database.
 
+## Multi-user upgrade
+
+For an existing installation without `Session.activeLibraryId`, stop the web,
+API and worker, back up the database and run [multi-user.sql](prisma/changes/multi-user.sql)
+**once** as the table owner, after any earlier schema changes. For example:
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U dayr -d dayr -f libs/db/prisma/changes/multi-user.sql
+pnpm --filter @day-r/db exec prisma generate
+pnpm nx build db
+```
+
+Rebuild and restart the API, worker and web together. Existing sessions retain
+the default library. The fresh snapshot already includes these changes.
+Back up `.dayr-private` under each photo root as originals, not a cache.
+The earlier development-only layout under application data is not migrated.
+The upgrade script is for single-library databases only, not for replay over an
+intermediate multi-user schema.
+For the multi-user integration test, set `MEMBERS_TEST_DATABASE_URL` to a
+fresh disposable snapshot ending in `_members_test`. The test claims the
+initial account and creates libraries; do not point it at an existing installation.
+
 ## Capture metadata
 
 `Exif.exposureTime` stores positive exposure seconds (for example, `0.008`

@@ -13,6 +13,7 @@ import {
   withLibrary,
 } from '@day-r/db';
 import {
+  libraryStorage,
   resolveStorageDirectory,
   StorageAccessError,
   type StorageConfig,
@@ -30,6 +31,7 @@ export async function backfillGps(
   logger: WorkerLogger,
 ) {
   const sources = (await library.sources()).filter((source) => source.enabled);
+  const scoped = libraryStorage(storage, sources.find((source) => source.managed)?.path);
   const paths = sources.map((source) => source.path);
   const files = fileScope(sources);
   const missing = {
@@ -61,7 +63,7 @@ export async function backfillGps(
         try {
           if (!sources.some((source) => source.id === sourceId && eligible(source, filePath)))
             throw new ImageInputError('Original outside eligible source');
-          const directory = await resolveStorageDirectory(storage, dirname(filePath));
+          const directory = await resolveStorageDirectory(scoped, dirname(filePath));
           const file = join(directory, basename(filePath));
           const stamp = await fileStamp(file);
           const { exif } = await readImageMetadata(file, hash, logger);

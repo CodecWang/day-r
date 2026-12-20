@@ -33,12 +33,24 @@ function createClient() {
 const client = createClient();
 const transactionClient = createClient();
 const files = {
-  OR: [{ sourceId: 1, Source: { libraryId: 1, enabled: true, revision: 1 }, NOT: [] }],
+  OR: [
+    {
+      sourceId: 1,
+      Source: { libraryId: 1, enabled: true, revision: 1 },
+      NOT: [
+        { relativePath: { startsWith: '.dayr-private/', mode: 'insensitive' } },
+        { relativePath: { contains: '/.dayr-private/', mode: 'insensitive' } },
+        { relativePath: { startsWith: '.dayr-trash/', mode: 'insensitive' } },
+        { relativePath: { contains: '/.dayr-trash/', mode: 'insensitive' } },
+      ],
+    },
+  ],
 };
 const visible = { libraryId: 1, trashedAt: null, PhotoFile: { some: files } };
 const Album = { libraryId: 1 };
 const Pins = { where: { userId: 1 }, select: { userId: true } };
 const Ratings = { where: { userId: 1 }, select: { rating: true } };
+const Favorites = { where: { userId: 1 }, select: { userId: true } };
 
 aroundEach((run) => withMember({ userId: 1, libraryId: 1, role: 'OWNER', systemAdmin: true }, run));
 
@@ -114,6 +126,30 @@ describe('DAO', () => {
         take: 5,
       }),
     );
+  });
+
+  it('scopes favorite reads and writes to the signed-in member and visible library', async () => {
+    const write = vi.spyOn(client, '$executeRaw').mockResolvedValue(1);
+    const read = vi.spyOn(client.photo, 'findMany').mockResolvedValue([]);
+    const dao = createPhotoDao(client);
+    await withMember({ userId: 9, libraryId: 2, role: 'VIEWER', systemAdmin: false }, async () => {
+      await dao.list();
+      await dao.setFavorite(['photo001'], true);
+      await dao.setFavorite(['photo001'], false);
+    });
+    expect(read.mock.calls[0][0]).toMatchObject({
+      where: { libraryId: 2, trashedAt: null },
+      select: { Favorites: { where: { userId: 9 } } },
+    });
+    for (const [, user, filter] of write.mock.calls) {
+      expect(user).toBe(9);
+      expect(filter).toMatchObject({ values: [2, 'photo001'] });
+      expect((filter as Prisma.Sql).text).toContain('p."trashedAt" IS NULL');
+    }
+    await expect(withLibrary(2, () => dao.setFavorite(['photo001'], false))).rejects.toThrow(
+      'Personal state',
+    );
+    expect(write).toHaveBeenCalledTimes(2);
   });
 
   it('limits rating removal to the member and rejects workers accessing personal state', async () => {
@@ -368,10 +404,10 @@ describe('DAO', () => {
       },
       orderBy: { timelineLocal: 'desc' },
       take: 20,
-      select: { ...previewSelect, timelineLocal: true, createdAt: true },
+      select: { ...previewSelect, timelineLocal: true, createdAt: true, Favorites },
     });
     expectTypeOf(result).branded.toEqualTypeOf<
-      (PreviewPhoto & { createdAt: Date; timelineLocal: Date })[]
+      (PreviewPhoto & { createdAt: Date; timelineLocal: Date; Favorites: { userId: number }[] })[]
     >();
   });
 
@@ -385,7 +421,7 @@ describe('DAO', () => {
         AlbumPhoto: { some: { albumId: 'album001', Album } },
         AND: visible,
       },
-      select: { ...previewSelect, timelineLocal: true, createdAt: true },
+      select: { ...previewSelect, timelineLocal: true, createdAt: true, Favorites },
     });
   });
 
@@ -533,7 +569,7 @@ describe('DAO', () => {
     });
     expect(findUnique).toHaveBeenNthCalledWith(2, {
       where: { photoId: 'photo001', ...visible },
-      include: { ...photoDetailsInclude(), PhotoFile: { where: files }, Ratings },
+      include: { ...photoDetailsInclude(), PhotoFile: { where: files }, Ratings, Favorites },
     });
   });
 });

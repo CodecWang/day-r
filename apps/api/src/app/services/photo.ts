@@ -1,6 +1,6 @@
 import { basename, dirname, isAbsolute, normalize, relative, sep } from 'node:path';
 
-import { fileScope, Prisma } from '@day-r/db';
+import { currentMember, fileScope, Prisma } from '@day-r/db';
 import { storageLabels, photoBoundary } from '@day-r/dto';
 import type {
   BatchResult,
@@ -17,7 +17,15 @@ import type {
   PhotoAttributesBody,
   PhotoAttributesDto,
 } from '@day-r/dto';
-import { containsPath, storageDisplayPath, type StorageConfig } from '@day-r/queue';
+import {
+  containsPath,
+  isPrivatePath,
+  isTrashPath,
+  libraryStorage,
+  storageDisplayPath,
+  storageSourceContains,
+  type StorageConfig,
+} from '@day-r/queue';
 
 import type { ApiDaos, Database } from '../database.ts';
 import { NotFoundError, ServiceUnavailableError } from '../http-errors.ts';
@@ -86,6 +94,7 @@ export function createPhotoService(
       if (tags.length !== body.tags.tagIds.length) throw new NotFoundError('Tag');
     }
     await dao.photo.updateAttributes(photoIds, body.rating);
+    if (body.favorite !== undefined) await dao.photo.setFavorite(photoIds, body.favorite);
     if (body.tags?.operation === 'replace') {
       await dao.photo.removeTags(photoIds);
       await dao.photo.addTags(photoIds, body.tags.tagIds);
@@ -149,6 +158,7 @@ export function createPhotoService(
         if (!photo) throw new NotFoundError('Photo');
         return {
           photoId,
+          favorite: photo.favorite,
           rating: photo.rating,
           tags: photo.PhotoTag.map(({ Tag }) => Tag),
         };
@@ -361,7 +371,14 @@ export function createPhotoService(
 
       const labels = storageLabels(sources.map((source) => display(source.path)));
       if (photo.Exif) await refreshPlaces();
+      const scoped = storage && libraryStorage(storage, currentMember().managedPath);
       const files = [...photo.PhotoFile]
+        .filter(({ filePath, sourceId }) => {
+          if (isTrashPath(filePath)) return false;
+          if (!isPrivatePath(filePath)) return true;
+          const source = sources.find(({ id }) => id === sourceId);
+          return scoped && source?.enabled && storageSourceContains(scoped, source.path, filePath);
+        })
         .sort((a, b) => a.id - b.id)
         .map(({ fileName, filePath, sourceId }) => {
           const parent = dirname(filePath);
@@ -386,6 +403,7 @@ export function createPhotoService(
         fileSize: photo.fileSize === null ? null : Number(photo.fileSize),
         width: photo.width,
         height: photo.height,
+        favorite: photo.favorite,
         rating: photo.rating,
         tags: photo.PhotoTag.map(({ Tag }) => Tag),
         modifiedTime: photo.modifiedTime.toISOString(),

@@ -2,6 +2,11 @@ import { ApiError, NetworkError } from './api';
 
 export function errorKey(error: Error) {
   if (error instanceof ApiError) {
+    if (error.code === 'NO_WRITABLE_ROOT') return 'errors.noWritableRoot';
+    if (error.code === 'DEFAULT_ROOT_REQUIRED') return 'errors.defaultRootRequired';
+    if (error.code === 'ROOT_UNAVAILABLE') return 'errors.rootUnavailable';
+    if (error.code === 'ROOT_FULL') return 'errors.rootFull';
+    if (error.code === 'RESERVED_DIRECTORY') return 'errors.reservedDirectory';
     if (error.code === 'INVALID_FACE_MODEL') return 'recognition.invalidFiles';
     if (error.code === 'INVALID_SEMANTIC_MODEL') return 'semantic.model';
     if (error.code === 'TAG_NAME_CONFLICT') return 'photoAttributes.tagNameExists';

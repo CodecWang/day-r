@@ -88,6 +88,37 @@ Private endpoints require a current session (401) and a permitted role
 (403). Thumbnails revalidate even with a matching version; progress streams
 recheck membership at heartbeats.
 
+### Libraries and sharing
+
+The session user includes `userId` and `libraryId`. A signed-in user with
+no memberships gets `user: null`, `unassigned` (username) and an expiry.
+`X-DayR-Library` is a stale-view check, never an authorization mechanism.
+All paths below are relative to `/api/v1`; writes still require `X-DayR-Request: 1`.
+
+- `GET /libraries`, `POST /libraries {name}` and `POST /libraries/switch {libraryId}`
+  list, create and switch. Creation and switching select a library for this session.
+  Administrators can supply either `root` for a managed library or `paths` for
+  existing, disjoint folders. Neither option is available to regular accounts.
+- `PATCH /libraries/current {name}` renames. `POST /libraries/leave` removes
+  the requesting non-owner. `POST /libraries/transfer {userId}` promotes a member
+  and demotes the owner to editor. `GET /libraries/deletion-preview` precedes
+  `DELETE /libraries/current {name, deleteManaged}`. The default library
+  cannot be deleted or transferred.
+- Administrators read `GET /storage/locations`, choose the default via
+  `PUT /storage/locations {path}` and attach retained managed originals to a
+  new library with `POST /storage/locations/restore {id}`. Rescan to index them.
+- Owners use `GET /libraries/members`, `PATCH /libraries/members/:userId {role}`,
+  `DELETE /libraries/members/:userId`, `POST /libraries/invitations {role}` and
+  `DELETE /libraries/invitations/:id`. Only `EDITOR` and `VIEWER` can be assigned.
+- `POST /auth/invitation {token}` previews an invitation. `POST /auth/join`
+  takes `{token}` for a signed-in account or `{token, registration: {username, password}}`
+  to create an account and sign in. Never put tokens in request URLs.
+- Owners use `GET` or `POST /albums/:albumId/shares` with `{username}` or `{days}`
+  on creation, and `DELETE /albums/:albumId/shares/:shareId` to revoke access.
+  Recipients use `GET /shared`, `/shared/:shareId` and `/shared/:shareId/:photoId/preview`.
+  Public links use `POST /public/shared` and `/public/shared/:photoId/preview`
+  with `{token}`. No other photo endpoints accept a share token.
+
 ## Endpoints
 
 All resource endpoints are under `/api/v1`.
@@ -155,7 +186,7 @@ All resource endpoints are under `/api/v1`.
 | PUT    | `/content-sources`                    | Atomically replace the source list                        |
 | GET    | `/storage/roots`                      | List deployment-allowed host storage roots                |
 | GET    | `/storage/directories?path=...`       | Browse child directories and check parent writability     |
-| POST   | `/storage/directories`                | Create one child folder (`{path, name}`) as system admin  |
+| POST   | `/storage/directories`                | Create one child folder within authorized storage as editor or owner |
 
 Photo queries support:
 
@@ -369,8 +400,9 @@ return 404. Paths are confined to the thumbnail directory, including real-path
 checks; originals and internal paths are not exposed.
 
 Scanning never deletes originals. See [deletion and trash](../../docs/product-specs/deletion.md).
-Editors can trash and restore. Only administrator owners can purge, empty
-trash, manage duplicates or retry moves. Purge and empty previews return
+Editors can trash and restore. Owners can purge, empty trash, remove copies
+or retry moves for managed originals. External originals additionally require
+system administrator privileges. Purge and empty previews return
 `count` (photos), `eligible` and `skipped` (files), `orphaned` (photos
 without indexed paths), and a `snapshot`. Confirm the same scope; stale or
 pending selections return 409. There is no keep-files purge option.

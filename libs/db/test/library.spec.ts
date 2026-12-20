@@ -58,6 +58,36 @@ function stored(path: string, id = 1) {
 
 describe('library index cleanup', () => {
   aroundEach((run) => withLibrary(1, run));
+  it('allows an external root above another library’s managed source but not a normal source', async () => {
+    transaction();
+    const managedPath = '/photos/.dayr-private/family-1234abcd';
+    const other = { ...stored(managedPath, 2), Library: { managedPath } };
+    const input = { path: '/photos', enabled: true, exclusions: [] };
+    const rows = vi
+      .spyOn(client.contentSource, 'findMany')
+      .mockResolvedValueOnce([other])
+      .mockResolvedValue([]);
+    const create = vi.spyOn(client.contentSource, 'create').mockResolvedValue(stored('/photos'));
+    const library = createLibrary(client);
+    await library.configureSources([input]);
+    const normal = { ...other, path: '/photos/trip' };
+    rows.mockResolvedValueOnce([normal]);
+    await expect(library.configureSources([input])).rejects.toThrow('overlaps');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not replace the managed source when its parent becomes a source', async () => {
+    transaction();
+    const managedPath = '/photos/.dayr-private/family-1234abcd';
+    const managed = { ...stored(managedPath), Library: { managedPath } };
+    vi.spyOn(client.contentSource, 'findMany')
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([managed]);
+    await expect(
+      createLibrary(client).configureSources([{ path: '/photos', enabled: true, exclusions: [] }]),
+    ).rejects.toThrow('Managed storage');
+  });
+
   it('queues preview paths, clears covers and removes only photos with no file references', async () => {
     vi.spyOn(client.photo, 'findMany').mockResolvedValueOnce([photo]).mockResolvedValue([]);
     const clear = vi.spyOn(client.album, 'updateMany').mockResolvedValue({ count: 1 });

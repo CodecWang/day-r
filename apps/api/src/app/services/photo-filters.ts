@@ -99,6 +99,12 @@ export function photoFilter(
         AND alias."personId" IN (${Prisma.join(ids)}))))`,
     );
   }
+  if (filters.favorite) {
+    add(
+      { Favorites: { some: { userId: userId() } } },
+      Prisma.sql`EXISTS (SELECT 1 FROM "PhotoFavorite" fav WHERE fav."photoId" = p."photoId" AND fav."userId" = ${userId()})`,
+    );
+  }
   if (filters.rating?.length) {
     const ratingSql = Prisma.sql`SELECT 1 FROM "PhotoRating" r WHERE r."photoId"=p."photoId" AND r."userId"=${userId()}`;
     add(

@@ -42,6 +42,7 @@ CREATE TABLE "AuthUser" (
 
 -- CreateTable
 CREATE TABLE "Session" (
+    "activeLibraryId" INTEGER,
     "id" TEXT NOT NULL,
     "token" TEXT NOT NULL,
     "expiresAt" TIMESTAMPTZ(3) NOT NULL,
@@ -86,7 +87,19 @@ CREATE TABLE "Verification" (
 );
 
 -- CreateTable
+CREATE TABLE "StorageSettings" (
+    "id" INTEGER PRIMARY KEY CHECK ("id" = 1),
+    "defaultRoot" TEXT
+);
+
+CREATE TABLE "RetainedLibrary" (
+    "id" INTEGER PRIMARY KEY,
+    "name" VARCHAR(64) NOT NULL,
+    "path" TEXT NOT NULL UNIQUE
+);
+
 CREATE TABLE "Library" (
+    "managedPath" TEXT UNIQUE,
     "id" SERIAL NOT NULL,
     "name" VARCHAR(64) NOT NULL,
 
@@ -644,6 +657,35 @@ CREATE UNIQUE INDEX "Album_title_case_insensitive" ON "Album" ("libraryId", lowe
 CREATE INDEX "PhotoEmbedding_cosine_hnsw" ON "PhotoEmbedding"
   USING hnsw (vector halfvec_cosine_ops) WITH (m = 24, ef_construction = 96)
   WHERE vector IS NOT NULL;
+
+CREATE TABLE "LibraryInvitation" (
+    "id" TEXT PRIMARY KEY,
+    "libraryId" INTEGER NOT NULL REFERENCES "Library"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    "role" "LibraryRole" NOT NULL CHECK ("role" IN ('EDITOR', 'VIEWER')),
+    "digest" VARCHAR(64) NOT NULL UNIQUE,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL
+);
+CREATE INDEX "LibraryInvitation_libraryId_expiresAt_idx" ON "LibraryInvitation"("libraryId", "expiresAt");
+
+CREATE TABLE "AlbumShare" (
+    "id" TEXT PRIMARY KEY,
+    "albumId" VARCHAR(8) NOT NULL REFERENCES "Album"("albumId") ON DELETE CASCADE ON UPDATE CASCADE,
+    "recipientId" INTEGER REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    "digest" VARCHAR(64) UNIQUE,
+    "expiresAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE ("albumId", "recipientId"),
+    CHECK (("recipientId" IS NOT NULL AND "digest" IS NULL) OR
+           ("recipientId" IS NULL AND "digest" IS NOT NULL AND "expiresAt" IS NOT NULL))
+);
+CREATE INDEX "AlbumShare_recipientId_idx" ON "AlbumShare"("recipientId");
+
+CREATE TABLE "PhotoFavorite" (
+    "userId" INTEGER NOT NULL REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    "photoId" VARCHAR(8) NOT NULL REFERENCES "Photo"("photoId") ON DELETE CASCADE ON UPDATE CASCADE,
+    PRIMARY KEY ("userId", "photoId")
+);
+CREATE INDEX "PhotoFavorite_photoId_idx" ON "PhotoFavorite"("photoId");
 
 INSERT INTO "User" ("name", "systemAdmin") VALUES ('Administrator', true);
 INSERT INTO "Library" ("name") VALUES ('Default');

@@ -12,8 +12,8 @@ Neither a scan nor a change in mount permissions authorizes a move.
 | Delete album | Editor | Remove the album, memberships and pins, never photos or files. |
 | Move to trash | Editor | Hide the photo for **all** members; preserve metadata and files. |
 | List trash / restore | Editor | Return the same photo, ratings, tags, faces and surviving album associations. |
-| Purge or empty trash | Owner **and** system administrator | Move all eligible originals to their sources' `.dayr-trash`. Keep incomplete photos in trash. |
-| Manage duplicates | Owner **and** system administrator | Move selected copies of a live photo, retaining a usable copy. |
+| Purge or empty trash | Owner; system administrator also required for external originals | Move all eligible originals to their sources' `.dayr-trash`. Keep incomplete photos in trash. |
+| Delete duplicate files | Owner; system administrator also required for external originals | Move selected copies of a live photo, retaining a usable copy. |
 
 Viewer ratings and pins confer no deletion rights. Trash is library-wide,
 not a personal hidden list. Editors and owners open Trash from Photos →
@@ -30,7 +30,7 @@ The preview button opens the selection-mode viewer with navigation, zoom and
 selection, but no library edits. Selection replaces empty trash with restore
 and purge (up to 1,000 photos). Keep clear selection, the count and restore
 visible. When space is limited, move select-all and purge to More. Purge and
-empty require an administrator owner. A selection with unavailable originals cannot be restored.
+empty are shown to owners of managed libraries and administrator owners. A selection with unavailable originals cannot be restored.
 Only editors and owners can read `/photos/:photoId/thumbnails/trash`,
 which uses an existing AVIF poster or GIF/WebP animation for a trashed photo with a visible source
 in the current library. Unavailable originals show a placeholder and cannot
@@ -74,8 +74,16 @@ to a scanned location can import it as new.
 
 ## Phase 2: explicit disk operations
 
-Moving originals requires both library ownership and system administrator
-rights. Only enabled sources outside ignored directories are eligible.
+An owner without system administrator rights may move originals only from
+the exact managed source assigned to the current library. Show paths relative
+to that source in the viewer's deletion dialog and file operation history.
+Never include external paths in those previews or history for such an owner.
+An external source requires both library ownership and system administrator
+rights, even if another copy of the same photo is managed. Only enabled sources outside ignored directories are eligible.
+For selected or whole-trash purges, count unauthorized copies as skipped without
+probing their paths or detaching missing references. Keep affected photos in
+trash. Reject an entire explicit duplicate deletion or retry batch if any
+target is unauthorized. Recheck the original source, file ID and path on retry.
 Mount protected directories read-only. Preview each copy with its location
 and eligibility. Permissions on the parent directory are advisory; actual
 worker access can differ. Do not offer purge when every file is blocked
@@ -128,7 +136,9 @@ uncertain outcomes rather than assuming a missing mount means success.
 - Revoke permissions, move a source or replace a file before execution:
   do not move the new target. Surface an actionable failure.
 - Simultaneous duplicate cleanups cannot remove the final usable file.
-- A viewer cannot list trash; neither editors nor non-admin owners can purge.
+- A viewer cannot list trash. Editors cannot purge, even as administrators.
+- A managed-library owner without administrator rights can purge managed
+  originals but cannot move external copies, including via retry or empty trash.
 
 ## Dashboard and duplicate files
 
@@ -157,7 +167,7 @@ Inspecting or copying a path must not change selection. If a source cannot be
 matched, use the shortest distinguishing parent folder. The batch confirmation
 summarizes the file count and total size and lists
 only selected files. In confirmations, purge, history and retries, show short
-locations by default and let users inspect and copy the full path on demand.
+locations by default and let users inspect and copy the full displayed path on demand.
 Never preselect or delete every copy of a photo. The same
 worker safety checks apply as in the viewer.
 

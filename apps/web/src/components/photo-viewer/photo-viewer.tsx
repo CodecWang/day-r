@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Heart,
   Info,
   Play,
   RotateCw,
@@ -173,6 +174,7 @@ export function PhotoViewer({
     return result;
   }
   const ratingMutation = usePhotoAttributesMutation();
+  const favoriteMutation = usePhotoAttributesMutation();
   const attributesPending = useIsMutating({ mutationKey: ['photo-attributes'] }) > 0;
   const [ratingFeedback, setRatingFeedback] = useState<{
     photoId: string;
@@ -662,6 +664,22 @@ export function PhotoViewer({
                     <ArrowLeft />
                   </IconButton>
                   <ActionToolbar disabled={actionsDisabled}>
+                    {!selection && !trash && (
+                      <IconButton
+                        label={t(photo?.favorite ? 'favorites.remove' : 'favorites.add')}
+                        aria-pressed={!!photo?.favorite}
+                        aria-busy={favoriteMutation.isPending}
+                        disabled={!photo || attributesPending}
+                        onClick={() =>
+                          favoriteMutation.mutate({
+                            photoId: displayedId,
+                            body: { favorite: !photo?.favorite },
+                          })
+                        }
+                      >
+                        <Heart fill={photo?.favorite ? 'currentColor' : 'none'} />
+                      </IconButton>
+                    )}
                     {animation && (
                       <IconButton
                         label={t(playing ? 'stopAnimation' : 'playAnimation')}
@@ -840,6 +858,7 @@ export function PhotoViewer({
                   imageQuery.error ||
                   query.error ||
                   metadataQuery.error ||
+                  favoriteMutation.error ||
                   ratingMutation.error) && (
                   <div className="pointer-events-auto absolute right-4 bottom-4 left-4 z-30 space-y-2">
                     {downloadError && (
@@ -854,6 +873,16 @@ export function PhotoViewer({
                         error={fullscreenError}
                         message={t('fullscreenError')}
                         retry={toggleFullscreen}
+                      />
+                    )}
+                    {favoriteMutation.error && (
+                      <ErrorNotice
+                        error={favoriteMutation.error}
+                        message={t('favorites.error', {
+                          photoId: favoriteMutation.variables.photoId,
+                          message: t(errorKey(favoriteMutation.error)),
+                        })}
+                        retry={() => favoriteMutation.mutate(favoriteMutation.variables)}
                       />
                     )}
                     {ratingMutation.error && (
@@ -899,7 +928,9 @@ export function PhotoViewer({
                 <PhotoDetails
                   photo={photo}
                   selection={!!selection}
-                  canDeleteCopies={canEdit && user.role === 'OWNER' && user.systemAdmin}
+                  canDeleteCopies={
+                    canEdit && user.role === 'OWNER' && (user.systemAdmin || !!user.managed)
+                  }
                   actionsDisabled={actionsDisabled}
                   tagTriggerProps={{ ref: setTagTrigger, ...tagShortcut }}
                 />

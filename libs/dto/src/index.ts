@@ -3,6 +3,7 @@ export * from './lib/photo.js';
 export * from './lib/map.js';
 export * from './lib/tag.js';
 export * from './lib/album.js';
+export * from './lib/shares.js';
 export * from './lib/content-sources.js';
 export * from './lib/deletion.js';
 export * from './lib/download.js';

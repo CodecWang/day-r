@@ -18,11 +18,12 @@ export const tagChangesSchema = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('clear') }),
 ]);
 const attributeFields = z.strictObject({
+  favorite: z.boolean().optional(),
   rating: ratingSchema.optional(),
   tags: tagChangesSchema.optional(),
 });
 const hasAttributeChanges = (value: z.infer<typeof attributeFields>) =>
-  value.rating !== undefined || value.tags !== undefined;
+  value.favorite !== undefined || value.rating !== undefined || value.tags !== undefined;
 export const photoAttributesBodySchema = attributeFields.refine(hasAttributeChanges, {
   message: 'At least one attribute must be supplied',
 });
@@ -33,6 +34,7 @@ export const photoAttributesBatchBodySchema = attributeFields
   .refine(hasAttributeChanges, { message: 'At least one attribute must be supplied' });
 export const photoAttributesDtoSchema = z.strictObject({
   photoId: idSchema,
+  favorite: z.boolean().default(false),
   rating: ratingSchema,
   tags: z.array(tagDtoSchema),
 });
@@ -201,6 +203,7 @@ const photoSortFields = {
   order: z.enum(['asc', 'desc']).default('desc'),
 } as const;
 const scopeFields = {
+  favorite: z.literal('true').optional(),
   scopeTagId: idSchema.optional(),
   scopePersonId: idSchema.optional(),
 };
@@ -276,6 +279,7 @@ export const animationDtoSchema = thumbnailDtoSchema.extend({
 
 export const photoDtoSchema = z.strictObject({
   photoId: idSchema,
+  favorite: z.boolean().optional(),
   ratio: z.number().positive(),
   blurHash: z.string().max(32),
   timelineAt: z.iso.datetime(),
@@ -297,6 +301,7 @@ export const photoListDtoSchema = paginationDtoSchema.extend({
   visualUnavailable: z.literal(true).optional(),
 });
 export const photoDetailDtoSchema = photoDtoSchema.extend({
+  favorite: z.boolean().default(false),
   place: placeSchema.optional(),
   people: z.array(faceSchema).optional(),
   files: z.array(

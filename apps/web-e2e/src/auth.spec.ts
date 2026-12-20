@@ -4,6 +4,208 @@ import { mockApi } from './support/mock-api';
 
 test.use({ reducedMotion: 'reduce' });
 
+test('library controls protect the bootstrap library and show the active storage scope', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/settings/libraries');
+  await expect(page.getByRole('button', { name: '重命名图库' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '删除图库' })).toHaveCount(0);
+  await expect(page.getByText('/photos', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('1 位成员')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.goto('/settings/storage');
+  const disk = page.getByRole('region', { name: '存储位置' }).getByRole('listitem');
+  await expect(disk).toContainText('可用 · 可写 · 剩余');
+  await expect(disk).toContainText('默认');
+  await page.goto('/settings/sources');
+  await expect(page.getByText(/Default/).first()).toBeVisible();
+});
+
+test('managed owner confirms the library name and retains originals by default', async ({
+  page,
+}) => {
+  await mockApi(page);
+  const name = '小明的旅行图库';
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        user: {
+          username: 'owner',
+          role: 'OWNER',
+          systemAdmin: false,
+          userId: 2,
+          libraryId: 2,
+          managed: true,
+        },
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      },
+    }),
+  );
+  await page.route('**/api/v1/libraries', (route) =>
+    route.fulfill({
+      json: {
+        currentId: 2,
+        libraries: [
+          {
+            id: 2,
+            name,
+            role: 'OWNER',
+            memberCount: 1,
+            sources: [{ label: 'Travel', managed: true, enabled: true }],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v1/libraries/deletion-preview', (route) =>
+    route.fulfill({ json: { name, photos: 4, albums: 2, members: 1, managed: true, busy: false } }),
+  );
+  await page.route('**/api/v1/libraries/current', (route) => route.fulfill({ json: { ok: true } }));
+  await page.goto('/settings/libraries');
+  await expect(page.getByRole('link', { name: '存储位置', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '删除图库' }).click();
+  const dialog = page.getByRole('dialog');
+  const confirm = dialog.getByRole('button', { name: '删除图库' });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole('textbox').fill(name);
+  const deletion = page.waitForRequest(
+    (request) => request.method() === 'DELETE' && request.url().endsWith('/libraries/current'),
+  );
+  await confirm.click();
+  expect((await deletion).postDataJSON()).toEqual({ name, deleteManaged: false });
+  await expect(page).toHaveURL(/\/photos$/);
+});
+
+test('existing accounts confirm invitations before joining and switching libraries', async ({
+  page,
+}) => {
+  await mockApi(page);
+  const token = 'c'.repeat(64);
+  let joined = false;
+  await page.route('**/api/v1/auth/invitation', (route) =>
+    route.fulfill({ json: { name: 'Travel', role: 'EDITOR' } }),
+  );
+  await page.route('**/api/v1/auth/join', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ token });
+    joined = true;
+    return route.fulfill({ json: { libraryId: 2 } });
+  });
+  await page.goto(`/invite#${token}`);
+  await expect(page.getByText('使用账户「owner」加入')).toBeVisible();
+  expect(joined).toBe(false);
+  await page.getByRole('button', { name: '确认加入' }).click();
+  await expect(page).toHaveURL(/\/photos$/);
+  expect(joined).toBe(true);
+});
+
+test('anonymous shares load without mounting the private shell', async ({ page }) => {
+  const token = 's'.repeat(43);
+  const paths: string[] = [];
+  await page.route('**/api/v1/**', (route) => {
+    const request = route.request();
+    paths.push(new URL(request.url()).pathname);
+    return route.fulfill({ json: { title: 'Trip', photos: [] } });
+  });
+  await page.goto(`/shared#${token}`);
+  await expect(page.getByRole('heading', { name: 'Trip' })).toBeVisible();
+  await expect(page.locator('[data-slot="shell-bar"]')).toHaveCount(0);
+  expect(new Set(paths)).toEqual(new Set(['/api/v1/public/shared']));
+});
+
+test('an invitation supports registration without exposing a private library first', async ({
+  page,
+}) => {
+  await mockApi(page);
+  const token = 'a'.repeat(64);
+  let joined = false;
+  const session = () => ({
+    setupRequired: false,
+    user: joined
+      ? { username: 'guest', role: 'VIEWER', systemAdmin: false, userId: 2, libraryId: 1 }
+      : null,
+    expiresAt: joined ? new Date(Date.now() + 3600000).toISOString() : null,
+  });
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: session() }));
+  await page.route('**/api/v1/auth/invitation', (route) =>
+    route.fulfill({ json: { name: 'Family', role: 'VIEWER' } }),
+  );
+  await page.route('**/api/v1/auth/join', (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      token,
+      registration: { username: 'guest', password: 'testing user registration' },
+    });
+    joined = true;
+    return route.fulfill({ json: session() });
+  });
+  await page.goto(`/invite#${token}`);
+  await expect(page.getByText(/受邀加入「Family」/)).toBeVisible();
+  await expect(page.locator('[data-slot="shell-bar"]')).toHaveCount(0);
+  await page.getByLabel('用户名', { exact: true }).fill('guest');
+  await page.getByLabel('密码', { exact: true }).fill('testing user registration');
+  await page.getByRole('button', { name: '注册并加入' }).click();
+  await expect(page).toHaveURL(/\/photos$/);
+  await expect(page.getByRole('button', { name: '上传照片' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '照片 p0000001' })).toBeVisible();
+});
+
+test('favorites can be added and removed by a viewer without editing the library', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        user: { username: 'guest', role: 'VIEWER', systemAdmin: false, userId: 2, libraryId: 1 },
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: /添加到收藏.*p0000001/ }).click();
+  await expect(page.getByRole('button', { name: /取消收藏.*p0000001/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.goto('/favorites');
+  await expect(page.locator('[data-photo-id]')).toHaveCount(1);
+  await page.getByRole('button', { name: /取消收藏.*p0000001/ }).click();
+  await expect(page.getByRole('heading', { name: '还没有收藏的照片' })).toBeVisible();
+});
+
+test('browser preferences survive account switches without crossing accounts', async ({ page }) => {
+  await mockApi(page);
+  let userId = 2;
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        user: {
+          username: `guest${userId}`,
+          role: 'VIEWER',
+          systemAdmin: false,
+          userId,
+          libraryId: 1,
+        },
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      },
+    }),
+  );
+  await page.goto('/settings/appearance');
+  await page.getByRole('radio', { name: '纯色' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-material', 'solid');
+  userId = 3;
+  await page.reload();
+  await expect(page.getByRole('radio', { name: '纯色' })).not.toBeChecked();
+  userId = 2;
+  await page.reload();
+  await expect(page.getByRole('radio', { name: '纯色' })).toBeChecked();
+});
+
 test('username changes validate, retain edits on conflict and update the signed-in account', async ({
   page,
 }) => {

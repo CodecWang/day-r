@@ -4,7 +4,9 @@ import { visibleFiles, visiblePhotos, visiblePhotoSql } from '../visibility.js';
 import type { DaoClient } from './client.js';
 import { photoDetailsInclude, photoSelect } from './select-fields.js';
 
-const photoListSelect = { ...photoSelect, timelineLocal: true, createdAt: true } as const;
+const favorites = () => ({ where: { userId: userId() }, select: { userId: true } }) as const;
+const photoListSelect = () =>
+  ({ ...photoSelect, timelineLocal: true, createdAt: true, Favorites: favorites() }) as const;
 
 export type PhotoListOptions = Pick<
   Prisma.PhotoFindManyArgs,
@@ -40,6 +42,21 @@ export function createPhotoDao(
         where: await scope({ photoId: { in: rows.map(({ photoId }) => photoId) } }),
         select: { photoId: true },
       });
+    },
+
+    async setFavorite(photoIds: string[], favorite: boolean) {
+      if (!photoIds.length) return;
+      const where = Prisma.sql`${visiblePhotoSql()} AND p."photoId" IN (${Prisma.join(photoIds)})`;
+      if (favorite) {
+        await client.$executeRaw`
+          INSERT INTO "PhotoFavorite" ("userId", "photoId")
+          SELECT ${userId()}, p."photoId" FROM "Photo" p WHERE ${where}
+          ON CONFLICT ("userId", "photoId") DO NOTHING`;
+      } else {
+        await client.$executeRaw`
+          DELETE FROM "PhotoFavorite" fav USING "Photo" p
+          WHERE fav."userId" = ${userId()} AND fav."photoId" = p."photoId" AND ${where}`;
+      }
     },
 
     async updateAttributes(photoIds: string[], rating?: number | null) {
@@ -204,6 +221,7 @@ export function createPhotoDao(
         include: {
           ...photoDetailsInclude(),
           PhotoFile: { where: files },
+          Favorites: favorites(),
           Ratings: { where: { userId: userId() }, select: { rating: true } },
         },
       });
@@ -220,15 +238,19 @@ export function createPhotoDao(
         });
       }
       if (!photo) return null;
-      const { Ratings, ...details } = photo;
-      return { ...details, rating: Ratings.length ? Ratings[0].rating : null };
+      const { Ratings, Favorites, ...details } = photo;
+      return {
+        ...details,
+        favorite: Favorites.length > 0,
+        rating: Ratings.length ? Ratings[0].rating : null,
+      };
     },
 
     async list(options: PhotoListOptions = {}) {
       return client.photo.findMany({
         ...options,
         where: await scope(options.where),
-        select: photoListSelect,
+        select: photoListSelect(),
       });
     },
 
@@ -239,7 +261,7 @@ export function createPhotoDao(
           AlbumPhoto: { some: { albumId, Album: { libraryId: libraryId() } } },
           AND: await scope(options.where),
         },
-        select: photoListSelect,
+        select: photoListSelect(),
       });
     },
 

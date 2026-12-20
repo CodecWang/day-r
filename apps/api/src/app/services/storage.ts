@@ -2,11 +2,14 @@ import { constants } from 'node:fs';
 import { access, lstat, mkdir, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
+import { currentMember, type Library, type SourceRecord } from '@day-r/db';
 import { photoDirectoriesSchema } from '@day-r/dto';
 import {
   containsPath,
   faceModelFiles,
+  isPrivatePath,
   isTrashPath,
+  libraryStorage,
   resolveDataDirectory,
   resolveStorageDirectory,
   resolveUploadDirectory,
@@ -14,6 +17,8 @@ import {
   semanticModelFolder,
   StorageAccessError,
   storageDisplayPath,
+  storageRoot,
+  storageSourceContains,
   type StorageConfig,
 } from '@day-r/queue';
 
@@ -34,12 +39,32 @@ function isReadOnly(error: unknown) {
   );
 }
 
-export function createStorageService(config: StorageConfig) {
+export function createStorageService(config: StorageConfig, library: Pick<Library, 'sources'>) {
+  const scoped = () => libraryStorage(config, currentMember().managedPath);
+  function eligibleSource({ enabled, path }: SourceRecord) {
+    return enabled && storageSourceContains(scoped(), path, path);
+  }
   function location(path: string) {
     const displayPath = storageDisplayPath(config, path);
     return displayPath === path ? { path } : { path, displayPath };
   }
+  async function browser(path: string) {
+    const storage = scoped();
+    const root = storageRoot(storage, path);
+    if (root && root !== storage.managedRoot && currentMember().systemAdmin)
+      return { storage, root, excluded: () => false };
+    const source = (await library.sources()).find(
+      (row) => row.enabled && storageSourceContains(storage, row.path, path),
+    );
+    const excluded = (child: string) =>
+      !!source?.exclusions.some((item) => containsPath(join(source.path, item), child));
+    if (!root || !source || excluded(path))
+      throw new StorageAccessError('invalid', 'Directory outside enabled content sources');
+    return { storage, root: source.path, excluded };
+  }
   return {
+    eligibleSource,
+    sourceContains: (source: string, path: string) => storageSourceContains(scoped(), source, path),
     location,
     async modelStorage() {
       const root = join(config.appDataRoot, 'models');
@@ -54,27 +79,35 @@ export function createStorageService(config: StorageConfig) {
       return { detector, standard, light, semantic: semantic.reduce((sum, size) => sum + size, 0) };
     },
     source: (path: string) => resolveStorageDirectory(config, path),
+    exclusion: (path: string) => resolveStorageDirectory(scoped(), path),
     uploadTarget(path: string, photoDirs: unknown) {
-      return resolveUploadDirectory(config, path, photoDirs);
+      return resolveUploadDirectory(scoped(), path, photoDirs);
     },
-    roots() {
-      return { roots: config.storageDirs.map(location) };
+    async roots() {
+      if (currentMember().systemAdmin) return { roots: config.storageDirs.map(location) };
+      const sources = await library.sources();
+      return {
+        roots: sources.filter(eligibleSource).map(({ path }) => location(path)),
+      };
     },
     async validatePhotoDirs(value: unknown, allowEmpty = true) {
       const parsed = photoDirectoriesSchema.safeParse(value);
       if (allowEmpty && Array.isArray(value) && value.length === 0) return [];
       if (!parsed.success)
         throw new BadRequestError('photoDirs must be an array of 1-100 directory paths');
-      for (const path of parsed.data) await resolveStorageDirectory(config, path);
+      for (const path of parsed.data) await resolveStorageDirectory(scoped(), path);
       return [...new Set(parsed.data.map((path) => resolve(path)))];
     },
     async createDirectory(inputPath: string, name: string) {
-      const parent = await resolveStorageDirectory(config, inputPath, true);
+      const { storage, excluded } = await browser(inputPath);
+      const parent = await resolveStorageDirectory(storage, inputPath, true);
       const path = join(resolve(inputPath), name);
       const target = join(parent, name);
-      if (isTrashPath(target)) throw new BadRequestError('Trash directory is reserved');
+      if (isTrashPath(name) || isPrivatePath(name))
+        throw new BadRequestError('Directory is reserved');
       if (
-        containsPath(config.appDataRoot, path) ||
+        excluded(path) ||
+        !storageRoot(storage, path) ||
         containsPath(await resolveDataDirectory(config), target)
       )
         throw new BadRequestError('Application data directory is reserved');
@@ -91,16 +124,18 @@ export function createStorageService(config: StorageConfig) {
       return { path };
     },
     async browse(inputPath: string) {
-      const resolvedPath = await resolveStorageDirectory(config, inputPath);
+      const { storage, root, excluded } = await browser(inputPath);
+      const resolvedPath = await resolveStorageDirectory(storage, inputPath);
       const path = resolve(inputPath);
       const entries = await readdir(resolvedPath, { withFileTypes: true });
       const dataPath = await resolveDataDirectory(config);
-      const root = config.storageDirs.find((root) => containsPath(root, path));
       const directories = entries
         .filter(
           (entry) =>
             entry.isDirectory() &&
             !isTrashPath(entry.name) &&
+            !isPrivatePath(entry.name) &&
+            !excluded(join(path, entry.name)) &&
             !containsPath(config.appDataRoot, join(path, entry.name)) &&
             !containsPath(dataPath, join(resolvedPath, entry.name)),
         )

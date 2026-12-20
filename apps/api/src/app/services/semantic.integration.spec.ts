@@ -1,6 +1,14 @@
 import { expect, it } from 'vitest';
 
-import { clipVector, createPrismaClient, Prisma, withLibrary, writeEmbeddings } from '@day-r/db';
+import {
+  clipVector,
+  createPrismaClient,
+  Prisma,
+  resolveMembership,
+  withLibrary,
+  withMember,
+  writeEmbeddings,
+} from '@day-r/db';
 import { photoListQuerySchema, photoTimelineQuerySchema } from '@day-r/dto';
 
 import { createDatabase } from '../database.ts';
@@ -41,10 +49,13 @@ it.skipIf(!url)(
     }
     const db = createPrismaClient(url);
     const service = createSemanticService(db, async () => query);
-    const library = await db.library.create({ data: { name: 'Semantic test' } });
+    const library = await db.library.create({
+      data: { name: 'Semantic test', Members: { create: { userId: 1, role: 'OWNER' } } },
+    });
     const libraryId = library.id;
     try {
-      await withLibrary(libraryId, async () => {
+      const member = await resolveMembership(db, { libraryId, userId: 1 });
+      await withMember(member, async () => {
         const { id: sourceId } = await db.contentSource.create({
           data: { libraryId, path: '/semantic-test' },
         });

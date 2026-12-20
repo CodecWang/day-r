@@ -47,6 +47,7 @@ export function createShortcuts() {
   }
 
   function dispatch(event: KeyboardEvent, viewingPhoto: boolean) {
+    if (typeof event.key !== 'string') return;
     const target = event.target;
     const shiftedLetter = event.shiftKey && /^[A-Z]$/.test(event.key);
     let key = shiftedLetter ? `Shift+${event.key}` : event.key;

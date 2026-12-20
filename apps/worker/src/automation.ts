@@ -16,6 +16,7 @@ import {
 } from '@day-r/db';
 import {
   containsPath,
+  libraryStorage,
   resolveDataDirectory,
   resolveStorageDirectory,
   type IngestionQueue,
@@ -67,7 +68,8 @@ export function startAutomation(
   }
 
   async function subscribe(source: SourceRecord, state: Schedule) {
-    const path = await resolveStorageDirectory(storage, source.path);
+    const scoped = libraryStorage(storage, source.managed ? source.path : null);
+    const path = await resolveStorageDirectory(scoped, source.path);
     const data = await resolveDataDirectory(storage);
     if (closed) return;
     const root = { ...source, path };

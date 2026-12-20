@@ -164,7 +164,9 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
   const expand = page.getByRole('button', { name: '展开设置侧栏', exact: true });
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   expect((await content.boundingBox())!.x).toBeLessThan(expandedBounds!.x);
-  await expect(navigation.getByRole('link')).toHaveCount(8);
+  await expect(navigation.getByRole('link')).toHaveCount(10);
+  await expect(navigation.getByRole('link', { name: '我的图库' })).toBeVisible();
+  await expect(navigation.getByRole('link', { name: '存储位置' })).toBeVisible();
   await expect(navigation.getByRole('link', { name: '账户' })).toBeVisible();
   await expect(sources).toHaveAccessibleName('内容源');
   await sources.focus();
@@ -203,7 +205,7 @@ test('settings use category and detail pages on 320px mobile screens', async ({ 
   await mockApi(page);
   await page.goto('/settings');
   const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
-  await expect(navigation.getByRole('link')).toHaveCount(8);
+  await expect(navigation.getByRole('link')).toHaveCount(10);
   await expect(page.getByRole('combobox')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '收起设置侧栏', exact: true })).toHaveCount(0);
   await expect(navigation.locator('[aria-current]')).toHaveCount(0);
@@ -307,6 +309,7 @@ for (const width of [1280, 375]) {
     const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
     await expect(navigation.getByRole('region', { name: '图库' }).getByRole('link')).toHaveText([
       '内容源',
+      '存储位置',
       '任务中心',
       'AI 模型',
       '地图',

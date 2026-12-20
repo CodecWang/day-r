@@ -4,7 +4,9 @@ import {
   BrainCircuit,
   ChevronRight,
   FolderOpen,
+  HardDrive,
   LayoutDashboard,
+  Library,
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
@@ -27,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { cn } from '@/lib/utils';
 
+import { CurrentLibrary } from './libraries/current-library';
 import { SignOutButton } from './sign-out-button';
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
@@ -39,7 +42,8 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
 
   function allowed(path: string) {
     if (path === '/settings/overview/duplicates') return user.systemAdmin && user.role === 'OWNER';
-    if (path === '/settings/sources') return user.systemAdmin;
+    if (path === '/settings/storage') return user.systemAdmin;
+    if (path === '/settings/sources') return user.systemAdmin && user.role !== 'VIEWER';
     if (path === '/settings/people') return user.role === 'OWNER';
     if (path === '/settings/tags') return user.role !== 'VIEWER';
     return true;
@@ -53,12 +57,14 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       items: [
         { title: 'interfacePreferences', href: '/settings/appearance', icon: Palette },
         { title: 'auth.account', href: '/settings/account', icon: UserRound },
+        { title: 'libraries.title', href: '/settings/libraries', icon: Library },
       ],
     },
     {
       label: 'settingsLibrary',
       items: [
         { title: 'contentSources', href: '/settings/sources', icon: FolderOpen },
+        { title: 'storageSettings.title', href: '/settings/storage', icon: HardDrive },
         { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
         { title: 'aiModels', href: '/settings/people', icon: BrainCircuit },
         { title: 'places.map', href: '/settings/map', icon: MapPinned },
@@ -184,9 +190,14 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
           </IconButton>
           {navigation(collapsed, true)}
         </aside>
-        {isIndex && <div className="min-w-0 flex-1 sm:hidden">{navigation(false, false)}</div>}
-        <div className={cn('min-w-0 flex-1', isIndex && 'hidden sm:block')}>
-          {allowed(pathname) ? children : <Alert>{t('errors.denied')}</Alert>}
+        <div className="flex min-w-0 flex-1 flex-col gap-6">
+          {!['/settings/libraries', '/settings/account', '/settings/sources'].includes(
+            pathname,
+          ) && <CurrentLibrary />}
+          {isIndex && <div className="sm:hidden">{navigation(false, false)}</div>}
+          <div className={cn('min-w-0', isIndex && 'hidden sm:block')}>
+            {allowed(pathname) ? children : <Alert>{t('errors.denied')}</Alert>}
+          </div>
         </div>
       </div>
     </>
