@@ -171,10 +171,12 @@ Photo queries support:
   Unknown values do not match a supplied range.
 - `timeline`: `none` (default), `year`, `month`, `day`.
 - `orderBy`: `timelineAt` (default), `createdAt`.
-  `timelineAt` is the EXIF capture time or, if unavailable, the file modification
+  `timelineAt` is the recorded or estimated capture time or, if unavailable, the file modification
   time at first import. Sorting, grouping and inclusive `timelineFrom` and
   `timelineTo` filters use the corresponding local calendar fields (`timelineLocal`).
-  Use `exif.shotTime` in photo details for the actual recorded capture time.
+  In details, `exif.captureTimeSource` distinguishes recorded dates (`exif`,
+  `xmp`, `c2pa`) from estimates (`digitized`, `gps`). With
+  `modified`, `exif.shotTime` stays null. See [time rules](../../docs/product-specs/time.md).
 - `timeZone`: browser IANA zone for `createdAt` grouping and month offsets
   (defaults to UTC). It does not reinterpret local capture dates.
 - `order`: `desc` (default), `asc`.

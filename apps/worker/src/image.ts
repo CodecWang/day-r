@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { EXIF_METADATA_VERSION, libraryId, libraryTimeZone } from '@day-r/db';
 import { getAppDataPaths, MAX_STORAGE_PATH_BYTES } from '@day-r/queue';
 
+import { calendarFields, resolveCapture } from './capture-time.ts';
 import { openStill } from './media.ts';
 import { PREVIEW_VERSION, type ImportedImage } from './repository.ts';
 import { TaskFailure } from './task-error.ts';
@@ -48,6 +49,10 @@ export function animationPlan(
 const exifSchema = z.object({
   DateTimeOriginal: z.string().optional(),
   OffsetTimeOriginal: z.string().optional(),
+  CreateDate: z.string().optional(),
+  OffsetTimeDigitized: z.string().optional(),
+  GPSDateStamp: z.string().optional(),
+  GPSTimeStamp: z.array(z.number()).optional(),
   Make: z.string().max(50).optional(),
   Model: z.string().max(50).optional(),
   ISO: z.number().int().nonnegative().optional(),
@@ -105,25 +110,8 @@ export async function storeUpload(filePath: string, uploadDirectory: string, has
   return storedPath;
 }
 
-// Store wall-clock fields in a timestamp without time zone, not a second instant.
-function calendarFields(local: Temporal.PlainDateTime) {
-  return new Date(`${local.toString({ smallestUnit: 'second' })}Z`);
-}
-
-export function captureTime(raw: string, offset: string | undefined, zone: string) {
-  const text = raw.trim().replace(/^(\d{4}):(\d\d):(\d\d) /, '$1-$2-$3T');
-  if (!/^[1-9]\d{3}-\d\d-\d\dT\d\d:\d\d:[0-5]\d$/.test(text))
-    throw new RangeError('Invalid EXIF DateTimeOriginal');
-  const local = Temporal.PlainDateTime.from(text);
-  const zoned = local.toZonedDateTime(offset ?? zone);
-  return {
-    local: calendarFields(local),
-    shotTime: new Date(zoned.epochMilliseconds),
-    shotOffsetMinutes: offset ? zoned.offsetNanoseconds / 60_000_000_000 : null,
-  };
-}
-
-async function extractExif(rawExif: Buffer | undefined, filePath: string, logger: WorkerLogger) {
+async function extractExif(metadata: Metadata, filePath: string, logger: WorkerLogger) {
+  const rawExif = metadata.exif;
   // Sharp prefixes its TIFF payload with the six-byte EXIF marker.
   const tiff = rawExif?.subarray(0, 6).equals(Buffer.from('Exif\0\0'))
     ? rawExif.subarray(6)
@@ -134,6 +122,10 @@ async function extractExif(rawExif: Buffer | undefined, filePath: string, logger
         pick: [
           'DateTimeOriginal',
           'OffsetTimeOriginal',
+          'CreateDate',
+          'OffsetTimeDigitized',
+          'GPSDateStamp',
+          'GPSTimeStamp',
           'Make',
           'Model',
           'ISO',
@@ -147,26 +139,24 @@ async function extractExif(rawExif: Buffer | undefined, filePath: string, logger
         ],
       })
     : undefined;
-  const exif = exifSchema.parse(parsed ?? {});
+  const fields = exifSchema.safeParse(parsed ?? {});
+  let exif: z.infer<typeof exifSchema>;
+  if (fields.success) {
+    exif = fields.data;
+  } else {
+    if (!parsed || typeof parsed !== 'object') throw fields.error;
+    // One malformed tag (e.g. a GPS fraction with a zero denominator) must
+    // not suppress an independent capture time or the remaining camera tags.
+    const valid = new Map(Object.entries(parsed));
+    for (const issue of fields.error.issues) valid.delete(String(issue.path[0]));
+    logger.warn(fields.error, `Ignoring malformed EXIF tags: ${filePath}`);
+    exif = exifSchema.parse(Object.fromEntries(valid));
+  }
   const gps = gpsSchema.safeParse(parsed ?? {});
   if (!gps.success) {
     logger.warn(new RangeError('Invalid GPS pair'), `Ignoring invalid EXIF GPS: ${filePath}`);
   }
-  let capture: ReturnType<typeof captureTime> | undefined;
-  if (exif.DateTimeOriginal) {
-    let offset = exif.OffsetTimeOriginal?.trim();
-    if (!offset || !/^[+-](?:[01]\d|2[0-3]):[0-5]\d$/.test(offset)) {
-      if (offset)
-        logger.warn(new RangeError('Invalid EXIF offset'), `Using library time zone: ${filePath}`);
-      offset = undefined;
-    }
-    try {
-      capture = captureTime(exif.DateTimeOriginal, offset, libraryTimeZone);
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
-      logger.warn(error, `Invalid EXIF capture time: ${filePath}`);
-    }
-  }
+  const capture = await resolveCapture(exif, metadata, filePath, logger);
   if (exif.ISO !== undefined && exif.ISO > 32767) {
     logger.warn(
       new Error('ISO exceeds the database SmallInt range'),
@@ -203,11 +193,20 @@ export async function readImageMetadata(
     if ((await hashFile(filePath)) !== expectedHash)
       throw new Error('Original content changed; scan the content source first');
     const metadata = await sharp(filePath, { limitInputPixels: 100_000_000 }).metadata();
-    const { capture: _capture, ...exif } = await extractExif(metadata.exif, filePath, logger);
+    const { capture, ...exif } = await extractExif(metadata, filePath, logger);
     const after = await stat(filePath);
     if (before.ino !== after.ino || before.size !== after.size || before.mtimeMs !== after.mtimeMs)
       throw new Error('Image changed during metadata extraction; retry is required');
-    return { ...originalMetadata(metadata, after.size), exif };
+    return {
+      ...originalMetadata(metadata, after.size),
+      ...(capture && { timelineAt: capture.shotTime, timelineLocal: capture.local }),
+      exif: {
+        ...exif,
+        shotTime: capture?.shotTime ?? null,
+        shotOffsetMinutes: capture?.shotOffsetMinutes ?? null,
+        captureTimeSource: capture?.source ?? ('modified' as const),
+      },
+    };
   } catch (error) {
     throw new ImageInputError(`Cannot read image metadata: ${filePath}`, { cause: error });
   }
@@ -366,7 +365,7 @@ export function createImageProcessor(
     );
     let extracted: Awaited<ReturnType<typeof extractExif>> | undefined;
     try {
-      extracted = await extractExif(metadata.exif, filePath, logger);
+      extracted = await extractExif(metadata, filePath, logger);
     } catch (error) {
       logger.warn(error, `EXIF metadata could not be decoded: ${filePath}`);
     }
@@ -408,6 +407,7 @@ export function createImageProcessor(
         ...attributes,
         shotTime: capture?.shotTime ?? null,
         shotOffsetMinutes: capture?.shotOffsetMinutes ?? null,
+        captureTimeSource: capture?.source ?? 'modified',
       },
       thumbnails,
     };

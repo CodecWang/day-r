@@ -170,6 +170,14 @@ export default function PhotoDetails({
             ) : (
               t('missingShotTime')
             )}
+            {photo.exif?.shotTime &&
+              photo.exif.captureTimeSource &&
+              photo.exif.captureTimeSource !== 'exif' &&
+              photo.exif.captureTimeSource !== 'modified' && (
+                <p className="text-xs text-muted-foreground">
+                  {t(`captureSource.${photo.exif.captureTimeSource}`)}
+                </p>
+              )}
           </dd>
         </div>
         {photo.exif ? (

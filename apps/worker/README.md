@@ -155,8 +155,10 @@ summary and exit status (nonzero on failure); fix source issues and rerun.
   time, not its creation time. For uploads this may be the staging file's mtime.
   Interpret camera readings using `OffsetTimeOriginal` first, otherwise
   `LIBRARY_TIME_ZONE` (default `Asia/Shanghai`, the same IANA zone as the API).
-  The [local calendar](../../docs/product-specs/time.md) and original offset
-  are preserved on duplicates and metadata refresh.
+  For missing original dates, [capture time selection](../../docs/product-specs/time.md)
+  checks embedded XMP (up to 1 MiB), JPEG APP11 C2PA JSON metadata (within
+  the first 4 MiB), digitization and GPS. Filenames never determine dates. The worker
+  does not authenticate manifests or inspect sidecar files.
 - **Face recognition:** when enabled and not blocked by a model error, completed
   and partially successful scans and uploads schedule a separate `face-recognition`
   task only with outstanding work. The `photo-faces` queue processes photos locally, resuming
@@ -168,8 +170,9 @@ summary and exit status (nonzero on failure); fix source issues and rerun.
   See [People](../../docs/product-specs/people.md) for model installation.
 - **Metadata refresh:** the independent `metadata-refresh` job updates indexed
   photos whose EXIF extraction version is outdated or absent. It reuses the
-  ingestion extractor without rendering previews, modifying originals or
-  changing photo dates, ratings, tags, albums or file indexes. Each original is
+  ingestion extractor and can fill previously unknown capture times, moving
+  affected photos on the timeline. It preserves known capture times, previews,
+  originals, ratings, tags, albums and file indexes. Each original is
   checked against the storage allowlist and indexed content hash; alternate
   eligible paths are tried if a file is unavailable. Unreadable, changed or
   malformed originals retain their previous EXIF/version and are reported as

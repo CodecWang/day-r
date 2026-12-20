@@ -680,6 +680,7 @@ export async function mockApi(
             exif: {
               shotTime: date,
               shotOffsetMinutes: 540,
+              captureTimeSource: 'exif',
               cameraMake: 'Test',
               cameraModel: 'Camera',
               iso: 100,

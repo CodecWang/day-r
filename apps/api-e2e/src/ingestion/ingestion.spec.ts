@@ -446,7 +446,12 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
     where: { libraryId_hash: { libraryId: 1, hash } },
     include: { Exif: true, Thumbnail: true, PhotoFile: true },
   });
-  expect(imported.Exif).toMatchObject({ exposureTime: 0.008, fNumber: 2.8, metadataVersion: 2 });
+  expect(imported.Exif).toMatchObject({
+    exposureTime: 0.008,
+    fNumber: 2.8,
+    metadataVersion: 3,
+    captureTimeSource: 'exif',
+  });
   expect(imported.timelineAt.toISOString()).toBe('2025-12-31T15:15:00.000Z');
   expect(Math.abs(Date.now() - imported.createdAt.getTime())).toBeLessThan(60_000);
   const original = { fileSize: BigInt(bytes.length), width: 70, height: 50 };
@@ -463,7 +468,14 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
   });
   await prisma.exif.update({
     where: { photoId },
-    data: { exposureTime: null, fNumber: null, metadataVersion: 1 },
+    data: {
+      exposureTime: null,
+      fNumber: null,
+      metadataVersion: 2,
+      shotTime: null,
+      shotOffsetMinutes: null,
+      captureTimeSource: 'modified',
+    },
   });
   const before = await prisma.photo.findUniqueOrThrow({
     where: { photoId },
@@ -474,6 +486,10 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
       readFile(join(mediaRoot, 'thumbnails', thumbnail.filePath)),
     ),
   );
+  await prisma.photo.update({
+    where: { photoId },
+    data: { timelineAt: before.modifiedTime, timelineLocal: before.modifiedTime },
+  });
   const run = async () =>
     finish('metadata-refresh', await request('/photos/metadata-refresh', { method: 'POST' }));
   expect(await run()).toMatchObject({ status: 'completed', total: 1, success: 1, failed: 0 });
@@ -501,6 +517,7 @@ it('refreshes exposure metadata without regenerating previews and preserves fail
       exposureTime: 0.008,
       fNumber: 2.8,
       shotOffsetMinutes: 540,
+      captureTimeSource: 'exif',
       shotTime: '2025-12-31T15:15:00.000Z',
     },
   });

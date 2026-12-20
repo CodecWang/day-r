@@ -2540,6 +2540,7 @@ describe('API', () => {
         photoId: 'photo001',
         shotTime: photo.timelineAt,
         shotOffsetMinutes: 540,
+        captureTimeSource: 'exif',
         cameraMake: 'Camera',
         cameraModel: 'Model',
         iso: 100,

@@ -33,6 +33,41 @@ test('details truncate a long filename without hiding file metadata', async ({ p
   await expect(details.getByText('文件修改时间', { exact: true })).toBeVisible();
 });
 
+test('distinguishes a GPS estimate from a recorded capture time', async ({ page }) => {
+  await mockApi(page, 1);
+  await page.route('**/api/v1/photos/p0000001', (route) =>
+    route.fulfill({
+      json: {
+        ...photo(1),
+        files: [],
+        rating: null,
+        tags: [],
+        fileSize: null,
+        width: null,
+        height: null,
+        modifiedTime: date,
+        timelineLocal: date.slice(0, 19),
+        exif: {
+          shotTime: date,
+          shotOffsetMinutes: 0,
+          captureTimeSource: 'gps',
+          cameraMake: null,
+          cameraModel: null,
+          iso: null,
+          exposureTime: null,
+          fNumber: null,
+          gpsLatitude: null,
+          gpsLongitude: null,
+        },
+      },
+    }),
+  );
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '照片信息', exact: true }).click();
+  await expect(page.getByText('根据 GPS 时间推断', { exact: true })).toBeVisible();
+});
+
 test('details search by local capture day or camera returns to the photo', async ({ page }) => {
   await mockApi(page, 2);
   await page.goto('/photos');
@@ -40,6 +75,8 @@ test('details search by local capture day or camera returns to the photo', async
   await page.getByRole('button', { name: '照片信息', exact: true }).click();
   const panel = page.locator('[data-slot="photo-details-panel"]');
   const origin = page.url();
+  await expect(panel.getByRole('link', { name: '查看 2026-01-02 拍摄的照片' })).toBeVisible();
+  await expect(panel.getByText(/来源：EXIF|captureSource\.exif/)).toHaveCount(0);
   for (const [name, query] of [
     ['查看 2026-01-02 拍摄的照片', 'timelineFrom=2026-01-02&timelineTo=2026-01-02'],
     ['查看使用 Test Camera 拍摄的照片', 'cameraMake=Test&cameraModel=Camera'],

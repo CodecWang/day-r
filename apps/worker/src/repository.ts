@@ -30,6 +30,8 @@ export const outdatedPreviews = {
 } satisfies Prisma.PhotoWhereInput;
 
 export interface ImageMetadata {
+  timelineAt?: Date;
+  timelineLocal?: Date;
   fileSize: bigint;
   width: number;
   height: number;
@@ -334,13 +336,23 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
         },
       });
     },
-    async saveMetadata(photoId, hash, { exif, ...original }, force) {
+    async saveMetadata(photoId, hash, { exif, timelineAt, timelineLocal, ...original }, force) {
       return client.$transaction(async (tx) => {
         const dao = createDaos(tx);
         await dao.photo.lockByPhotoIds([photoId]);
         const photo = await tx.photo.findUnique({
           where: { libraryId: libraryId(), trashedAt: null, photoId },
-          select: { hash: true, Exif: { select: { metadataVersion: true } } },
+          select: {
+            hash: true,
+            Exif: {
+              select: {
+                metadataVersion: true,
+                shotTime: true,
+                shotOffsetMinutes: true,
+                captureTimeSource: true,
+              },
+            },
+          },
         });
         if (
           !photo ||
@@ -348,11 +360,25 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           (!force && (photo.Exif?.metadataVersion ?? 0) >= EXIF_METADATA_VERSION)
         )
           return false;
+        // A refresh may see a renamed copy or a different library time zone.
+        // Fill missing dates without reinterpreting an existing camera clock.
+        const previous = photo.Exif;
+        const keep = previous?.shotTime;
         await tx.photo.update({
           where: { libraryId: libraryId(), trashedAt: null, photoId },
-          data: original,
+          data: keep ? original : { ...original, timelineAt, timelineLocal },
         });
-        await dao.exif.upsertByPhotoId(photoId, exif);
+        await dao.exif.upsertByPhotoId(
+          photoId,
+          keep
+            ? {
+                ...exif,
+                shotTime: previous.shotTime,
+                shotOffsetMinutes: previous.shotOffsetMinutes,
+                captureTimeSource: previous.captureTimeSource,
+              }
+            : exif,
+        );
         return true;
       });
     },

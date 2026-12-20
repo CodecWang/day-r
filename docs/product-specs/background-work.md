@@ -29,7 +29,7 @@ guarantee that all maintenance actions are available on older deployments.
 
 Stream discovery into bounded batches. Save dimensions, orientation-aware
 ratio, capture time (file time fallback), EXIF, BlurHash and a 320px bounding
-preview together. The timeline must not jump when maintenance completes.
+preview together. Preview maintenance alone must not move the timeline.
 Prefer interactive uploads and requested previews to bulk work. A separate
 resumable preview job fills 640/1280/2560px tiers up to native resolution.
 The same job creates [bounded animation previews](media.md). An animation
@@ -64,7 +64,7 @@ minutes, not recorded as a new scan. This also applies to watch-triggered work.
 | Scan | Refresh now | Verify every hash |
 | Upload | Submit selected files | Retry from available originals |
 | Preview | Automatically fill outdated tiers | Regenerate previews |
-| Capture information | Backfill missing/outdated extraction versions after upgrades | Reread metadata, not dates |
+| Capture information | Backfill outdated metadata and missing capture times | Reread metadata without replacing existing capture times |
 | Faces | Opt-in, process outstanding photos per model | Retry failures or rebuild features for the active model without clearing identities |
 
 Keep history even for hidden idle maintenance. Missing optional EXIF fields
