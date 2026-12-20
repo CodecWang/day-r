@@ -175,7 +175,7 @@ async function verifySelection(
 ) {
   const { libraryId, photoId, hash } = job;
   const [photo] = await tx.$queryRaw<{ photoId: string; trashedAt: Date | null }[]>`
-    SELECT photoId, trashedAt FROM Photo WHERE libraryId=${libraryId} AND photoId=${photoId}
+    SELECT "photoId", "trashedAt" FROM "Photo" WHERE "libraryId"=${libraryId} AND "photoId"=${photoId}
       AND hash=${hash} FOR UPDATE`;
   if (photo?.photoId !== photoId || (photo.trashedAt !== null) !== job.purge)
     throw new Refused('Photo or trash state changed');

@@ -15,10 +15,12 @@ never point the worker at production. Shell variables take precedence over `.env
   or writing to the database. Required failures return a nonzero status.
 - `pnpm dev` runs all three application processes. Ctrl+C stops them, not Docker.
 
-On first setup without `.env`, Docker Compose starts MySQL 8.4 and Redis 8
-on loopback ports 13306 and 16379. Keep the generated `.env`: its `DAYR_DEV_ID`
+On first setup without `.env`, Docker Compose starts PostgreSQL 17 and Redis 8
+on loopback ports 15432 and 16379. Keep the generated `.env`: its `DAYR_DEV_ID`
 selects the project's persistent volumes. Application data and photos live under
-`data/dev/appdata` and `data/dev/photos`. To stop and later restart services:
+`data/dev/appdata` and `data/dev/photos`. For an older MySQL checkout, first
+stop its services and preserve its `.env` and data. Start PostgreSQL in a
+fresh checkout with a new project ID and empty Redis. To stop and later restart services:
 
 ```sh
 docker compose --env-file .env -f tools/dev/compose.yaml stop
@@ -44,7 +46,7 @@ An HEIC warning does not block development with other image formats.
 | [api](../apps/api/README.md) | Fastify routes, authentication, albums and content sources |
 | [worker](../apps/worker/README.md) | BullMQ jobs, image processing and offline recognition |
 | [dto](../libs/dto/README.md) | Shared Zod request and response contracts |
-| [db](../libs/db/README.md) | MySQL schema, Prisma Client and data access |
+| [db](../libs/db/README.md) | PostgreSQL schema, Prisma Client and data access |
 | [queue](../libs/queue/README.md) | Job validation, Redis connections and shared storage rules |
 
 Nx names are unscoped; npm packages retain `@day-r/`. `api-e2e` and `web-e2e` use `projectType: "application"` and the `-e2e` suffix so Nx Graph groups them under E2E Tests. Targets can be inferred by plugins as well as explicitly configured.
@@ -77,12 +79,12 @@ The [PR quality gate](architecture/quality-gate.md) compares production bundles,
 
 [Daily CI](../.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatch. New runs supersede older runs on the same ref. The baseline is the PR base or last successful `main` push, so cancellations and failures don't lose coverage. With a baseline, docs-only changes skip installation and testing. Without one, or when workspace-wide files change, CI selects all projects.
 
-For `apps/` and `libs/` changes, `pnpm nx show projects --affected` selects projects and dependents. Only `api-e2e` starts MySQL and Redis; only `web-e2e` starts Chromium. Shared DTO changes typically affect both. The checks job summarizes the selection.
+For `apps/` and `libs/` changes, `pnpm nx show projects --affected` selects projects and dependents. Only `api-e2e` starts PostgreSQL and Redis; only `web-e2e` starts Chromium. Shared DTO changes typically affect both. The checks job summarizes the selection.
 
 [Full regression](../.github/workflows/regression.yml) runs without change filtering on `v*` tags, Sundays at 03:00 Asia/Shanghai (Saturday 19:00 UTC), or via **Actions → Full regression → Run workflow**. Neither CI path requires Nx Cloud.
 
 - CI verifies Node 26's native Temporal and ONNX Runtime's bundled CPU bindings, not the optional GPU installer. Install with `pnpm install --frozen-lockfile`, then validate and generate Prisma Client before checking and building.
-- [MySQL integration tests](../libs/db/README.md) load the snapshot into four isolated databases and check Prisma drift. These databases and Redis cover photo attributes, API and worker recognition state, and [ingestion E2E](../apps/api-e2e/README.md#ingestion-e2e). The latter starts its own API and worker and checks HTTP health. Never use a production library, database or queue for tests. No external model weights are required.
+- [PostgreSQL integration tests](../libs/db/README.md) load the snapshot into five isolated databases and check Prisma drift. These databases and Redis cover photo attributes, API and worker recognition state, and [ingestion E2E](../apps/api-e2e/README.md#ingestion-e2e). The latter starts its own API and worker and checks HTTP health. Never use a production library, database or queue for tests. No external model weights are required.
 - Separate Chromium, Firefox and WebKit jobs exercise the production Web app. Failed browser jobs retain Playwright diagnostics for seven days.
 
 ## Build a local image
@@ -96,7 +98,7 @@ cp compose.yaml ../dayr-local/
 cd ../dayr-local
 ```
 
-Follow [the Compose configuration steps](docker-config.md#env). Before starting, set `DAYR_IMAGE=dayr:local` in `.env`. Skip `docker compose pull` and run `docker compose up -d --wait`. MySQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
+Follow [the Compose configuration steps](docker-config.md#env). Before starting, set `DAYR_IMAGE=dayr:local` in `.env`. Skip `docker compose pull` and run `docker compose up -d --wait`. PostgreSQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
 
 For a trusted npm mirror, add `--build-arg npm_config_registry=https://registry.example.org/` to `docker build`, substituting a credential-free URL. Never pass tokens in build arguments.
 

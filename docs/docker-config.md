@@ -8,31 +8,34 @@ For one photo directory, try the [one-command installer](../README.md#docker-com
 
 ## 1. Download Compose
 
-Use Docker Compose v2.20 or later, Bash, curl and OpenSSL. Choose a persistent location outside your photo directories. This example pins `v0.1.3`. For another [published version](https://github.com/CodecWang/day-r/pkgs/container/day-r), change the tag in both the download URL and `DAYR_IMAGE` below.
+Use Docker Compose v2.20 or later, Bash, curl and OpenSSL. Choose a persistent location outside your photo directories. Select a [published PostgreSQL release](https://github.com/CodecWang/day-r/releases) and use the same tag for the file and image. **Do not use MySQL releases such as `v0.1.3` with these instructions.** Before the first PostgreSQL release, use the [local image build](development.md#build-a-local-image) instead.
 
 ```bash
+read -r -p 'PostgreSQL release tag: ' version
 mkdir dayr && cd dayr &&
-curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/v0.1.3/compose.yaml -o compose.yaml
+curl -fsSL "https://raw.githubusercontent.com/CodecWang/day-r/$version/compose.yaml" -o compose.yaml &&
+grep -q DAYR_DB_PASSWORD compose.yaml
 ```
 
 <a id="env"></a>
 
 ## 2. Create and edit `.env`
 
-For a **new installation only**, run this beside `compose.yaml`. It generates two independent passwords and refuses to overwrite `.env`. Keep the file private. The developer [`.env.example`](../.env.example) is not a Compose template.
+For a **new installation only**, run this beside `compose.yaml` in the same shell. For a local build, set `image=dayr:local` first. The command generates two independent passwords and refuses to overwrite `.env`. Keep the file private. The developer [`.env.example`](../.env.example) is not a Compose template.
 
 ```bash
 (
   set -euC
   umask 077
+  grep -q DAYR_DB_PASSWORD compose.yaml || { echo 'Expected PostgreSQL Compose'; exit 1; }
   db=$(openssl rand -hex 32)
   root=$(openssl rand -hex 32)
   cat > .env <<EOF
-DAYR_IMAGE=ghcr.io/codecwang/day-r:v0.1.3
+DAYR_IMAGE=${image:-ghcr.io/codecwang/day-r:${version:?Set the release tag}}
 PHOTOS_DIR='/volume1/photos'
 PHOTOS_READ_ONLY=true
-MYSQL_PASSWORD=$db
-MYSQL_ROOT_PASSWORD=$root
+DAYR_DB_PASSWORD=$db
+POSTGRES_PASSWORD=$root
 DATA_DIR=./data
 WEB_PORT=1224
 LIBRARY_TIME_ZONE=Asia/Shanghai
@@ -48,8 +51,8 @@ Open `.env` in an editor, e.g. `nano .env`. **Change `PHOTOS_DIR` first, then ch
 | `DAYR_IMAGE` | Pin the image to match the Compose file. Some releases require an explicit image. `latest` can change on the next pull. |
 | `PHOTOS_DIR` | Required. An existing absolute path on the Docker host, mounted at `/photos`. |
 | `PHOTOS_READ_ONLY` | `true` if omitted. The installer writes `false` unless you choose read-only. Uploads require `false` and write access for UID/GID 1000. Disk deletion also requires per-source permission. |
-| `MYSQL_PASSWORD` | Required. Keep the generated 64-character hex password used by DayR to connect to MySQL. |
-| `MYSQL_ROOT_PASSWORD` | Required. Separate MySQL administrator password. Neither password is your DayR login. |
+| `DAYR_DB_PASSWORD` | Required. Keep the generated 64-character hex password used by DayR to connect to PostgreSQL. |
+| `POSTGRES_PASSWORD` | Required. Separate PostgreSQL administrator password. Neither password is your DayR login. |
 | `COMPOSE_PROJECT_NAME` | Defaults to the directory name. Keep the installer-generated name. Use distinct names and ports for separate installations. |
 | `DATA_DIR` | Defaults to `./data` beside `compose.yaml`. Choose a persistent local disk separate from all photos. Pointing to an empty directory starts a fresh instance. |
 | `WEB_PORT` | Defaults to `1224`, bound to `127.0.0.1` only. |
@@ -95,7 +98,7 @@ Compose loads the override automatically. If using explicit files, pass `-f comp
 
 ### Show and copy host paths
 
-The updated Compose file uses `PHOTOS_DIR` automatically. For example, `/photos/trip/a.jpg` appears as `/volume1/photos/trip/a.jpg` on the NAS, not a local path on the browser's computer. **The example `v0.1.3` image predates this feature.** Keep the original example until both image and Compose support display paths.
+The bundled Compose file uses `PHOTOS_DIR` automatically. For example, `/photos/trip/a.jpg` appears as `/volume1/photos/trip/a.jpg` on the NAS, not a local path on the browser's computer.
 
 For multiple mounts, replace the `environment` block under `x-storage` above with the following. Only users who can already see a path see its host equivalent.
 
@@ -142,7 +145,7 @@ Docker creates the data subdirectories on first start. Use a local filesystem su
 | --- | --- | --- |
 | Originals and completed uploads | `/photos` | Host `PHOTOS_DIR` |
 | Previews, models, staged uploads and signing key | `/data` | `DATA_DIR/appdata` |
-| Accounts, libraries, albums and ratings | `/var/lib/mysql` | `DATA_DIR/mysql` |
+| Accounts, libraries, albums and ratings | `/var/lib/postgresql/data` | `DATA_DIR/postgres` |
 | Queued jobs | Redis `/data` | `DATA_DIR/redis` with AOF |
 
-The `schema` service copies the [database snapshot](../libs/db/prisma/schema.sql) to `mysql-init`, a disposable named volume without user data. MySQL imports it **only on an empty database directory**. Changing `.env` does not rotate existing database passwords. For older named volumes, [migrate the data first](storage.md#moving-compose-data).
+The `schema` service stages the [database snapshot](../libs/db/prisma/schema.sql) and role setup in `postgres-init`, a disposable named volume without user data. PostgreSQL imports it **only on an empty database directory**. Changing `.env` does not rotate existing passwords. Do not reuse MySQL data or its Redis queue.

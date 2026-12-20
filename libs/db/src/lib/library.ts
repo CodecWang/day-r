@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createHash } from 'node:crypto';
 import { isAbsolute, relative, sep } from 'node:path';
 
-import { createConnection } from 'mariadb';
+import { Client } from 'pg';
 
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import { databaseConfig } from './db.js';
 import { libraryId } from './scope.js';
 import {
   fileScope,
@@ -75,9 +75,9 @@ async function replaceSources(tx: Prisma.TransactionClient, inputs: SourceInput[
       if (!from && !to) continue;
       const prefix = from ?? '';
       await tx.$executeRaw`
-        UPDATE PhotoFile SET sourceId = ${source.id},
-          relativePath = CONCAT(${to ?? ''}, SUBSTRING(relativePath, CHAR_LENGTH(${prefix}) + 1))
-        WHERE sourceId = ${old.id} AND BINARY LEFT(relativePath, CHAR_LENGTH(${prefix})) = BINARY ${prefix}`;
+        UPDATE "PhotoFile" SET "sourceId" = ${source.id},
+          "relativePath" = ${to ?? ''}::text || SUBSTRING("relativePath", CHAR_LENGTH(${prefix}) + 1)
+        WHERE "sourceId" = ${old.id} AND LEFT("relativePath", CHAR_LENGTH(${prefix})) = ${prefix}`;
     }
   }
   await tx.contentSource.deleteMany({ where: { id: { in: removed.map((row) => row.id) } } });
@@ -137,13 +137,9 @@ export function createLibrary(client: PrismaClient) {
     if (ownership.getStore()) return work();
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error('DATABASE_URL is required for library mutation locking');
-    if (!URL.canParse(url)) throw new Error('DATABASE_URL must be a valid MySQL URL');
-    const connectionUrl = new URL(url);
-    if (!['mysql:', 'mariadb:'].includes(connectionUrl.protocol))
-      throw new Error('DATABASE_URL must use MySQL or MariaDB');
-    connectionUrl.protocol = 'mariadb:';
     // Keep one session across the index commit and subsequent filesystem cleanup.
-    const connection = await createConnection(connectionUrl.href).catch((error: unknown) => {
+    const connection = new Client({ ...databaseConfig(url), connectionTimeoutMillis: 10000 });
+    await connection.connect().catch((error: unknown) => {
       const code =
         error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
           ? ` (${error.code})`
@@ -151,33 +147,16 @@ export function createLibrary(client: PrismaClient) {
       throw new Error(`Could not establish library coordination connection${code}`);
     });
     const errors: unknown[] = [];
-    let key: string | undefined;
+    connection.on('error', (error) => errors.push(error));
     let result: { value: T } | undefined;
     try {
-      const databases = await connection.query<{ name: string }[]>('SELECT DATABASE() AS name');
-      const name = `day-r:${createHash('sha256').update(databases[0].name).digest('hex').slice(0, 40)}`;
-      const locks = await connection.query<{ acquired: number | bigint | null }[]>(
-        'SELECT GET_LOCK(?, 30) AS acquired',
-        [name],
-      );
-      if (Number(locks[0]?.acquired) !== 1) throw new Error('Library mutation lock is unavailable');
-      key = name;
+      await connection.query("SET lock_timeout = '30s'");
+      await connection.query("SELECT pg_advisory_lock(hashtextextended('day-r:library', 0))");
       result = { value: await ownership.run(true, work) };
     } catch (error) {
       errors.push(error);
     }
-    if (key) {
-      try {
-        const released = await connection.query<{ released: number | bigint | null }[]>(
-          'SELECT RELEASE_LOCK(?) AS released',
-          [key],
-        );
-        if (Number(released[0]?.released) !== 1)
-          throw new Error('Library mutation lock could not be released');
-      } catch (error) {
-        errors.push(error);
-      }
-    }
+    // Ending this dedicated (non-pooled) session releases the advisory lock.
     try {
       await connection.end();
     } catch (error) {

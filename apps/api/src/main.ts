@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 // @nx-target-name: serve
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import Fastify from 'fastify';
 import { z } from 'zod';
 
-import { createDaos, PrismaClient, utcDatabaseUrl } from '@day-r/db';
+import { createDaos, createPrismaClient } from '@day-r/db';
 import {
   createIngestionQueue,
   createSemanticClient,
@@ -20,7 +19,7 @@ import { createDatabase } from './app/database.ts';
 async function main() {
   const config = z
     .object({
-      DATABASE_URL: z.url().startsWith('mysql://'),
+      DATABASE_URL: z.url(),
       HOST: z.string().min(1).default('127.0.0.1'),
       API_PORT: z.coerce.number().int().min(1).max(65535).default(1225),
       REDIS_URL: z.url().default('redis://127.0.0.1:6379'),
@@ -28,9 +27,7 @@ async function main() {
     .and(storageEnvSchema.transform((storage) => ({ storage })))
     .parse(process.env);
 
-  const prisma = new PrismaClient({
-    adapter: new PrismaMariaDb(utcDatabaseUrl(config.DATABASE_URL)),
-  });
+  const prisma = createPrismaClient(config.DATABASE_URL);
   const server = Fastify({ logger: true });
   const queue = createIngestionQueue({ redisUrl: config.REDIS_URL }, (error) =>
     server.log.error(error, 'Queue Redis error'),

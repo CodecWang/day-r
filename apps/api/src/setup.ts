@@ -1,14 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
 
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { z } from 'zod';
 
-import { PrismaClient, utcDatabaseUrl } from '@day-r/db';
+import { createPrismaClient } from '@day-r/db';
 
-const url = z.url().startsWith('mysql://').parse(process.env.DATABASE_URL);
+const url = z.url().parse(process.env.DATABASE_URL);
 const reset = process.argv.includes('--reset');
-const db = new PrismaClient({ adapter: new PrismaMariaDb(utcDatabaseUrl(url)) });
+const db = createPrismaClient(url);
 try {
   const owner = {
     id: 1,

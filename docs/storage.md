@@ -47,7 +47,7 @@ archive photo originals. Uploads are staged there temporarily, then copied to
 the explicitly selected content-source directory. Do not clear staging while
 jobs are pending, failed or partial: it may contain files not yet persisted in
 the content source. Thumbnails can be regenerated. Back up the content sources;
-MySQL and Redis persistence remain separate deployment concerns.
+PostgreSQL and Redis persistence remain separate deployment concerns.
 Scanning never writes into or deletes source photos.
 
 Moving a photo to trash also leaves originals alone. For optional
@@ -85,24 +85,21 @@ Uploading additionally requires write permission on the selected destination.
 ## Docker Compose mounts
 
 The [bundled Compose stack](../compose.yaml) uses `PHOTOS_DIR` for originals and
-`DATA_DIR` (default `./data` beside the Compose file) for `mysql`, `redis` and
+`DATA_DIR` (default `./data` beside the Compose file) for `postgres`, `redis` and
 `appdata`. Keep these roots disjoint. Use a dedicated local disk for databases,
 not an SMB share. The initialization service assigns a root-owned `appdata`
 directory to UID/GID 1000 without recursively changing existing files.
-MySQL and Redis manage their own directory permissions.
+PostgreSQL and Redis manage their own directory permissions.
 
 ### Moving Compose data
 
-1. Drain jobs, [export MySQL](../README.md#backup-upgrade-and-rollback) and stop
+1. Drain jobs, [export PostgreSQL](../README.md#backup-upgrade-and-rollback) and stop
    the entire old stack with `docker compose stop`. Save the old configuration.
-   Never copy live MySQL or Redis files.
-2. For an existing bind mount, copy the entire stopped `DATA_DIR`, preserving
-   ownership, permissions and hidden files. For the older named-volume stack,
-   use `docker volume ls` and `docker volume inspect` to identify the original
-   project's volumes. Copy their **contents** into empty directories as follows:
-   `mysql-data` → `mysql/`, `redis-data` → `redis/`, `app-data` → `appdata/`.
-   Use a backup tool that preserves numeric owners. Do not remove the old
-   volumes or use `docker compose down -v`.
+   Never copy live PostgreSQL or Redis files.
+2. For the same PostgreSQL major version, copy the entire stopped `DATA_DIR`,
+   preserving numeric owners, permissions and hidden files. Never point a
+   PostgreSQL installation at old MySQL data or reuse its queue. These steps
+   move an installation; they do not convert database engines.
 3. Set `DATA_DIR` to the new parent directory, keep the original passwords,
    photo paths and database versions, and start with `docker compose up -d --wait`.
    Verify the existing sign-in, albums, previews and queue before retiring the
@@ -300,7 +297,7 @@ source: removal is an explicit index-removal request, whereas an I/O failure
 does not authorize deletion. Re-adding a source later does not restore deleted
 album memberships or old photo IDs automatically.
 
-The API and ingestion worker use a database-scoped MariaDB/MySQL advisory lock
+The API and ingestion worker use a database-scoped PostgreSQL advisory lock
 on a dedicated connection while modifying source/index state or publishing and
 reclaiming previews. The lock adds no table or rows; disconnecting releases it.
 This intentionally serializes those mutations, but not hashing and AVIF encoding,

@@ -11,7 +11,7 @@ the preview hash. The Nx plugin stays aligned with the workspace's stable
 API service -> @day-r/queue -> Redis
                               |
 worker -> processor -> image/file helpers
-                    -> repository -> @day-r/db DAO -> Prisma / MySQL
+                    -> repository -> @day-r/db DAO -> Prisma / PostgreSQL
 ```
 
 The queue library owns validated job contracts, explicit connection factories
@@ -57,7 +57,7 @@ this file for both `nx serve api` and `nx serve worker`; shell variables take
 precedence. The local `.env` file is ignored by Git.
 
 ```sh
-DATABASE_URL=mysql://USER:PASSWORD@127.0.0.1:3306/DATABASE
+DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/DATABASE
 REDIS_URL=redis://127.0.0.1:6379
 LIBRARY_TIME_ZONE=Asia/Shanghai
 APP_DATA_ROOT=/absolute/path/to/.day-r
@@ -93,7 +93,7 @@ pnpm exec nx build worker
 node --env-file=.env apps/worker/dist/backfill-gps.js 1
 ```
 
-This command writes directly to MySQL without Redis. It reads and hashes visible,
+This command writes directly to PostgreSQL without Redis. It reads and hashes visible,
 non-trashed originals, trying alternate indexed copies when necessary. It writes
 only `gpsLatitude` and `gpsLongitude` when **both** are missing, creating an EXIF
 row if needed. It never renders previews, edits originals, or refreshes other
@@ -154,7 +154,7 @@ summary and exit status (nonzero on failure); fix source issues and rerun.
 - **Face recognition:** when enabled and not blocked by a model error, completed
   and partially successful scans and uploads schedule a separate `face-recognition`
   task only with outstanding work. The `photo-faces` queue processes photos locally, resuming
-  from MySQL after interruptions. Scan wake-ups identify a library; matching,
+  from PostgreSQL after interruptions. Scan wake-ups identify a library; matching,
   model changes and task progress are limited to its face index. Model files
   are shared and retained while another index needs them.
   Only visible copies are eligible. A run with
@@ -217,4 +217,4 @@ pnpm exec nx run-many -t build,typecheck,test,lint -p worker,queue,api,dto,db
 ```
 
 See [ingestion E2E](../api-e2e/README.md#ingestion-e2e) for the real HTTP,
-Redis, worker, filesystem and MySQL verification target.
+Redis, worker, filesystem and PostgreSQL verification target.

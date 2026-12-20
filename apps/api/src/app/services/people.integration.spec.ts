@@ -1,7 +1,6 @@
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { aroundEach, expect, it } from 'vitest';
 
-import { createDaos, PrismaClient, visibleFiles, withLibrary, withMember } from '@day-r/db';
+import { createDaos, createPrismaClient, visibleFiles, withLibrary, withMember } from '@day-r/db';
 
 import { createPeopleService } from './people.ts';
 import { photoFilterWhere } from './photo-filters.ts';
@@ -10,12 +9,12 @@ const url = process.env['PEOPLE_TEST_DATABASE_URL'];
 aroundEach((run) => withMember({ userId: 1, libraryId: 1, role: 'OWNER', systemAdmin: true }, run));
 
 it.skipIf(!url)(
-  'keeps people, cover choices, merged links and photo filters consistent on MySQL',
+  'keeps people, cover choices, merged links and photo filters consistent on PostgreSQL',
   async () => {
     if (!url || !new URL(url).pathname.endsWith('_people_test')) {
       throw new Error('Use an empty disposable database ending in _people_test');
     }
-    const db = new PrismaClient({ adapter: new PrismaMariaDb(url) });
+    const db = createPrismaClient(url);
     const service = createPeopleService(db);
     const page = { skip: 0, take: 10 };
     const photos = ['photo001', 'photo002'];

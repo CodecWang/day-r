@@ -61,5 +61,6 @@ COPY apps/web/public apps/web/public
 COPY apps/web/scripts/standalone.mjs apps/web/scripts/
 COPY apps/web/src/lib/server-config.mjs apps/web/src/lib/
 COPY libs/db/prisma/schema.sql /app/schema.sql
+COPY tools/docker/init-postgres.sql /app/init-postgres.sql
 USER node
 CMD ["node", "apps/web/scripts/standalone.mjs"]

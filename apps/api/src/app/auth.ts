@@ -73,7 +73,7 @@ export async function installAuth(
   const auth = betterAuth({
     baseURL: origin.origin,
     secret: await signingSecret(root),
-    database: prismaAdapter(db, { provider: 'mysql', transaction: true }),
+    database: prismaAdapter(db, { provider: 'postgresql', transaction: true }),
     user: { modelName: 'authUser' },
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
     plugins: [username({ maxUsernameLength: 32 })],

@@ -178,7 +178,7 @@ export function createPhotoService(
           3,
         ),
         database.daos.album.list({
-          where: { title: { contains: literalLike(q) } },
+          where: { title: { contains: literalLike(q), mode: 'insensitive' } },
           orderBy: [{ title: 'asc' }, { albumId: 'asc' }],
           take: 3,
         }),

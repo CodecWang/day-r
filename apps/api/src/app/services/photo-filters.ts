@@ -22,7 +22,11 @@ export function photoFilterWhere(
   if (filters.q) {
     and.push({
       OR: [
-        { PhotoFile: { some: { ...files, fileName: { contains: literalLike(filters.q) } } } },
+        {
+          PhotoFile: {
+            some: { ...files, fileName: { contains: literalLike(filters.q), mode: 'insensitive' } },
+          },
+        },
         ...(locationIds?.length ? [{ photoId: { in: locationIds } }] : []),
         {
           Face: {

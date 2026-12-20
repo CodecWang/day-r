@@ -1,5 +1,7 @@
 # 用 Docker Compose 运行指定版本
 
+`v0.1.3` 是旧版 MySQL 示例。以下切换步骤仅适用于相同数据库引擎的兼容版本。请勿将旧部署直接切换到 PostgreSQL 或跨引擎跟随 `latest`。
+
 [快速部署](../README.cn.md#docker-compose)默认使用 `latest`。如果希望每次拉取都使用同一版本，请在 [GHCR](https://github.com/CodecWang/day-r/pkgs/container/day-r) 选择已发布的镜像标签，例如 `v0.1.3`。镜像和 `compose.yaml` 应使用同一个标签。
 
 ## 首次安装

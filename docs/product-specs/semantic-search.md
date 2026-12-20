@@ -7,8 +7,8 @@ search field. Keyword search, autocomplete, people and maps remain available.
 
 ## Phase 1 — install and index
 
-1. On an existing multi-library installation, apply the [database upgrade](../../libs/db/README.md#semantic-search-upgrade)
-   before upgrading the API and worker. Fresh installations include the tables.
+1. The [PostgreSQL snapshot](../../libs/db/README.md) includes the tables.
+   Vectors remain packed bytes; no vector extension or separate service is required.
 2. In Settings → AI models → Semantic understanding (`/settings/people`),
    a library owner with system administrator rights selects **Download and
    enable**. Only this explicit action contacts GitHub for

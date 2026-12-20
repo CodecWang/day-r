@@ -63,7 +63,7 @@ main() {
   docker info >/dev/null || fail '请启动 Docker 并检查权限。' 'Start Docker and check access.'
   # Shell overrides must not change the settings shown for confirmation.
   unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE \
-    PHOTOS_DIR PHOTOS_READ_ONLY MYSQL_PASSWORD MYSQL_ROOT_PASSWORD DAYR_IMAGE DATA_DIR \
+    PHOTOS_DIR PHOTOS_READ_ONLY DAYR_DB_PASSWORD POSTGRES_PASSWORD MYSQL_PASSWORD MYSQL_ROOT_PASSWORD DAYR_IMAGE DATA_DIR \
     WEB_PORT LIBRARY_TIME_ZONE BETTER_AUTH_URL
   printf '  ✓ Docker Compose %s\n' "$compose_version"
   ask '照片目录（已存在的绝对路径）：' 'Existing photos directory (absolute path):'
@@ -97,9 +97,15 @@ DAYR_IMAGE=ghcr.io/codecwang/day-r:$version
 PHOTOS_DIR='$photos'
 PHOTOS_READ_ONLY=$readonly_photos
 WEB_PORT=$port
-MYSQL_PASSWORD=$db
-MYSQL_ROOT_PASSWORD=$root
 EOF
+  if grep -q 'DAYR_DB_PASSWORD' "$tmp/compose.yaml"; then
+    printf 'DAYR_DB_PASSWORD=%s\nPOSTGRES_PASSWORD=%s\n' "$db" "$root" >> "$tmp/.env"
+  elif grep -q 'MYSQL_ROOT_PASSWORD' "$tmp/compose.yaml"; then
+    # Pinned releases such as v0.1.3 ship their own pre-PostgreSQL stack.
+    printf 'MYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\n' "$db" "$root" >> "$tmp/.env"
+  else
+    fail '不支持此版本的数据库配置。' 'Unsupported database configuration in this release.'
+  fi
   docker compose --project-directory "$dir" --env-file "$tmp/.env" -f "$tmp/compose.yaml" config --quiet
   printf '\n  DayR %s\n  %s: %s\n  %s: %s (%s)\n  Web: http://localhost:%s\n\n' \
     "$version" "$(text '部署目录' 'Install in')" "$dir" "$(text '照片目录' 'Photos')" "$photos" "$access" "$port"

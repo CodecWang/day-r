@@ -5,7 +5,7 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
 }
 
 enum LibraryRole {
@@ -27,7 +27,7 @@ model User {
 
 model AdminSetup {
   userId    Int      @id
-  digest    String   @db.Char(64)
+  digest    String   @db.VarChar(64)
   expiresAt DateTime
   User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -94,15 +94,15 @@ model Verification {
 }
 
 model Library {
-  id      Int             @id @default(autoincrement())
-  name    String          @db.VarChar(64)
-  Members LibraryMember[]
-  Albums  Album[]
-  Photos  Photo[]
-  Tags    Tag[]
-  Sources ContentSource[]
-  Tasks   QueueTask[]
-  Index   FaceIndex?
+  id       Int             @id @default(autoincrement())
+  name     String          @db.VarChar(64)
+  Members  LibraryMember[]
+  Albums   Album[]
+  Photos   Photo[]
+  Tags     Tag[]
+  Sources  ContentSource[]
+  Tasks    QueueTask[]
+  Index    FaceIndex?
   Semantic SemanticIndex?
 }
 
@@ -118,8 +118,8 @@ model LibraryMember {
 
 model PhotoRating {
   userId  Int
-  photoId String @db.Char(8)
-  rating  Int    @db.UnsignedTinyInt
+  photoId String @db.VarChar(8)
+  rating  Int    @db.SmallInt
   User    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   Photo   Photo  @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 
@@ -129,8 +129,8 @@ model PhotoRating {
 
 model AlbumPin {
   userId   Int
-  albumId  String    @db.Char(8)
-  pinnedAt DateTime? @default(now()) @db.DateTime(3)
+  albumId  String    @db.VarChar(8)
+  pinnedAt DateTime? @default(now()) @db.Timestamp(3)
   User     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   Album    Album     @relation(fields: [albumId], references: [albumId], onDelete: Cascade)
 
@@ -141,73 +141,73 @@ model Album {
   libraryId  Int          @default(1)
   Library    Library      @relation(fields: [libraryId], references: [id])
   id         Int          @id @default(autoincrement())
-  albumId    String       @unique(map: "albumId") @db.Char(8)
-  title      String       @db.Char(64)
-  coverId    String?      @db.Char(8)
+  albumId    String       @unique @db.VarChar(8)
+  title      String       @db.VarChar(64)
+  coverId    String?      @db.VarChar(8)
   Pins       AlbumPin[]
   featured   Boolean      @default(false)
   startDate  DateTime?    @db.Date
   endDate    DateTime?    @db.Date
   createdDay DateTime     @db.Date
-  createdAt  DateTime     @default(now()) @db.DateTime(0)
-  updatedAt  DateTime     @default(now()) @db.DateTime(0)
-  Photo      Photo?       @relation(fields: [coverId], references: [photoId], map: "Album_ibfk_1")
+  createdAt  DateTime     @default(now()) @db.Timestamp(0)
+  updatedAt  DateTime     @default(now()) @db.Timestamp(0)
+  Photo      Photo?       @relation(fields: [coverId], references: [photoId])
   AlbumPhoto AlbumPhoto[]
 
   @@unique([libraryId, title])
-  @@index([coverId], map: "coverId")
+  @@index([coverId])
 }
 
 model AlbumPhoto {
-  albumId   String   @db.Char(8)
-  photoId   String   @db.Char(8)
-  createdAt DateTime @default(now()) @db.DateTime(0)
-  updatedAt DateTime @default(now()) @db.DateTime(0)
-  Album     Album    @relation(fields: [albumId], references: [albumId], onDelete: Cascade, map: "AlbumPhoto_ibfk_1")
-  Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "AlbumPhoto_ibfk_2")
+  albumId   String   @db.VarChar(8)
+  photoId   String   @db.VarChar(8)
+  createdAt DateTime @default(now()) @db.Timestamp(0)
+  updatedAt DateTime @default(now()) @db.Timestamp(0)
+  Album     Album    @relation(fields: [albumId], references: [albumId], onDelete: Cascade)
+  Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 
   @@id([albumId, photoId])
-  @@index([photoId], map: "photoId")
+  @@index([photoId])
 }
 
 model Exif {
   id                Int       @id @default(autoincrement())
-  photoId           String    @unique(map: "photoId") @db.Char(8)
-  shotTime          DateTime? @db.DateTime(0)
+  photoId           String    @unique @db.VarChar(8)
+  shotTime          DateTime? @db.Timestamp(0)
   shotOffsetMinutes Int?      @db.SmallInt
   cameraMake        String?   @db.VarChar(50)
   cameraModel       String?   @db.VarChar(50)
   iso               Int?      @db.SmallInt
-  exposureTime      Float?    @db.Double
-  fNumber           Float?    @db.Double
+  exposureTime      Float?    @db.DoublePrecision
+  fNumber           Float?    @db.DoublePrecision
   metadataVersion   Int       @default(0)
-  gpsLatitude       Float?    @db.Float
-  gpsLongitude      Float?    @db.Float
-  createdAt         DateTime  @default(now()) @db.DateTime(0)
-  updatedAt         DateTime  @default(now()) @db.DateTime(0)
-  Photo             Photo     @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "Exif_ibfk_1")
+  gpsLatitude       Float?    @db.Real
+  gpsLongitude      Float?    @db.Real
+  createdAt         DateTime  @default(now()) @db.Timestamp(0)
+  updatedAt         DateTime  @default(now()) @db.Timestamp(0)
+  Photo             Photo     @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 }
 
 model Photo {
   trashedAt          DateTime?
   trashedById        Int?
-  libraryId          Int           @default(1)
-  Library            Library       @relation(fields: [libraryId], references: [id])
-  previewVersion     Int           @default(0)
+  libraryId          Int             @default(1)
+  Library            Library         @relation(fields: [libraryId], references: [id])
+  previewVersion     Int             @default(0)
   previewRequestedAt DateTime?
-  id                 Int           @id @default(autoincrement())
-  photoId            String        @unique(map: "photoId") @db.Char(8)
-  hash               String        @db.Char(32)
-  ratio              Float         @db.Float
-  fileSize           BigInt?       @db.UnsignedBigInt
-  width              Int?          @db.UnsignedInt
-  height             Int?          @db.UnsignedInt
-  blurHash           String        @db.VarChar(32)
-  timelineAt         DateTime      @db.DateTime(0)
-  timelineLocal      DateTime      @db.DateTime(0)
-  modifiedTime       DateTime      @db.DateTime(0)
-  createdAt          DateTime      @default(now()) @db.DateTime(0)
-  updatedAt          DateTime      @default(now()) @db.DateTime(0)
+  id                 Int             @id @default(autoincrement())
+  photoId            String          @unique @db.VarChar(8)
+  hash               String          @db.VarChar(32)
+  ratio              Float           @db.Real
+  fileSize           BigInt?         @db.BigInt
+  width              Int?            @db.Integer
+  height             Int?            @db.Integer
+  blurHash           String          @db.VarChar(32)
+  timelineAt         DateTime        @db.Timestamp(0)
+  timelineLocal      DateTime        @db.Timestamp(0)
+  modifiedTime       DateTime        @db.Timestamp(0)
+  createdAt          DateTime        @default(now()) @db.Timestamp(0)
+  updatedAt          DateTime        @default(now()) @db.Timestamp(0)
   Ratings            PhotoRating[]
   PhotoTag           PhotoTag[]
   Album              Album[]
@@ -227,20 +227,20 @@ model Photo {
 }
 
 model SemanticIndex {
-  id       Int     @id
-  Library  Library @relation(fields: [id], references: [id])
-  enabled  Boolean @default(false)
-  paused   Boolean @default(false)
+  id            Int     @id
+  Library       Library @relation(fields: [id], references: [id])
+  enabled       Boolean @default(false)
+  paused        Boolean @default(false)
   downloadBytes Int?
-  error    String? @db.VarChar(16)
-  revision Int     @default(0)
+  error         String? @db.VarChar(16)
+  revision      Int     @default(0)
 }
 
 model PhotoEmbedding {
-  photoId String @id @db.Char(8)
+  photoId String @id @db.VarChar(8)
   Photo   Photo  @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
   model   String @db.VarChar(32)
-  vector  Bytes? @db.Blob
+  vector  Bytes? @db.ByteA
 }
 
 model FaceIndex {
@@ -260,14 +260,14 @@ model FaceIndex {
 }
 
 model Person {
-  personId       String    @id @db.Char(8)
+  personId       String    @id @db.VarChar(8)
   indexId        Int       @default(1)
   Index          FaceIndex @relation(fields: [indexId], references: [id])
   name           String?   @db.VarChar(64)
   normalizedName String?   @db.VarChar(128)
   hidden         Boolean   @default(false)
-  coverId        String?   @db.Char(8)
-  mergedInto     String?   @db.Char(8)
+  coverId        String?   @db.VarChar(8)
+  mergedInto     String?   @db.VarChar(8)
   Target         Person?   @relation("Merge", fields: [mergedInto], references: [personId], onDelete: SetNull, onUpdate: NoAction)
   Aliases        Person[]  @relation("Merge")
   Face           Face[]
@@ -277,9 +277,9 @@ model Person {
 }
 
 model Face {
-  faceId     String          @id @db.Char(8)
-  photoId    String          @db.Char(8)
-  personId   String          @db.Char(8)
+  faceId     String          @id @db.VarChar(8)
+  photoId    String          @db.VarChar(8)
+  personId   String          @db.VarChar(8)
   x          Float
   y          Float
   width      Float
@@ -296,9 +296,9 @@ model Face {
 }
 
 model FaceEmbedding {
-  faceId String @db.Char(8)
+  faceId String @db.VarChar(8)
   model  String @db.VarChar(16)
-  vector Bytes  @db.Blob
+  vector Bytes  @db.ByteA
   Face   Face   @relation(fields: [faceId], references: [faceId], onDelete: Cascade)
 
   @@id([faceId, model])
@@ -306,7 +306,7 @@ model FaceEmbedding {
 }
 
 model FaceScan {
-  photoId String  @db.Char(8)
+  photoId String  @db.VarChar(8)
   model   String  @db.VarChar(16)
   failed  Boolean @default(false)
   empty   Boolean @default(false)
@@ -320,25 +320,25 @@ model Tag {
   libraryId      Int        @default(1)
   Library        Library    @relation(fields: [libraryId], references: [id])
   id             Int        @id @default(autoincrement())
-  tagId          String     @unique(map: "tagId") @db.Char(8)
+  tagId          String     @unique @db.VarChar(8)
   name           String     @db.VarChar(64)
   normalizedName String     @db.VarChar(128)
-  createdAt      DateTime   @default(now()) @db.DateTime(0)
-  updatedAt      DateTime   @default(now()) @db.DateTime(0)
+  createdAt      DateTime   @default(now()) @db.Timestamp(0)
+  updatedAt      DateTime   @default(now()) @db.Timestamp(0)
   PhotoTag       PhotoTag[]
 
   @@unique([libraryId, normalizedName])
 }
 
 model PhotoTag {
-  photoId   String   @db.Char(8)
-  tagId     String   @db.Char(8)
-  createdAt DateTime @default(now()) @db.DateTime(0)
-  Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "PhotoTag_photoId_fkey")
-  Tag       Tag      @relation(fields: [tagId], references: [tagId], onDelete: Cascade, map: "PhotoTag_tagId_fkey")
+  photoId   String   @db.VarChar(8)
+  tagId     String   @db.VarChar(8)
+  createdAt DateTime @default(now()) @db.Timestamp(0)
+  Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
+  Tag       Tag      @relation(fields: [tagId], references: [tagId], onDelete: Cascade)
 
   @@id([photoId, tagId])
-  @@index([tagId, photoId], map: "PhotoTag_tagId_photoId")
+  @@index([tagId, photoId])
 }
 
 model ContentSource {
@@ -367,31 +367,31 @@ model ContentSourceExclusion {
 }
 
 model PhotoFile {
-  indexedSize    BigInt?       @db.UnsignedBigInt
+  indexedSize    BigInt?       @db.BigInt
   indexedMtimeNs BigInt?
   missingSince   DateTime?
   sourceId       Int
   relativePath   String        @db.VarChar(255)
   Source         ContentSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   id             Int           @id @default(autoincrement())
-  photoId        String        @db.Char(8)
-  filePath       String        @unique(map: "filePath") @db.VarChar(255)
+  photoId        String        @db.VarChar(8)
+  filePath       String        @unique @db.VarChar(255)
   fileName       String        @db.VarChar(255)
-  createdAt      DateTime      @default(now()) @db.DateTime(0)
-  updatedAt      DateTime      @default(now()) @db.DateTime(0)
-  Photo          Photo         @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "PhotoFile_ibfk_1")
+  createdAt      DateTime      @default(now()) @db.Timestamp(0)
+  updatedAt      DateTime      @default(now()) @db.Timestamp(0)
+  Photo          Photo         @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 
   @@index([sourceId, relativePath])
-  @@index([photoId], map: "photoId")
+  @@index([photoId])
 }
 
 model FileDeletion {
   id             Int      @id @default(autoincrement())
-  taskId         String   @db.Char(36)
+  taskId         String   @db.VarChar(36)
   libraryId      Int
   userId         Int
-  photoId        String   @db.Char(8)
-  hash           String   @db.Char(32)
+  photoId        String   @db.VarChar(8)
+  hash           String   @db.VarChar(32)
   sourceId       Int
   revision       Int
   fileId         Int
@@ -413,7 +413,7 @@ model FileDeletion {
 
 model QueueTask {
   scanTrigger String?  @db.VarChar(24)
-  autoScanKey String?  @db.Char(8)
+  autoScanKey String?  @db.VarChar(8)
   libraryId   Int      @default(1)
   Library     Library  @relation(fields: [libraryId], references: [id])
   errorCode   String?  @db.VarChar(32)
@@ -424,32 +424,32 @@ model QueueTask {
   updated     Int      @default(0)
   removed     Int      @default(0)
   id          Int      @id @default(autoincrement())
-  taskId      String   @unique(map: "taskId") @db.Char(8)
-  type        String   @db.Char(32)
-  status      String   @default("pending") @db.Char(12)
+  taskId      String   @unique @db.VarChar(8)
+  type        String   @db.VarChar(32)
+  status      String   @default("pending") @db.VarChar(12)
   total       Int      @default(0)
   processed   Int      @default(0)
   success     Int      @default(0)
   failed      Int      @default(0)
   skipped     Int      @default(0)
-  createdAt   DateTime @default(now()) @db.DateTime(0)
-  updatedAt   DateTime @default(now()) @db.DateTime(0)
+  createdAt   DateTime @default(now()) @db.Timestamp(0)
+  updatedAt   DateTime @default(now()) @db.Timestamp(0)
 
   @@index([libraryId, autoScanKey, id])
 }
 
 model Thumbnail {
   id        Int      @id @default(autoincrement())
-  photoId   String   @db.Char(8)
+  photoId   String   @db.VarChar(8)
   filePath  String   @db.VarChar(255)
-  type      String   @db.Char(2)
+  type      String   @db.VarChar(2)
   size      Int
   width     Int      @db.SmallInt
   height    Int      @db.SmallInt
   format    String   @db.VarChar(50)
-  createdAt DateTime @default(now()) @db.DateTime(0)
-  updatedAt DateTime @default(now()) @db.DateTime(0)
-  Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade, map: "Thumbnail_ibfk_1")
+  createdAt DateTime @default(now()) @db.Timestamp(0)
+  updatedAt DateTime @default(now()) @db.Timestamp(0)
+  Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 
-  @@index([photoId], map: "photoId")
+  @@index([photoId])
 }

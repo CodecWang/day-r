@@ -9,7 +9,7 @@ HTTP request
   -> route + Zod request DTO validation (@day-r/dto)
   -> service (business rules, DTO mapping, transaction composition)
   -> DAO (@day-r/db)
-  -> Prisma / MySQL
+  -> Prisma / PostgreSQL
   -> Zod response DTO validation
   -> HTTP response
 ```
@@ -24,7 +24,7 @@ From the workspace root:
 
 ```sh
 cp .env.example .env
-# Edit .env with your MySQL connection and absolute media directory.
+# Edit .env with your PostgreSQL connection and absolute media directory.
 pnpm --filter @day-r/db exec prisma generate --schema prisma/schema.prisma
 pnpm exec nx serve api
 ```
@@ -38,7 +38,7 @@ setup, so you do not overwrite existing configuration. The `.env` file is
 ignored by Git. Direct Node execution still requires environment variables
 from the shell, a process manager, or Node's `--env-file` option.
 The application does not automatically load the database library's `.env`.
-The MySQL schema and Redis instance must already exist; set `REDIS_URL` to your
+The PostgreSQL schema and Redis instance must already exist; set `REDIS_URL` to your
 existing Redis connection.
 `APP_DATA_ROOT` and `STORAGE_DIRS` are required. Redis is
 checked before HTTP startup. Configure and run the [worker](../worker/README.md)
@@ -276,8 +276,8 @@ Library and album photo lists, counts and timelines share these extra filters:
   unrestricted. Tag match mode requires at least one tag.
 
 Attributes are database-only organization data, not metadata overrides or
-EXIF/XMP writes. Apply the [database change](../../libs/db/README.md#applying-the-database-change)
-before deploying this API.
+EXIF/XMP writes. The [database snapshot](../../libs/db/README.md#photo-ratings-and-tags)
+includes the required tables.
 
 `GET /content-sources` returns `{ "sources": [...] }`. `PUT /content-sources`
 requires the complete nonoverlapping list (up to 100 sources) and a
@@ -378,6 +378,6 @@ pnpm exec nx run-many -t build,typecheck,test,lint -p api,dto
 pnpm exec nx test db
 ```
 
-API tests use injected DAO doubles, not a live MySQL database. They also cover
+API tests use injected DAO doubles, not a live PostgreSQL database. They also cover
 an actual HTTP health request. The separate
 [ingestion E2E target](../api-e2e/README.md#ingestion-e2e) verifies the real stack.

@@ -141,23 +141,23 @@ async function previewCopy(file: Copy, storage: StorageConfig) {
 function indexedGroups() {
   const id = libraryId();
   return Prisma.sql`
-    FROM PhotoFile f
-    JOIN Photo p ON p.photoId=f.photoId AND p.libraryId=${id}
-    JOIN ContentSource s ON s.id=f.sourceId AND s.libraryId=${id}
-    WHERE p.trashedAt IS NULL AND s.enabled AND f.missingSince IS NULL
+    FROM "PhotoFile" f
+    JOIN "Photo" p ON p."photoId"=f."photoId" AND p."libraryId"=${id}
+    JOIN "ContentSource" s ON s.id=f."sourceId" AND s."libraryId"=${id}
+    WHERE p."trashedAt" IS NULL AND s.enabled AND f."missingSince" IS NULL
       AND NOT EXISTS (
-        SELECT 1 FROM ContentSourceExclusion e WHERE e.sourceId=s.id
-        AND LEFT(f.relativePath, CHAR_LENGTH(e.relativePath)+1)=CONCAT(e.relativePath, '/')
+        SELECT 1 FROM "ContentSourceExclusion" e WHERE e."sourceId"=s.id
+        AND LEFT(f."relativePath", CHAR_LENGTH(e."relativePath")+1)=CONCAT(e."relativePath", '/')
       )
-    GROUP BY f.photoId`;
+    GROUP BY f."photoId"`;
 }
 
 async function lockPhotos(tx: Prisma.TransactionClient, ids: string[], purge: boolean) {
   const rows = await tx.$queryRaw<{ photoId: string; hash: string }[]>`
-    SELECT photoId, hash FROM Photo WHERE libraryId=${libraryId()}
-    AND photoId IN (${Prisma.join(ids)})
-    AND trashedAt IS ${purge ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`}
-    ORDER BY photoId FOR UPDATE`;
+    SELECT "photoId", hash FROM "Photo" WHERE "libraryId"=${libraryId()}
+    AND "photoId" IN (${Prisma.join(ids)})
+    AND "trashedAt" IS ${purge ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`}
+    ORDER BY "photoId" FOR UPDATE`;
   if (rows.length !== ids.length || rows.some((row) => !ids.includes(row.photoId)))
     throw new SourceChangedError('Photo selection changed; reload and confirm again');
   return rows;
@@ -228,10 +228,10 @@ async function purgePlan(
   lock = false,
 ) {
   const photos = await db.$queryRaw<{ photoId: string; hash: string; trashedAt: Date }[]>`
-    SELECT photoId, hash, trashedAt FROM Photo
-    WHERE libraryId=${libraryId()} AND trashedAt IS NOT NULL
-    ${ids ? Prisma.sql`AND photoId IN (${Prisma.join(ids)})` : Prisma.empty}
-    ORDER BY photoId ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`;
+    SELECT "photoId", hash, "trashedAt" FROM "Photo"
+    WHERE "libraryId"=${libraryId()} AND "trashedAt" IS NOT NULL
+    ${ids ? Prisma.sql`AND "photoId" IN (${Prisma.join(ids)})` : Prisma.empty}
+    ORDER BY "photoId" ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`;
   if (ids && (photos.length !== ids.length || photos.some((row) => !ids.includes(row.photoId))))
     throw new SourceChangedError('Trash changed; confirm again');
   await assertIdle(db, ids);
@@ -379,10 +379,10 @@ export function createDeletionService(db: PrismaClient, library: Library, storag
           SUM((n - 1) * sizeBytes) redundant,
           SUM(LEAST(eligible, GREATEST(verified - 1, 0)) * sizeBytes) movable
         FROM (
-          SELECT COUNT(*) n, COALESCE(MAX(p.fileSize), MAX(f.indexedSize), 0) sizeBytes,
-            SUM(f.indexedSize IS NOT NULL AND f.indexedMtimeNs IS NOT NULL) verified,
-            SUM(${writableSource}
-              AND f.indexedSize IS NOT NULL AND f.indexedMtimeNs IS NOT NULL) eligible
+          SELECT COUNT(*) n, COALESCE(MAX(p."fileSize"), MAX(f."indexedSize"), 0) sizeBytes,
+            COUNT(*) FILTER (WHERE f."indexedSize" IS NOT NULL AND f."indexedMtimeNs" IS NOT NULL) verified,
+            COUNT(*) FILTER (WHERE ${writableSource}
+              AND f."indexedSize" IS NOT NULL AND f."indexedMtimeNs" IS NOT NULL) eligible
           ${indexedGroups()}
         ) grouped`;
       return {
@@ -397,9 +397,9 @@ export function createDeletionService(db: PrismaClient, library: Library, storag
     async duplicates({ skip, take }: DuplicatesQuery) {
       const { rows, photos } = await db.$transaction(async (tx) => {
         const rows = await tx.$queryRaw<{ photoId: string }[]>`
-          SELECT f.photoId ${indexedGroups()}
+          SELECT f."photoId" ${indexedGroups()}
           HAVING COUNT(*) > 1
-          ORDER BY (COUNT(*) - 1) * COALESCE(MAX(p.fileSize), MAX(f.indexedSize), 0) DESC, f.photoId
+          ORDER BY (COUNT(*) - 1) * COALESCE(MAX(p."fileSize"), MAX(f."indexedSize"), 0) DESC, f."photoId"
           LIMIT ${take + 1} OFFSET ${skip}`;
         const photos = await tx.photo.findMany({
           where: {

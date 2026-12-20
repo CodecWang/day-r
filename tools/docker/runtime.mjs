@@ -16,7 +16,7 @@ function include(path) {
     return os === 'linux' && (!arch || arch === process.arch);
   }
   if (path.startsWith(`${prisma}/`) && name.startsWith('query_compiler_')) {
-    return name.includes('.mysql.');
+    return name.includes('.postgresql.');
   }
   if (lstatSync(path).isSymbolicLink()) {
     // Optional peers of Better Auth and Prisma Client, not backend runtime dependencies.
