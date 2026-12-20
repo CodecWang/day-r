@@ -78,17 +78,6 @@ export async function expectCenteredIllustration(
     .toBeLessThanOrEqual(12);
 }
 
-export async function dispatchModifiedKey(target: Locator, key: string, modifier: string) {
-  await target.evaluate(
-    (element, init) => {
-      element.dispatchEvent(
-        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
-      );
-    },
-    { key, [modifier]: true },
-  );
-}
-
 export async function installMotionClock(page: Page) {
   // Native Web Animations don't follow Playwright's clock. Use Motion's RAF driver
   // only in tests that step through individual frames.

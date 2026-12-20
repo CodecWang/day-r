@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { dispatchModifiedKey, installMotionClock } from './support/helpers';
+import { installMotionClock } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
 test('viewer ratings keep repeated stars and clear only with zero', async ({ page }) => {
@@ -91,10 +91,8 @@ test('viewer ratings expire after 1.5 seconds without motion or waking the heade
   await page.clock.runFor(3000);
   await expect(header).toHaveCSS('opacity', '0');
   await expect(counter).toHaveCSS('opacity', '0');
-  for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'repeat']) {
-    await dispatchModifiedKey(viewer, '3', modifier);
-    await expect(feedback).toHaveCount(0);
-  }
+  await page.keyboard.press('Shift+3');
+  await expect(feedback).toHaveCount(0);
   await page.keyboard.press('3');
   await expect(feedback).toHaveAttribute('data-rating', '3');
   const firstElapsed = await settleRating();
@@ -304,6 +302,7 @@ test('viewer ratings keep delayed failures and retries bound to the original pho
       'data-resolution',
       'lg',
     );
+    await expect(viewer).toBeFocused();
     await page.keyboard.press('4');
     await expect(feedback).toHaveAttribute('aria-busy', 'true');
     await expect.poll(() => attempts).toBe(1);

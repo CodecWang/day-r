@@ -334,3 +334,9 @@ To run just the search scenarios, use
 Keep feature-specific helpers with their specs and shared fixtures, API mocks
 and UI helpers in [support](../web-e2e/src/support). Call `mockApi(page)` per
 test so each scenario starts with fresh data.
+
+CI runs two workers per browser and captures screenshots on failure. Keep
+pixel comparisons in the tests that assert them. Use reduced motion for
+business flows, and exercise real transitions in dedicated motion tests.
+Sample representative combinations of layouts, themes and input methods;
+retain each distinct breakpoint and the full theme/material contrast matrix.

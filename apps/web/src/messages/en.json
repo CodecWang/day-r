@@ -489,6 +489,7 @@
     "failed": "Could not prepare the download. Try again."
   },
   "shortcutHelp": {
+    "photoBounds": "Jump to the first or last loaded photo",
     "enterSelection": "Enter selection mode",
     "fullscreen": "Toggle browser fullscreen",
     "zoom": "Toggle 1:1 preview and fit to window",

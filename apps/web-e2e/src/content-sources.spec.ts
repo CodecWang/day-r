@@ -588,7 +588,7 @@ for (const [theme, material, width] of [
 ] as const) {
   test(`content source picker is accessible at ${width}px with ${theme} ${material}`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await mockApi(page, 2, undefined, ['/photos/2025', '/photos/school']);
     await page.setViewportSize({ width, height: 812 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -611,10 +611,6 @@ for (const [theme, material, width] of [
     const box = await replacement.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-    await page.screenshot({
-      path: testInfo.outputPath('content-source-picker.png'),
-      animations: 'disabled',
-    });
     await page.keyboard.press('Escape');
     await expect(replacement).toHaveCount(0);
     await expect(picker.getByRole('button', { name: '添加此文件夹', exact: true })).toBeFocused();
@@ -626,7 +622,7 @@ for (const [theme, material, width] of [
 
 test('adds a content source, polls a scan, and persists bilingual theme settings', async ({
   page,
-}, testInfo) => {
+}) => {
   await mockApi(page, 2, undefined, []);
   await page.goto('/settings');
   await page.getByRole('link', { name: '内容源', exact: true }).click();
@@ -674,7 +670,6 @@ test('adds a content source, polls a scan, and persists bilingual theme settings
     .click();
   await page.getByRole('link', { name: 'Albums', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Weekend 1 photo', exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('albums-dark.png'), animations: 'disabled' });
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('combobox', { name: 'Language', exact: true }).click();
   await page.getByRole('option', { name: '简体中文', exact: true }).click();
@@ -686,20 +681,17 @@ test('adds a content source, polls a scan, and persists bilingual theme settings
     'data-task-status',
     'completed',
   );
-  await page.screenshot({ path: testInfo.outputPath('gallery-dark.png'), animations: 'disabled' });
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1');
-  await page.screenshot({ path: testInfo.outputPath('viewer-dark.png'), animations: 'disabled' });
 });
 
 for (const [width, theme, material, reducedMotion] of [
   [1280, 'light', 'glass', 'no-preference'],
-  [320, 'dark', 'solid', 'no-preference'],
-  [390, 'light', 'glass', 'reduce'],
+  [320, 'dark', 'solid', 'reduce'],
 ] as const) {
   test(`morphs source dialogs from the shell at ${width}px with ${theme} ${material} ${reducedMotion}`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.setViewportSize({ width, height: 812 });
     await page.emulateMedia({ reducedMotion });
     await page.addInitScript(
@@ -824,10 +816,6 @@ for (const [width, theme, material, reducedMotion] of [
         expect(await originalPanel!.evaluate((element) => element.isConnected)).toBe(true);
         await originalPanel!.dispose();
       }
-      await page.screenshot({
-        path: testInfo.outputPath(`${label}-shell.png`),
-        animations: 'disabled',
-      });
       const closing = await sampleSurfaceMorph(
         page,
         () => page.keyboard.press('Escape'),

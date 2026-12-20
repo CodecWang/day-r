@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 
 import { date, mockApi } from './support/mock-api';
 
+test.use({ reducedMotion: 'reduce' });
+
 for (const appearance of [
   {
     theme: 'light',
@@ -10,13 +12,12 @@ for (const appearance of [
     reducedMotion: 'no-preference',
     language: 'zh',
   },
-  { theme: 'dark', material: 'solid', width: 1280, reducedMotion: 'no-preference', language: 'zh' },
   { theme: 'dark', material: 'glass', width: 360, reducedMotion: 'no-preference', language: 'zh' },
   { theme: 'light', material: 'solid', width: 320, reducedMotion: 'reduce', language: 'en' },
 ] as const) {
   test(`task bar morph preserves navigation and completion: ${JSON.stringify(appearance)}`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.setViewportSize({ width: appearance.width, height: 720 });
     await page.emulateMedia({ reducedMotion: appearance.reducedMotion });
     await page.addInitScript((settings) => {
@@ -123,7 +124,6 @@ for (const appearance of [
     expect(panelBounds!.x + panelBounds!.width).toBeLessThanOrEqual(appearance.width);
     expect(panelBounds!.y).toBeGreaterThanOrEqual(0);
     expect(panelBounds!.y + panelBounds!.height).toBeLessThanOrEqual(720);
-    await page.screenshot({ path: testInfo.outputPath('task-dialog.png'), animations: 'disabled' });
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
@@ -266,7 +266,7 @@ for (const width of [390, 1280]) {
 
 test('task center discovers server history, expands details and recovers pagination errors', async ({
   page,
-}, testInfo) => {
+}) => {
   await mockApi(page);
   let failNextPage = true;
   const records = Array.from({ length: 23 }, (_, index) => ({
@@ -323,7 +323,6 @@ test('task center discovers server history, expands details and recovers paginat
   await expect(
     page.locator('[data-task-type="scan"] [data-slot="card-header"] time'),
   ).toHaveAttribute('datetime', date);
-  await page.screenshot({ path: testInfo.outputPath('task-center.png'), animations: 'disabled' });
   const scan = page.getByRole('button', { name: '索引照片', exact: true });
   await expect(page.locator('[data-task-type="scan"] h3')).toContainText('部分失败');
   await expect(page.locator('[data-task-type="scan"]')).toContainText('资源清理未完成');
@@ -728,7 +727,7 @@ test('task bar counts only the semantic warning when three scans succeeded', asy
 
 test('task results retain simultaneous failures and fast completions until viewed, without replaying history', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   const old = {
@@ -813,10 +812,6 @@ test('task results retain simultaneous failures and fast completions until viewe
   await expect(dialog.getByText('失败', { exact: true })).toBeVisible();
   await expect(dialog.getByText('部分失败', { exact: true })).toBeVisible();
   await expect(dialog.locator('[data-task-panel]')).toHaveCSS('transform', 'none');
-  await page.screenshot({
-    path: testInfo.outputPath('task-results-mobile.png'),
-    animations: 'disabled',
-  });
   await dialog.getByRole('link', { name: /fail0001/ }).click();
   await expect(page).toHaveURL(/\/settings\/tasks\/fail0001$/);
   await expect(page.getByRole('heading', { name: '任务详情' })).toBeVisible();

@@ -27,6 +27,9 @@ removed from tooltips and accessibility hints. Escape and arrows still work.
 | Gallery | `G` | Toggle Square and the previous non-square layout (including Fit), even after reload. |
 | Gallery | `X` | Enter selection mode without selecting a photo. |
 | Gallery or selection | `Space` | Toggle the focused photo. |
+| Focused thumbnail | `←` / `→` | Focus the previous or next loaded photo in viewing order without opening it or changing selection, including in the album picker and trash. |
+| Focused thumbnail | `Home` / `End` | Focus the first or last loaded photo. |
+| Viewer | `←` / `→` | Display the previous or next photo. |
 | Selection | `Ctrl+A` / `Cmd+A` | Select loaded photos (up to 1,000). Leave text selection in editors alone. |
 | Selection | `Esc` | Exit multi-select without changing any photos. |
 | Selection | `A` | Add the selection to an album. |

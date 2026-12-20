@@ -3,6 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { loadAllPhotoPages, tabKey } from './support/helpers';
 import { mockApi, savedSource, smallAvif } from './support/mock-api';
 
+test.use({ reducedMotion: 'reduce' });
+
 async function dispatchFileDrag(
   page: Page,
   position: { x: number; y: number },

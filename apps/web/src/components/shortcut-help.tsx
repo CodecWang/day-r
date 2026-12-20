@@ -77,6 +77,11 @@ export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
       if (viewer.previous) rows.push({ keys: ['←'], label: t('previous') });
       if (viewer.next) rows.push({ keys: ['→'], label: t('next') });
       rows.push({ keys: ['Escape'], label: t(viewer.details ? 'hideDetails' : 'back') });
+    } else if (previousFocusRef.current?.hasAttribute('data-photo-action')) {
+      rows.push({ keys: ['←'], label: t('previous') });
+      rows.push({ keys: ['→'], label: t('next') });
+      rows.push({ keys: ['Home', 'End'], label: t('shortcutHelp.photoBounds') });
+      rows.push({ keys: ['Space'], label: t('togglePhotoSelection') });
     }
     setActions(rows);
     setOpen(true);

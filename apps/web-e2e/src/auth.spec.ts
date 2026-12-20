@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 
 import { mockApi } from './support/mock-api';
 
+test.use({ reducedMotion: 'reduce' });
+
 test('username changes validate, retain edits on conflict and update the signed-in account', async ({
   page,
 }) => {

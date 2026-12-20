@@ -7,7 +7,6 @@ import { Shell } from '@/components/shell';
 import { defaultLocale } from '@/i18n/config';
 
 export const metadata: Metadata = {
-  title: 'DayR',
   description: 'Your everyday photo library',
 };
 

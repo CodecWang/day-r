@@ -27,7 +27,8 @@ function SearchResults() {
   const tags = useTagsByNames(tagNames);
   const unavailable = (title: string) => (
     <div className="empty-page">
-      <EmptyState illustration="broken-link" title={title}>
+      <title>{`${title} · DayR`}</title>
+      <EmptyState heading="h1" illustration="broken-link" title={title}>
         <SearchExitButton />
       </EmptyState>
     </div>
@@ -40,6 +41,8 @@ function SearchResults() {
   if (failed)
     return (
       <div className="empty-page">
+        <title>{`${t('title')} · DayR`}</title>
+        <h1 className="sr-only">{t('title')}</h1>
         <SearchExitButton />
         <ErrorState
           error={failed.error}
