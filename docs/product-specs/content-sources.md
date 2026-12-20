@@ -26,6 +26,9 @@ absent, show “No successful scan yet” rather than “Never scanned”.
   Compare storage locations with other locations and sources with all sources
   in the library, including disabled ones. Support POSIX, drive and UNC paths.
   These labels are not identifiers: never submit them in place of paths or IDs.
+- Use the [display mapping](../storage.md#storage-and-library-boundaries) for
+  names, tooltips, expanded paths and clipboard text. In Docker this shows the
+  host path, not a container mount or the client computer's local path.
 - Use these source names in settings, inclusion hints, uploads, duplicate
   groups and photo details. More can show/hide the full path inline or copy
   it. Ignored folders stay relative. Show both name and full path for removal

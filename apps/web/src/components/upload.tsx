@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
 import { api } from '@/lib/api';
+import { displayPath } from '@/lib/content-sources';
 import { storageLabels } from '@day-r/dto';
 
 import { EmptyText, ErrorNotice } from './feedback';
@@ -74,7 +75,7 @@ export function UploadProvider({
     queryFn: api.contentSources,
     enabled: open,
     select: ({ sources }) => {
-      const labels = storageLabels(sources.map(({ path }) => path));
+      const labels = storageLabels(sources.map(displayPath));
       return sources
         .map(({ path, enabled }, index) => ({ path, enabled, label: labels[index] }))
         .filter(({ enabled }) => enabled);

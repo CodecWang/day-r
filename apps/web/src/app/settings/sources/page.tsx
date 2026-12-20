@@ -37,7 +37,7 @@ import {
 import { useNotify } from '@/components/ui/sonner';
 import { Switch } from '@/components/ui/switch';
 import { api, ApiError } from '@/lib/api';
-import { sourceUpdate } from '@/lib/content-sources';
+import { displayPath, sourceUpdate } from '@/lib/content-sources';
 import { errorKey } from '@/lib/error-message';
 import { storageLabels, type ContentSourceDto } from '@day-r/dto';
 
@@ -146,22 +146,24 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
   const client = useQueryClient();
   const activity = useTaskActivity();
   const paths = sources.map(({ path }) => path);
-  const labels = storageLabels(paths);
+  const labels = storageLabels(sources.map(displayPath));
   const [shownPath, setShownPath] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState<string | null>(null);
-  async function copyPath(path: string) {
+  async function copyPath(source: ContentSourceDto) {
     setCopyFailed(null);
     try {
-      await navigator.clipboard.writeText(path);
+      await navigator.clipboard.writeText(displayPath(source));
       notify.success('source-path', t('pathCopied'));
     } catch {
-      setShownPath(path);
-      setCopyFailed(path);
+      setShownPath(source.path);
+      setCopyFailed(source.path);
     }
   }
   const hasEnabled = sources.some(({ enabled }) => enabled);
   const [editError, setEditError] = useState<Error | null>(null);
-  const [removing, setRemoving] = useState<{ path: string; label: string } | null>(null);
+  const [removing, setRemoving] = useState<{ source: ContentSourceDto; label: string } | null>(
+    null,
+  );
   const [cleanupPending, setCleanupPending] = useState(0);
   const [cleanupError, setCleanupError] = useState<Error | null>(null);
   const sourcesHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -251,7 +253,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
         </Button>
         {adding && (
           <DirectoryPicker
-            selectedPaths={paths}
+            selectedSources={sources}
             onClose={() => {
               setAdding(false);
               addTriggerRef.current?.focus();
@@ -321,14 +323,14 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                         setCopyFailed(null);
                         setShownPath(shownPath === path ? null : path);
                       }}
-                      onCopy={() => void copyPath(path)}
+                      onCopy={() => void copyPath(source)}
                       disabled={busy}
                       onIgnore={(directory) =>
                         update(source, { exclusions: [...exclusions, directory] })
                       }
                       onRemove={(trigger) => {
                         removeTriggerRef.current = trigger;
-                        setRemoving({ path, label });
+                        setRemoving({ source, label });
                       }}
                     />
                   </div>
@@ -336,7 +338,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
                 {shownPath === path && (
                   <div className="flex min-w-0 flex-col gap-1 sm:ml-8">
                     {copyFailed === path && <Alert variant="error">{t('pathCopyFailed')}</Alert>}
-                    <code className="text-sm wrap-anywhere select-all">{path}</code>
+                    <code className="text-sm wrap-anywhere select-all">{displayPath(source)}</code>
                   </div>
                 )}
                 {exclusions.length > 0 && (
@@ -417,7 +419,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
           description={
             <span className="wrap-anywhere">
               {t('removeSourceHint', { path: removing.label })}
-              <code className="mt-2 block select-text">{removing.path}</code>
+              <code className="mt-2 block select-text">{displayPath(removing.source)}</code>
             </span>
           }
           defaultOpen
@@ -427,7 +429,7 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
             save.mutateAsync(
               sourceUpdate(
                 sources,
-                sources.filter(({ path }) => path !== removing.path),
+                sources.filter(({ path }) => path !== removing.source.path),
               ),
             )
           }

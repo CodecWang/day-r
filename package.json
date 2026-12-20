@@ -4,6 +4,9 @@
   "private": true,
   "license": "MIT",
   "scripts": {
+    "dev:setup": "node tools/dev/setup.mjs",
+    "dev:doctor": "node tools/dev/setup.mjs --doctor",
+    "dev": "pnpm nx run-many -t dev serve -p web api worker --parallel=3 --output-style=stream",
     "auth:setup": "pnpm nx build db && node --env-file-if-exists=.env apps/api/src/setup.ts",
     "auth:reset": "pnpm nx build db && node --env-file-if-exists=.env apps/api/src/setup.ts --reset"
   },

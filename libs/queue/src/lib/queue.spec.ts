@@ -12,6 +12,7 @@ import {
   resolveStorageDirectory,
   resolveUploadDirectory,
   resolveWithin,
+  storageDisplayPath,
   storageEnvSchema,
 } from '../index.js';
 
@@ -141,15 +142,53 @@ describe('job and storage contracts', () => {
       expect(await resolveStorageDirectory(config, ordinary)).toBe(ordinary);
     });
 
+    it('maps only complete mount boundaries and never authorizes a display root', async () => {
+      const config = storageEnvSchema.parse({
+        APP_DATA_ROOT: '/data',
+        STORAGE_DIRS: JSON.stringify([
+          { path: '/photos', displayPathEnv: 'DAYR_DISPLAY_PHOTOS' },
+          { path: '/archive', displayPath: '/volume2/family/' },
+          { path: '/local' },
+        ]),
+        DAYR_DISPLAY_PHOTOS: '/volume1/Family "A"',
+      });
+      expect(storageDisplayPath(config, '/photos')).toBe('/volume1/Family "A"');
+      expect(storageDisplayPath(config, '/photos/旅行/a.jpg')).toBe(
+        '/volume1/Family "A"/旅行/a.jpg',
+      );
+      expect(storageDisplayPath(config, '/archive/a.jpg')).toBe('/volume2/family/a.jpg');
+      expect(storageDisplayPath(config, '/photos-old/a.jpg')).toBe('/photos-old/a.jpg');
+      expect(storageDisplayPath(config, '/local/a.jpg')).toBe('/local/a.jpg');
+      await expect(resolveStorageDirectory(config, '/volume2/family')).rejects.toMatchObject({
+        kind: 'invalid',
+      });
+    });
+
     it('rejects invalid paths and overlapping deployment roots', () => {
       expect(() =>
         storageEnvSchema.parse({ APP_DATA_ROOT: '/data', STORAGE_DIRS: 'bad json' }),
       ).toThrow(SyntaxError);
 
-      const readConfig = (roots: { path: string }[]) =>
-        storageEnvSchema.parse({ APP_DATA_ROOT: '/data', STORAGE_DIRS: JSON.stringify(roots) });
+      const readConfig = (
+        roots: { path: string; displayPath?: string; displayPathEnv?: string }[],
+      ) => storageEnvSchema.parse({ APP_DATA_ROOT: '/data', STORAGE_DIRS: JSON.stringify(roots) });
       expect(() => readConfig([])).toThrow('STORAGE_DIRS');
       expect(() => readConfig([{ path: 'relative' }])).toThrow('absolute path');
+      expect(() => readConfig([{ path: '/photos', displayPath: 'relative' }])).toThrow(
+        'absolute path',
+      );
+      expect(() => readConfig([{ path: '/photos', displayPathEnv: 'DATABASE_URL' }])).toThrow(
+        'displayPathEnv',
+      );
+      expect(() =>
+        readConfig([{ path: '/photos', displayPathEnv: 'DAYR_DISPLAY_MISSING' }]),
+      ).toThrow('DAYR_DISPLAY_MISSING');
+      expect(() =>
+        readConfig([
+          { path: '/photos', displayPath: '/volume1' },
+          { path: '/archive', displayPath: '/volume1/old' },
+        ]),
+      ).toThrow('Displayed storage roots must not overlap');
       expect(() => readConfig([{ path: '/data/photos' }])).toThrow('inside');
       expect(() => readConfig([{ path: '/photos' }, { path: '/photos/school' }])).toThrow(
         'overlap',

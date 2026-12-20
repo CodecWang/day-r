@@ -37,11 +37,19 @@ const storageDirsEnvSchema = z
   .transform((value) => JSON.parse(value))
   .pipe(
     z
-      .array(z.strictObject({ path: absolutePath }))
+      .array(
+        z.strictObject({
+          path: absolutePath,
+          displayPath: absolutePath.optional(),
+          displayPathEnv: z
+            .string()
+            .regex(/^DAYR_DISPLAY_[A-Z0-9_]+$/)
+            .optional(),
+        }),
+      )
       .min(1)
       .max(100),
-  )
-  .transform((directories) => directories.map(({ path }) => path));
+  );
 
 export function containsPath(root: string, path: string) {
   const child = relative(resolve(root), resolve(path));
@@ -49,14 +57,26 @@ export function containsPath(root: string, path: string) {
 }
 
 export const storageEnvSchema = z
-  .object({
+  .looseObject({
     APP_DATA_ROOT: absolutePath,
     STORAGE_DIRS: storageDirsEnvSchema,
   })
-  .transform(({ APP_DATA_ROOT, STORAGE_DIRS }) => {
+  .transform(({ APP_DATA_ROOT, STORAGE_DIRS, ...env }) => {
+    const displayRoots: Record<string, string> = {};
+    for (const { path, displayPath, displayPathEnv } of STORAGE_DIRS) {
+      if (displayPath && displayPathEnv) throw new Error('Specify only one display path per root');
+      let display = displayPath;
+      if (displayPathEnv) {
+        const parsed = absolutePath.safeParse(env[displayPathEnv]);
+        if (!parsed.success) throw new Error(`${displayPathEnv} must be an absolute display path`);
+        display = parsed.data;
+      }
+      if (display) displayRoots[resolve(path)] = resolve(display);
+    }
     const config = {
       appDataRoot: resolve(APP_DATA_ROOT),
-      storageDirs: STORAGE_DIRS.map((path) => resolve(path)),
+      storageDirs: STORAGE_DIRS.map(({ path }) => resolve(path)),
+      ...(Object.keys(displayRoots).length && { displayRoots }),
     };
     for (const [index, root] of config.storageDirs.entries()) {
       if (isTrashPath(root)) throw new Error('Trash directories cannot be storage roots');
@@ -67,11 +87,24 @@ export const storageEnvSchema = z
         if (containsPath(root, other) || containsPath(other, root)) {
           throw new Error('Storage roots must not overlap');
         }
+        const left = displayRoots[root] ?? root;
+        const right = displayRoots[other] ?? other;
+        if (containsPath(left, right) || containsPath(right, left)) {
+          throw new Error('Displayed storage roots must not overlap');
+        }
       }
     }
     return config;
   });
 export type StorageConfig = z.output<typeof storageEnvSchema>;
+
+// Presentation only. Never use this result for filesystem access or authorization.
+export function storageDisplayPath(config: StorageConfig, path: string) {
+  if (!config.displayRoots || !isAbsolute(path)) return path;
+  const root = config.storageDirs.find((root) => containsPath(root, path));
+  const display = root && config.displayRoots[root];
+  return root && display ? join(display, relative(root, path)) : path;
+}
 
 export class StorageAccessError extends Error {
   constructor(

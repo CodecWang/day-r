@@ -7,7 +7,9 @@ export const resourceStorageSchema = z.strictObject({
 });
 
 export const storageRootsDtoSchema = z.strictObject({
-  roots: z.array(z.strictObject({ path: z.string().min(1) })),
+  roots: z.array(
+    z.strictObject({ path: z.string().min(1), displayPath: z.string().min(1).optional() }),
+  ),
 });
 export const storageBrowseQuerySchema = z.strictObject({ path: z.string().min(1) });
 export const directoryNameSchema = z
@@ -19,6 +21,7 @@ export const directoryNameSchema = z
 export const createDirectorySchema = storageBrowseQuerySchema.extend({ name: directoryNameSchema });
 export const storageBrowseDtoSchema = z.strictObject({
   path: z.string(),
+  displayPath: z.string().min(1).optional(),
   parent: z.string().nullable(),
   writable: z.boolean(),
   directories: z.array(z.strictObject({ name: z.string(), path: z.string() })),

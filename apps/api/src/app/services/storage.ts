@@ -13,6 +13,7 @@ import {
   semanticFiles,
   semanticModelFolder,
   StorageAccessError,
+  storageDisplayPath,
   type StorageConfig,
 } from '@day-r/queue';
 
@@ -34,7 +35,12 @@ function isReadOnly(error: unknown) {
 }
 
 export function createStorageService(config: StorageConfig) {
+  function location(path: string) {
+    const displayPath = storageDisplayPath(config, path);
+    return displayPath === path ? { path } : { path, displayPath };
+  }
   return {
+    location,
     async modelStorage() {
       const root = join(config.appDataRoot, 'models');
       const [detector, standard, light, ...semantic] = await Promise.all([
@@ -52,7 +58,7 @@ export function createStorageService(config: StorageConfig) {
       return resolveUploadDirectory(config, path, photoDirs);
     },
     roots() {
-      return { roots: config.storageDirs.map((path) => ({ path })) };
+      return { roots: config.storageDirs.map(location) };
     },
     async validatePhotoDirs(value: unknown, allowEmpty = true) {
       const parsed = photoDirectoriesSchema.safeParse(value);
@@ -107,7 +113,12 @@ export function createStorageService(config: StorageConfig) {
         if (!isReadOnly(error)) throw error;
         writable = false;
       }
-      return { path, parent: path === root ? null : dirname(path), writable, directories };
+      return {
+        ...location(path),
+        parent: path === root ? null : dirname(path),
+        writable,
+        directories,
+      };
     },
   };
 }

@@ -23,6 +23,7 @@ import {
   isTrashPath,
   resolveStorageDirectory,
   StorageAccessError,
+  storageDisplayPath,
   type StorageConfig,
 } from '@day-r/queue';
 
@@ -126,11 +127,11 @@ async function inspectCopy(
   }
 }
 
-async function previewCopy(file: Copy) {
+async function previewCopy(file: Copy, storage: StorageConfig) {
   return {
     id: file.id,
     photoId: file.photoId,
-    path: file.filePath,
+    path: storageDisplayPath(storage, file.filePath),
     sourceId: file.sourceId,
     revision: file.Source.revision,
     reason: (await inspectCopy(file)).reason,
@@ -432,7 +433,7 @@ export function createDeletionService(db: PrismaClient, library: Library, storag
         items.push({
           photo: photoPreview(photo),
           bytes: size == null ? null : Number(size),
-          files: await Promise.all(photo.PhotoFile.map(previewCopy)),
+          files: await Promise.all(photo.PhotoFile.map((file) => previewCopy(file, storage))),
         });
       }
       return { items, hasMore: rows.length > take };
@@ -544,7 +545,7 @@ export function createDeletionService(db: PrismaClient, library: Library, storag
         select: fileSelect,
         orderBy: { id: 'asc' },
       });
-      return { files: await Promise.all(files.map(previewCopy)) };
+      return { files: await Promise.all(files.map((file) => previewCopy(file, storage))) };
     },
 
     async moveCopies({ photoIds, deleteFileIds, sourceVersions }: DeletionRequest) {
@@ -617,7 +618,7 @@ export function createDeletionService(db: PrismaClient, library: Library, storag
         )
           throw new Error('Unexpected deletion status');
         const item = groups.get(taskId) ?? { taskId, files: [] };
-        item.files.push({ id, path: filePath, status, error });
+        item.files.push({ id, path: storageDisplayPath(storage, filePath), status, error });
         groups.set(taskId, item);
       }
       return { items: [...groups.values()] };

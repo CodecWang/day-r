@@ -17,12 +17,18 @@ even when disabled or excluded. Do not remove and re-add a source to move
 it between libraries: orphan cleanup can discard indexed metadata.
 `APP_DATA_ROOT` stays installation-wide. See [libraries and identity](product-specs/libraries.md).
 
-All configured paths are used directly; there is no host-to-runtime path
-mapping. API and worker must use the same paths and see the same mounts.
+API and worker must use the same runtime paths and mounts. `path` remains the
+identifier for directory browsing, source updates, scans, uploads, authorization
+and database records. The browser never reads the NAS filesystem directly.
 
-The configured `path` is the canonical identifier used by API responses, saved
-content sources, and queued scan jobs. The browser never reads the NAS filesystem
-directly.
+For display and copying only, a `STORAGE_DIRS` entry can specify an absolute
+`displayPath` or `displayPathEnv` (the name of a `DAYR_DISPLAY_*` variable),
+not both. Compose passes the host bind source separately so quotes in directory
+names do not break JSON. Example: `{"path":"/photos","displayPath":"/volume1/family"}`
+shows `/photos/trip/a.jpg` as `/volume1/family/trip/a.jpg`. Without a mapping,
+paths are unchanged. Display roots must not overlap. Only configure locations
+you intend to disclose to users who can already see the corresponding paths.
+Changing a display path does not move data or require a rescan.
 
 ```text
 /volume1/.day-r/         # APP_DATA_ROOT; writable by API and worker
@@ -116,7 +122,7 @@ file. It specifies storage only, not a complete one-click stack or image build:
 ```yaml
 environment:
   APP_DATA_ROOT: /var/lib/day-r
-  STORAGE_DIRS: '[{"path":"/storage/photos"},{"path":"/storage/family"}]'
+  STORAGE_DIRS: '[{"path":"/storage/photos","displayPath":"/volume1/photos"},{"path":"/storage/family","displayPath":"/volume1/family"}]'
 volumes:
   - type: bind
     source: /volume1/.day-r
@@ -147,6 +153,11 @@ needed.
 
 All paths below are relative to `/api/v1`:
 
+Storage roots, the current directory and content sources may include a
+response-only `displayPath` alongside `path`. Never submit it in requests.
+Photo `fullPath` and paths in duplicate, deletion preview and deletion history
+responses are for display only. Deletion requests identify files by ID.
+
 - `GET /storage/resources` is restricted to library owners who are system
   administrators. It reports server-wide file sizes for YuNet, both SFace
   variants and Chinese-CLIP (including its vocabulary), installed tile and
@@ -156,8 +167,7 @@ All paths below are relative to `/api/v1`:
   resources are separate from the indexed originals in `GET /storage/summary`.
 - `GET /storage/roots` returns
   `{ "roots": [{ "path": "/volume1/photos" }, { "path": "/volume1/family" }] }`.
-  This reads deployment configuration, not `sources`, and reveals no container
-  paths or application data location.
+  This reads deployment configuration, not `sources`, and omits the application data location.
 - `GET /storage/directories?path=%2Fvolume1%2Fphotos` returns immediate child
   directories:
   `{ "path": "/volume1/photos", "parent": null, "directories": [{ "name": "2025", "path": "/volume1/photos/2025" }, { "name": "school", "path": "/volume1/photos/school" }] }`.

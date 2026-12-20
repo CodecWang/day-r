@@ -5,11 +5,15 @@ import {
   type ContentSourcesUpdate,
 } from '@day-r/dto';
 
+export function displayPath(location: { path: string; displayPath?: string }) {
+  return location.displayPath ?? location.path;
+}
+
 export function fileLocations(
   files: readonly { path: string }[],
-  sources: readonly { path: string }[],
+  sources: readonly { path: string; displayPath?: string }[],
 ) {
-  const roots = sources.map(({ path }) => path);
+  const roots = sources.map(displayPath);
   const parents = new Set<string>();
   const entries = files.map(({ path }) => {
     const separator = path.startsWith('/')

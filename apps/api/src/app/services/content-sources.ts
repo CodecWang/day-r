@@ -29,7 +29,7 @@ export function createContentSourceService(
     const sources = (await database.library.sources()).map(
       ({ lastScannedAt, id, path, revision, enabled, exclusions }) => ({
         id,
-        path,
+        ...storage.location(path),
         revision,
         enabled,
         exclusions,

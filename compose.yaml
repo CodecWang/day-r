@@ -25,7 +25,8 @@ x-env: &env
   DATABASE_URL: mysql://dayr:${MYSQL_PASSWORD:?Set a random hexadecimal MYSQL_PASSWORD}@mysql:3306/dayr
   REDIS_URL: redis://redis:6379
   APP_DATA_ROOT: /data
-  STORAGE_DIRS: '[{"path":"/photos"}]'
+  STORAGE_DIRS: '[{"path":"/photos","displayPathEnv":"DAYR_DISPLAY_PHOTOS"}]'
+  DAYR_DISPLAY_PHOTOS: ${PHOTOS_DIR:?Set PHOTOS_DIR to an existing absolute directory}
   LIBRARY_TIME_ZONE: ${LIBRARY_TIME_ZONE:-Asia/Shanghai}
 
 services:
