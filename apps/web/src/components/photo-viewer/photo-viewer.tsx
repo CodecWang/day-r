@@ -1,6 +1,5 @@
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Aperture,
   ArrowLeft,
   Check,
   ChevronLeft,
@@ -9,52 +8,33 @@ import {
   Info,
   RotateCw,
   Star,
-  Sun,
-  Timer,
   Trash2,
 } from 'lucide-react';
 import { AnimatePresence, usePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useFormatter, useTranslations } from 'next-intl';
-import Link from 'next/link';
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { CaptureTime, DateTime } from '@/components/date-time';
 import { usePhotoAttributesMutation } from '@/hooks/use-library';
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
 import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
-import { api, queryString } from '@/lib/api';
+import { api } from '@/lib/api';
 import { errorKey } from '@/lib/error-message';
-import { formatExposureTime } from '@/lib/exposure';
-import { formatFileSize } from '@/lib/file-size';
 import { selectPreview } from '@/lib/photo-previews';
-import { searchHref, SearchFilterContext } from '@/lib/photo-search';
 import { DOWNLOAD_SHORTCUT } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
-import type { PhotoDetailDto, PhotoDto, Rating } from '@day-r/dto';
+import type { PhotoDto, Rating } from '@day-r/dto';
 
-import { AddToAlbumDialog, ConfirmDialog } from '../album-dialogs';
+import { AddToAlbumDialog } from '../albums/album-dialogs';
+import { ConfirmDialog } from '../confirm-dialog';
 import { ErrorNotice, MediaError } from '../feedback';
-import { FileLocation, FileWithLocation } from '../file-location';
 import { IconButton } from '../icon-button';
 import type { PaginationQuery } from '../infinite-scroll';
 import { ActionIcon, SectionSkeleton } from '../loading';
-import { cityLabel, MapLink } from '../map-link';
-import { PhotoPeople } from '../person-actions';
-import { PhotoAttributes } from '../photo-attributes';
 import { usePhotoDownload } from '../photo-download';
 import { ResponsiveSidePanel } from '../responsive-side-panel';
 import { useSession } from '../session';
@@ -63,7 +43,6 @@ import { ActionToolbar } from '../ui/action-toolbar';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { PortalScope } from '../ui/portal-scope';
-import { Separator } from '../ui/separator';
 import {
   PhotoViewerImage,
   type ImageBounds,
@@ -74,87 +53,9 @@ import { PhotoViewerLoading, PreviewStatus } from './photo-viewer-loading';
 
 import styles from './photo-viewer.module.css';
 
-const PhotoLocation = lazy(() =>
-  import('../places').then(({ PhotoLocation }) => ({ default: PhotoLocation })),
-);
-
-const DeletionDialog = lazy(() =>
-  import('../deletion-dialog').then(({ DeletionDialog }) => ({ default: DeletionDialog })),
-);
-
-const metadataLink =
-  '-mx-1 block w-fit rounded-md px-1 py-0.5 wrap-anywhere hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 active:bg-accent';
-
-function SearchValue({
-  href,
-  label,
-  children,
-}: {
-  href?: string;
-  label: string;
-  children: React.ReactNode;
-}) {
-  const navigation = useContext(SearchFilterContext);
-  if (!href) return children;
-  return (
-    <Link
-      href={href}
-      prefetch={false}
-      onNavigate={navigation?.markSearchEntry}
-      className={metadataLink}
-      aria-label={label}
-    >
-      {children}
-    </Link>
-  );
-}
-
-function PhotoFiles({ files }: Pick<PhotoDetailDto, 'files'>) {
-  const t = useTranslations();
-  const [expanded, setExpanded] = useState(false);
-  const listId = useId();
-
-  if (files.length <= 1) {
-    return (
-      <dl className="flex flex-col gap-6 text-sm wrap-anywhere">
-        <div>
-          <dt className="mb-1 text-xs text-muted-foreground">{t('fileName')}</dt>
-          <dd className="truncate select-text" title={files[0]?.name}>
-            {files[0]?.name ?? '—'}
-          </dd>
-        </div>
-        <div>
-          <dt className="mb-1 text-xs text-muted-foreground">{t('fileLocation')}</dt>
-          <dd>{files[0] ? <FileLocation key={files[0].fullPath} file={files[0]} /> : '—'}</dd>
-        </div>
-      </dl>
-    );
-  }
-
-  return (
-    <div className="flex min-w-0 flex-col items-start gap-2 text-sm">
-      <p className="text-xs text-muted-foreground">{t('photoFiles', { count: files.length })}</p>
-      <ul id={listId} className="flex w-full flex-col gap-3 wrap-anywhere">
-        {(expanded ? files : files.slice(0, 3)).map((file, index) => (
-          <li key={file.fullPath ?? index} className="min-w-0">
-            <FileWithLocation file={file} />
-          </li>
-        ))}
-      </ul>
-      {files.length > 3 && (
-        <Button
-          variant="link"
-          size="sm"
-          aria-expanded={expanded}
-          aria-controls={listId}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {t(expanded ? 'collapseFiles' : 'showAllFiles')}
-        </Button>
-      )}
-    </div>
-  );
-}
+const PhotoDetails = dynamic(() => import('./photo-details'), {
+  loading: () => <SectionSkeleton />,
+});
 
 export function PhotoViewer({
   id,
@@ -504,12 +405,6 @@ export function PhotoViewer({
   }, [id, previous, next, frame?.id, present, client, photos, viewport, trash]);
 
   const photo = query.data;
-  const day = photo?.exif?.shotTime ? photo.timelineLocal.slice(0, 10) : undefined;
-  const make = photo?.exif?.cameraMake;
-  const model = photo?.exif?.cameraModel;
-  const camera = [make, model].filter(Boolean).join(' ');
-  const city = photo?.place && cityLabel(photo.place);
-  const location = [city, photo?.place?.district].filter(Boolean).join(' · ');
   // Fullscreen the portal root so nested dialogs stay visible and unmount releases fullscreen.
   const fullscreenRoot = viewer?.closest<HTMLElement>('[data-viewer-root]');
   const toggleFullscreen = () => {
@@ -983,196 +878,13 @@ export function PhotoViewer({
                 <ErrorNotice error={query.error} retry={() => void query.refetch()} />
               )}
               {photo && (
-                <div className="flex flex-col gap-6">
-                  <PhotoFiles key={`files-${photo.photoId}`} files={photo.files} />
-                  {canEdit &&
-                    user.role === 'OWNER' &&
-                    user.systemAdmin &&
-                    photo.files.length > 1 && (
-                      <Suspense fallback={null}>
-                        <DeletionDialog
-                          key={`copies-${photo.photoId}`}
-                          photoIds={[photo.photoId]}
-                          disabled={actionsDisabled}
-                        />
-                      </Suspense>
-                    )}
-                  <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('fileSize')}</dt>
-                      <dd className="tabular-nums">
-                        {photo.fileSize === null ? '—' : formatFileSize(photo.fileSize, format)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">
-                        {t('originalDimensions')}
-                      </dt>
-                      <dd className="tabular-nums">
-                        {photo.width && photo.height ? `${photo.width} × ${photo.height}` : '—'}
-                      </dd>
-                    </div>
-                  </dl>
-                  <dl className="flex flex-col gap-6 text-sm wrap-break-word">
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('timelineAt')}</dt>
-                      <dd className="[&_time]:tabular-nums">
-                        {photo.exif?.shotTime && day ? (
-                          <SearchValue
-                            label={t('photosOnDay', { day })}
-                            href={
-                              selection
-                                ? undefined
-                                : searchHref(queryString({ timelineFrom: day, timelineTo: day }))
-                            }
-                          >
-                            <CaptureTime
-                              value={photo.exif.shotTime}
-                              local={photo.timelineLocal}
-                              offsetMinutes={photo.exif.shotOffsetMinutes}
-                            />
-                          </SearchValue>
-                        ) : (
-                          t('missingShotTime')
-                        )}
-                      </dd>
-                    </div>
-                    {photo.exif ? (
-                      <>
-                        <div>
-                          <dt className="mb-1 text-xs text-muted-foreground">{t('camera')}</dt>
-                          <dd>
-                            <SearchValue
-                              label={t('photosWithCamera', { camera })}
-                              href={
-                                !selection && model?.trim()
-                                  ? searchHref(
-                                      queryString({
-                                        cameraMake: make?.trim() ? make : undefined,
-                                        cameraModel: model,
-                                      }),
-                                    )
-                                  : undefined
-                              }
-                            >
-                              {camera || '—'}
-                            </SearchValue>
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="sr-only">
-                            {t('photoFilters.fields.fNumber')} /{' '}
-                            {t('photoFilters.fields.exposureTime')} / ISO
-                          </dt>
-                          <dd
-                            data-slot="photo-exposure"
-                            className="flex w-fit max-w-full flex-wrap items-center gap-2 text-xs"
-                          >
-                            {[
-                              {
-                                label: t('photoFilters.fields.fNumber'),
-                                Icon: Aperture,
-                                value:
-                                  photo.exif.fNumber === null
-                                    ? '—'
-                                    : `f/${format.number(photo.exif.fNumber, { maximumFractionDigits: 2, useGrouping: false })}`,
-                              },
-                              {
-                                label: t('photoFilters.fields.exposureTime'),
-                                Icon: Timer,
-                                value:
-                                  photo.exif.exposureTime === null
-                                    ? '—'
-                                    : formatExposureTime(photo.exif.exposureTime),
-                              },
-                              { label: 'ISO', Icon: Sun, value: photo.exif.iso ?? '—' },
-                            ].map(({ label, Icon, value }, index) => (
-                              <div key={label} className="flex shrink-0 items-center gap-2">
-                                {index > 0 && (
-                                  <Separator
-                                    orientation="vertical"
-                                    className="data-[orientation=vertical]:h-4"
-                                  />
-                                )}
-                                <dl className="flex shrink-0 items-center gap-1.5" title={label}>
-                                  <dt className="shrink-0">
-                                    <Icon
-                                      aria-hidden="true"
-                                      className="size-4 text-muted-foreground"
-                                    />
-                                    <span className="sr-only">{label}</span>
-                                  </dt>
-                                  <dd className="whitespace-nowrap tabular-nums">{value}</dd>
-                                </dl>
-                              </div>
-                            ))}
-                          </dd>
-                        </div>
-                        {photo.exif.gpsLatitude !== null && photo.exif.gpsLongitude !== null && (
-                          <div>
-                            <dt className="mb-1 text-xs text-muted-foreground">{t('location')}</dt>
-                            <dd className="flex flex-col gap-2">
-                              {city && !selection ? (
-                                <MapLink
-                                  className={metadataLink}
-                                  city={city}
-                                  aria-label={t('photosInCity', { city: location })}
-                                >
-                                  {location}
-                                </MapLink>
-                              ) : (
-                                location
-                              )}
-                              <Suspense fallback={<SectionSkeleton />}>
-                                <PhotoLocation
-                                  key={photo.photoId}
-                                  photoId={photo.photoId}
-                                  lat={photo.exif.gpsLatitude}
-                                  lng={photo.exif.gpsLongitude}
-                                />
-                              </Suspense>
-                            </dd>
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <div>
-                        <dd className="text-muted-foreground">{t('noExif')}</dd>
-                      </div>
-                    )}
-                    <div>
-                      <dt className="mb-1 text-xs text-muted-foreground">{t('modified')}</dt>
-                      <dd className="text-foreground tabular-nums">
-                        <DateTime value={photo.modifiedTime} />
-                      </dd>
-                    </div>
-                    {!!photo.thumbnails.length && (
-                      <div>
-                        <dt className="mb-1 text-xs text-muted-foreground">{t('dimensions')}</dt>
-                        {photo.thumbnails.map((thumb) => (
-                          <dd key={thumb.type} className="flex justify-between gap-2 py-1">
-                            <span className="text-muted-foreground">{thumb.type}</span>
-                            <span className="text-foreground tabular-nums">
-                              {thumb.width} × {thumb.height} · {thumb.format}
-                            </span>
-                          </dd>
-                        ))}
-                      </div>
-                    )}
-                  </dl>
-                  {!selection && (
-                    <>
-                      <Separator />
-                      <PhotoAttributes
-                        key={photo.photoId}
-                        photo={photo}
-                        linkSelectedTags
-                        tagTriggerProps={{ ref: setTagTrigger, ...tagShortcut }}
-                      />
-                      {!!photo.people?.length && <PhotoPeople faces={photo.people} />}
-                    </>
-                  )}
-                </div>
+                <PhotoDetails
+                  photo={photo}
+                  selection={!!selection}
+                  canDeleteCopies={canEdit && user.role === 'OWNER' && user.systemAdmin}
+                  actionsDisabled={actionsDisabled}
+                  tagTriggerProps={{ ref: setTagTrigger, ...tagShortcut }}
+                />
               )}
             </ResponsiveSidePanel>
           </div>

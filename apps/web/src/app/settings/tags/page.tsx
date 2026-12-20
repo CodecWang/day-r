@@ -1,1 +1,1 @@
-export { TagManagement as default } from '@/components/tag-management';
+export { TagManagement as default } from '@/components/tags/tag-management';

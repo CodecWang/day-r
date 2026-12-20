@@ -42,8 +42,8 @@ import { IconButton } from './icon-button';
 import { SIDE_PANEL_WIDTH } from './responsive-side-panel';
 import { ShellSearch } from './shell-search';
 import { ShortcutHelp } from './shortcut-help';
-import { TaskBar } from './task-bar';
-import { TaskProvider } from './tasks';
+import { TaskBar } from './tasks/task-bar';
+import { TaskProvider } from './tasks/tasks';
 import { morphTransition, ShellAnchorContext } from './ui/morph-origin';
 
 import chrome from './gallery-chrome.module.css';
@@ -282,7 +282,7 @@ function ShellDock({
       <ShortcutHelp />
       <m.div
         ref={dockRef}
-        layout
+        layout={!reducedMotion}
         transition={reducedMotion ? { duration: 0 } : morphTransition}
         data-slot="shell-dock"
         data-searching={searching}
@@ -296,7 +296,7 @@ function ShellDock({
         <m.div
           ref={navigationRef}
           tabIndex={-1}
-          layout
+          layout={!reducedMotion}
           layoutAnchor={{ x: 0, y: 1 }}
           transition={reducedMotion ? { duration: 0 } : morphTransition}
           data-slot="shell-bar"
@@ -308,10 +308,10 @@ function ShellDock({
         >
           <m.div
             data-slot="shell-surface"
-            layoutId={layoutId}
+            layoutId={reducedMotion ? undefined : layoutId}
             className="glass pointer-events-none absolute inset-0 -z-10 group-has-[[data-slot=input-group-control]:focus-visible]/shell:ring-2 group-has-[[data-slot=input-group-control]:focus-visible]/shell:ring-ring/50"
-            style={{ borderRadius: 24 }}
-            transition={reducedMotion ? { duration: 0 } : morphTransition}
+            style={{ borderRadius: 24, opacity: reducedMotion && expanded ? 0 : undefined }}
+            transition={morphTransition}
           />
           <AnimatePresence initial={false} mode="popLayout">
             {searching ? (
@@ -401,6 +401,7 @@ function ShellNavigation({
       <Link
         key={key}
         href={`/${key}`}
+        prefetch={false}
         aria-keyshortcuts={shortcutsEnabled && key !== 'albums' ? navigationKeys[key] : undefined}
         aria-current={active ? 'page' : undefined}
         className="flex h-9 items-center justify-center rounded-full px-2 text-sm transition-colors focus-visible:outline-offset-0 sm:px-4"

@@ -8,22 +8,24 @@ import {
   EyeOff,
   Folder,
   FolderMinus,
+  Plus,
   ScanLine,
   Trash2,
   X,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import { useRef, useState } from 'react';
 
-import { ConfirmDialog } from '@/components/album-dialogs';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { RelativeTime } from '@/components/date-time';
-import { DirectoryPicker } from '@/components/directory-picker';
 import { EmptyState, ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { ActionButton, ActionIcon, SectionSkeleton } from '@/components/loading';
-import { TagChip } from '@/components/tag-chip';
-import { useTaskActivity } from '@/components/tasks';
+import { TagChip } from '@/components/tags/tag-chip';
+import { useTaskActivity } from '@/components/tasks/tasks';
 import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +40,11 @@ import { api, ApiError } from '@/lib/api';
 import { sourceUpdate } from '@/lib/content-sources';
 import { errorKey } from '@/lib/error-message';
 import { storageLabels, type ContentSourceDto } from '@day-r/dto';
+
+const DirectoryPicker = dynamic(
+  () => import('@/components/directory-picker').then((module) => module.DirectoryPicker),
+  { ssr: false },
+);
 
 function SourceMenu({
   source,
@@ -122,7 +129,6 @@ function SourceMenu({
       {picking && (
         <DirectoryPicker
           source={{ ...source, label }}
-          disabled={disabled}
           onSelect={onIgnore}
           onClose={() => {
             setPicking(false);
@@ -159,6 +165,8 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
   const [cleanupPending, setCleanupPending] = useState(0);
   const [cleanupError, setCleanupError] = useState<Error | null>(null);
   const sourcesHeadingRef = useRef<HTMLHeadingElement>(null);
+  const addTriggerRef = useRef<HTMLButtonElement>(null);
+  const [adding, setAdding] = useState(false);
   const removeTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const save = useMutation({
@@ -230,18 +238,34 @@ function DirectorySettings({ sources }: { sources: ContentSourceDto[] }) {
         >
           {t('sourceCount', { count: paths.length })}
         </h3>
-        <DirectoryPicker
-          selectedPaths={paths}
+        <Button
+          ref={addTriggerRef}
+          className="rounded-full"
           disabled={busy}
-          onSelect={(path, replacePaths) =>
-            save.mutateAsync(
-              sourceUpdate(sources, [
-                ...sources.filter((source) => !replacePaths.includes(source.path)),
-                { path, enabled: true, exclusions: [] },
-              ]),
-            )
-          }
-        />
+          aria-haspopup="dialog"
+          aria-expanded={adding}
+          onClick={() => setAdding(true)}
+        >
+          <Plus data-icon="inline-start" />
+          {t('addSource')}
+        </Button>
+        {adding && (
+          <DirectoryPicker
+            selectedPaths={paths}
+            onClose={() => {
+              setAdding(false);
+              addTriggerRef.current?.focus();
+            }}
+            onSelect={(path, replacePaths) =>
+              save.mutateAsync(
+                sourceUpdate(sources, [
+                  ...sources.filter((source) => !replacePaths.includes(source.path)),
+                  { path, enabled: true, exclusions: [] },
+                ]),
+              )
+            }
+          />
+        )}
       </div>
       <p className="text-sm text-muted-foreground">{t('sourcesHint')}</p>
       {paths.length >= 100 && <p className="text-sm text-muted-foreground">{t('sourceLimit')}</p>}

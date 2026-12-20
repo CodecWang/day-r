@@ -15,9 +15,9 @@ import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { galleryDefaults, sortDefaults, useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
-import { SelectField } from './form-controls';
-import { IconButton } from './icon-button';
-import { Button } from './ui/button';
+import { SelectField } from '../form-controls';
+import { IconButton } from '../icon-button';
+import { Button } from '../ui/button';
 import {
   Dialog,
   DialogContent,
@@ -25,8 +25,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from './ui/dialog';
-import { Slider } from './ui/slider';
+} from '../ui/dialog';
+import { Slider } from '../ui/slider';
 
 const timelineKeys = { none: 'a', day: 'd', month: 'm', year: 'y' };
 const timelines = ['none', 'day', 'month', 'year'] as const;
@@ -100,8 +100,12 @@ function RangeField({
 export function PhotoLayoutDialog({ disabled = false }: { disabled?: boolean }) {
   const shortcut = useButtonShortcut('gallery', 'l');
   const t = useTranslations();
-  const { arrangement, previousArrangement, photoSize, photoSpacing, photoRadius, setPreferences } =
-    useAppStore();
+  const arrangement = useAppStore((state) => state.arrangement);
+  const previousArrangement = useAppStore((state) => state.previousArrangement);
+  const photoSize = useAppStore((state) => state.photoSize);
+  const photoSpacing = useAppStore((state) => state.photoSpacing);
+  const photoRadius = useAppStore((state) => state.photoRadius);
+  const setPreferences = useAppStore((state) => state.setPreferences);
   useShortcut(
     'gallery',
     'g',
@@ -214,7 +218,10 @@ export function PhotoSortDialog({ disabled = false }: { disabled?: boolean }) {
 
 function PhotoSortControls() {
   const t = useTranslations();
-  const { timeline, orderBy, order, setPreferences } = useAppStore();
+  const timeline = useAppStore((state) => state.timeline);
+  const orderBy = useAppStore((state) => state.orderBy);
+  const order = useAppStore((state) => state.order);
+  const setPreferences = useAppStore((state) => state.setPreferences);
   const changed =
     timeline !== sortDefaults.timeline ||
     orderBy !== sortDefaults.orderBy ||

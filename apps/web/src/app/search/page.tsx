@@ -5,8 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 
 import { EmptyState, ErrorState } from '@/components/feedback';
+import { PhotoGallery } from '@/components/gallery/photo-gallery';
 import { PhotoGridSkeleton } from '@/components/loading';
-import { PhotoGallery } from '@/components/photo-gallery';
 import { SearchExitButton } from '@/components/search-exit-button';
 import { useTagsByNames } from '@/hooks/use-library';
 import { useSemanticStatus } from '@/hooks/use-semantic';

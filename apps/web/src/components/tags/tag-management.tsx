@@ -4,13 +4,13 @@ import { Ellipsis, Pencil, Tags, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import { ConfirmDialog } from '@/components/album-dialogs';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EmptyState, ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { InfiniteScroll } from '@/components/infinite-scroll';
 import { ActionButton, InlineLoading, SectionSkeleton } from '@/components/loading';
-import { TagChip } from '@/components/tag-chip';
-import { TagSearch } from '@/components/tag-search';
+import { TagChip } from '@/components/tags/tag-chip';
+import { TagSearch } from '@/components/tags/tag-search';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,

@@ -5,10 +5,10 @@ import { useRouter } from 'next/navigation';
 import { Suspense, use } from 'react';
 
 import { EmptyState, ErrorState } from '@/components/feedback';
+import { PhotoGallery } from '@/components/gallery/photo-gallery';
 import { PhotoGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
 import { PersonActions } from '@/components/person-actions';
-import { PhotoGallery } from '@/components/photo-gallery';
 import { usePerson } from '@/hooks/use-people';
 import { navigateBackFromCollection, returnFromCollection } from '@/lib/photo-search';
 

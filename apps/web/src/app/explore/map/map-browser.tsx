@@ -8,11 +8,11 @@ import { useSearchParams } from 'next/navigation';
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ErrorNotice } from '@/components/feedback';
+import { PhotoFilterPanel, usePhotoFilterControls } from '@/components/gallery/photo-filter-panel';
 import { IconButton } from '@/components/icon-button';
 import { InlineLoading } from '@/components/loading';
 import { cityLabel, MapNavigationContext } from '@/components/map-link';
 import { PageHeader } from '@/components/page-header';
-import { PhotoFilterPanel, usePhotoFilterControls } from '@/components/photo-filter-panel';
 import { PhotoViewer } from '@/components/photo-viewer/photo-viewer';
 import { readImageOrigin, type ImageOrigin } from '@/components/photo-viewer/photo-viewer-image';
 import { MapThumbnail, PhotoMap, useMapPoints, type MapPoint } from '@/components/places';

@@ -5,12 +5,12 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { Suspense, use } from 'react';
 
-import { AlbumActions } from '@/components/album-actions';
-import { AlbumDates } from '@/components/album-preview';
+import { AlbumActions } from '@/components/albums/album-actions';
+import { AlbumDates } from '@/components/albums/album-preview';
 import { ErrorNotice, ErrorState } from '@/components/feedback';
+import { PhotoGallery } from '@/components/gallery/photo-gallery';
 import { PhotoGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
-import { PhotoGallery } from '@/components/photo-gallery';
 import { api, ApiError } from '@/lib/api';
 import { navigateBackFromCollection, returnFromCollection } from '@/lib/photo-search';
 import type { AlbumListDto } from '@day-r/dto';

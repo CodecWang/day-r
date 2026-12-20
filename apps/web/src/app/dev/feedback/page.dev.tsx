@@ -16,7 +16,7 @@ import {
   SectionSkeleton,
 } from '@/components/loading';
 import { PhotoViewerLoading } from '@/components/photo-viewer/photo-viewer-loading';
-import { TaskProgress } from '@/components/tasks';
+import { TaskProgress } from '@/components/tasks/tasks';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';

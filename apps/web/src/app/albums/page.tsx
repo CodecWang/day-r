@@ -6,10 +6,10 @@ import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
 import { useLayoutEffect, useRef } from 'react';
 
-import { AlbumActions } from '@/components/album-actions';
-import { AlbumTitleDialog } from '@/components/album-dialogs';
-import { AlbumPreview } from '@/components/album-preview';
-import { AlbumShowcase } from '@/components/album-showcase';
+import { AlbumActions } from '@/components/albums/album-actions';
+import { AlbumTitleDialog } from '@/components/albums/album-dialogs';
+import { AlbumPreview } from '@/components/albums/album-preview';
+import { AlbumShowcase } from '@/components/albums/album-showcase';
 import { BrowseLink } from '@/components/browse-link';
 import { EmptyState, ErrorNotice, ErrorState } from '@/components/feedback';
 import { SelectField } from '@/components/form-controls';

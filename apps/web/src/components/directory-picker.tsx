@@ -1,5 +1,5 @@
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowUp, ChevronRight, Ellipsis, Folder, FolderPlus, HardDrive, Plus } from 'lucide-react';
+import { ArrowUp, ChevronRight, Ellipsis, Folder, FolderPlus, HardDrive } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useLayoutEffect, useRef, useState } from 'react';
 
@@ -18,7 +18,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from './ui/dialog';
 import {
   DropdownMenu,
@@ -40,17 +39,15 @@ export function DirectoryPicker({
   source,
   onClose,
   onSelect,
-  disabled,
 }: {
   selectedPaths?: string[];
   source?: { path: string; label: string; exclusions: string[] };
-  onClose?: () => void;
+  onClose: () => void;
   onSelect: (path: string, replacePaths: string[]) => Promise<unknown>;
-  disabled: boolean;
 }) {
   const t = useTranslations();
   const title = t(source ? 'ignoreDirectory' : 'addSource');
-  const [open, setOpen] = useState(!!source);
+  const [open, setOpen] = useState(true);
   const home = source ? [{ path: source.path, name: source.label }] : [];
   const [trail, setTrail] = useState(home);
   const current = trail.at(-1);
@@ -166,20 +163,11 @@ export function DirectoryPicker({
         }
       }}
     >
-      {!source && (
-        <DialogTrigger asChild>
-          <Button className="rounded-full" disabled={disabled}>
-            <Plus data-icon="inline-start" />
-            {title}
-          </Button>
-        </DialogTrigger>
-      )}
       <DialogContent
         className="grid-cols-1 **:data-[slot=toolbar-panel-body]:grid-cols-1"
         morphFrom="shell"
         morphResize
         onCloseAutoFocus={(event) => {
-          if (!onClose) return;
           event.preventDefault();
           onClose();
         }}

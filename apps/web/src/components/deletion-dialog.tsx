@@ -11,7 +11,7 @@ import { api, ApiError, DeletionTaskError } from '@/lib/api';
 import { fileLocations } from '@/lib/content-sources';
 import type { DeletionPreview } from '@day-r/dto';
 
-import { ConfirmDialog } from './album-dialogs';
+import { ConfirmDialog } from './confirm-dialog';
 import { ConfirmationFooter } from './confirmation-footer';
 import { EmptyText, ErrorNotice } from './feedback';
 import {

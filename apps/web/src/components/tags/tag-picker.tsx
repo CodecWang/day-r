@@ -7,14 +7,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelectedTags, useTagCreation, useTags } from '@/hooks/use-library';
 import type { TagDto } from '@day-r/dto';
 
-import { ErrorNotice } from './feedback';
-import { IconButton } from './icon-button';
-import { InfiniteScroll } from './infinite-scroll';
-import { InlineLoading } from './loading';
+import { ErrorNotice } from '../feedback';
+import { IconButton } from '../icon-button';
+import { InfiniteScroll } from '../infinite-scroll';
+import { InlineLoading } from '../loading';
+import { FieldDescription, FieldGroup } from '../ui/field';
+import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 import { TagChip } from './tag-chip';
 import { TagSearch } from './tag-search';
-import { FieldDescription, FieldGroup } from './ui/field';
-import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 
 export function TagPicker({
   value,

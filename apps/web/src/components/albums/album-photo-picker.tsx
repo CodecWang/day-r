@@ -3,21 +3,19 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, RotateCcw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
-import { api, mergePhotoPages, nextPageOffset } from '@/lib/api';
+import { invalidateLibraryQueries, useLibraryMutation, usePhotoGroups } from '@/hooks/use-library';
+import { api, nextPageOffset } from '@/lib/api';
 import { ALBUM_PICKER_PHOTO_SIZE } from '@/lib/store';
 
-import { EmptyState, ErrorNotice } from './feedback';
-import { IconButton } from './icon-button';
-import { InfiniteScroll } from './infinite-scroll';
-import { ActionButton, PhotoGridSkeleton } from './loading';
-import { PhotoList } from './photo-list';
-import { UploadButton } from './tasks';
-import { Alert } from './ui/alert';
-import { Button } from './ui/button';
+import { EmptyState, ErrorNotice } from '../feedback';
+import { PhotoList } from '../gallery/photo-list';
+import { InfiniteScroll } from '../infinite-scroll';
+import { ActionButton, PhotoGridSkeleton } from '../loading';
+import { Alert } from '../ui/alert';
+import { Button } from '../ui/button';
 import {
   Dialog,
   DialogContent,
@@ -25,57 +23,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from './ui/dialog';
-import type { MorphOrigin } from './ui/morph-origin';
+} from '../ui/dialog';
+import type { MorphOrigin } from '../ui/morph-origin';
+import { UploadButton } from '../upload';
 
-export function AddPhotosDialog({
-  albumId,
-  albumTitle,
-  compact = false,
-  morphFrom = 'toolbar',
-}: {
-  albumId: string;
-  albumTitle: string;
-  compact?: boolean;
-  morphFrom?: MorphOrigin;
-}) {
-  const t = useTranslations();
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  return (
-    <>
-      {compact ? (
-        <IconButton
-          ref={triggerRef}
-          label={t('addPhotos')}
-          className="sm:@min-[38rem]/header:w-auto sm:@min-[38rem]/header:gap-2 sm:@min-[38rem]/header:px-3"
-          onClick={() => setOpen(true)}
-        >
-          <ImagePlus />
-          <span className="hidden sm:@min-[38rem]/header:inline">{t('addPhotosAction')}</span>
-        </IconButton>
-      ) : (
-        <Button ref={triggerRef} className="rounded-full" onClick={() => setOpen(true)}>
-          <ImagePlus data-icon="inline-start" />
-          {t('addPhotos')}
-        </Button>
-      )}
-      {open && (
-        <AlbumPhotoPicker
-          albumId={albumId}
-          albumTitle={albumTitle}
-          morphFrom={morphFrom}
-          onClose={() => {
-            setOpen(false);
-            triggerRef.current?.focus();
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-function AlbumPhotoPicker({
+export default function AlbumPhotoPicker({
   albumId,
   albumTitle,
   morphFrom,
@@ -115,8 +67,9 @@ function AlbumPhotoPicker({
     refetchOnReconnect: false,
     enabled: open,
   });
-  const groups = mergePhotoPages(query.data?.pages.map((page) => page.groups) ?? []);
-  const members = new Set(query.data?.pages.flatMap((page) => page.memberPhotoIds) ?? []);
+  const pages = query.data?.pages;
+  const groups = usePhotoGroups(pages);
+  const members = useMemo(() => new Set(pages?.flatMap((page) => page.memberPhotoIds)), [pages]);
   const selected = groups.flatMap((group) =>
     group.photos
       .filter((photo) => changes.get(photo.photoId) ?? members.has(photo.photoId))

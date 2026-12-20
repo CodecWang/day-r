@@ -6,8 +6,8 @@ import * as m from 'motion/react-m';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useMemo, useState } from 'react';
 
-import { TaskHistoryPanel, WaterLevel } from '@/components/task-card';
-import { TaskStatus } from '@/components/tasks';
+import { TaskHistoryPanel, WaterLevel } from '@/components/tasks/task-card';
+import { TaskStatus } from '@/components/tasks/tasks';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -22,7 +22,7 @@ import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
 
 import preview from './scan-preview.module.css';
-import styles from '@/components/task-card.module.css';
+import styles from '@/components/tasks/task-card.module.css';
 
 const labels = {
   zh: {

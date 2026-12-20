@@ -12,10 +12,9 @@ import { isTaskActive, needsAcknowledgement, taskLabels, taskPercentage } from '
 import { cn } from '@/lib/utils';
 import type { TaskDto } from '@day-r/dto';
 
-import { EmptyState, ErrorNotice } from './feedback';
-import { IconButton } from './icon-button';
-import { TaskStatus, taskStatusIcons, useTaskActivity } from './tasks';
-import { Button } from './ui/button';
+import { EmptyState, ErrorNotice } from '../feedback';
+import { IconButton } from '../icon-button';
+import { Button } from '../ui/button';
 import {
   Dialog,
   DialogClose,
@@ -24,8 +23,9 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from './ui/dialog';
-import { morphTransition, TaskAnchorContext } from './ui/morph-origin';
+} from '../ui/dialog';
+import { morphTransition, TaskAnchorContext } from '../ui/morph-origin';
+import { TaskStatus, taskStatusIcons, useTaskActivity } from './tasks';
 
 function TaskPreview({ task }: { task: TaskDto }) {
   const t = useTranslations();

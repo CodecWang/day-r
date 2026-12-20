@@ -12,7 +12,7 @@ import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
 import { useId, type ReactNode } from 'react';
 
-import { TaskStatus, TaskUpdatedAt } from '@/components/tasks';
+import { TaskStatus, TaskUpdatedAt } from '@/components/tasks/tasks';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { morphTransition } from '@/components/ui/morph-origin';
 import { isTaskActive, taskHints, taskLabels, taskPercentage } from '@/lib/task-state';

@@ -6,9 +6,9 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { Suspense } from 'react';
 
 import { BrowseLink } from '@/components/browse-link';
+import { PhotoGallery } from '@/components/gallery/photo-gallery';
 import { IconButton } from '@/components/icon-button';
 import { PhotoGridSkeleton } from '@/components/loading';
-import { PhotoGallery } from '@/components/photo-gallery';
 import { useSession } from '@/components/session';
 import {
   DropdownMenu,
