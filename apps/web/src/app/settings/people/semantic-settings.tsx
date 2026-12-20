@@ -175,7 +175,7 @@ export function SemanticSettings() {
     <>
       <ErrorNotice error={status.error} retry={status.refetch} busy={status.isFetching} />
       {empty ? (
-        <EmptyState illustration="cat" title={t('setupTitle')} description={t('setup')}>
+        <EmptyState illustration="ai" title={t('setupTitle')} description={t('setup')}>
           <div className="flex min-w-0 flex-col items-center gap-5">
             {details}
             {setup}

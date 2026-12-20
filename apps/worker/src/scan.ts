@@ -14,7 +14,13 @@ import {
 } from '@day-r/queue';
 
 import { discoverImages, eligible, missingFiles } from './files.ts';
-import { createImageProcessor, hashOriginal, ImageInputError, type WorkerLogger } from './image.ts';
+import {
+  createImageProcessor,
+  hashOriginal,
+  ImageInputError,
+  ImagePixelLimitError,
+  type WorkerLogger,
+} from './image.ts';
 import type { WorkerRepository } from './repository.ts';
 import { taskIssue } from './task-error.ts';
 
@@ -79,6 +85,7 @@ export async function scanFiles(
     discovered = true;
   }
   const stats = { unchanged: 0, duplicates: 0, updated: 0, removed: 0 };
+  let pixelLimitFailures = 0;
   let issue: ReturnType<typeof taskIssue> | undefined;
   let last = 0;
   async function progress(phase: string, force = false) {
@@ -162,6 +169,7 @@ export async function scanFiles(
       for (const [offset, result] of results.entries()) {
         if (result.status === 'rejected') {
           if (!(result.reason instanceof ImageInputError)) throw result.reason;
+          if (result.reason instanceof ImagePixelLimitError) pixelLimitFailures++;
           issue ??= taskIssue(result.reason, 'image', files[i + offset]);
           logger.error(result.reason, `Image import failed: ${files[i + offset]}`);
           counts.failed++;
@@ -184,7 +192,7 @@ export async function scanFiles(
   }
   if (files.length) await batch(files);
   await progress('reconciling', true);
-  if (!counts.failed) {
+  if (counts.failed === pixelLimitFailures) {
     await repo.library.exclusive(async () => {
       await check();
       const absent = await missingFiles(

@@ -261,6 +261,30 @@ test('manages content sources with bounded browsing, individual scans and remova
   expect(deletions).toEqual([]);
 });
 
+test('scan actions follow enabled sources across settings pages', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/settings/tasks');
+  const start = page.getByRole('button', { name: '开始扫描' });
+  const deep = page.getByRole('button', { name: '深度校验' });
+  await expect(start).toBeEnabled();
+  await page.getByRole('button', { name: '维护工具' }).click();
+  await expect(deep).toBeEnabled();
+
+  await page.getByRole('link', { name: '内容源', exact: true }).click();
+  const all = page.getByRole('button', { name: '扫描全部' });
+  await expect(all).toBeEnabled();
+  const toggle = page.getByRole('switch', { name: '启用内容源「photos」' });
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(all).toBeDisabled();
+
+  await page.getByRole('link', { name: '任务中心', exact: true }).click();
+  await page.getByRole('button', { name: '维护工具' }).click();
+  await expect(page.getByRole('button', { name: '重建预览图' })).toBeEnabled();
+  await expect(start).toBeDisabled();
+  await expect(deep).toBeDisabled();
+});
+
 test('content source edits use canonical revisions, bounded exclusions and manual scans only', async ({
   page,
 }) => {

@@ -90,13 +90,16 @@ test('feedback playground is only available during development', async ({ page }
   await expect(upload.locator('[data-slot="spinner"]')).toHaveCount(0);
   await expect(loading.getByText('模拟请求完成')).toBeVisible();
   await loading.getByRole('button', { name: '重置' }).click();
-  await expect(page.locator('[data-illustration]')).toHaveCount(7);
+  await expect(page.locator('[data-illustration]')).toHaveCount(8);
+  const robot = page.locator('[data-illustration="ai"]');
+  await expect(robot).toHaveAttribute('aria-hidden', 'true');
   await page.setViewportSize({ width: 320, height: 720 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const skeleton = loading.locator('[data-slot="loading-skeleton"]');
   await expect(skeleton).toBeVisible();
   await expect(skeleton).toHaveCSS('animation-name', 'none');
   await page.getByRole('button', { name: '重播插画' }).click();
+  expect(await robot.evaluate((art) => art.getAnimations({ subtree: true }).length)).toBe(0);
   expect(
     await page
       .locator('[data-illustration]')

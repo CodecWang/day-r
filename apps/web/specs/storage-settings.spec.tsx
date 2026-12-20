@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -8,12 +8,19 @@ import SourcesPage from '../src/app/settings/sources/page';
 import StoragePage from '../src/app/settings/storage/page';
 import { TooltipProvider } from '../src/components/ui/tooltip';
 import { messages } from '../src/i18n/config';
+import { api } from '../src/lib/api';
 
 const libraryChanged = vi.fn<() => void>();
 vi.mock('@/components/session', () => ({
   useSession: () => ({ libraryChanged, user: { systemAdmin: true, role: 'EDITOR' } }),
 }));
-vi.mock('@/components/tasks/tasks', () => ({ useTaskActivity: () => ({}) }));
+vi.mock('@/components/tasks/tasks', () => ({
+  useScanAvailability: () => ({
+    activity: {},
+    canScan: true,
+    sources: useQuery({ queryKey: ['content-sources'], queryFn: api.contentSources }),
+  }),
+}));
 
 afterEach(() => {
   vi.unstubAllGlobals();

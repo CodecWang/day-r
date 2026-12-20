@@ -117,6 +117,22 @@ export function useTaskActivity() {
   return query;
 }
 
+export function useScanAvailability(enabled = true) {
+  const activity = useTaskActivity();
+  const sources = useQuery({
+    queryKey: ['content-sources'],
+    queryFn: api.contentSources,
+    enabled,
+  });
+  const canScan =
+    enabled &&
+    sources.isSuccess &&
+    sources.data.sources.some(({ enabled }) => enabled) &&
+    activity.isSuccess &&
+    !activity.data.tasks.some((task) => task.type === 'scan');
+  return { activity, sources, canScan };
+}
+
 export const taskStatusIcons = {
   pending: Clock3,
   running: LoaderCircle,

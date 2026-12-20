@@ -95,7 +95,10 @@ Online tiles do not enable online geocoding.
 - On completed map movement, replace the list with photos in the viewport.
   Use 60-item increments and lazy thumbnails. Clicking a single marker or
   list item opens the shared viewer. Previous/next stay within that list.
-  Closing returns without leaving the map. Opening the location preview
+  Closing preserves the map and list scroll position. Return to the current
+  thumbnail only when its center is visible in the expanded list and viewport;
+  otherwise fade out in place without opening or scrolling the list.
+  Opening the location preview
   from this viewer closes it and recenters on the photo. Selecting the
   administrative name fits that city, even when the same target is already
   in the URL. Both actions retain the other filters and replace the current

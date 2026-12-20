@@ -177,7 +177,7 @@ test('settings and explore share the sticky header scrim on narrow screens', asy
   });
   for (const [path, heading] of [
     ['/settings/appearance', '界面与偏好'],
-    ['/explore', '尚未启用人脸识别'],
+    ['/explore', '暂无可探索的地点和人物'],
   ]) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();

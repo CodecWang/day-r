@@ -223,7 +223,7 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
   return (
     <>
       {empty ? (
-        <EmptyState illustration="cat" title={t('setupTitle')} description={t('privacy')}>
+        <EmptyState illustration="ai" title={t('setupTitle')} description={t('privacy')}>
           <div className="flex min-w-0 flex-col items-center gap-5">
             {selector}
             {actions}
