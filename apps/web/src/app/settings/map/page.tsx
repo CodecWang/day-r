@@ -2,12 +2,20 @@
 
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 import { ErrorNotice } from '@/components/feedback';
+import { InlineLoading } from '@/components/loading';
 import { useSession } from '@/components/session';
 import { Button } from '@/components/ui/button';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -17,7 +25,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { useLocalMap } from '@/hooks/use-library';
 import {
   type MapSource,
@@ -27,6 +34,8 @@ import {
   type TileProvider,
 } from '@/lib/map-source';
 import { useAppStore } from '@/lib/store';
+
+import { ChoiceGroup } from '../choice-group';
 
 const MapPackagesPanel = dynamic(() =>
   import('./map-packages').then((module) => module.MapPackagesPanel),
@@ -41,29 +50,97 @@ export default function MapSettings() {
   const common = useTranslations();
   const { user } = useSession();
   const source = useAppStore((state) => state.mapSource);
+  const canManage = user.systemAdmin && user.role === 'OWNER';
   return (
-    <section aria-labelledby="map-settings" className="flex flex-col gap-5">
-      <h2 id="map-settings" className="text-xl font-medium">
-        {common('places.map')}
-      </h2>
-      <MapSourcePicker key={JSON.stringify(source)} source={source} />
-      {user.systemAdmin && user.role === 'OWNER' && (
-        <>
-          <Separator />
-          <MapPackagesPanel />
-        </>
-      )}
+    <section aria-labelledby="map-settings" className="flex min-w-0 flex-col gap-6">
+      <header className="flex flex-col gap-2">
+        <h2 id="map-settings" className="text-xl font-medium">
+          {common('places.map')}
+        </h2>
+        <p className="text-sm text-muted-foreground">{common('mapSettings.hint')}</p>
+      </header>
+      <MapSourcePicker source={source} canManage={canManage} />
     </section>
   );
 }
 
-function MapSourcePicker({ source }: { source: MapSource }) {
+function subscribeToHashChange(update: () => void) {
+  window.addEventListener('hashchange', update);
+  return () => window.removeEventListener('hashchange', update);
+}
+
+function MapSourcePicker({ source, canManage }: { source: MapSource; canManage: boolean }) {
   const t = useTranslations('mapSettings');
-  const common = useTranslations();
   const save = useAppStore((state) => state.setPreferences);
-  const local = useLocalMap();
+  const local = useLocalMap(source === 'offline');
   const online = typeof source === 'object' ? source : null;
-  const [mode, setMode] = useState(typeof source === 'string' ? source : 'online');
+  const [draftSource, setDraftSource] = useState<MapSource>();
+  const fromDashboard = useSyncExternalStore(
+    subscribeToHashChange,
+    () => window.location.hash === '#map-packages',
+    () => false,
+  );
+  if (draftSource !== undefined && draftSource !== source) setDraftSource(undefined);
+  const mode = typeof source === 'object' || draftSource === source ? 'online' : source;
+  function currentSource() {
+    if (online) return `${t('online')} · ${new URL(online.url).host}`;
+    if (source === 'overview') return t('overview');
+    if (local.isPending) return <InlineLoading compact />;
+    if (local.isError) return '—';
+    return local.data ? `${t('tiles')} · ${local.data.name}` : t('fallback');
+  }
+
+  const picker = (
+    <FieldGroup>
+      <FieldSet className="min-w-0 gap-3">
+        <FieldLegend variant="label" className={canManage ? 'sr-only' : undefined}>
+          {t('source')}
+        </FieldLegend>
+        <ChoiceGroup
+          label={t('source')}
+          options={[
+            { value: 'overview', label: t('overview') },
+            { value: 'offline', label: t('tiles') },
+            { value: 'online', label: t('online') },
+          ]}
+          value={mode}
+          onChange={(value) => {
+            if (fromDashboard) {
+              window.history.replaceState(
+                null,
+                '',
+                window.location.pathname + window.location.search,
+              );
+            }
+            if (value === 'online') setDraftSource(source);
+            else {
+              setDraftSource(undefined);
+              save({ mapSource: value });
+            }
+          }}
+        />
+        <FieldDescription>{t(`description.${mode}`)}</FieldDescription>
+        <dl className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm" aria-live="polite">
+          <dt className="text-muted-foreground">{t('currentSource')}</dt>
+          <dd className="min-w-0 font-medium wrap-anywhere">{currentSource()}</dd>
+        </dl>
+        {source === 'offline' && (
+          <ErrorNotice error={local.error} retry={() => void local.refetch()} />
+        )}
+      </FieldSet>
+      {mode === 'online' && <OnlineProvider key={JSON.stringify(online)} online={online} />}
+    </FieldGroup>
+  );
+  return canManage ? (
+    <MapPackagesPanel showTiles={mode === 'offline' || fromDashboard}>{picker}</MapPackagesPanel>
+  ) : (
+    picker
+  );
+}
+
+function OnlineProvider({ online }: { online: TileProvider | null }) {
+  const t = useTranslations('mapSettings');
+  const save = useAppStore((state) => state.setPreferences);
   const [service, setService] = useState(
     online
       ? (providers.find(
@@ -79,109 +156,73 @@ function MapSourcePicker({ source }: { source: MapSource }) {
   };
   const valid = validTileProvider(candidate);
   const unchanged = online?.url === candidate.url && online.attribution === candidate.attribution;
-  const current = online
-    ? new URL(online.url).host
-    : source === 'offline' && local.data
-      ? local.data.name
-      : common('places.offline');
-
   return (
-    <FieldGroup>
+    <>
       <Field>
-        <FieldLabel htmlFor="map-mode">{t('source')}</FieldLabel>
-        <Select
-          value={mode}
-          onValueChange={(value) => {
-            setMode(value);
-            if (value === 'overview' || value === 'offline') save({ mapSource: value });
-          }}
-        >
-          <SelectTrigger id="map-mode" className="w-full">
+        <FieldLabel htmlFor="map-service">{t('service')}</FieldLabel>
+        <Select value={service} onValueChange={setService}>
+          <SelectTrigger id="map-service" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem value="overview">{t('overview')}</SelectItem>
-              <SelectItem value="offline">{t('tiles')}</SelectItem>
-              <SelectItem value="online">{t('online')}</SelectItem>
+              {providers.map(({ id, label }) => (
+                <SelectItem key={id} value={id}>
+                  {label}
+                </SelectItem>
+              ))}
+              <SelectItem value="custom">{t('custom')}</SelectItem>
             </SelectGroup>
           </SelectContent>
         </Select>
-        <FieldDescription>{t('personal', { current })}</FieldDescription>
-        {mode === 'offline' && local.data === null && (
-          <FieldDescription>{t('fallback')}</FieldDescription>
-        )}
-        <ErrorNotice error={local.error} retry={() => void local.refetch()} />
       </Field>
-      {mode === 'online' && (
+      {service === 'custom' && (
         <>
           <Field>
-            <FieldLabel htmlFor="map-service">{t('service')}</FieldLabel>
-            <Select value={service} onValueChange={setService}>
-              <SelectTrigger id="map-service" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {providers.map(({ id, label }) => (
-                    <SelectItem key={id} value={id}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value="custom">{t('custom')}</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FieldLabel htmlFor="tile-url">{t('url')}</FieldLabel>
+            <Input
+              id="tile-url"
+              type="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="https://tiles.example.org/{z}/{x}/{y}.png"
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+            />
+            <FieldDescription>{t('urlHint')}</FieldDescription>
           </Field>
-          {service === 'custom' && (
-            <>
-              <Field>
-                <FieldLabel htmlFor="tile-url">{t('url')}</FieldLabel>
-                <Input
-                  id="tile-url"
-                  type="url"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="https://tiles.example.org/{z}/{x}/{y}.png"
-                  value={url}
-                  onChange={(event) => setUrl(event.target.value)}
-                />
-                <FieldDescription>{t('urlHint')}</FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="tile-credit">{t('credit')}</FieldLabel>
-                <Input
-                  id="tile-credit"
-                  maxLength={500}
-                  value={credit}
-                  onChange={(event) => setCredit(event.target.value)}
-                />
-              </Field>
-            </>
-          )}
-          {valid ? (
-            <div className="flex flex-col items-start gap-3 text-sm">
-              <p className="wrap-anywhere">{candidate.attribution}</p>
-              {!unchanged && (
-                <p className="wrap-anywhere text-muted-foreground">
-                  {t('onlineConsent', { host: new URL(candidate.url).host })}
-                </p>
-              )}
-              <Button
-                className="rounded-full"
-                disabled={unchanged}
-                onClick={() => save({ mapSource: candidate })}
-              >
-                {t(unchanged ? 'active' : 'enableOnline')}
-              </Button>
-            </div>
-          ) : (
-            <output className="text-sm text-muted-foreground">
-              {t('invalidSource', { z: '{z}', x: '{x}', y: '{y}' })}
-            </output>
-          )}
+          <Field>
+            <FieldLabel htmlFor="tile-credit">{t('credit')}</FieldLabel>
+            <Input
+              id="tile-credit"
+              maxLength={500}
+              value={credit}
+              onChange={(event) => setCredit(event.target.value)}
+            />
+          </Field>
         </>
       )}
-    </FieldGroup>
+      {valid ? (
+        <div className="flex flex-col items-start gap-3 text-sm">
+          <p className="wrap-anywhere">{candidate.attribution}</p>
+          {!unchanged && (
+            <p className="wrap-anywhere text-muted-foreground">
+              {t('onlineConsent', { host: new URL(candidate.url).host })}
+            </p>
+          )}
+          <Button
+            className="rounded-full"
+            disabled={unchanged}
+            onClick={() => save({ mapSource: candidate })}
+          >
+            {t(unchanged ? 'active' : 'enableOnline')}
+          </Button>
+        </div>
+      ) : (
+        <output className="text-sm text-muted-foreground">
+          {t('invalidSource', { z: '{z}', x: '{x}', y: '{y}' })}
+        </output>
+      )}
+    </>
   );
 }

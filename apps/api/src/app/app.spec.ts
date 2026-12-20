@@ -308,6 +308,22 @@ describe('API', () => {
     expect((await server.inject(path)).json()).toEqual(counts);
   });
 
+  it('counts actual shared model bytes without counting missing files or staging downloads', async () => {
+    const directory = photoPath('.day-r', 'models');
+    await mkdir(join(directory, 'chinese-clip-rn50'), { recursive: true });
+    await writeFile(join(directory, 'face_detection_yunet_2023mar.onnx'), Buffer.alloc(23));
+    await writeFile(join(directory, 'face_recognition_sface_2021dec_int8.onnx'), Buffer.alloc(72));
+    await writeFile(join(directory, 'chinese-clip-rn50', 'image.onnx'), Buffer.alloc(41));
+    await writeFile(join(directory, 'chinese-clip-rn50', 'vocab.txt'), Buffer.alloc(17));
+    await writeFile(join(directory, 'chinese-clip-rn50', 'text.onnx.part'), Buffer.alloc(100));
+    const response = await server.inject('/api/v1/storage/resources');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      models: { detector: 23, standard: 0, light: 72, semantic: 58 },
+      maps: { tiles: 0, boundaries: 0, freeBytes: expect.any(Number) },
+    });
+  });
+
   it('rejects missing or corrupt offline models before changing recognition settings', async () => {
     const enable = () =>
       server.inject({
@@ -404,6 +420,10 @@ describe('API', () => {
     expect(imported.statusCode).toBe(200);
     const sha256 = createHash('sha256').update(archive).digest('hex');
     expect(imported.json().installed).toMatchObject([{ id: 'local', sha256, active: true }]);
+    expect((await server.inject('/api/v1/storage/resources')).json().maps).toMatchObject({
+      tiles: archive.length,
+      boundaries: 0,
+    });
     expect((await server.inject('/api/v1/map/source')).json()).toMatchObject({
       sha256,
       minzoom: 0,

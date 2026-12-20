@@ -449,6 +449,8 @@ Use this count as the wide toggle for the 320px list. Slide the list out
 to the right while the map fills the space. On crossing 1024px, fade the list
 in from its new edge without scaling thumbnails. Keep wide visibility and
 compact list height independent and skip motion for reduced motion.
+When switching to a collapsed wide list, keep it hidden from the first frame
+instead of replaying the manual collapse animation.
 Keep the square map thumbnails independent of gallery preferences: use
 square corners and a 2px gap. Match the gallery's top clearance under the
 toolbar and keep 4px side gutters in the wide layout. Below 1024px, let the
@@ -917,18 +919,36 @@ Keep the ungrouped grid free of year controls.
   rail or date sort controls. When weaker results are available, offer an
   explicit expansion beside the count even if no strong result matched.
   Label the expanded results and provide a return to strong matches.
-  Map (`/settings/map`) starts with a personal source selector for all members.
+  Map (`/settings/map`) starts with a description. For administrator owners,
+  use the same top-level tabs as AI models: Map source (personal selection
+  and server basemaps) and Administrative boundaries. Do not repeat the
+  boundary title inside its panel. Wrap long attributions in the text column
+  while keeping package actions aligned to the right of the name.
+  Other members see just the personal selector. Reuse the face model selector's
+  wrapping outline toggles and selected checkmark. Preserve the source selection
+  and online provider draft across tab changes.
+  Describe the affected views in the page introduction. Explain the selected
+  source's capabilities and limits beside the selector. Show the effective
+  basemap separately, including fallback and pending online consent. Avoid
+  repeating the offline package heading and instructions below the selector.
   Require explicit confirmation of the displayed host before activating an
-  online provider. Only administrator owners see server packages. Separate Offline maps
-  and Place names into tabs with their own installed and available packages.
-  Keep storage, download progress and local import outside the tabs. Show
+  online provider. Show basemap management only for Offline map or a direct
+  Dashboard management link, which must not change the selected source.
+  Show installed packages inline and use a searchable combobox for downloads.
+  Each tab links to Dashboard storage usage and accepts only its own file format.
+  Keep transfer progress visible across tabs and source changes.
+  Use the AI offline setup dialog pattern for file selection,
+  attribution and explicit upload. Show
   source, version, size and checksum before confirming a download. Picking
   a file is not consent to upload it.
   Display total photo and album
   counts in text-only shadcn Cards, using `total` from the photo and album
   paginated list responses (`take=1`), not list lengths or a dedicated overview
   endpoint. Keep loading and errors distinct from a genuine zero count.
-  Show storage estimates in a separate card for administrator owners.
+  Only administrator owners see the indexed disk file count on the Photos
+  card and the Storage usage card. Separate library originals and duplicate
+  estimates from server-wide model and map storage in that card. Refresh
+  both sections together and link back to the respective management pages.
   Open duplicate selection and disk confirmation on `/settings/overview/duplicates`,
   keeping Dashboard active and returning there from the detail page.
 

@@ -337,8 +337,12 @@ function MapContent({
   useLayoutEffect(() => {
     if (previousDesktopRef.current === desktop) return;
     previousDesktopRef.current = desktop;
-    if ((desktop && collapsed) || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    if (desktop && collapsed) {
+      // The breakpoint also applies the sidebar's CSS exit transition to the visible bottom panel.
+      resultsRef.current?.getAnimations().forEach((animation) => animation.cancel());
       return;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const animation = resultsRef.current?.animate(
       [
         { opacity: 0, transform: desktop ? 'translateX(20px)' : 'translateY(20px)' },
@@ -360,8 +364,6 @@ function MapContent({
   const [hidden, setHidden] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<number | null>(null);
-  const preference = useAppStore((state) => state.mapSource);
-  const savedOnline = typeof preference === 'object' ? preference : null;
   const ids = useMemo(() => area.points.map(({ photoId }) => photoId), [area.points]);
   function getSource(id: string, scroll = false) {
     const tile = listRef.current?.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
@@ -369,19 +371,6 @@ function MapContent({
   }
   return (
     <>
-      {savedOnline && (
-        <div className="relative z-10 mx-2 flex flex-wrap items-center gap-1 self-start rounded-full bg-background/90 px-4 py-1 text-xs lg:max-w-[calc(100%-24rem)]">
-          <span className="wrap-anywhere">{new URL(savedOnline.url).host}</span>
-          <Button
-            className="rounded-full"
-            size="sm"
-            variant="outline"
-            onClick={() => useAppStore.getState().setPreferences({ mapSource: 'offline' })}
-          >
-            {t('returnOffline')}
-          </Button>
-        </div>
-      )}
       <div
         className={cn(
           // Fill the vacated axis immediately; animate the edge behind the incoming list.

@@ -1,19 +1,29 @@
 import { constants } from 'node:fs';
-import { access, mkdir, readdir } from 'node:fs/promises';
+import { access, lstat, mkdir, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
 import { photoDirectoriesSchema } from '@day-r/dto';
 import {
   containsPath,
+  faceModelFiles,
   isTrashPath,
   resolveDataDirectory,
   resolveStorageDirectory,
   resolveUploadDirectory,
+  semanticFiles,
+  semanticModelFolder,
   StorageAccessError,
   type StorageConfig,
 } from '@day-r/queue';
 
 import { BadRequestError } from '../http-errors.ts';
+
+async function modelBytes(path: string) {
+  const file = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  return file?.isFile() ? file.size : 0;
+}
 
 function isReadOnly(error: unknown) {
   return (
@@ -25,6 +35,18 @@ function isReadOnly(error: unknown) {
 
 export function createStorageService(config: StorageConfig) {
   return {
+    async modelStorage() {
+      const root = join(config.appDataRoot, 'models');
+      const [detector, standard, light, ...semantic] = await Promise.all([
+        modelBytes(join(root, faceModelFiles.detector.name)),
+        modelBytes(join(root, faceModelFiles.standard.name)),
+        modelBytes(join(root, faceModelFiles.light.name)),
+        ...Object.keys(semanticFiles).map((name) =>
+          modelBytes(join(root, semanticModelFolder, name)),
+        ),
+      ]);
+      return { detector, standard, light, semantic: semantic.reduce((sum, size) => sum + size, 0) };
+    },
     source: (path: string) => resolveStorageDirectory(config, path),
     uploadTarget(path: string, photoDirs: unknown) {
       return resolveUploadDirectory(config, path, photoDirs);

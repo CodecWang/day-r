@@ -34,6 +34,8 @@ describe('library permissions', () => {
       expect(permitted(member, 'GET', '/api/v1/deletions', undefined)).toBe(disk);
       expect(permitted(member, 'GET', '/api/v1/deletions/:taskId', undefined)).toBe(disk);
       expect(permitted(member, 'GET', '/api/v1/storage/summary', undefined)).toBe(disk);
+      expect(permitted(member, 'GET', '/api/v1/storage/resources', undefined)).toBe(disk);
+      expect(permitted(member, 'HEAD', '/api/v1/storage/resources', undefined)).toBe(disk);
       expect(permitted(member, 'HEAD', '/api/v1/storage/duplicates', undefined)).toBe(disk);
       for (const route of [
         'trash/photos/empty-preview',

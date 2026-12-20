@@ -254,6 +254,11 @@ export async function createMapPackages(
 
   return {
     installed,
+    async storage() {
+      const sizes = { tiles: 0, boundaries: 0, freeBytes: await freeSpace(directory) };
+      for (const entry of entries) sizes[entry.kind] += entry.bytes;
+      return sizes;
+    },
     progress: () => (job ? { ...job } : null),
     path: (id: string) => join(directory, filename(find(id))),
     async status(): Promise<MapPackages> {

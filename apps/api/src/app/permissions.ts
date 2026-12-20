@@ -33,6 +33,7 @@ export function permitted(
       path === '/api/v1/deletions' ||
       path === '/api/v1/deletions/:taskId' ||
       path === '/api/v1/storage/duplicates' ||
+      path === '/api/v1/storage/resources' ||
       path === '/api/v1/storage/summary'
     )
       return owner && member.systemAdmin;
