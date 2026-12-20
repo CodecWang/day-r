@@ -1,7 +1,7 @@
 import { basename, dirname, isAbsolute, normalize, relative, sep } from 'node:path';
 
-import { fileScope } from '@day-r/db';
-import { storageLabels } from '@day-r/dto';
+import { fileScope, Prisma } from '@day-r/db';
+import { storageLabels, photoBoundary } from '@day-r/dto';
 import type {
   BatchResult,
   MapPointsDto,
@@ -23,7 +23,7 @@ import type { ApiDaos, Database } from '../database.ts';
 import { NotFoundError, ServiceUnavailableError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
 import type { MapData } from './map-data.ts';
-import { photoFilterWhere } from './photo-filters.ts';
+import { photoFilter } from './photo-filters.ts';
 import { photoPreview } from './photo-preview.ts';
 import { literalLike, normalizeTagName } from './search-text.ts';
 
@@ -109,7 +109,7 @@ export function createPhotoService(
     async mapPoints({ albumId, region, ...filters }: MapQuery): Promise<MapPointsDto> {
       await checkAlbum(albumId);
       const { total, photos } = await database.daos.photo.mapPhotos(
-        photoFilterWhere(filters, albumId),
+        photoFilter(filters, albumId).where,
       );
       const points: MapPointsDto['points'] = [];
       await refreshPlaces();
@@ -164,7 +164,7 @@ export function createPhotoService(
 
     async filterOptions(albumId?: string): Promise<PhotoFilterOptionsDto> {
       await checkAlbum(albumId);
-      return database.daos.photo.listCameraOptions(photoFilterWhere({}, albumId));
+      return database.daos.photo.listCameraOptions(photoFilter({}, albumId).where);
     },
 
     async suggestions(q: string): Promise<PhotoSuggestionsDto> {
@@ -199,27 +199,29 @@ export function createPhotoService(
       if (query.mode && query.q) {
         await checkAlbum(albumId);
         const hybrid = query.mode === 'hybrid';
-        const filter = photoFilterWhere({ ...query, q: undefined }, albumId);
+        const filter = photoFilter({ ...query, q: undefined }, albumId);
         const keyword = hybrid
-          ? photoFilterWhere(
+          ? photoFilter(
               { q: query.q },
               undefined,
               fileScope(await database.library.sources()),
               await searchLocations(query.q),
             )
           : undefined;
-        const metadata = keyword && {
-          AND: [keyword, ...(filter ? [filter] : [])],
+        const metadata = keyword?.where && {
+          AND: [keyword.where, ...(filter.where ? [filter.where] : [])],
           ...(locations && { photoId: { in: locations } }),
         };
         // Exclude metadata matches across the entire result set, not just this page.
-        const visual = keyword ? { AND: filter, NOT: keyword } : filter;
+        const visual = keyword ? { AND: filter.where, NOT: keyword.where } : filter.where;
         const [count, ranking] = await Promise.all([
           metadata ? database.daos.photo.count(metadata) : 0,
-          database.semantic.rank(query.q, visual, locations).catch((error: unknown) => {
-            if (!hybrid || !(error instanceof ServiceUnavailableError)) throw error;
-            return null;
-          }),
+          database.semantic
+            .rank(query.q, filter.sql, locations, keyword?.sql)
+            .catch((error: unknown) => {
+              if (!hybrid || !(error instanceof ServiceUnavailableError)) throw error;
+              return null;
+            }),
         ]);
         const { matches, broader } = ranking ?? { matches: [], broader: [] };
         const ranked = query.broader ? broader : matches;
@@ -256,16 +258,36 @@ export function createPhotoService(
       const files = query.q ? fileScope(await database.library.sources()) : undefined;
       const locationIds = await searchLocations(query.q);
       function conditions(scope?: string) {
-        const filter = photoFilterWhere(query, scope, files, locationIds);
+        const filter = photoFilter(query, scope, files, locationIds).where;
         return locations ? { photoId: { in: locations }, AND: filter } : filter;
       }
       const where = conditions();
       const field = query.orderBy === 'timelineAt' ? 'timelineLocal' : 'createdAt';
+      const boundary =
+        query.cursor && query.cursor !== 'start' ? photoBoundary(query.cursor) : undefined;
+      const backwards = boundary?.[0] === 'before';
+      const direction = backwards ? (query.order === 'asc' ? 'desc' : 'asc') : query.order;
+      const ascending = direction === 'asc';
+      let pageWhere = where;
+      if (boundary) {
+        const [, stamp, photoId] = boundary;
+        const date = new Date(stamp);
+        const compare = ascending ? 'gt' : 'lt';
+        // The inclusive bound gives PostgreSQL an index start even with the ID tie-break.
+        pageWhere = {
+          AND: where,
+          [field]: ascending ? { gte: date } : { lte: date },
+          OR: [
+            { [field]: { [compare]: date } },
+            { [field]: date, photoId: { [compare]: photoId } },
+          ],
+        };
+      }
       const options = {
-        ...(where && { where }),
-        orderBy: [{ [field]: query.order }, { photoId: query.order }],
-        skip: query.skip,
-        take: query.take,
+        ...(pageWhere && { where: pageWhere }),
+        orderBy: [{ [field]: direction }, { photoId: direction }],
+        skip: boundary ? 0 : query.skip,
+        take: query.take + (boundary ? 1 : 0),
       };
       await checkAlbum(albumId);
 
@@ -273,9 +295,26 @@ export function createPhotoService(
         albumId === undefined
           ? database.daos.photo.list(options)
           : database.daos.photo.listByAlbumId(albumId, options),
-        database.daos.photo.count(conditions(albumId)),
+        boundary ? undefined : database.daos.photo.count(conditions(albumId)),
       ]);
 
+      const more = photos.length > query.take;
+      if (more) photos.pop();
+      if (backwards) photos.reverse();
+      const first = photos[0];
+      const last = photos.at(-1);
+      const cursors = query.cursor
+        ? {
+            nextCursor:
+              last && (total !== undefined ? query.skip + photos.length < total : backwards || more)
+                ? `after|${last[field].toISOString()}|${last.photoId}`
+                : null,
+            previousCursor:
+              first && (backwards ? more : query.skip > 0)
+                ? `before|${first[field].toISOString()}|${first.photoId}`
+                : null,
+          }
+        : {};
       const groups = groupByDate(
         photos,
         (photo) => photo[field],
@@ -289,33 +328,23 @@ export function createPhotoService(
           ...(query.orderBy === 'createdAt' && { createdAt: photo.createdAt.toISOString() }),
         })),
       }));
-      return { groups, total, skip: query.skip, take: query.take };
+      return { groups, total, skip: query.skip, take: query.take, ...cursors };
     },
 
     async timeline(query: PhotoTimelineQuery, albumId?: string): Promise<PhotoTimelineEntry[]> {
       await checkAlbum(albumId);
-      const filter = photoFilterWhere(
-        query,
-        albumId,
-        query.q ? fileScope(await database.library.sources()) : undefined,
-        await searchLocations(query.q),
-      );
-      const dates = await database.daos.photo.listDates(
-        query.orderBy,
-        query.region
-          ? { photoId: { in: (await searchLocations(query.region)) ?? [] }, AND: filter }
-          : filter,
-      );
+      const filter = photoFilter(query, albumId, undefined, await searchLocations(query.q)).sql;
+      const locations = query.region ? ((await searchLocations(query.region)) ?? []) : undefined;
+      if (locations?.length === 0) return [];
+      const condition = locations
+        ? Prisma.sql`p."photoId" = ANY(${locations}::text[]) ${filter ? Prisma.sql`AND (${filter})` : Prisma.empty}`
+        : filter;
+      const months = await database.daos.photo.listMonths(query.orderBy, condition, query.timeZone);
+      if (query.order === 'desc') months.reverse();
       let offset = 0;
-      return groupByDate(
-        dates,
-        (date) => date,
-        'month',
-        query.order,
-        query.orderBy === 'createdAt' ? query.timeZone : 'UTC',
-      ).map(({ title: month, items }) => {
+      return months.map(({ month, count }) => {
         const entry = { month, offset };
-        offset += items.length;
+        offset += count;
         return entry;
       });
     },

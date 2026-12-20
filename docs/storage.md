@@ -97,8 +97,8 @@ PostgreSQL and Redis manage their own directory permissions.
    the entire old stack with `docker compose stop`. Save the old configuration.
    Never copy live PostgreSQL or Redis files.
 2. For the same PostgreSQL major version, copy the entire stopped `DATA_DIR`,
-   preserving numeric owners, permissions and hidden files. Never point a
-   PostgreSQL installation at old MySQL data or reuse its queue. These steps
+   preserving numeric owners, permissions and hidden files. Never reuse an
+   unrelated database or its queue. These steps
    move an installation; they do not convert database engines.
 3. Set `DATA_DIR` to the new parent directory, keep the original passwords,
    photo paths and database versions, and start with `docker compose up -d --wait`.

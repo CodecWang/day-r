@@ -3,6 +3,33 @@ import { expect, test, type Page } from '@playwright/test';
 import { touchTest } from './support/fixtures';
 import { mockApi, photo } from './support/mock-api';
 
+test('continues a gallery by cursor without requiring a second count', async ({ page }) => {
+  await mockApi(page);
+  const cursor = 'after|2026-02-01T00:30:00.000Z|p0000010';
+  const requests: string[] = [];
+  await page.route('**/api/v1/photos?**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(params.get('cursor') ?? '');
+    const skip = Number(params.get('skip'));
+    const take = Number(params.get('take'));
+    const photos = Array.from({ length: skip ? 1 : take }, (_, i) => photo(skip + i + 1));
+    return route.fulfill({
+      json: {
+        skip,
+        take,
+        ...(!skip && { total: take + 1 }),
+        nextCursor: skip ? null : cursor,
+        groups: [{ title: '', photos }],
+      },
+    });
+  });
+  await page.goto('/photos');
+  await expect(page.getByRole('button', { name: /^照片 p/ }).first()).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(11);
+  expect(requests).toEqual(['start', cursor]);
+});
+
 test('stops automatic pagination when the total exactly fills the first page', async ({ page }) => {
   const pagination = await mockApi(page, (take) => take);
   await page.goto('/photos');

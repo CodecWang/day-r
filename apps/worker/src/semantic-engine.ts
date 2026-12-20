@@ -105,15 +105,6 @@ async function encode(session: InferenceSession, input: Tensor) {
   return data.map((x) => x / norm);
 }
 
-function pack(vector: Float32Array) {
-  const scale = Math.fround(Math.max(...vector.map(Math.abs)) / 127);
-  const buffer = new ArrayBuffer(4 + vector.length);
-  new DataView(buffer).setFloat32(0, scale, true);
-  const values = new Int8Array(buffer, 4);
-  for (let i = 0; i < vector.length; i++) values[i] = Math.round(vector[i] / scale);
-  return new Uint8Array(buffer);
-}
-
 export async function createSemanticEngine(directory: string, side?: 'image' | 'text') {
   const vocab =
     side === 'image' ? undefined : await checkedSemanticFile(directory, 'vocab.txt', true);
@@ -140,7 +131,7 @@ export async function createSemanticEngine(directory: string, side?: 'image' | '
     async image(previewPath: string) {
       if (!vision) throw new Error('Semantic image encoder not loaded');
       const input = new ort.Tensor('float32', await pixels(previewPath), [1, 3, 224, 224]);
-      return pack(await encode(vision, input));
+      return encode(vision, input);
     },
     async text(query: string) {
       if (!language || !tokenize) throw new Error('Semantic text encoder not loaded');

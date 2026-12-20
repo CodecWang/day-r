@@ -798,7 +798,7 @@
     "semanticModel": "The semantic model could not be loaded. Check the model files under AI models, then retry.",
     "semanticIndex": "Semantic indexing stopped. Check storage and database access, then retry under AI models.",
     "semanticPreview": "Some photos could not be indexed. Check the model and rebuild missing previews, then retry under AI models.",
-    "pathLength": "The photo path exceeds 255 characters. Shorten the folder or file name.",
+    "pathLength": "The photo path exceeds 2,048 bytes. Shorten the folder or file name.",
     "uploadConflict": "This photo is in trash or has the same name as a different file at the destination. No files were overwritten.",
     "database": "Database operation failed. Check the connection and schema."
   },

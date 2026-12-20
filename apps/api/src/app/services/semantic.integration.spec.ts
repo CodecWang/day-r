@@ -1,27 +1,24 @@
 import { expect, it } from 'vitest';
 
-import { createPrismaClient, SEMANTIC_MODEL, withLibrary } from '@day-r/db';
-import { photoListQuerySchema } from '@day-r/dto';
+import { clipVector, createPrismaClient, Prisma, withLibrary, writeEmbeddings } from '@day-r/db';
+import { photoListQuerySchema, photoTimelineQuerySchema } from '@day-r/dto';
 
 import { createDatabase } from '../database.ts';
 import { createPhotoService } from './photo.ts';
 import { semanticMatches } from './semantic-relevance.ts';
-import { createSemanticService, similarity } from './semantic.ts';
+import { createSemanticService } from './semantic.ts';
 
-function packed(value: number) {
-  const buffer = new ArrayBuffer(1028);
-  new DataView(buffer).setFloat32(0, 1 / 128, true);
-  new Int8Array(buffer)[4] = value;
-  return new Uint8Array(buffer);
+function vector(score: number) {
+  const result = new Float32Array(1024);
+  result[0] = score;
+  result[1] = Math.sqrt(1 - score * score);
+  return result;
 }
 
-const query = new Float32Array(1024);
-query[0] = 1;
-it('scores signed components in sliced database buffers and rejects invalid scales', () => {
-  const bytes = new Uint8Array(1032);
-  bytes.set(packed(-64), 4);
-  expect(similarity(query, bytes.subarray(4))).toBe(-0.5);
-  expect(() => similarity(query, bytes.subarray(0, 1028))).toThrow('scale');
+const query = vector(1);
+it('rejects malformed embeddings before writing or ranking', () => {
+  for (const invalid of [new Float32Array(1024), new Float32Array([1]), vector(NaN)])
+    expect(() => clipVector(invalid)).toThrow('normalized');
 });
 
 const url = process.env['SEMANTIC_TEST_DATABASE_URL'];
@@ -37,7 +34,7 @@ it('rejects weak best matches and keeps optional results bounded', () => {
 });
 
 it.skipIf(!url)(
-  'applies scope before top K, rechecks warm matches and isolates index changes',
+  'applies scope before top K, rechecks visibility and isolates index changes',
   async () => {
     if (!url || !new URL(url).pathname.endsWith('/semantic_test')) {
       throw new Error('Use a disposable semantic_test database');
@@ -59,7 +56,8 @@ it.skipIf(!url)(
           blurHash: '',
           modifiedTime: new Date(),
           timelineAt: new Date(),
-          timelineLocal: new Date(),
+          timelineLocal: new Date('2026-02-01T00:30:00Z'),
+          createdAt: new Date('2026-02-01T00:30:00Z'),
         }));
         await db.photo.createMany({ data: photos });
         await db.photoFile.createMany({
@@ -71,13 +69,13 @@ it.skipIf(!url)(
             filePath: `/semantic-test/${photoId}`,
           })),
         });
-        await db.photoEmbedding.createMany({
-          data: photos.map(({ photoId }, i) => ({
+        await writeEmbeddings(
+          db,
+          photos.map(({ photoId }, i) => ({
             photoId,
-            model: SEMANTIC_MODEL,
-            vector: i === 201 ? null : packed(i === 200 ? 68 : 72),
+            vector: i === 201 ? null : vector(i === 200 ? 0.53 : 0.56),
           })),
-        });
+        );
         expect(await service.configure('enable')).toMatchObject({ indexed: 201, failed: 1 });
         expect((await service.rank('dog', undefined)).matches).toEqual(
           photos.slice(0, 200).map((p) => p.photoId),
@@ -89,6 +87,30 @@ it.skipIf(!url)(
           async () => query,
         );
         const search = createPhotoService(database);
+        const gallery = photoListQuerySchema.parse({ take: 3, cursor: 'start', order: 'asc' });
+        const first = await search.list(gallery);
+        expect(first.total).toBe(202);
+        const nextPage = await search.list({ ...gallery, skip: 3, cursor: first.nextCursor! });
+        expect(nextPage.total).toBeUndefined();
+        expect(nextPage.groups[0].photos.map((p) => p.photoId)).toEqual([
+          'sem00003',
+          'sem00004',
+          'sem00005',
+        ]);
+        const previous = await search.list({ ...gallery, cursor: nextPage.previousCursor! });
+        expect(previous.groups).toEqual(first.groups);
+        expect(previous.previousCursor).toBeNull();
+        const rail = { timeZone: 'America/Los_Angeles', orientation: 'landscape' };
+        expect(await search.timeline(photoTimelineQuerySchema.parse(rail))).toEqual([
+          { month: '2026-02', offset: 0 },
+        ]);
+        for (const timeZone of [rail.timeZone, '-01:00']) {
+          expect(
+            await search.timeline(
+              photoTimelineQuerySchema.parse({ ...rail, timeZone, orderBy: 'createdAt' }),
+            ),
+          ).toEqual([{ month: '2026-01', offset: 0 }]);
+        }
         const request = photoListQuerySchema.parse({
           mode: 'hybrid',
           q: 'sem0000',
@@ -113,12 +135,28 @@ it.skipIf(!url)(
         expect(onlyText.groups[0].photos[0].photoId).toBe('sem00201');
         expect(onlyText.total).toBe(201);
         const last = photos[200].photoId;
-        expect((await service.rank('dog', { ratio: { gt: 1 } })).matches).toEqual([last]);
+        expect(
+          (
+            await search.list(
+              photoListQuerySchema.parse({
+                mode: 'semantic',
+                q: 'dog',
+                orientation: 'landscape',
+                timelineFrom: '2026-02-01',
+                timelineTo: '2026-02-01',
+              }),
+            )
+          ).groups[0].photos.map((p) => p.photoId),
+        ).toEqual([last]);
+        expect((await service.rank('dog', Prisma.sql`p.ratio > 1`)).matches).toEqual([last]);
         expect((await service.rank('dog', undefined, [last])).matches).toEqual([last]);
         await db.photo.update({ where: { photoId: last }, data: { trashedAt: new Date() } });
         expect((await service.rank('dog', undefined, [last])).matches).toEqual([]);
         await db.contentSource.update({ where: { id: sourceId }, data: { enabled: false } });
         expect((await service.rank('dog', undefined)).matches).toEqual([]);
+        expect(
+          (await search.list({ ...gallery, skip: 3, cursor: first.nextCursor! })).groups,
+        ).toEqual([]);
         await withLibrary(1, () =>
           service.status().then((status) => expect(status.indexed).toBe(0)),
         );

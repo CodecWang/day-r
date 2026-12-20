@@ -7,6 +7,7 @@ import {
   pendingSemanticPhotos,
   SEMANTIC_MODEL,
   withLibrary,
+  writeEmbeddings,
   type PrismaClient,
   type Prisma,
 } from '@day-r/db';
@@ -146,11 +147,11 @@ export function createSemanticScanner(
           engine ??= await createSemanticEngine(models, 'image');
           error = 'index';
           const previews = await realpath(thumbnails);
-          const rows: Prisma.PhotoEmbeddingCreateManyInput[] = [];
+          const rows: { photoId: string; vector: Float32Array | null }[] = [];
           for (const photo of photos) {
             if (stopping()) return;
             cursor = photo.id;
-            let vector: Uint8Array<ArrayBuffer> | null = null;
+            let vector: Float32Array | null = null;
             try {
               const file = photo.Thumbnail[0]?.filePath;
               if (!file) throw new Error('Missing small preview');
@@ -161,7 +162,7 @@ export function createSemanticScanner(
             } catch (cause) {
               logger.warn(cause, `Semantic indexing failed for ${photo.photoId}`);
             }
-            rows.push({ photoId: photo.photoId, model: SEMANTIC_MODEL, vector });
+            rows.push({ photoId: photo.photoId, vector });
           }
           const committed = await db.$transaction(async (tx) => {
             // Serialize with pause/reset; never resurrect a cleared index.
@@ -176,7 +177,7 @@ export function createSemanticScanner(
             });
             const data = rows.filter((row) => ids.includes(row.photoId));
             if (!data.length) return true;
-            await tx.photoEmbedding.createMany({ data });
+            await writeEmbeddings(tx, data);
             const failed = data.filter((row) => !row.vector);
             task.processed += data.length;
             task.success += data.length - failed.length;

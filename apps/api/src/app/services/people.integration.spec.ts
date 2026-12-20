@@ -3,7 +3,7 @@ import { aroundEach, expect, it } from 'vitest';
 import { createDaos, createPrismaClient, visibleFiles, withLibrary, withMember } from '@day-r/db';
 
 import { createPeopleService } from './people.ts';
-import { photoFilterWhere } from './photo-filters.ts';
+import { photoFilter } from './photo-filters.ts';
 
 const url = process.env['PEOPLE_TEST_DATABASE_URL'];
 aroundEach((run) => withMember({ userId: 1, libraryId: 1, role: 'OWNER', systemAdmin: true }, run));
@@ -19,7 +19,14 @@ it.skipIf(!url)(
     const page = { skip: 0, take: 10 };
     const photos = ['photo001', 'photo002'];
     const dao = createDaos(db);
-    const search = (personIds: string[]) => dao.photo.count(photoFilterWhere({ personIds }));
+    async function count(filters: Parameters<typeof photoFilter>[0]) {
+      const { where, sql } = photoFilter(filters, undefined, await visibleFiles(db));
+      const total = await dao.photo.count(where);
+      const months = await dao.photo.listMonths('timelineAt', sql);
+      expect(months.reduce((sum, bucket) => sum + bucket.count, 0)).toBe(total);
+      return total;
+    }
+    const search = (personIds: string[]) => count({ personIds });
     try {
       expect(await db.photo.count()).toBe(0);
       expect(await db.faceIndex.count()).toBe(0);
@@ -58,11 +65,10 @@ it.skipIf(!url)(
             relativePath,
           });
         }
-        const files = await visibleFiles(db);
         for (const q of ['one.jpg', 'other.jpg']) {
-          expect(await dao.photo.count(photoFilterWhere({ q }, undefined, files))).toBe(1);
+          expect(await count({ q })).toBe(1);
         }
-        expect(await dao.photo.count(photoFilterWhere({ q: '.jpg' }, undefined, files))).toBe(2);
+        expect(await count({ q: '.jpg' })).toBe(2);
         const a = 'person01';
         const b = 'person02';
         await db.person.createMany({ data: [{ personId: a }, { personId: b }] });
@@ -131,11 +137,7 @@ it.skipIf(!url)(
         expect(await service.forPhoto(photos[1])).toEqual([]);
         expect((await service.settings()).total).toBe(1);
         expect(await search([a])).toBe(1);
-        expect(
-          await dao.photo.count(
-            photoFilterWhere({ q: 'other.jpg' }, undefined, await visibleFiles(db)),
-          ),
-        ).toBe(0);
+        expect(await count({ q: 'other.jpg' })).toBe(0);
         expect((await dao.photo.findByPhotoId(photos[0]))?.PhotoFile).toHaveLength(1);
         await db.contentSourceExclusion.delete({ where: { id: exclusion.id } });
         await db.contentSource.update({ where: { id: source.id }, data: { enabled: false } });
@@ -145,10 +147,8 @@ it.skipIf(!url)(
           'face0002',
         );
         expect(await search([a, b])).toBe(2);
-        expect(await dao.photo.count(photoFilterWhere({ scopePersonId: a, personIds: [b] }))).toBe(
-          1,
-        );
-        expect(await dao.photo.count(photoFilterWhere({ q: '林_100%' }))).toBe(2);
+        expect(await count({ scopePersonId: a, personIds: [b] })).toBe(1);
+        expect(await count({ q: '林_100%' })).toBe(2);
         await service.change(b, { action: 'hide', hidden: true });
         expect(await search([b])).toBe(0);
         expect(await search([a, b])).toBe(2);

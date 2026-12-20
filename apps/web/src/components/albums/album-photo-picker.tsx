@@ -7,7 +7,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { invalidateLibraryQueries, useLibraryMutation, usePhotoGroups } from '@/hooks/use-library';
-import { api, nextPageOffset } from '@/lib/api';
+import { api, nextPhotoPage, type PhotoPage } from '@/lib/api';
 import { ALBUM_PICKER_PHOTO_SIZE } from '@/lib/store';
 
 import { EmptyState, ErrorNotice } from '../feedback';
@@ -59,11 +59,12 @@ export default function AlbumPhotoPicker({
     closingRef.current = true;
     setOpen(false);
   };
+  const initialPageParam: PhotoPage = { skip: 0, cursor: 'start' };
   const query = useInfiniteQuery({
     queryKey: ['photos', 'album-picker', albumId, sessionId],
-    initialPageParam: 0,
+    initialPageParam,
     queryFn: ({ pageParam, signal }) => api.albumPhotoPicker(albumId, pageParam, signal),
-    getNextPageParam: nextPageOffset,
+    getNextPageParam: nextPhotoPage,
     // Keep the membership baseline stable for this editing session.
     staleTime: Infinity,
     gcTime: 0,

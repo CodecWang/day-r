@@ -8,7 +8,7 @@
 
 ## 1. 下载 Compose 文件
 
-准备 Docker Compose v2.20 以上、Bash、curl 和 OpenSSL。在照片目录之外选择长期保存数据的位置。从[发布页](https://github.com/CodecWang/day-r/releases)选择使用 PostgreSQL 的版本，配置与镜像必须同版本。**不要使用 `v0.1.3` 等 MySQL 版本。** 首个 PostgreSQL 版本发布前，请先[本地构建镜像](development.md#build-a-local-image)。
+准备 Docker Compose v2.20 以上、Bash、curl 和 OpenSSL。在照片目录之外选择长期保存数据的位置。从[发布页](https://github.com/CodecWang/day-r/releases)选择使用 PostgreSQL 的版本，配置与镜像必须同版本。没有适用版本时，请先[本地构建镜像](development.md#build-a-local-image)。
 
 ```bash
 read -r -p 'PostgreSQL 版本标签：' version
@@ -156,4 +156,4 @@ docker compose exec api node apps/api/dist/setup.js
 | 账号、图库、相册、评分等 | `/var/lib/postgresql/data` | `DATA_DIR/postgres` |
 | 后台任务队列 | Redis 的 `/data` | `DATA_DIR/redis`，启用 AOF |
 
-`schema` 服务把[初始化快照](../libs/db/prisma/schema.sql)和账号初始化脚本复制到命名卷 `postgres-init`，该卷不存放用户数据。PostgreSQL 只在**数据库目录为空**时导入快照。修改 `.env` 不会更改已有数据库的密码。请勿复用 MySQL 数据或旧 Redis 队列。
+`schema` 服务把[初始化快照](../libs/db/prisma/schema.sql)和账号初始化脚本复制到命名卷 `postgres-init`，该卷不存放用户数据。PostgreSQL 只在**数据库目录为空**时启用 pgvector 并导入快照。修改 `.env` 不会更改已有数据库的密码。阶段一 PostgreSQL 实例请执行[一次性升级](../libs/db/README.md#postgresql-upgrade)。

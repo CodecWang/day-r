@@ -14,6 +14,8 @@ import {
   mergeAlbumPages,
   mergePhotoPages,
   nextPageOffset,
+  nextPhotoPage,
+  type PhotoPage,
   PAGE_SIZE,
   request,
 } from '@/lib/api';
@@ -64,31 +66,55 @@ export type GalleryConditions = PhotoConditions & SearchQuery;
 export function usePhotos(albumId?: string, start = 0, filters: GalleryConditions = {}) {
   const timeline = useAppStore((state) => state.timeline);
   const sort = usePhotoSort();
+  const initialPageParam: PhotoPage = {
+    skip: Math.max(0, start - PAGE_SIZE),
+    cursor: filters.mode && filters.q ? undefined : 'start',
+  };
   return useInfiniteQuery({
     queryKey: filters.mode
       ? ['photos', 'semantic', filters]
       : ['photos', albumId ?? null, { timeline, ...sort, start, filters }],
-    initialPageParam: Math.max(0, start - PAGE_SIZE),
-    queryFn: ({ pageParam, signal }) =>
-      api.photos(
+    initialPageParam,
+    queryFn: ({ pageParam, signal, direction }) => {
+      // React Query refetches a prepended first page forwards. Re-anchor that
+      // window at its offset so a refresh also gets a fresh total.
+      const cursor =
+        direction === 'forward' && pageParam.cursor?.startsWith('before|')
+          ? 'start'
+          : pageParam.cursor;
+      return api.photos(
         filters.mode
-          ? { ...filters, mode: filters.mode, q: filters.q, skip: pageParam, take: 100 }
+          ? {
+              ...filters,
+              mode: filters.mode,
+              q: filters.q,
+              skip: pageParam.skip,
+              cursor,
+              take: 100,
+            }
           : {
               ...filters,
               timeline,
               ...sort,
-              skip: pageParam,
+              skip: pageParam.skip,
+              cursor,
               take:
-                start > 0 && pageParam === Math.max(0, start - PAGE_SIZE)
-                  ? PAGE_SIZE * 3
-                  : PAGE_SIZE,
+                start > 0 && pageParam.skip === initialPageParam.skip ? PAGE_SIZE * 3 : PAGE_SIZE,
             },
         albumId,
         signal,
-      ),
-    getNextPageParam: nextPageOffset,
+        cursor === 'start' ? undefined : pageParam.total,
+      );
+    },
+    getNextPageParam: nextPhotoPage,
     getPreviousPageParam: (first) =>
-      first.skip > 0 ? Math.max(0, first.skip - PAGE_SIZE) : undefined,
+      first.skip > 0 && first.previousCursor !== null
+        ? {
+            skip: Math.max(0, first.skip - PAGE_SIZE),
+            cursor: first.previousCursor,
+            total: first.total,
+          }
+        : undefined,
   });
 }
 

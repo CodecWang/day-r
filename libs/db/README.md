@@ -19,18 +19,44 @@ to use the same database. Prisma CLI reads `DATABASE_URL` from the shell,
 then `libs/db/.env`, then the workspace-root `.env` (first value wins).
 Client generation does not connect to PostgreSQL or create tables.
 
-**Fresh installations only.** Keep MySQL deployments pinned to their original
-release and back them up separately. Never apply [legacy SQL](prisma/changes)
-to PostgreSQL, reuse an old queue with a new library or run `prisma db push`
-over the snapshot. Rescanning originals does not restore organizational metadata.
-No pgvector extension is required. Both embedding columns use `bytea`; scoring
-and the INT8 format are unchanged. See [ADR 0007](../../docs/architecture/decisions/0007-postgresql.md).
+PostgreSQL requires pgvector 0.8+ even if semantic search is disabled.
+Compose provisions the extension before switching to the application role.
+For an external database, have its administrator run `CREATE EXTENSION IF NOT EXISTS vector`
+in the target database before loading the snapshot or restoring a dump.
+Do not run `prisma db push` over the snapshot. The database owns image ranking
+and uses `halfvec(1024)`; the face engine retains its own `bytea` format.
+See [ADR 0008](../../docs/architecture/decisions/0008-native-retrieval.md).
+
+## PostgreSQL upgrade
+
+Only for an existing **phase-one PostgreSQL** installation (ADR 0007), not
+for fresh databases. Stop API, worker and web, drain jobs, back up PostgreSQL
+and verify the backup. The [one-time script](prisma/changes/postgres-native.sql)
+rewrites tables, interprets existing instants as UTC and invalidates old
+CLIP encodings. It preserves photos, accounts, metadata and face data.
+Allow time and disk space for table rewrites and a new HNSW index.
+
+Run once from the repository root for a managed development database:
+
+```sh
+docker compose --env-file .env -f tools/dev/compose.yaml exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U postgres -d dayr < libs/db/prisma/changes/postgres-native.sql
+pnpm dev:setup
+pnpm dev:doctor
+```
+
+For production Compose use the deployment directory and `docker compose exec -T postgres`
+with the same `psql` arguments and the absolute path to the script. For native
+deployments run it as the table owner after enabling the extension. Rebuild
+and restart all services together. Enabled semantic indexes rebuild from
+previews; paused or disabled ones wait for resume or enable. Do not replay
+the snapshot. Roll back by restoring the matching backup and release.
 
 ### Keeping the two schemas aligned
 
 Update [schema.prisma](prisma/schema.prisma) for Prisma Client and the SQL
 snapshot together. Preserve the CHECK constraints, case-insensitive album title
-index, transaction and seed rows when regenerating the DDL. Paths and normalized
+index, partial HNSW index, extension, transaction and seed rows when regenerating the DDL. Paths and normalized
 tag names compare case-sensitively. Do not export business rows or counters.
 CI imports the snapshot into disposable databases and uses the following
 read-only check from `libs/db` with `DATABASE_URL` pointing at

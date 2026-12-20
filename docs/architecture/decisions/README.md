@@ -18,6 +18,7 @@ Decision, Alternatives Considered, and Consequences.
 | [0005](./0005-local-semantic-search.md) | Index previews locally for opt-in semantic search | Accepted | 2026-12-19 |
 | [0006](./0006-media-decoders.md) | Keep images in Sharp and isolate HEIC decoding | Accepted | 2026-12-20 |
 | [0007](./0007-postgresql.md) | Use PostgreSQL for the DayR database | Accepted | 2026-12-20 |
+| [0008](./0008-native-retrieval.md) | Rank images and page galleries in PostgreSQL | Accepted | 2026-12-20 |
 
 ## Supporting evidence
 

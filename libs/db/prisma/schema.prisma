@@ -28,7 +28,7 @@ model User {
 model AdminSetup {
   userId    Int      @id
   digest    String   @db.VarChar(64)
-  expiresAt DateTime
+  expiresAt DateTime @db.Timestamptz(3)
   User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
@@ -41,9 +41,9 @@ model AuthUser {
   name            String
   email           String    @unique
   emailVerified   Boolean   @default(false)
-  image           String?   @db.Text
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  image           String?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
   sessions        Session[]
   accounts        Account[]
 }
@@ -51,11 +51,11 @@ model AuthUser {
 model Session {
   id        String   @id
   token     String   @unique
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
   ipAddress String?
-  userAgent String?  @db.Text
+  userAgent String?
   userId    String
   user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -68,15 +68,15 @@ model Account {
   accountId             String
   userId                String
   user                  AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  password              String?   @db.Text
-  accessToken           String?   @db.Text
-  refreshToken          String?   @db.Text
-  idToken               String?   @db.Text
-  accessTokenExpiresAt  DateTime?
-  refreshTokenExpiresAt DateTime?
+  password              String?
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
   scope                 String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
 
   @@unique([providerId, accountId])
   @@index([userId])
@@ -85,10 +85,10 @@ model Account {
 model Verification {
   id         String   @id
   identifier String
-  value      String   @db.Text
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
 
   @@index([identifier])
 }
@@ -130,7 +130,7 @@ model PhotoRating {
 model AlbumPin {
   userId   Int
   albumId  String    @db.VarChar(8)
-  pinnedAt DateTime? @default(now()) @db.Timestamp(3)
+  pinnedAt DateTime? @default(now()) @db.Timestamptz(3)
   User     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   Album    Album     @relation(fields: [albumId], references: [albumId], onDelete: Cascade)
 
@@ -149,20 +149,19 @@ model Album {
   startDate  DateTime?    @db.Date
   endDate    DateTime?    @db.Date
   createdDay DateTime     @db.Date
-  createdAt  DateTime     @default(now()) @db.Timestamp(0)
-  updatedAt  DateTime     @default(now()) @db.Timestamp(0)
+  createdAt  DateTime     @default(now()) @db.Timestamptz(0)
+  updatedAt  DateTime     @default(now()) @db.Timestamptz(0)
   Photo      Photo?       @relation(fields: [coverId], references: [photoId])
   AlbumPhoto AlbumPhoto[]
 
-  @@unique([libraryId, title])
   @@index([coverId])
 }
 
 model AlbumPhoto {
   albumId   String   @db.VarChar(8)
   photoId   String   @db.VarChar(8)
-  createdAt DateTime @default(now()) @db.Timestamp(0)
-  updatedAt DateTime @default(now()) @db.Timestamp(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(0)
+  updatedAt DateTime @default(now()) @db.Timestamptz(0)
   Album     Album    @relation(fields: [albumId], references: [albumId], onDelete: Cascade)
   Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 
@@ -173,41 +172,41 @@ model AlbumPhoto {
 model Exif {
   id                Int       @id @default(autoincrement())
   photoId           String    @unique @db.VarChar(8)
-  shotTime          DateTime? @db.Timestamp(0)
+  shotTime          DateTime? @db.Timestamptz(0)
   shotOffsetMinutes Int?      @db.SmallInt
   cameraMake        String?   @db.VarChar(50)
   cameraModel       String?   @db.VarChar(50)
   iso               Int?      @db.SmallInt
-  exposureTime      Float?    @db.DoublePrecision
-  fNumber           Float?    @db.DoublePrecision
+  exposureTime      Float?
+  fNumber           Float?
   metadataVersion   Int       @default(0)
   gpsLatitude       Float?    @db.Real
   gpsLongitude      Float?    @db.Real
-  createdAt         DateTime  @default(now()) @db.Timestamp(0)
-  updatedAt         DateTime  @default(now()) @db.Timestamp(0)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(0)
+  updatedAt         DateTime  @default(now()) @db.Timestamptz(0)
   Photo             Photo     @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 }
 
 model Photo {
-  trashedAt          DateTime?
+  trashedAt          DateTime?       @db.Timestamptz(3)
   trashedById        Int?
   libraryId          Int             @default(1)
   Library            Library         @relation(fields: [libraryId], references: [id])
   previewVersion     Int             @default(0)
-  previewRequestedAt DateTime?
+  previewRequestedAt DateTime?       @db.Timestamptz(3)
   id                 Int             @id @default(autoincrement())
   photoId            String          @unique @db.VarChar(8)
   hash               String          @db.VarChar(32)
   ratio              Float           @db.Real
-  fileSize           BigInt?         @db.BigInt
-  width              Int?            @db.Integer
-  height             Int?            @db.Integer
+  fileSize           BigInt?
+  width              Int?
+  height             Int?
   blurHash           String          @db.VarChar(32)
-  timelineAt         DateTime        @db.Timestamp(0)
+  timelineAt         DateTime        @db.Timestamptz(0)
   timelineLocal      DateTime        @db.Timestamp(0)
-  modifiedTime       DateTime        @db.Timestamp(0)
-  createdAt          DateTime        @default(now()) @db.Timestamp(0)
-  updatedAt          DateTime        @default(now()) @db.Timestamp(0)
+  modifiedTime       DateTime        @db.Timestamptz(0)
+  createdAt          DateTime        @default(now()) @db.Timestamptz(0)
+  updatedAt          DateTime        @default(now()) @db.Timestamptz(0)
   Ratings            PhotoRating[]
   PhotoTag           PhotoTag[]
   Album              Album[]
@@ -223,7 +222,8 @@ model Photo {
   @@index([libraryId, trashedAt])
   @@index([previewRequestedAt])
   @@index([previewVersion, id])
-  @@index([timelineLocal, photoId])
+  @@index([libraryId, timelineLocal, photoId])
+  @@index([libraryId, createdAt, photoId])
 }
 
 model SemanticIndex {
@@ -237,10 +237,10 @@ model SemanticIndex {
 }
 
 model PhotoEmbedding {
-  photoId String @id @db.VarChar(8)
-  Photo   Photo  @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
-  model   String @db.VarChar(32)
-  vector  Bytes? @db.ByteA
+  photoId String                        @id @db.VarChar(8)
+  Photo   Photo                         @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
+  model   String                        @db.VarChar(32)
+  vector  Unsupported("halfvec(1024)")?
 }
 
 model FaceIndex {
@@ -254,7 +254,7 @@ model FaceIndex {
   download  Boolean  @default(false)
   uninstall Boolean  @default(false)
   busy      Boolean  @default(false)
-  error     String?  @db.Text
+  error     String?
   revision  Int      @default(0)
   Person    Person[]
 }
@@ -298,7 +298,7 @@ model Face {
 model FaceEmbedding {
   faceId String @db.VarChar(8)
   model  String @db.VarChar(16)
-  vector Bytes  @db.ByteA
+  vector Bytes
   Face   Face   @relation(fields: [faceId], references: [faceId], onDelete: Cascade)
 
   @@id([faceId, model])
@@ -323,8 +323,8 @@ model Tag {
   tagId          String     @unique @db.VarChar(8)
   name           String     @db.VarChar(64)
   normalizedName String     @db.VarChar(128)
-  createdAt      DateTime   @default(now()) @db.Timestamp(0)
-  updatedAt      DateTime   @default(now()) @db.Timestamp(0)
+  createdAt      DateTime   @default(now()) @db.Timestamptz(0)
+  updatedAt      DateTime   @default(now()) @db.Timestamptz(0)
   PhotoTag       PhotoTag[]
 
   @@unique([libraryId, normalizedName])
@@ -333,7 +333,7 @@ model Tag {
 model PhotoTag {
   photoId   String   @db.VarChar(8)
   tagId     String   @db.VarChar(8)
-  createdAt DateTime @default(now()) @db.Timestamp(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(0)
   Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
   Tag       Tag      @relation(fields: [tagId], references: [tagId], onDelete: Cascade)
 
@@ -345,13 +345,13 @@ model ContentSource {
   libraryId           Int                      @default(1)
   Library             Library                  @relation(fields: [libraryId], references: [id])
   id                  Int                      @id @default(autoincrement())
-  path                String                   @unique @db.VarChar(255)
+  path                String                   @unique
   enabled             Boolean                  @default(true)
   revision            Int                      @default(1)
-  lastScannedAt       DateTime?
+  lastScannedAt       DateTime?                @db.Timestamptz(3)
   lastScannedRevision Int?
-  createdAt           DateTime                 @default(now())
-  updatedAt           DateTime                 @updatedAt
+  createdAt           DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime                 @updatedAt @db.Timestamptz(3)
   Exclusions          ContentSourceExclusion[]
   PhotoFile           PhotoFile[]
 }
@@ -359,26 +359,26 @@ model ContentSource {
 model ContentSourceExclusion {
   id           Int           @id @default(autoincrement())
   sourceId     Int
-  relativePath String        @db.VarChar(255)
-  createdAt    DateTime      @default(now())
+  relativePath String
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
   Source       ContentSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
 
   @@unique([sourceId, relativePath])
 }
 
 model PhotoFile {
-  indexedSize    BigInt?       @db.BigInt
+  indexedSize    BigInt?
   indexedMtimeNs BigInt?
-  missingSince   DateTime?
+  missingSince   DateTime?     @db.Timestamptz(3)
   sourceId       Int
-  relativePath   String        @db.VarChar(255)
+  relativePath   String
   Source         ContentSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   id             Int           @id @default(autoincrement())
   photoId        String        @db.VarChar(8)
-  filePath       String        @unique @db.VarChar(255)
+  filePath       String        @unique
   fileName       String        @db.VarChar(255)
-  createdAt      DateTime      @default(now()) @db.Timestamp(0)
-  updatedAt      DateTime      @default(now()) @db.Timestamp(0)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(0)
+  updatedAt      DateTime      @default(now()) @db.Timestamptz(0)
   Photo          Photo         @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 
   @@index([sourceId, relativePath])
@@ -387,7 +387,7 @@ model PhotoFile {
 
 model FileDeletion {
   id             Int      @id @default(autoincrement())
-  taskId         String   @db.VarChar(36)
+  taskId         String   @db.Uuid
   libraryId      Int
   userId         Int
   photoId        String   @db.VarChar(8)
@@ -395,16 +395,16 @@ model FileDeletion {
   sourceId       Int
   revision       Int
   fileId         Int
-  filePath       String   @db.VarChar(255)
-  movedPath      String?  @db.Text
-  relativePath   String   @db.VarChar(255)
+  filePath       String
+  movedPath      String?
+  relativePath   String
   indexedSize    BigInt
   indexedMtimeNs BigInt
   purge          Boolean
   status         String   @default("pending") @db.VarChar(12)
-  error          String?  @db.Text
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  error          String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
   @@index([status, id])
   @@index([libraryId, status, photoId])
@@ -432,8 +432,8 @@ model QueueTask {
   success     Int      @default(0)
   failed      Int      @default(0)
   skipped     Int      @default(0)
-  createdAt   DateTime @default(now()) @db.Timestamp(0)
-  updatedAt   DateTime @default(now()) @db.Timestamp(0)
+  createdAt   DateTime @default(now()) @db.Timestamptz(0)
+  updatedAt   DateTime @default(now()) @db.Timestamptz(0)
 
   @@index([libraryId, autoScanKey, id])
 }
@@ -441,14 +441,14 @@ model QueueTask {
 model Thumbnail {
   id        Int      @id @default(autoincrement())
   photoId   String   @db.VarChar(8)
-  filePath  String   @db.VarChar(255)
+  filePath  String
   type      String   @db.VarChar(2)
   size      Int
   width     Int      @db.SmallInt
   height    Int      @db.SmallInt
   format    String   @db.VarChar(50)
-  createdAt DateTime @default(now()) @db.Timestamp(0)
-  updatedAt DateTime @default(now()) @db.Timestamp(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(0)
+  updatedAt DateTime @default(now()) @db.Timestamptz(0)
   Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 
   @@index([photoId])

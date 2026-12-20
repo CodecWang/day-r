@@ -207,8 +207,17 @@ const scopeFields = {
 export type PhotoConditions = PhotoFilters &
   PhotoSearchQuery &
   Pick<PhotoListQuery, keyof typeof scopeFields>;
+const boundary = z.tuple([z.enum(['after', 'before']), z.iso.datetime({ precision: 3 }), idSchema]);
+export function photoBoundary(value: string) {
+  return boundary.parse(value.split('|'));
+}
+const cursor = z
+  .string()
+  .max(48)
+  .refine((value) => boundary.safeParse(value.split('|')).success);
 export const photoListQuerySchema = paginationSchema
   .extend({
+    cursor: z.union([z.literal('start'), cursor]).optional(),
     ...scopeFields,
     ...filterFields.shape,
     ...photoSearchQuerySchema.shape,
@@ -219,6 +228,7 @@ export const photoListQuerySchema = paginationSchema
     timeline: z.enum(['none', 'year', 'month', 'day']).default('none'),
   })
   .strict()
+  .refine((query) => !query.cursor || !(query.mode && query.q), 'Ranked searches use offsets')
   .superRefine(validateFilterRanges)
   .refine((query) => !query.broader || (!!query.mode && !!query.q), {
     message: 'Broader matches require a visual description',
@@ -279,6 +289,9 @@ export const photoGroupDtoSchema = z.strictObject({
 });
 export const photoGroupsDtoSchema = z.array(photoGroupDtoSchema);
 export const photoListDtoSchema = paginationDtoSchema.extend({
+  total: paginationDtoSchema.shape.total.optional(),
+  nextCursor: cursor.nullable().optional(),
+  previousCursor: cursor.nullable().optional(),
   groups: photoGroupsDtoSchema,
   broaderTotal: z.int().nonnegative().optional(),
   visualUnavailable: z.literal(true).optional(),

@@ -1,6 +1,6 @@
 import { Prisma } from '../../../generated/prisma/client.js';
 import { libraryId, userId } from '../scope.js';
-import { visibleFiles, visiblePhotos } from '../visibility.js';
+import { visibleFiles, visiblePhotos, visiblePhotoSql } from '../visibility.js';
 import type { DaoClient } from './client.js';
 import { photoDetailsInclude, photoSelect } from './select-fields.js';
 
@@ -153,15 +153,20 @@ export function createPhotoDao(
       return { total, photos };
     },
 
-    async listDates(field: 'timelineAt' | 'createdAt', filters?: Prisma.PhotoWhereInput) {
-      const where = await scope(filters);
-      return field === 'timelineAt'
-        ? (await client.photo.findMany({ where, select: { timelineLocal: true } })).map(
-            ({ timelineLocal }) => timelineLocal,
-          )
-        : (await client.photo.findMany({ where, select: { createdAt: true } })).map(
-            ({ createdAt }) => createdAt,
-          );
+    async listMonths(field: 'timelineAt' | 'createdAt', filter?: Prisma.Sql, timeZone = 'UTC') {
+      // PostgreSQL interprets textual UTC offsets with the opposite sign to Intl.
+      const zone = /^[+-]/.test(timeZone)
+        ? Prisma.sql`${new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone}::interval`
+        : Prisma.sql`${timeZone}`;
+      const date =
+        field === 'timelineAt'
+          ? Prisma.sql`p."timelineLocal"`
+          : Prisma.sql`p."createdAt" AT TIME ZONE ${zone}`;
+      return client.$queryRaw<{ month: string; count: number }[]>`
+        SELECT to_char(${date}, 'YYYY-MM') AS month, count(*)::int AS count
+        FROM "Photo" p WHERE ${visiblePhotoSql()}
+        ${filter ? Prisma.sql`AND (${filter})` : Prisma.empty}
+        GROUP BY 1 ORDER BY 1`;
     },
 
     findByHash(hash: string) {

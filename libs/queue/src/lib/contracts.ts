@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { idSchema, sourceVersionsSchema } from '@day-r/dto';
 export type { TaskErrorCode } from '@day-r/dto';
+export { MAX_STORAGE_PATH_BYTES } from '@day-r/dto';
 
 const absolutePath = z.string().min(1).refine(isAbsolute, 'An absolute path is required');
 const sourceVersions = sourceVersionsSchema.min(1);

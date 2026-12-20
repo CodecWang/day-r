@@ -18,9 +18,9 @@ never point the worker at production. Shell variables take precedence over `.env
 On first setup without `.env`, Docker Compose starts PostgreSQL 17 and Redis 8
 on loopback ports 15432 and 16379. Keep the generated `.env`: its `DAYR_DEV_ID`
 selects the project's persistent volumes. Application data and photos live under
-`data/dev/appdata` and `data/dev/photos`. For an older MySQL checkout, first
-stop its services and preserve its `.env` and data. Start PostgreSQL in a
-fresh checkout with a new project ID and empty Redis. To stop and later restart services:
+`data/dev/appdata` and `data/dev/photos`. For an existing phase-one PostgreSQL
+database, follow the [one-time pgvector upgrade](../libs/db/README.md#postgresql-upgrade).
+To stop and later restart services:
 
 ```sh
 docker compose --env-file .env -f tools/dev/compose.yaml stop

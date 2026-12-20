@@ -215,7 +215,15 @@ records before pagination. Album photo lists use the same response shape, with
 `total` restricted to that album. Empty or out-of-range pages retain the total
 and return `groups: []`.
 
-The next offset is `skip + take` only when it is less than `total`. For
+For continuous photo browsing or the album picker, send `cursor=start` on the
+initial request (including random `skip` jumps). Retain its total and follow
+`nextCursor` or `previousCursor` until null. Send the returned token as `cursor`
+with the same filters and order. On continuations `skip` is the logical offset
+for display; SQL seeks by date and photo ID, and the response omits `total`.
+Restart from `start` after changing filters. Ranked text searches use offsets.
+The timeline endpoint aggregates month counts on the server.
+
+For offset paging the next offset is `skip + take` only when it is less than `total`. For
 page-aligned requests, the current page is `floor(skip / take) + 1`; offsets
 remain authoritative because arbitrary nonnegative `skip` values are supported.
 An overview can request `take=1` from each list and use `total` without loading

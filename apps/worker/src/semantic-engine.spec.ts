@@ -100,17 +100,15 @@ describe('offline RN50', () => {
         .avif()
         .toFile(path);
       const vision = await createSemanticEngine(models!, 'image');
-      let packed: Uint8Array;
+      let vector: Float32Array;
       try {
         await expect(vision.text('猫')).rejects.toThrow('text encoder not loaded');
-        packed = await vision.image(path);
+        vector = await vision.image(path);
       } finally {
         await vision.release();
       }
-      expect(packed.byteLength).toBe(1028);
-      const scale = new DataView(packed.buffer, packed.byteOffset).getFloat32(0, true);
-      const vector = new Int8Array(packed.buffer, packed.byteOffset + 4, 1024);
-      expect(Math.hypot(...vector) * scale).toBeCloseTo(1, 2);
+      expect(vector).toHaveLength(1024);
+      expect(Math.hypot(...vector)).toBeCloseTo(1, 6);
       const language = await createSemanticEngine(models!, 'text');
       try {
         await expect(language.image(path)).rejects.toThrow('image encoder not loaded');
@@ -118,7 +116,7 @@ describe('offline RN50', () => {
           const text = await language.text(query);
           expect(text).toHaveLength(1024);
           expect(Math.hypot(...text)).toBeCloseTo(1, 6);
-          return text.reduce((total, value, i) => total + value * vector[i] * scale, 0);
+          return text.reduce((total, value, i) => total + value * vector[i], 0);
         }
         expect(await score('红色')).toBeGreaterThan(await score('蓝色'));
       } finally {

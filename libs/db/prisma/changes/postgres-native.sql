@@ -1,0 +1,113 @@
+-- One-time upgrade from ADR 0007. Stop writers and back up first.
+BEGIN;
+SET LOCAL TIME ZONE 'UTC';
+CREATE EXTENSION IF NOT EXISTS vector;
+
+-- DropIndex
+DROP INDEX "Album_libraryId_title_key";
+
+-- DropIndex
+DROP INDEX "Photo_timelineLocal_photoId_idx";
+
+-- AlterTable
+ALTER TABLE "Account" ALTER COLUMN "accessTokenExpiresAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "refreshTokenExpiresAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(3);
+
+-- AlterTable
+ALTER TABLE "AdminSetup" ALTER COLUMN "expiresAt" SET DATA TYPE TIMESTAMPTZ(3);
+
+-- AlterTable
+ALTER TABLE "Album" ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(0),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(0);
+
+-- AlterTable
+ALTER TABLE "AlbumPhoto" ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(0),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(0);
+
+-- AlterTable
+ALTER TABLE "AlbumPin" ALTER COLUMN "pinnedAt" SET DATA TYPE TIMESTAMPTZ(3);
+
+-- AlterTable
+ALTER TABLE "AuthUser" ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(3);
+
+-- AlterTable
+ALTER TABLE "ContentSource" ALTER COLUMN "path" SET DATA TYPE TEXT,
+ALTER COLUMN "lastScannedAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(3);
+
+-- AlterTable
+ALTER TABLE "ContentSourceExclusion" ALTER COLUMN "relativePath" SET DATA TYPE TEXT,
+ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(3);
+
+-- AlterTable
+ALTER TABLE "Exif" ALTER COLUMN "shotTime" SET DATA TYPE TIMESTAMPTZ(0),
+ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(0),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(0);
+
+-- AlterTable
+ALTER TABLE "FileDeletion" ALTER COLUMN "taskId" TYPE UUID USING "taskId"::uuid,
+ALTER COLUMN "filePath" SET DATA TYPE TEXT,
+ALTER COLUMN "relativePath" SET DATA TYPE TEXT,
+ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(3);
+
+-- AlterTable
+ALTER TABLE "Photo" ALTER COLUMN "trashedAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "previewRequestedAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "timelineAt" SET DATA TYPE TIMESTAMPTZ(0),
+ALTER COLUMN "modifiedTime" SET DATA TYPE TIMESTAMPTZ(0),
+ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(0),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(0);
+
+-- AlterTable
+-- The old model key stays stale so the worker re-encodes from the AVIF preview.
+ALTER TABLE "PhotoEmbedding" ALTER COLUMN "vector" TYPE halfvec(1024) USING NULL::halfvec(1024);
+UPDATE "SemanticIndex" SET revision = revision + 1;
+
+-- AlterTable
+ALTER TABLE "PhotoFile" ALTER COLUMN "missingSince" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "relativePath" SET DATA TYPE TEXT,
+ALTER COLUMN "filePath" SET DATA TYPE TEXT,
+ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(0),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(0);
+
+-- AlterTable
+ALTER TABLE "PhotoTag" ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(0);
+
+-- AlterTable
+ALTER TABLE "QueueTask" ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(0),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(0);
+
+-- AlterTable
+ALTER TABLE "Session" ALTER COLUMN "expiresAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(3);
+
+-- AlterTable
+ALTER TABLE "Tag" ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(0),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(0);
+
+-- AlterTable
+ALTER TABLE "Thumbnail" ALTER COLUMN "filePath" SET DATA TYPE TEXT,
+ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(0),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(0);
+
+-- AlterTable
+ALTER TABLE "Verification" ALTER COLUMN "expiresAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "createdAt" SET DATA TYPE TIMESTAMPTZ(3),
+ALTER COLUMN "updatedAt" SET DATA TYPE TIMESTAMPTZ(3);
+
+-- CreateIndex
+CREATE INDEX "Photo_libraryId_timelineLocal_photoId_idx" ON "Photo"("libraryId", "timelineLocal", "photoId");
+
+-- CreateIndex
+CREATE INDEX "Photo_libraryId_createdAt_photoId_idx" ON "Photo"("libraryId", "createdAt", "photoId");
+
+CREATE INDEX "PhotoEmbedding_cosine_hnsw" ON "PhotoEmbedding"
+  USING hnsw (vector halfvec_cosine_ops) WITH (m = 24, ef_construction = 96)
+  WHERE vector IS NOT NULL;
+COMMIT;
