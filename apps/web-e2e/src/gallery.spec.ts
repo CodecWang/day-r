@@ -390,6 +390,39 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
   });
 }
 
+test('thumbnail keys move focus without opening or changing selection', async ({ page }) => {
+  await mockApi(page, 4);
+  await page.goto('/photos');
+  const photo = (index: number) =>
+    page.getByRole('button', { name: `照片 p000000${index}`, exact: true });
+  await photo(1).focus();
+  await expect(page).toHaveTitle('照片 · DayR');
+  await page.keyboard.press('ArrowLeft');
+  await expect(photo(1)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(photo(2)).toBeFocused();
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(photo(2)).toBeFocused();
+  await page.keyboard.press('?');
+  const help = page.getByRole('dialog', { name: '键盘快捷键' });
+  await expect(help.getByText('跳到已加载的首张或末张照片')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(photo(2)).toBeFocused();
+  await page.keyboard.down('Space');
+  await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  await expect(photo(2)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowRight');
+  await expect(photo(4)).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(photo(3)).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(photo(1)).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: '已选择：1' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('selection preview keeps browsing after deselecting the last photo and blocks edits', async ({
   page,
 }) => {
@@ -413,8 +446,10 @@ test('selection preview keeps browsing after deselecting the last photo and bloc
   for (const key of ['d', 'a', 't', '5']) await page.keyboard.press(key);
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(viewer.getByRole('complementary')).toHaveCount(0);
+  await page.keyboard.press('Shift+ArrowRight');
   await page.keyboard.press('ArrowRight');
   await expect(viewer.locator('[data-viewer-image="p0000002"]')).toBeVisible();
+  await expect(viewer).toHaveAccessibleDescription('照片 p0000002');
   await viewer.getByRole('button', { name: '选择', exact: true }).click();
   await page.keyboard.press('Escape');
   await expect(viewer).toHaveCount(0);

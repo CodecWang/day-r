@@ -8,6 +8,7 @@ import PhotoAlbum from 'react-photo-album';
 import 'react-photo-album/styles.css';
 
 import { thumbnailUrl } from '@/lib/api';
+import { isPlainKey } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { PhotoDto, PhotoGroupDto } from '@day-r/dto';
@@ -69,6 +70,7 @@ function PhotoTile({
   selecting,
   onSelect,
   onOpen,
+  onNavigate,
   onPreview,
   style,
   hidden,
@@ -84,6 +86,7 @@ function PhotoTile({
   selecting: boolean;
   onSelect: () => void;
   onOpen: () => void;
+  onNavigate: (key: string) => void;
   onPreview: (trigger: HTMLButtonElement) => void;
   style?: React.CSSProperties;
   hidden: boolean;
@@ -108,7 +111,7 @@ function PhotoTile({
       data-selected={selected || undefined}
       data-photo-offset={offset}
       className={cn(
-        'group relative shrink-0 scroll-mt-14 overflow-hidden bg-muted',
+        'group relative shrink-0 scroll-mt-14 scroll-mb-(--shell-clearance) overflow-hidden bg-muted',
         !style && 'aspect-square',
         hidden && 'opacity-0',
       )}
@@ -133,16 +136,25 @@ function PhotoTile({
         />
       )}
       <button
+        data-photo-action=""
         aria-label={t('photoLabel', { id: photo.photoId })}
+        aria-keyshortcuts="ArrowLeft ArrowRight Home End Space"
         aria-describedby={unavailable ? `missing-${photo.photoId}` : undefined}
         aria-pressed={selecting ? selected : undefined}
         disabled={disabled}
         className="absolute inset-0 h-full w-full rounded-[inherit] focus-visible:z-1 focus-visible:inset-ring-4 focus-visible:inset-ring-black focus-visible:-outline-offset-2 focus-visible:outline-white"
         onClick={selecting ? onSelect : onOpen}
         onKeyDown={(event) => {
+          if (event.defaultPrevented) return;
           if (event.key === ' ') {
             event.preventDefault();
-            onSelect();
+            if (!event.repeat && isPlainKey(event.nativeEvent)) onSelect();
+          } else if (
+            isPlainKey(event.nativeEvent) &&
+            ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
+          ) {
+            event.preventDefault();
+            onNavigate(event.key);
           }
         }}
       />
@@ -287,6 +299,26 @@ function PhotoSections({
   const insets = photoInsets(photoRadius);
   const arrangement = trash ? 'square' : preferredLayout;
   const photoSize = sizeOverride ?? preferredSize;
+  const sectionsRef = useRef<HTMLDivElement>(null);
+
+  function moveFocus(photo: PhotoDto, key: string) {
+    // Masonry columns can put the DOM in a different order from the viewer.
+    const photos = groups.flatMap((group) => group.photos);
+    const index = photos.findIndex(({ photoId }) => photoId === photo.photoId);
+    const target =
+      key === 'Home'
+        ? photos[0]
+        : key === 'End'
+          ? photos.at(-1)
+          : photos[index + (key === 'ArrowLeft' ? -1 : 1)];
+    if (!target || target.photoId === photo.photoId) return;
+    const tile = sectionsRef.current?.querySelector<HTMLElement>(
+      `[data-photo-id="${CSS.escape(target.photoId)}"]`,
+    );
+    tile?.querySelector<HTMLButtonElement>('[data-photo-action]')?.focus({ preventScroll: true });
+    tile?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
   const tileProps = (photo: PhotoDto) => {
     return {
       photo,
@@ -301,6 +333,7 @@ function PhotoSections({
       disabled,
       onSelect: () => onSelect(photo),
       onOpen: () => onOpen?.(photo),
+      onNavigate: (key: string) => moveFocus(photo, key),
       onPreview: (trigger: HTMLButtonElement) => onPreview(photo.photoId, trigger),
     };
   };
@@ -308,7 +341,6 @@ function PhotoSections({
   const grouped =
     groups.length > 1 && !groups.some(({ title }) => title === 'metadata' || title === 'visual');
   const groupKeys = groups.map((group) => group.title).join('|');
-  const sectionsRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const container = sectionsRef.current;
     if (!container) return;

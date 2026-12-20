@@ -411,7 +411,7 @@ test('keeps gallery filters behind the viewer across panel breakpoints', async (
 
 test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally dark', async ({
   page,
-}, testInfo) => {
+}) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 360 });
   await mockApi(page);
@@ -570,10 +570,6 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
     ).toBeLessThan(1);
     expect(metrics.values[0].x).toBeLessThan(metrics.values[1].x);
     expect(metrics.values[1].x).toBeLessThan(metrics.values[2].x);
-    if (width === 320 || width === 1280) {
-      await exposure.scrollIntoViewIfNeeded();
-      await panel.screenshot({ path: testInfo.outputPath(`exposure-row-${width}.png`) });
-    }
     expect(await panel.evaluate((element) => !!element.closest('.dark'))).toBe(true);
     await expect(page.locator('html')).not.toHaveClass(/dark/);
     const close = panel.getByRole('button', { name: '关闭', exact: true });

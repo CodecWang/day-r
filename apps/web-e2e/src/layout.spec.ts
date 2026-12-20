@@ -222,7 +222,7 @@ test('selection insets landscape and portrait previews without moving tiles or c
 
 test('preserves image ratios, customizes layout, and persists presentation preferences', async ({
   page,
-}, testInfo) => {
+}) => {
   const ratios = [2, 0.75, 1.5, 1];
   await mockApi(page, 16, ratios);
   await page.goto('/photos');
@@ -233,11 +233,6 @@ test('preserves image ratios, customizes layout, and persists presentation prefe
     expect(box).not.toBeNull();
     expect(box!.width / box!.height).toBeCloseTo(ratios[index], 2);
   }
-  await page.screenshot({
-    path: testInfo.outputPath('gallery-desktop.png'),
-    animations: 'disabled',
-    fullPage: true,
-  });
   await page.getByRole('button', { name: '照片布局', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: '等高', exact: true })).toHaveAttribute(
@@ -257,7 +252,6 @@ test('preserves image ratios, customizes layout, and persists presentation prefe
     '120',
   );
   await expect(page.locator('[data-toolbar-panel]')).toHaveCSS('transform', 'none');
-  await page.screenshot({ path: testInfo.outputPath('layout-panel.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   const square = await tiles.first().boundingBox();
   expect(square).not.toBeNull();
@@ -314,7 +308,7 @@ for (const [layout, label] of [
 ] as const) {
   test(`renders ${layout} without cropping and preserves responsive layout preferences`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     const ratios = [2, 0.75, 1.5, 1, 0.6];
     await mockApi(page, 12, ratios);
     await page.goto('/photos');
@@ -358,11 +352,6 @@ for (const [layout, label] of [
       expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeGreaterThan(5);
     }
     await expect(album.getByRole('img').first()).toHaveCSS('opacity', '1');
-    await page.screenshot({
-      path: testInfo.outputPath(`gallery-${layout}.png`),
-      animations: 'disabled',
-      fullPage: true,
-    });
     await page.getByRole('button', { name: '照片布局', exact: true }).click();
     await panel.getByRole('slider', { name: '照片大小', exact: true }).focus();
     await page.keyboard.press('End');

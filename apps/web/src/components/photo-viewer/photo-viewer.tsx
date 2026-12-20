@@ -25,7 +25,7 @@ import { viewerImageOptions } from '@/hooks/use-viewer-image';
 import { api } from '@/lib/api';
 import { errorKey } from '@/lib/error-message';
 import { selectPreview } from '@/lib/photo-previews';
-import { DOWNLOAD_SHORTCUT } from '@/lib/shortcuts';
+import { DOWNLOAD_SHORTCUT, isPlainKey } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDto, Rating } from '@day-r/dto';
 
@@ -521,11 +521,13 @@ export function PhotoViewer({
             if (selection) {
               const target = selection.trigger.isConnected
                 ? selection.trigger
-                : origin?.tile.querySelector('button');
+                : origin?.tile.querySelector<HTMLButtonElement>('[data-photo-action]');
               target?.focus({ preventScroll: true });
               return;
             }
-            getSource(displayedId)?.tile.querySelector('button')?.focus({ preventScroll: true });
+            getSource(displayedId)
+              ?.tile.querySelector<HTMLButtonElement>('[data-photo-action]')
+              ?.focus({ preventScroll: true });
           }}
           onKeyDown={(event) => {
             if (!present) return;
@@ -546,7 +548,7 @@ export function PhotoViewer({
               if (!event.repeat) dismiss();
               return;
             }
-            if (event.defaultPrevented) return;
+            if (event.defaultPrevented || !isPlainKey(event.nativeEvent)) return;
             if (
               event.target instanceof HTMLElement &&
               (event.target.matches('input,textarea,select') || event.target.isContentEditable)
@@ -555,11 +557,6 @@ export function PhotoViewer({
             if (
               selection &&
               event.key === ' ' &&
-              !event.altKey &&
-              !event.ctrlKey &&
-              !event.metaKey &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing &&
               (event.target === event.currentTarget ||
                 (event.target instanceof Element &&
                   event.target.closest('[data-slot="viewer-navigation"]')))
@@ -579,7 +576,9 @@ export function PhotoViewer({
           }}
         >
           <DialogTitle className="sr-only">{t('details')}</DialogTitle>
-          <DialogDescription className="sr-only">{id}</DialogDescription>
+          <DialogDescription className="sr-only" aria-live="polite" aria-atomic="true">
+            {t('photoLabel', { id: displayedId })}
+          </DialogDescription>
           <ShortcutHelp
             viewer={{
               previous: !!previous,

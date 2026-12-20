@@ -3,7 +3,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { touchTest } from './support/fixtures';
 import { mockApi } from './support/mock-api';
 
-test.use({ timezoneId: 'Asia/Shanghai' });
+test.use({ timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce' });
 
 const downloadId = 'ab1552b7-f6c7-495d-9f1e-2c632f7c211a';
 const file = `**/api/v1/downloads/${downloadId}/file`;

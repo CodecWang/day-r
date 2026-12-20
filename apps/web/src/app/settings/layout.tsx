@@ -67,6 +67,12 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       ],
     },
   ] as const;
+  const category = groups.flatMap(({ items }) => [...items]).find(({ href }) => href === pathname);
+  const section = isTaskDetail
+    ? 'taskDetails'
+    : pathname === '/settings/overview/duplicates'
+      ? 'duplicates'
+      : category?.title;
 
   function navigation(compact: boolean, desktop: boolean) {
     const id = desktop ? 'settings-sidebar' : 'settings-index';
@@ -149,6 +155,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
     <>
       <PageHeader
         title={t('settings')}
+        documentTitle={section && `${t(section)} · ${t('settings')}`}
         backClassName="sm:hidden"
         backHref={
           isIndex

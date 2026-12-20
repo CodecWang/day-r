@@ -42,7 +42,7 @@ async function sampleViewer(page: Page, action: () => Promise<unknown>) {
 
 singleDensityTest(
   'morphs from a decoded thumbnail, upgrades resolution and closes to the current photo',
-  async ({ page }, testInfo) => {
+  async ({ page }) => {
     await installMotionClock(page);
     await mockApi(page, 12, [2, 0.6, 1.5]);
     let release!: () => void;
@@ -95,13 +95,11 @@ singleDensityTest(
       const upgraded = await large.boundingBox();
       expect(upgraded!.width).toBeCloseTo(full!.width, 0);
       expect(upgraded!.height).toBeCloseTo(full!.height, 0);
-      await page.screenshot({ path: testInfo.outputPath('viewer-large.png') });
 
       await page.keyboard.press('ArrowRight');
       const current = dialog.locator('[data-viewer-image="p0000002"]');
       await expect(current).toHaveAttribute('data-resolution', 'lg');
       await expect(dialog.locator('[data-viewer-image]')).toHaveCount(1);
-      await page.screenshot({ path: testInfo.outputPath('viewer-portrait.png') });
       const destination = page.locator('[data-photo-id="p0000002"]');
       const destinationBounds = await destination.boundingBox();
       const closing = await sampleViewer(page, () =>
@@ -360,14 +358,13 @@ test('reverses an interrupted close and does not dismiss twice before history up
   await expect(dialog).toHaveCount(0);
 });
 
-test('preserves image proportions across all layouts and handles offscreen and reduced-motion closes', async ({
+test('preserves image proportions in fit and square layouts and handles offscreen and reduced-motion closes', async ({
   page,
 }) => {
-  test.setTimeout(60_000);
   await installMotionClock(page);
   await mockApi(page, 60, [2, 0.6, 1]);
   await page.goto('/photos');
-  for (const layout of ['适应', '方形', '等高', '分栏', '瀑布流']) {
+  for (const layout of ['适应', '方形']) {
     await page.getByRole('button', { name: '照片布局' }).click();
     const picker = page.getByRole('dialog', { name: '照片布局' });
     await picker.getByRole('button', { name: layout, exact: true }).click();

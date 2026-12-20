@@ -54,7 +54,11 @@ export default function AlbumPhotoPicker({
     }
   }, [confirmation]);
   const completedRef = useRef(false);
-  const handoffRef = useRef(false);
+  const closingRef = useRef(false);
+  const closePicker = () => {
+    closingRef.current = true;
+    setOpen(false);
+  };
   const query = useInfiniteQuery({
     queryKey: ['photos', 'album-picker', albumId, sessionId],
     initialPageParam: 0,
@@ -82,7 +86,7 @@ export default function AlbumPhotoPicker({
     () => api.patchAlbumPhotos(albumId, { addPhotoIds, removePhotoIds }),
     () => {
       completedRef.current = true;
-      setOpen(false);
+      closePicker();
     },
     { invalidateOnSuccess: false },
   );
@@ -98,7 +102,7 @@ export default function AlbumPhotoPicker({
     if (mutation.isPending) return;
     if (confirmation) cancelConfirmation();
     else if (changes.size) showConfirmation('discard');
-    else setOpen(false);
+    else closePicker();
   };
   const save = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (removePhotoIds.length) showConfirmation('remove', event.currentTarget);
@@ -132,7 +136,8 @@ export default function AlbumPhotoPicker({
         className={confirmation ? undefined : 'p-0 sm:max-w-5xl'}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (handoffRef.current) return;
+          // A native chooser can return before the previous focus scope finishes unmounting.
+          if (!closingRef.current) return;
           onClose();
           if (completedRef.current) void invalidateLibraryQueries(client);
         }}
@@ -216,11 +221,9 @@ export default function AlbumPhotoPicker({
                 variant="outline"
                 disabled={mutation.isPending}
                 onBeforeOpenFilePicker={() => {
-                  handoffRef.current = true;
                   flushSync(() => setOpen(false));
                 }}
                 onFilePickerReturn={() => {
-                  handoffRef.current = false;
                   setOpen(true);
                 }}
               />
@@ -275,7 +278,7 @@ export default function AlbumPhotoPicker({
                 variant="destructive"
                 className="rounded-full"
                 onClick={() => {
-                  if (confirmation === 'discard') setOpen(false);
+                  if (confirmation === 'discard') closePicker();
                   else mutation.mutate(undefined);
                 }}
               >

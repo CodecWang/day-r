@@ -37,6 +37,7 @@ import { selectPreview } from '../src/lib/photo-previews';
 import { readPhotoSearch, withSearchFilters, withSearchQuery } from '../src/lib/photo-search';
 import { timelineEntryAtOffset } from '../src/lib/photo-timeline';
 import { getApiOrigin, getWebPort } from '../src/lib/server-config.mjs';
+import { createShortcuts, type ShortcutHandler } from '../src/lib/shortcuts';
 import { useAppStore } from '../src/lib/store';
 import { parseTagNameList } from '../src/lib/tag-name-url';
 import { watchTasks } from '../src/lib/task-events';
@@ -433,6 +434,25 @@ describe('viewer loading feedback', () => {
       vi.useRealTimers();
     }
   });
+});
+
+it('viewer shortcuts ignore modifiers, composition and repeats for actions and ratings', () => {
+  const shortcuts = createShortcuts();
+  const viewer = document.createElement('div');
+  viewer.setAttribute('role', 'dialog');
+  viewer.dataset.shortcutViewer = '';
+  viewer.addEventListener('keydown', (event) => shortcuts.dispatch(event, true));
+  const handle = vi.fn<ShortcutHandler>(() => true);
+  for (const key of ['i', 'd', '3']) {
+    shortcuts.register('viewer', key, { handle, available: () => true });
+    for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'repeat']) {
+      fireEvent.keyDown(viewer, { key, [modifier]: true });
+    }
+    expect(handle).not.toHaveBeenCalled();
+    fireEvent.keyDown(viewer, { key });
+    expect(handle).toHaveBeenCalledWith(key);
+    handle.mockClear();
+  }
 });
 
 describe('photo filter requests', () => {

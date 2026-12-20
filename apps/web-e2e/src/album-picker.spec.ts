@@ -400,7 +400,7 @@ for (const [width, theme, material, reducedMotion] of [
 ] as const) {
   test(`album photo picker supports empty albums and discard at ${width}px ${theme} ${material}`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await installMotionClock(page);
     const { membership } = await mockApi(page, 3);
     membership.clear();
@@ -472,10 +472,8 @@ for (const [width, theme, material, reducedMotion] of [
     const box = await picker.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-    await page.screenshot({
-      path: testInfo.outputPath('album-photo-picker.png'),
-      animations: 'disabled',
-    });
+    await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
+    await expect(picker.getByRole('button', { name: '重置更改', exact: true })).toBeVisible();
     await save.press('Escape');
     const discard = page.getByRole('dialog', { name: '放弃更改', exact: true });
     await expect(discard).toHaveAttribute('data-morph-origin', 'shell');
@@ -513,68 +511,72 @@ for (const [width, theme, material, reducedMotion] of [
   });
 }
 
-for (const origin of ['toolbar', 'shell'] as const) {
-  for (const arrangement of ['rows', 'masonry', 'grid', 'square'] as const) {
-    test(`resizes an open album picker in both directions: ${origin} ${arrangement}`, async ({
-      page,
-    }) => {
-      const { membership } = await mockApi(page, 12, [2, 0.6, 1.5]);
-      if (origin === 'shell') membership.clear();
-      else membership.delete(photo(2).photoId);
-      await page.setViewportSize({ width: 1280, height: 900 });
-      await page.addInitScript((arrangement) => {
-        localStorage.setItem(
-          'day-r-preferences',
-          JSON.stringify({
-            state: { arrangement, photoSize: 160 },
-            version: 0,
-          }),
-        );
-      }, arrangement);
-      await page.goto('/albums/album001');
-      const entry = page.locator(
-        origin === 'shell' ? '[data-slot="empty-content"]' : '[data-slot="action-toolbar"]',
+for (const [origin, arrangement] of [
+  ['toolbar', 'rows'],
+  ['toolbar', 'square'],
+  ['shell', 'masonry'],
+  ['shell', 'grid'],
+] as const) {
+  test(`resizes an open album picker in both directions: ${origin} ${arrangement}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { membership } = await mockApi(page, 12, [2, 0.6, 1.5]);
+    if (origin === 'shell') membership.clear();
+    else membership.delete(photo(2).photoId);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.addInitScript((arrangement) => {
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({
+          state: { arrangement, photoSize: 160 },
+          version: 0,
+        }),
       );
-      await entry.getByRole('button', { name: '添加照片', exact: true }).click();
-      const picker = page.getByRole('dialog', { name: '添加照片到「Weekend」', exact: true });
-      await expect(picker).toHaveAttribute('data-morph-origin', origin);
-      await picker.getByRole('button', { name: '照片 p0000002', exact: true }).click();
-      for (const viewport of [
-        { width: 1280, height: 900 },
-        { width: 320, height: 640 },
-        { width: 1024, height: 812 },
-        { width: 375, height: 667 },
-      ]) {
-        await page.setViewportSize(viewport);
-        await expect
-          .poll(() =>
-            picker.evaluate((element) => {
-              const panel = element.querySelector('[data-shell-panel], [data-toolbar-panel]')!;
-              const body = element.querySelector('[data-slot="toolbar-panel-body"]')!;
-              const scroll = element.querySelector('[data-slot="photo-picker-scroll"]')!;
-              const bounds = panel.getBoundingClientRect();
-              return Math.max(
-                0,
-                -bounds.left,
-                bounds.right - window.innerWidth,
-                body.scrollWidth - body.clientWidth,
-                scroll.scrollWidth - scroll.clientWidth,
-              );
-            }),
-          )
-          .toBeLessThanOrEqual(1);
-        await expect(picker.getByRole('button', { name: '保存更改', exact: true })).toBeInViewport({
-          ratio: 1,
-        });
-        await expect(picker.getByRole('button', { name: '上传照片', exact: true })).toBeInViewport({
-          ratio: 1,
-        });
-        await expect(
-          picker.getByRole('button', { name: '选择 p0000002', exact: true }),
-        ).toHaveAttribute('aria-pressed', 'true');
-      }
-    });
-  }
+    }, arrangement);
+    await page.goto('/albums/album001');
+    const entry = page.locator(
+      origin === 'shell' ? '[data-slot="empty-content"]' : '[data-slot="action-toolbar"]',
+    );
+    await entry.getByRole('button', { name: '添加照片', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: '添加照片到「Weekend」', exact: true });
+    await expect(picker).toHaveAttribute('data-morph-origin', origin);
+    await picker.getByRole('button', { name: '照片 p0000002', exact: true }).click();
+    for (const viewport of [
+      { width: 1280, height: 900 },
+      { width: 320, height: 640 },
+      { width: 1024, height: 812 },
+      { width: 375, height: 667 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await expect
+        .poll(() =>
+          picker.evaluate((element) => {
+            const panel = element.querySelector('[data-shell-panel], [data-toolbar-panel]')!;
+            const body = element.querySelector('[data-slot="toolbar-panel-body"]')!;
+            const scroll = element.querySelector('[data-slot="photo-picker-scroll"]')!;
+            const bounds = panel.getBoundingClientRect();
+            return Math.max(
+              0,
+              -bounds.left,
+              bounds.right - window.innerWidth,
+              body.scrollWidth - body.clientWidth,
+              scroll.scrollWidth - scroll.clientWidth,
+            );
+          }),
+        )
+        .toBeLessThanOrEqual(1);
+      await expect(picker.getByRole('button', { name: '保存更改', exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(picker.getByRole('button', { name: '上传照片', exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(
+        picker.getByRole('button', { name: '选择 p0000002', exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
 }
 
 for (const appearance of [
@@ -583,7 +585,7 @@ for (const appearance of [
 ] as const) {
   test(`album add photos contains local upload without losing selection: ${appearance.width}`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.setViewportSize({ width: appearance.width, height: 812 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(({ theme, material }) => {
@@ -700,10 +702,6 @@ for (const appearance of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       appearance.width,
     );
-    await page.screenshot({
-      path: testInfo.outputPath('album-add-with-upload.png'),
-      animations: 'disabled',
-    });
     await picker.getByRole('button', { name: '取消', exact: true }).click();
     await page
       .getByRole('dialog', { name: '放弃更改', exact: true })

@@ -151,9 +151,9 @@ export default function PhotoSelectionToolbar({
       <IconButton label={t('clear')} onClick={clear} {...clearShortcut}>
         <SquareDashedXCorner />
       </IconButton>
-      <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:@min-[38rem]/header:px-2 sm:@min-[38rem]/header:text-sm">
+      <output className="text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:@min-[38rem]/header:px-2 sm:@min-[38rem]/header:text-sm">
         {t('selectedCount', { count: selected.length })}
-      </span>
+      </output>
       <hr aria-hidden="true" className="mx-1 h-5 w-px shrink-0 border-0 bg-muted-foreground" />
       {canEdit && !albumId && (
         <AddToAlbumDialog

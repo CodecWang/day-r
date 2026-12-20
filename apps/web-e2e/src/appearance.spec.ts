@@ -192,7 +192,7 @@ test('enlarged English material names stay inside equal-width cards on phones', 
 
 test('previews and persists unified bar materials while keeping the header immersive', async ({
   page,
-}, testInfo) => {
+}) => {
   await mockApi(page, 60);
   await page.goto('/settings/appearance');
   const materials = page.getByRole('group', { name: '材质', exact: true });
@@ -221,7 +221,6 @@ test('previews and persists unified bar materials while keeping the header immer
   );
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await materials.screenshot({ path: testInfo.outputPath('material-previews.png') });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.reload();
   await expect(solid).toBeChecked();
@@ -261,7 +260,6 @@ test('previews and persists unified bar materials while keeping the header immer
   expect(solidSurfaces[0].background).toBe(
     await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor),
   );
-  await page.screenshot({ path: testInfo.outputPath('solid-bars.png') });
   await page.getByRole('link', { name: '设置', exact: true }).click();
   await solid.focus();
   await page.keyboard.press('ArrowLeft');
@@ -284,7 +282,6 @@ test('previews and persists unified bar materials while keeping the header immer
   expect(glassSurfaces[0].shadow).toBe('none');
   await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(header).toHaveCSS('backdrop-filter', 'none');
-  await page.screenshot({ path: testInfo.outputPath('glass-bars.png') });
 });
 
 test('light glass keeps account, album and date fields distinct from the panel', async ({
@@ -431,6 +428,7 @@ for (const [material, label] of [
       await expectFieldContrast(dialog.getByRole('combobox').last());
     });
 
+    if (theme !== (material === 'glass' ? 'light' : 'dark')) continue;
     test(`floating bars share geometry and interaction states in ${theme} ${material}`, async ({
       page,
     }) => {

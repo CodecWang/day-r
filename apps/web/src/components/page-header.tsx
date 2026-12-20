@@ -20,6 +20,7 @@ const reveal = cubicBezier(0.3, 0, 0.3, 1);
 
 export function PageHeader({
   title,
+  documentTitle = title,
   subtitle,
   overlay,
   backHref,
@@ -30,6 +31,7 @@ export function PageHeader({
   children,
 }: {
   title: string;
+  documentTitle?: string;
   subtitle?: React.ReactNode;
   overlay?: boolean;
   backHref?: string;
@@ -82,6 +84,7 @@ export function PageHeader({
         overlay && 'pointer-events-none [&>div]:pointer-events-auto',
       )}
     >
+      <title>{`${documentTitle} · DayR`}</title>
       <div className="flex min-w-0 items-center gap-2">
         {backButton}
         {backHref && (

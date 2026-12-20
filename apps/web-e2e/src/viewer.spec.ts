@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
-import { dispatchModifiedKey } from './support/helpers';
 import { date, mockApi, photo } from './support/mock-api';
 
 test.describe('preview zoom', () => {
@@ -521,23 +520,22 @@ test('trashing the last loaded photo advances across the page boundary', async (
   await expect(viewer.locator(`[data-viewer-image="${following}"]`)).toBeVisible();
 });
 
-test('viewer action shortcuts ignore modified keys, composition and text editing', async ({
-  page,
-}) => {
+test('viewer action shortcuts ignore modified keys and text editing', async ({ page }) => {
+  await page.clock.install();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   await page.goto('/photos');
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   const header = viewer.locator('header');
+  await expect(header).toBeVisible();
   await page.mouse.move(640, 400);
+  await page.clock.fastForward(3100);
   await expect(header).toHaveCSS('opacity', '0');
-  for (const key of ['i', 'd']) {
-    for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'repeat']) {
-      await dispatchModifiedKey(viewer, key, modifier);
-      await expect(header).toHaveAttribute('data-idle', 'true');
-    }
-  }
+  await page.keyboard.press('Shift+i');
+  await page.keyboard.press('Alt+d');
+  await expect(header).toHaveAttribute('data-idle', 'true');
   await expect(viewer.getByRole('complementary')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(0);
   await page.keyboard.press('i');

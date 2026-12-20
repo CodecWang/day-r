@@ -2,6 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { date, mockApi, photo } from './support/mock-api';
 
+test.use({ reducedMotion: 'reduce' });
+
 const photoId = 'p0000001';
 const item = { photoId, fileName: 'one.jpg', trashedAt: date, available: true, photo: photo(1) };
 const second = { ...item, photoId: 'p0000002', fileName: 'two.jpg', photo: photo(2) };

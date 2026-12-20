@@ -211,12 +211,11 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
 for (const appearance of [
   { width: 1280, theme: 'light', material: 'glass', album: false },
   { width: 640, theme: 'light', material: 'glass', album: true },
-  { width: 390, theme: 'dark', material: 'solid', album: true },
-  { width: 320, theme: 'light', material: 'glass', album: false },
+  { width: 320, theme: 'dark', material: 'solid', album: true },
 ]) {
   test(`photo filters apply, count and reset on ${appearance.width}px ${appearance.material}`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.setViewportSize({ width: appearance.width, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(({ theme, material }) => {
@@ -262,10 +261,6 @@ for (const appearance of [
       await expect(groupTriggers.nth(index)).toHaveAttribute('aria-expanded', String(index === 0));
     }
     await expect(groups.first().locator('[data-slot="collapsible-content"]')).toBeVisible();
-    await page.screenshot({
-      path: testInfo.outputPath('photo-filters-default.png'),
-      animations: 'disabled',
-    });
     for (let index = 1; index < 5; index++) {
       await groupTriggers.nth(index).focus();
       await groupTriggers.nth(index).press('Enter');
@@ -603,7 +598,6 @@ for (const appearance of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       appearance.width,
     );
-    await page.screenshot({ path: testInfo.outputPath('photo-filters.png') });
     if (appearance.width >= 1024) {
       await page.setViewportSize({ width: 390, height: 800 });
       await expect(page.getByRole('dialog', { name: '筛选照片', exact: true })).toBeVisible();

@@ -943,6 +943,7 @@ for (const [action, label, title] of [
   test(`album ${action} dialog follows its toolbar with filters open and closed`, async ({
     page,
   }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1280, height: 800 });
     await mockApi(page, 5);
     await page.goto('/albums/album001');
@@ -959,13 +960,6 @@ for (const [action, label, title] of [
           return initial.x + initial.width - (bounds.x + bounds.width);
         })
         .toBeCloseTo(filtersOpen ? 320 : 0, 0);
-      await expect
-        .poll(async () => {
-          const first = (await toolbar.boundingBox())!.x;
-          await page.waitForTimeout(100);
-          return Math.abs(first - (await toolbar.boundingBox())!.x);
-        })
-        .toBeLessThan(0.1);
       const bounds = (await toolbar.boundingBox())!;
 
       await trigger.click();

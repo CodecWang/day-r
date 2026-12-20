@@ -580,9 +580,7 @@ for (const appearance of [
   { width: 1280, theme: 'light', material: 'glass', reducedMotion: 'no-preference' },
   { width: 375, theme: 'dark', material: 'solid', reducedMotion: 'reduce' },
 ] as const) {
-  test(`photo search: morphs one integrated surface at ${appearance.width}px`, async ({
-    page,
-  }, testInfo) => {
+  test(`photo search: morphs one integrated surface at ${appearance.width}px`, async ({ page }) => {
     await page.setViewportSize({ width: appearance.width, height: 800 });
     await page.emulateMedia({ reducedMotion: appearance.reducedMotion });
     await page.addInitScript(({ theme, material }) => {
@@ -705,7 +703,6 @@ for (const appearance of [
     }
     await input.fill('旅');
     await expect(page.getByRole('button', { name: '旅行 标签' })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('integrated-photo-search.png') });
     await page.getByRole('button', { name: '收起搜索' }).click();
     await expect(open).toBeFocused();
     await expect(surface).toHaveCSS('transform', 'none');

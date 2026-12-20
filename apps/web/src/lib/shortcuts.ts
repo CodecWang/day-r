@@ -4,6 +4,17 @@ export const SEARCH_SHORTCUT = '/';
 export const DOWNLOAD_SHORTCUT = 'Shift+D';
 export const SELECT_ALL_SHORTCUTS = 'Control+A Meta+A';
 
+export function isPlainKey(event: KeyboardEvent) {
+  return !(
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.isComposing ||
+    event.keyCode === 229
+  );
+}
+
 export function shortcutLabel(key: string) {
   if (key === SELECT_ALL_SHORTCUTS) return 'Ctrl+A / ⌘A';
   if (key === 'Escape') return 'Esc';

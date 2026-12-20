@@ -178,6 +178,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
   }
   return (
     <main className="flex min-h-dvh items-center justify-center p-4">
+      <title>{session ? `${t(session.setupRequired ? 'setup' : 'login')} · DayR` : 'DayR'}</title>
       {error ? (
         <ErrorState
           error={error}
