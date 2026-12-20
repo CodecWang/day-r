@@ -283,7 +283,7 @@ test('reports an animation budget warning separately from cleanup failures', asy
   await page.route('**/api/v1/photos/tasks/anim0001', (route) => route.fulfill({ json: task }));
   await page.goto('/settings/tasks/anim0001');
   const alert = page.getByRole('alert').filter({ hasText: '仅生成静态预览' });
-  await expect(alert).toContainText('photo001');
+  await expect(alert).toContainText('受影响的照片：photo001');
   await expect(page.getByText(/部分资源未能回收/)).toHaveCount(0);
 });
 
@@ -453,11 +453,11 @@ test('preview limits explain partial results on the task card and detail page', 
   await page.route('**/api/v1/photos/tasks/warn0001', (route) => route.fulfill({ json: preview }));
   await page.goto('/settings/tasks');
   const card = page.locator('[data-task-type="preview"]');
-  const warning = '部分动图超出预览限制，仅生成静态预览。';
+  const warning = '部分动图超出预览限制，仅生成静态预览。原文件未被修改。';
   await expect(card.getByText(warning, { exact: true })).toBeVisible();
   await card.getByRole('link', { name: /warn0001/ }).click();
   const details = page.getByRole('region', { name: '任务详情' });
-  await expect(details.getByRole('alert')).toHaveText(warning);
+  await expect(details.getByRole('alert')).toHaveText(`${warning}受影响的照片：photo001`);
   const count = details.locator('dd').first();
   await expect(count).toHaveCSS('font-size', '14px');
   await expect(count).toHaveCSS('font-weight', '500');

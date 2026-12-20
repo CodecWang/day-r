@@ -778,6 +778,7 @@
   "markTaskRead": "Mark as read",
   "readTaskIssues": "{count, plural, one {Mark # issue as read} other {Mark # issues as read}}",
   "taskErrorExample": "First failed item: {item}",
+  "animationLimitExample": "Affected photo: {item}",
   "taskErrors": {
     "queue": "Could not enqueue the task. Check the Redis connection and submit it again.",
     "sourceChanged": "A source changed or was disabled. Check content source settings and try again.",

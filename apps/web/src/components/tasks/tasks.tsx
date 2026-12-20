@@ -253,6 +253,9 @@ export function TaskDetails({ task }: { task: TaskDto }) {
       {task.status === 'partial' && task.failed === 0 && (
         <Alert variant="warning">
           {task.errorCode ? t(`taskErrors.${task.errorCode}`) : t('cleanupIncomplete')}
+          {task.errorCode === 'animationLimit' && task.errorItem && (
+            <p>{t('animationLimitExample', { item: task.errorItem })}</p>
+          )}
         </Alert>
       )}
       {(task.status === 'failed' || (task.status === 'partial' && task.failed > 0)) && (

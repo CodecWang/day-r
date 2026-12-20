@@ -778,6 +778,7 @@
   "markTaskRead": "标记为已读",
   "readTaskIssues": "将 {count, number} 条异常标为已读",
   "taskErrorExample": "首个失败项：{item}",
+  "animationLimitExample": "受影响的照片：{item}",
   "taskErrors": {
     "queue": "任务未能加入队列，请检查 Redis 连接后重新提交。",
     "sourceChanged": "内容源已变更或停用，请核对内容源设置后重新提交。",
