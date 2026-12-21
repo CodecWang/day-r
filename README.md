@@ -53,8 +53,6 @@ Run these commands in the deployment directory. You don't need to rerun the inst
 | Restart services without applying configuration changes     | `docker compose restart`                                                                     |
 | Recreate containers and networks while keeping data volumes | Run `docker compose down`, then `docker compose up -d --wait` if the first command succeeds. |
 
-See the [administration guide](docs/operations.md) for library management, account recovery, backups and troubleshooting.
-
 ## Developer setup
 
 ### Set up your environment
