@@ -249,7 +249,11 @@ test('shares the sole small preview between list and fullscreen without an origi
   );
   const imageRequests: string[] = [];
   page.on('request', (request) => {
-    if (request.resourceType() === 'image') imageRequests.push(request.url());
+    if (
+      request.resourceType() === 'image' &&
+      new URL(request.url()).pathname.startsWith('/api/v1/photos/')
+    )
+      imageRequests.push(request.url());
   });
   await page.goto('/photos');
   const tile = page.locator('[data-photo-id="p0000001"]');

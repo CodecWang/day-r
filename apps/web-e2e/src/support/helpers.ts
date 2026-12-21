@@ -4,6 +4,14 @@ export function tabKey(browserName: string) {
   return browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
 }
 
+export async function tabIntoScroller(scroller: Locator, browserName: string) {
+  const keyboard = scroller.page().keyboard;
+  await keyboard.press(tabKey(browserName));
+  // Firefox includes the scrollable container itself in the tab order.
+  if (await scroller.evaluate((element) => element === document.activeElement))
+    await keyboard.press(tabKey(browserName));
+}
+
 export async function expectFieldContrast(control: Locator) {
   await expect(control).toHaveCSS('border-top-width', '1px');
   await expectContrast(control, 'border');
@@ -108,12 +116,12 @@ export async function sampleSurfaceMorph(
     surfaceSelector = '[data-slot="toolbar-surface"]',
     panelSelector = '[data-toolbar-panel]',
     contentSelector = '[data-slot="toolbar-content"]',
-    realtime = false,
+    realtimeOpening = false,
   } = {},
 ) {
   const sample = () =>
     page.evaluate(
-      async ({ surfaceSelector, panelSelector, contentSelector }) => {
+      async ({ surfaceSelector, panelSelector, contentSelector, realtimeOpening }) => {
         const frames: {
           sourceHeight: number;
           panelHeight: number;
@@ -129,11 +137,12 @@ export async function sampleSurfaceMorph(
           closeOutside: boolean;
           closeScale: number;
         }[] = [];
-        const start = performance.now();
+        let start = performance.now();
         while (performance.now() - start < 1000) {
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
           const source = document.querySelector(surfaceSelector);
           const panel = document.querySelector(panelSelector);
+          if (realtimeOpening && !panel && !frames.length) start = performance.now();
           const heading = panel?.querySelector('h2');
           const sourceContent = source?.parentElement?.querySelector<HTMLElement>(contentSelector);
           const close = panel
@@ -165,9 +174,9 @@ export async function sampleSurfaceMorph(
         }
         return frames;
       },
-      { surfaceSelector, panelSelector, contentSelector },
+      { surfaceSelector, panelSelector, contentSelector, realtimeOpening },
     );
-  if (!realtime) return sampleMotion(page, sample, action);
+  if (!realtimeOpening) return sampleMotion(page, sample, action);
   const result = sample();
   await action();
   return result;
