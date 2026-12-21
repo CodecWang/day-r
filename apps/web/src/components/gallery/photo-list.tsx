@@ -1,5 +1,4 @@
-import { useIsMutating } from '@tanstack/react-query';
-import { Check, Heart, ImageOff, Maximize2, Minus } from 'lucide-react';
+import { Check, ImageOff, Maximize2, Minus } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
@@ -8,7 +7,6 @@ import PhotoAlbum from 'react-photo-album';
 
 import 'react-photo-album/styles.css';
 
-import { usePhotoAttributesMutation } from '@/hooks/use-library';
 import { thumbnailUrl } from '@/lib/api';
 import { isPlainKey } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
@@ -22,7 +20,6 @@ import { PhotoViewer } from '../photo-viewer/photo-viewer';
 import { readImageOrigin, type ImageOrigin } from '../photo-viewer/photo-viewer-image';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import { useNotify } from '../ui/sonner';
 
 import styles from './photo-list.module.css';
 
@@ -81,8 +78,6 @@ function PhotoTile({
   onOpen,
   onNavigate,
   onPreview,
-  onFavorite,
-  favoriteDisabled,
   style,
   hidden,
   disabled,
@@ -99,8 +94,6 @@ function PhotoTile({
   onOpen: () => void;
   onNavigate: (key: string) => void;
   onPreview: (trigger: HTMLButtonElement) => void;
-  onFavorite: () => void;
-  favoriteDisabled: boolean;
   style?: React.CSSProperties;
   hidden: boolean;
   disabled: boolean;
@@ -108,7 +101,6 @@ function PhotoTile({
 }) {
   const t = useTranslations();
   const unavailable = trash?.has(photo.photoId);
-  const favoriteLabel = t(photo.favorite ? 'favorites.remove' : 'favorites.add');
   const { selectionInset, previewInset } = insets;
   const tileRef = useRef<HTMLDivElement>(null);
   const previousSelectedRef = useRef(selected);
@@ -201,24 +193,6 @@ function PhotoTile({
           {selected && <Check className="size-4" />}
         </span>
       </button>
-      {!selecting && !trash && (
-        <IconButton
-          label={favoriteLabel}
-          aria-pressed={!!photo.favorite}
-          aria-label={`${favoriteLabel} — ${photo.photoId}`}
-          size="icon-sm"
-          disabled={disabled || favoriteDisabled}
-          style={{ bottom: previewInset, right: previewInset }}
-          className={cn(
-            tileAction,
-            !photo.favorite &&
-              'group-hover:opacity-100 focus-visible:opacity-100 sm:fine-hover:opacity-0',
-          )}
-          onClick={onFavorite}
-        >
-          <Heart fill={photo.favorite ? 'currentColor' : 'none'} />
-        </IconButton>
-      )}
       {photo.animation && (
         <Badge
           variant="secondary"
@@ -341,9 +315,6 @@ function PhotoSections({
   const arrangement = trash ? 'square' : preferredLayout;
   const photoSize = sizeOverride ?? preferredSize;
   const sectionsRef = useRef<HTMLDivElement>(null);
-  const favorite = usePhotoAttributesMutation();
-  const attributesPending = useIsMutating({ mutationKey: ['photo-attributes'] }) > 0;
-  const notify = useNotify();
 
   function moveFocus(photo: PhotoDto, key: string) {
     // Masonry columns can put the DOM in a different order from the viewer.
@@ -379,12 +350,6 @@ function PhotoSections({
       onOpen: () => onOpen?.(photo),
       onNavigate: (key: string) => moveFocus(photo, key),
       onPreview: (trigger: HTMLButtonElement) => onPreview(photo.photoId, trigger),
-      favoriteDisabled: attributesPending,
-      onFavorite: () =>
-        favorite.mutate(
-          { photoId: photo.photoId, body: { favorite: !photo.favorite } },
-          { onError: (error) => notify.error('favorite', t('favorites.title'), error) },
-        ),
     };
   };
 

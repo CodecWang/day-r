@@ -3,6 +3,7 @@ import { access, lstat, open, realpath } from 'node:fs/promises';
 import {
   basename,
   dirname,
+  extname,
   isAbsolute,
   join,
   posix,
@@ -18,6 +19,47 @@ export const TRASH_DIRECTORY = '.dayr-trash';
 export const PRIVATE_DIRECTORY = '.dayr-private';
 export const PRIVATE_MARKER = '.dayr-owner';
 export const PRIVATE_MARKER_CONTENT = 'day-r:private:v1\n';
+
+export function safeName(name: string) {
+  const clean = name.replace(/[<>:"/\\|?*\p{Cc}]/gu, '_').replace(/[. ]+$/, '');
+  if (!clean) return 'Photo';
+  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(clean) ? `_${clean}` : clean;
+}
+
+const imageFormats = new Map([
+  ['jpg', 'jpeg'],
+  ['jpeg', 'jpeg'],
+  ['png', 'png'],
+  ['webp', 'webp'],
+  ['gif', 'gif'],
+  ['heic', 'heif'],
+  ['heif', 'heif'],
+  ['avif', 'avif'],
+  ['tif', 'tiff'],
+  ['tiff', 'tiff'],
+]);
+
+export function imageFormat(name: string) {
+  return imageFormats.get(extname(name).slice(1).toLowerCase());
+}
+
+export function uploadName(name: string, format?: string, suffix = '') {
+  const clean = safeName(win32.basename(name).replace(/^\.+/, ''));
+  const ext = extname(clean);
+  const detected = imageFormat(clean);
+  if (format && !imageFormats.has(format)) return null;
+  const extension = format && format !== detected ? `.${format}` : ext;
+  const stem = clean.slice(0, clean.length - ext.length) || 'Photo';
+  let base = '';
+  let remaining = 255 - Buffer.byteLength(suffix + extension);
+  for (const char of stem) {
+    remaining -= Buffer.byteLength(char);
+    if (remaining < 0) break;
+    base += char;
+  }
+  if (!base) return null;
+  return safeName(base + suffix + extension);
+}
 
 export async function fetchReleaseAsset(url: string, signal: AbortSignal) {
   const options = { signal, credentials: 'omit' } as const;

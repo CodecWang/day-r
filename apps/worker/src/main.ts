@@ -3,6 +3,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import sharp from 'sharp';
 import { z } from 'zod';
 
 import { createLibrary, createPrismaClient, withLibrary } from '@day-r/db';
@@ -31,10 +32,12 @@ async function main() {
     .object({
       DATABASE_URL: z.url(),
       REDIS_URL: z.url().default('redis://127.0.0.1:6379'),
+      DAYR_SHARP_THREADS: z.coerce.number().int().min(1).max(1024).optional(),
     })
     .and(storageEnvSchema.transform((storage) => ({ storage })))
     .parse(process.env);
 
+  sharp.concurrency(config.DAYR_SHARP_THREADS ?? Math.min(2, sharp.concurrency()));
   const paths = getAppDataPaths(config.storage.appDataRoot);
   for (const directory of [paths.uploads, paths.thumbnails]) {
     await mkdir(directory, { recursive: true });

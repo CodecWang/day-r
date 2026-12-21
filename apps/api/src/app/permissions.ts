@@ -123,6 +123,7 @@ export function permitted(
     case 'PUT /api/v1/albums/:albumId':
       return editor || hasOnly(body, 'pinned');
     case 'POST /api/v1/photos/upload':
+    case 'POST /api/v1/photos/upload/preflight':
     case 'DELETE /api/v1/photos':
     case 'POST /api/v1/albums':
     case 'DELETE /api/v1/albums':

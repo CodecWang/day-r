@@ -19,6 +19,7 @@ Decision, Alternatives Considered, and Consequences.
 | [0006](./0006-media-decoders.md) | Keep images in Sharp and isolate HEIC decoding | Accepted | 2026-12-20 |
 | [0007](./0007-postgresql.md) | Use PostgreSQL for the DayR database | Accepted | 2026-12-20 |
 | [0008](./0008-native-retrieval.md) | Rank images and page galleries in PostgreSQL | Accepted | 2026-12-20 |
+| [0009](./0009-preview-cpu.md) | Reduce preview encoding CPU cost | Accepted | 2026-12-21 |
 
 ## Supporting evidence
 
@@ -33,3 +34,4 @@ accepted decision.
 - [2026-12-19: CLIP model and index pilot](../benchmarks/2026-12-19-clip.md)
 - [2026-12-19: Semantic relevance, empty results and scan timing](../benchmarks/2026-12-19-semantic-relevance.md)
 - [2026-12-20: Database selection, relational queries and vector retrieval](../benchmarks/2026-12-20-database.md)
+- [2026-12-21: Preview encoding CPU, size and quality](../benchmarks/2026-12-21-preview-encoding.md)

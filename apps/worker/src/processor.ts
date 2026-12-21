@@ -241,13 +241,16 @@ export function createProcessor(
         const uploadDir = resolveWithin(paths.uploads, data.taskId);
         const files = data.files.map((file) => resolveWithin(uploadDir, file.path));
         counts.total = files.length;
-        await repository.updateTask(data.taskId, counts);
+        let renamed = 0;
+        await repository.updateTask(data.taskId, { ...counts, updated: renamed });
 
         for (const [index, file] of files.entries()) {
           try {
             const stamp = await fileStamp(file);
             const identity = await hashOriginal(file);
             const { hash } = identity;
+            const name = data.files[index].name;
+            let changedName = false;
             const state = await repository.photoState(hash);
             if (state === 'trashed') throw blockedUpload();
             const save = (
@@ -262,7 +265,8 @@ export function createProcessor(
                 await resolveStorageDirectory(storageConfig, targetDirectory, true);
                 await verifyStamp(file, stamp);
                 return repository.saveImage(prepared, data.albumIds, async () => {
-                  const filePath = await storeUpload(file, targetDirectory, hash);
+                  const filePath = await storeUpload(file, targetDirectory, name, identity.assetId);
+                  changedName = basename(filePath) !== name;
                   await verifyStamp(file, stamp);
                   await assertSources();
                   await source.checkIdentity();
@@ -280,6 +284,7 @@ export function createProcessor(
                 ? await save({ hash })
                 : await prepareAsset(repository, file, paths.root, logger, identity, 'basic', save);
             if (!result) throw blockedUpload();
+            if (changedName) renamed++;
             if (result.created) counts.success++;
             else counts.skipped++;
           } catch (error) {
@@ -290,7 +295,7 @@ export function createProcessor(
           }
           await cleanup();
           counts.processed++;
-          await repository.updateTask(data.taskId, counts);
+          await repository.updateTask(data.taskId, { ...counts, updated: renamed });
           await context.progress({ ...counts });
         }
 

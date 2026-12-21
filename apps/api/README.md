@@ -166,6 +166,7 @@ All resource endpoints are under `/api/v1`.
 | GET    | `/people/:personId/faces`             | Page through face crops for a person |
 | POST   | `/people/:personId`                   | Rename, choose a cover, merge, move faces, hide or restore |
 | GET    | `/photos/scan/:taskId`                | Read scan progress                                        |
+| POST   | `/photos/upload/preflight`            | Check destination and batch filename conflicts before upload |
 | POST   | `/photos/upload`                      | Stream multipart files and enqueue ingestion; returns 202 |
 | GET    | `/photos/upload/:taskId`              | Read upload progress                                      |
 | GET    | `/photos/:photoId/thumbnails?type=md&v=<version>` | Stream an AVIF preview or revalidate it with ETag |
@@ -382,9 +383,11 @@ worker, not by trusting the client-provided MIME type or filename.
 The upload destination must already exist, be writable, and be equal to or
 inside an enabled source and outside ignored directories. API and worker both enforce
 this. There is no default destination; clients omitting `targetDir` receive 400.
-Only staging and thumbnails live in `APP_DATA_ROOT`; uploaded originals are
-persisted directly in the selected content source, without overwriting existing
-files.
+Send `{ targetDir, names }` (1–10 filenames) to `/photos/upload/preflight`
+for `{ conflicts: [0, ...] }`, the zero-based indices of occupied names and
+later batch duplicates. No files are uploaded or reserved. Only staging and
+thumbnails live in `APP_DATA_ROOT`; originals retain safe names in the selected
+source. The worker rechecks content and adds a hash suffix instead of overwriting.
 
 Accepted jobs return `{ taskId, jobId }`. Poll the matching scan/upload endpoint
 for status, total/processed/success/failed/skipped counts and timestamps.

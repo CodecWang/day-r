@@ -36,6 +36,11 @@ async function dispatchFileDrag(
 
 test('submits multipart uploads and follows completion', async ({ page }) => {
   await mockApi(page);
+  await page.route('**/api/v1/photos/upload/preflight', (route) => {
+    const { targetDir, names } = route.request().postDataJSON();
+    expect(names).toEqual(['test.png']);
+    return route.fulfill({ json: { conflicts: targetDir === '/photos' ? [0] : [] } });
+  });
   await page.route('**/api/v1/content-sources', (route) =>
     route.fulfill({
       json: {
@@ -77,7 +82,14 @@ test('submits multipart uploads and follows completion', async ({ page }) => {
   await expect(submit).toBeDisabled();
   await destination.click();
   await expect(page.getByRole('option', { name: '/disabled' })).toHaveCount(0);
+  await page.getByRole('option', { name: 'photos', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('发现 1 个重名文件！');
+  await dialog.getByRole('button', { name: '查看重名文件' }).click();
+  await expect(dialog.getByText('test.png')).toBeVisible();
+  await expect(submit).toBeEnabled();
+  await destination.click();
   await page.getByRole('option', { name: 'family & friends', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
   const upload = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/photos/upload'),
   );
@@ -97,6 +109,9 @@ test('submits multipart uploads and follows completion', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(3);
   await expect(page.getByText(/上传照片 · task0001 · 已完成/)).toHaveCount(0);
   await page.goto('/settings/tasks');
+  await expect(
+    page.locator('[data-task-type="upload"]').getByText('新增 1 张', { exact: true }),
+  ).toBeVisible();
   await page.getByRole('button', { name: '上传照片', exact: true }).click();
   await expect(page.getByRole('link', { name: /上传照片 · task0001 · 已完成/ })).toBeVisible();
   await page.reload();
@@ -113,6 +128,7 @@ test('submits multipart uploads and follows completion', async ({ page }) => {
   await expect(page).toHaveURL(/\/settings\/tasks\/task0001$/);
   await expect(page.getByRole('heading', { name: '任务详情' })).toBeVisible();
   await expect(page.getByText('创建时间', { exact: true })).toBeVisible();
+  await expect(page.getByText('其中自动改名的文件')).toBeVisible();
   await expect(page.locator('[data-slot="task-bar"]')).toHaveCount(0);
 });
 

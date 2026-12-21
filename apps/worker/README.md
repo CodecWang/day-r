@@ -28,6 +28,16 @@ switching databases, finish uploads, drain old jobs and stop old workers.
 
 Node.js 26 or newer is required for native Temporal support.
 
+The Worker caps Sharp's native per-image thread default at two. Override
+with `DAYR_SHARP_THREADS` (1–1024) and restart the Worker. This also affects
+Sharp preprocessing for AI, not ONNX threads. Concurrent images and codecs
+can use additional threads. For a container-wide quota, set
+`DAYR_WORKER_CPUS=1.5` in the Compose environment and recreate the Worker
+(`docker compose up -d worker`); default `0` means unlimited.
+
+Run `node apps/worker/tools/preview-benchmark.mjs data/dev/photos 8` from the
+repository root for a read-only [JPEG comparison](../../docs/architecture/benchmarks/2026-12-21-preview-encoding.md).
+
 Docker includes `dayr-heic`, libheif and its libde265 HEVC decoder. No host
 installation or download is required. Native Windows development can use
 `dayr-heic.exe` on `PATH` or `DAYR_HEIC_PATH=C:/Tools/dayr-heic.exe` in `.env`.
@@ -153,20 +163,23 @@ summary and exit status (nonzero on failure); fix source issues and rerun.
   requested. See [background work](../../docs/product-specs/background-work.md)
   and [automation settings](../../docs/storage.md) for scheduling and safeguards.
 - **Upload:** stream files to application-data `uploads/<taskId>/<randomId>` in
-  the API, then persist originals as `<content-hash>.<format>` directly in the
+  the API, then persist originals under sanitized client basenames directly in the
   explicitly requested `targetDir`. The worker rechecks that this source path is
   inside an enabled source, outside ignored directories and writable.
-  Application data never archives originals. User filenames are metadata only
-  and never become filesystem paths. Existing destination files are not
-  overwritten; retries reuse only a regular file with matching content.
+  Application data never archives originals. Exclusive copies never overwrite
+  existing paths. Reuse a matching single-link regular file or try a deterministic
+  SHA-256 suffix on conflict. See [upload policy and task counts](../../docs/storage.md#api-contract).
 - **Deduplication:** MD5 matches the existing 32-character database hash column.
   Duplicate content within a library reuses a photo, records additional file locations and
   keeps the original photo's dates. MD5 is an indexing key,
-  not a security integrity guarantee. Preview directories also separate libraries
-  so cleanup cannot remove another library's copy of an identical image.
+  not a security integrity guarantee. Identical originals can share verified
+  previews across libraries using the SHA-256 asset ID.
 - **Images:** auto-orient using EXIF, generate `sm` (320) and a 4x3 BlurHash.
   The `preview` job completes AVIF tiers `md` (640), `lg` (1280) and `xl`
-  (2560) without enlargement. Decode
+  (2560) without enlargement. For version-zero completion it reuses a valid
+  BlurHash and an intact versioned AVIF poster after checking the original
+  hash. Missing or corrupt posters are regenerated. Forced rebuilds bypass
+  reuse. Decode
   input is limited to 100 million pixels (all frames combined for animation).
   Multi-frame GIF and WebP use the first frame for static tiers. The preview job
   copies small animations into managed storage without transcoding, encodes

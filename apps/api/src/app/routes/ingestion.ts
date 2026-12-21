@@ -21,6 +21,8 @@ import {
   taskActivityQuerySchema,
   thumbnailQuerySchema,
   uploadFieldsSchema,
+  uploadPreflightSchema,
+  uploadConflictsSchema,
 } from '@day-r/dto';
 import { getAppDataPaths, resolveWithin, type IngestionJob } from '@day-r/queue';
 
@@ -144,6 +146,17 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
       (request) => service.status(request.params.taskId, type),
     );
   }
+
+  api.post(
+    '/upload/preflight',
+    {
+      schema: {
+        body: uploadPreflightSchema,
+        response: { 200: uploadConflictsSchema, ...errorResponses },
+      },
+    },
+    (request) => service.uploadPreflight(request.body.targetDir, request.body.names),
+  );
 
   api.post(
     '/upload',

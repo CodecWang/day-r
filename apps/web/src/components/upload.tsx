@@ -12,7 +12,9 @@ import { EmptyText, ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';
 import { ActionButton, SectionSkeleton } from './loading';
 import { useSession } from './session';
+import { Alert } from './ui/alert';
 import { Button } from './ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
 import {
   Dialog,
   DialogClose,
@@ -104,7 +106,19 @@ export function UploadProvider({
     (directories?.length === 1
       ? directories[0].path
       : directories?.find(({ path }) => path === selectedDir)?.path) ?? '';
-  const canUpload = !sources.isFetching && !sources.isError && targetDir !== '' && !exceedsLimit;
+  const names = selectedFiles.map((file) => file.name);
+  const checkNames =
+    open && !sources.isError && targetDir !== '' && !exceedsLimit && names.length > 0;
+  const preflight = useQuery({
+    queryKey: ['upload-preflight', targetDir, names],
+    queryFn: ({ signal }) => api.uploadPreflight(targetDir, names, signal),
+    enabled: checkNames,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const canUpload =
+    checkNames && !sources.isFetching && preflight.isSuccess && !preflight.isFetching;
   const mutation = useMutation({
     mutationFn: async ({ files, targetDir }: { files: File[]; targetDir: string }) => {
       if (!canUpload) throw new Error(t('chooseUploadDirectory'));
@@ -251,6 +265,41 @@ export function UploadProvider({
               </SelectContent>
             </Select>
           )}
+          {checkNames && preflight.isFetching && (
+            <output className="text-sm text-muted-foreground">{t('uploadChecking')}</output>
+          )}
+          {checkNames && preflight.isError && (
+            <ErrorNotice
+              error={preflight.error}
+              busy={preflight.isFetching}
+              retry={() => void preflight.refetch()}
+            />
+          )}
+          {checkNames &&
+            preflight.isSuccess &&
+            !preflight.isFetching &&
+            preflight.data.conflicts.length > 0 && (
+              <Alert variant="warning">
+                <Collapsible>
+                  <p>{t('uploadConflicts', { count: preflight.data.conflicts.length })}</p>
+                  <p>{t('uploadConflictHint')}</p>
+                  <CollapsibleTrigger asChild>
+                    <Button variant="link" size="sm">
+                      {t('uploadConflictFiles')}
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <ul className="max-h-32 overflow-y-auto">
+                      {preflight.data.conflicts.map((index) => (
+                        <li key={index}>
+                          <bdi>{names[index]}</bdi>
+                        </li>
+                      ))}
+                    </ul>
+                  </CollapsibleContent>
+                </Collapsible>
+              </Alert>
+            )}
           <ErrorNotice error={mutation.error} />
           <DialogFooter>
             <DialogClose asChild>

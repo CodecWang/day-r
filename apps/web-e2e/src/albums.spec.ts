@@ -374,7 +374,7 @@ test('album editor preserves duplicate drafts, validates ranges and fills captur
   const save = dialog.getByRole('button', { name: '保存', exact: true });
   const start = dialog.getByLabel('开始日期', { exact: true });
   const end = dialog.getByLabel('结束日期', { exact: true });
-  const dates = dialog.getByRole('button', { name: /^日期范围/ });
+  const dates = dialog.getByRole('button', { name: /^日期范围（选填）/ });
   await expect(dialog).toHaveAccessibleDescription('');
   const checkDates = async () => {
     await dates.click();

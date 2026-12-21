@@ -456,14 +456,25 @@ test('favorites can be added and removed by a viewer without editing the library
   );
   await page.setViewportSize({ width: 375, height: 720 });
   await page.goto('/photos');
-  await page.getByRole('button', { name: /添加到收藏.*p0000001/ }).click();
-  await expect(page.getByRole('button', { name: /取消收藏.*p0000001/ })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  const photo = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  const tileHearts = page.locator('[data-photo-id]').getByRole('button', { name: /收藏/ });
+  await expect(photo).toBeVisible();
+  await expect(tileHearts).toHaveCount(0);
+  await photo.click();
+  const add = page.getByRole('button', { name: '添加到收藏', exact: true });
+  await add.click();
+  const remove = page.getByRole('button', { name: '取消收藏', exact: true });
+  await expect(remove).toHaveAttribute('aria-pressed', 'true');
+  await expect(remove).toBeEnabled();
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/favorites');
   await expect(page.locator('[data-photo-id]')).toHaveCount(1);
-  await page.getByRole('button', { name: /取消收藏.*p0000001/ }).click();
+  await photo.hover();
+  await expect(tileHearts).toHaveCount(0);
+  await photo.click();
+  await remove.click();
+  await expect(add).toBeEnabled();
+  await page.getByRole('button', { name: '返回', exact: true }).click();
   await expect(page.getByRole('heading', { name: '还没有收藏的照片' })).toBeVisible();
 });
 
