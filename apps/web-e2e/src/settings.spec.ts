@@ -174,7 +174,8 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
   const expand = page.getByRole('button', { name: '展开设置侧栏', exact: true });
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   expect((await content.boundingBox())!.x).toBeLessThan(expandedBounds!.x);
-  await expect(navigation.getByRole('link')).toHaveCount(9);
+  await expect(navigation.getByRole('link')).toHaveCount(10);
+  await expect(navigation.getByRole('link').last()).toHaveAccessibleName('关于');
   const sources = navigation.getByRole('link', { name: '源', exact: true });
   await expect(sources).toBeVisible();
   await expect(navigation.getByRole('link', { name: '存储位置' })).toHaveCount(0);
@@ -218,10 +219,14 @@ test('settings use category and detail pages on 320px mobile screens', async ({ 
   await mockApi(page);
   await page.goto('/settings');
   const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
-  await expect(navigation.getByRole('link')).toHaveCount(9);
+  await expect(navigation.getByRole('link')).toHaveCount(10);
   await expect(page.getByRole('combobox')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '收起设置侧栏', exact: true })).toHaveCount(0);
   await expect(navigation.locator('[aria-current]')).toHaveCount(0);
+  await navigation.getByRole('link', { name: '关于', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/about$/);
+  await expect(page.getByRole('heading', { name: 'DayR', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '返回', exact: true }).click();
   await navigation.getByRole('link', { name: '源', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/sources$/);
   await expect(navigation).toHaveCount(0);
