@@ -263,7 +263,7 @@ test('trash viewer skips unavailable photos and only loads trash media', async (
   await page.keyboard.press('ArrowRight');
   await expect(viewer.locator('[data-viewer-image="p0000003"]')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(trigger).toBeFocused();
+  await expect(page.getByRole('button', { name: '预览照片 p0000003' })).toBeFocused();
   expect([...new Set(requests)].sort()).toEqual([
     '/api/v1/photos/p0000001/thumbnails/trash',
     '/api/v1/photos/p0000003/thumbnails/trash',

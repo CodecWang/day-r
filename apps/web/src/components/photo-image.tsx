@@ -13,10 +13,15 @@ import type { ThumbnailDto } from '@day-r/dto';
 
 import { MediaError } from './feedback';
 
-const revealImages = new WeakMap<Element, () => void>();
+const revealImages = new WeakMap<Element, (preview?: string) => void>();
 let imageObserver: IntersectionObserver | undefined;
 
-function observeImage(container: HTMLElement, reveal: () => void) {
+export function prepareReturningPhoto(tile: HTMLElement, src: string) {
+  const container = tile.querySelector('[data-selectable]');
+  if (container) revealImages.get(container)?.(src);
+}
+
+function observeImage(container: HTMLElement, reveal: (preview?: string) => void) {
   imageObserver ??= new IntersectionObserver(
     (entries, observer) => {
       for (const { target, isIntersecting } of entries) {
@@ -25,8 +30,10 @@ function observeImage(container: HTMLElement, reveal: () => void) {
         if (tile) target.toggleAttribute('data-near-viewport', isIntersecting);
         if (!isIntersecting) continue;
         revealImages.get(target)?.();
-        revealImages.delete(target);
-        if (!tile) observer.unobserve(target);
+        if (!tile) {
+          revealImages.delete(target);
+          observer.unobserve(target);
+        }
       }
     },
     { rootMargin: '200px' },
@@ -108,8 +115,12 @@ export function PhotoImage({
 
   useEffect(() => {
     if (!container || large) return;
-    return observeImage(container, () => setVisible(true));
-  }, [container, large]);
+    return observeImage(container, (preview) => {
+      setVisible(true);
+      // Bridge a cold tile with the already decoded viewer image while its own tier loads.
+      if (preview) setDecoded((current) => (current?.id === id ? current : { id, src: preview }));
+    });
+  }, [container, large, id]);
 
   useEffect(() => {
     if (!visible || !src) return;
@@ -158,6 +169,7 @@ export function PhotoImage({
       style={failed ? undefined : (selection as React.CSSProperties)}
       data-crop={(!failed && !!selection?.['--selection-clip']) || undefined}
       data-selectable={selectionRadius !== undefined ? '' : undefined}
+      data-fit={imageFit}
       className={cn('relative h-full w-full overflow-hidden bg-muted', className)}
     >
       {hash && !painted && (
@@ -183,7 +195,10 @@ export function PhotoImage({
             imageFit === 'contain' ? 'object-contain' : 'object-cover',
             !painted && 'opacity-0',
           )}
-          onLoad={() => setPaintedId(id)}
+          onLoad={() => {
+            if (container) revealImages.delete(container);
+            setPaintedId(id);
+          }}
           onError={() => {
             console.error('Decoded photo preview could not be displayed', id, decoded.src);
             setFailure({ id, src: decoded.src });

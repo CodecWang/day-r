@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import { useEffect } from 'react';
-import { Toaster as Sonner, toast, useSonner } from 'sonner';
+import { Toaster as Sonner, toast, useSonner, type Action } from 'sonner';
 
 import { useCompactLayout } from '@/hooks/use-responsive-layout';
 import { errorKey } from '@/lib/error-message';
@@ -47,6 +47,7 @@ export function Toaster() {
           toast:
             'material-surface shadow-sm! focus-visible:ring-2 focus-visible:ring-ring/50 data-[visible=false]:invisible [--normal-bg:var(--material-background)] [--normal-border:var(--material-border)] [--normal-text:var(--card-foreground)]',
           closeButton: 'after:absolute after:size-8',
+          actionButton: 'h-8! rounded-full! px-3!',
           description: 'text-muted-foreground!',
           error: '**:data-icon:text-destructive',
           warning: '**:data-icon:text-warning',
@@ -66,8 +67,8 @@ export function useNotify() {
       toast.warning(message, { id, description: null, duration: durations.warning }),
     info: (id: string, message: string) =>
       toast.info(message, { id, description: null, duration: durations.info }),
-    success: (id: string, message: string, duration = durations.success) =>
-      toast.success(message, { id, description: null, duration }),
+    success: (id: string, message: string, duration = durations.success, action?: Action) =>
+      toast.success(message, { id, description: null, duration, action }),
     dismiss: toast.dismiss,
   };
 }

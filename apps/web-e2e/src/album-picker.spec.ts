@@ -136,7 +136,7 @@ test('album picker previews the whole library and keeps selection changes local'
   await expect(preview.getByRole('complementary')).toHaveCount(0);
   await page.keyboard.press('b');
   await expect(preview).toHaveCount(0);
-  await expect(trigger).toBeFocused();
+  await expect(picker.getByRole('button', { name: '预览照片 p0000002' })).toBeFocused();
   await expect(page).toHaveURL(/\/albums\/album001$/);
   await expect(picker.getByRole('status')).toHaveText('将添加 1 张 · 移除 0 张');
   expect(membership.has(photo(2).photoId)).toBe(false);
@@ -206,7 +206,7 @@ test('album photo picker keeps monthly cross-page edits separate from gallery pr
 });
 
 touchTest(
-  'selection preview crosses picker pages without scrolling the empty album draft',
+  'selection preview follows the current photo across picker pages without scrolling the gallery',
   async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -221,6 +221,7 @@ touchTest(
     await expect(picker.getByRole('button', { name: /^照片 p/ })).toHaveCount(10);
     const previewTrigger = picker.getByRole('button', { name: '预览照片 p0000001', exact: true });
     await expect(previewTrigger).toHaveCSS('opacity', '1');
+    const outerScroll = await page.evaluate(() => window.scrollY);
     await previewTrigger.tap();
     const preview = page.getByRole('dialog', { name: '照片信息', exact: true });
     await expect(preview).toBeFocused();
@@ -230,10 +231,14 @@ touchTest(
     }
     await expect(preview.locator('[data-slot="viewer-counter"]')).toHaveText('11 / 15');
     await preview.getByRole('button', { name: '选择', exact: true }).tap();
-    await page.keyboard.press('b');
+    await page.goBack();
     await expect(preview).toHaveCount(0);
     const scroll = picker.locator('[data-slot="photo-picker-scroll"]');
-    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(0);
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const current = picker.getByRole('button', { name: '预览照片 p0000011' });
+    await expect(current).toBeFocused();
+    await expect(current).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(outerScroll);
     await expect(picker.getByRole('button', { name: /^照片 p/ })).toHaveCount(15);
     await expect(picker.getByRole('button', { name: '选择 p0000011' })).toHaveAttribute(
       'aria-pressed',

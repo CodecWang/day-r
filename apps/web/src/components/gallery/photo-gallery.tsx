@@ -34,7 +34,7 @@ import { InlineLoading, PhotoGridSkeleton } from '../loading';
 import { PageHeader } from '../page-header';
 import { SelectedPeople } from '../person-picker';
 import { PhotoViewer } from '../photo-viewer/photo-viewer';
-import { readImageOrigin, type ImageOrigin } from '../photo-viewer/photo-viewer-image';
+import { galleryImageOrigin, type ImageOrigin } from '../photo-viewer/photo-viewer-image';
 import { SearchExitButton } from '../search-exit-button';
 import { useSession } from '../session';
 import { ActionToolbar } from '../ui/action-toolbar';
@@ -256,12 +256,7 @@ function PhotoGalleryContent({
   const [openingSource, setOpeningSource] = useState<ImageOrigin | null>(null);
   const [hiddenPhoto, setHiddenPhoto] = useState<string | null>(null);
   const getSource = useCallback(
-    (id: string, scroll = false) => {
-      const tile = gallery.current?.querySelector<HTMLElement>(
-        `[data-photo-id="${CSS.escape(id)}"]`,
-      );
-      return tile ? readImageOrigin(tile, id, scroll) : null;
-    },
+    (id: string, scroll = false) => galleryImageOrigin(gallery.current, id, scroll),
     [gallery],
   );
   const viewerId = params.get('photo');
@@ -604,7 +599,7 @@ function PhotoGalleryContent({
                 state.selectPhotos([...ids], scope);
               }}
             />
-            <InfiniteScroll query={query} />
+            <InfiniteScroll query={query} paused={state.viewerActive} />
           </div>
         </div>
         <PhotoFilterPanel

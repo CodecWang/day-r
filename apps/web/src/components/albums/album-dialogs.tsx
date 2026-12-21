@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { FolderPlus, Plus } from 'lucide-react';
+import { useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -11,7 +12,7 @@ import { SearchFilterContext } from '@/lib/photo-search';
 import type { AlbumDto } from '@day-r/dto';
 
 import { IconButton } from '../icon-button';
-import { AlbumGridSkeleton } from '../loading';
+import { InlineLoading } from '../loading';
 import { Button } from '../ui/button';
 import {
   Dialog,
@@ -28,18 +29,21 @@ import { useAlbumMutation, AlbumTitleForm } from './album-title-form';
 const AlbumPicker = dynamic(() => import('./album-picker'), {
   ssr: false,
   loading: () => (
-    <div className="@container max-h-[60dvh] overflow-hidden">
-      <AlbumGridSkeleton
-        grouped={false}
-        gridClassName="grid grid-cols-2 gap-3 p-1 @2xs:grid-cols-3"
-      />
+    <div className="h-[60dvh]">
+      <InlineLoading />
     </div>
   ),
 });
 
-function AlbumChoices(props: Omit<React.ComponentProps<typeof AlbumPicker>, 'query'>) {
+function AlbumChoices({
+  opening,
+  ...props
+}: Omit<React.ComponentProps<typeof AlbumPicker>, 'query' | 'reserveHeight'> & {
+  opening: boolean;
+}) {
   const query = useAlbums('none', 'pinned');
-  return <AlbumPicker {...props} query={query} />;
+  const [cold] = useState(query.isPending);
+  return <AlbumPicker {...props} query={query} reserveHeight={opening && cold} />;
 }
 
 export function AlbumTitleDialog({
@@ -162,6 +166,9 @@ export function AddToAlbumDialog({
 }) {
   const t = useTranslations();
   const [open, setOpen] = useState(!!onMenuClose);
+  const reduced = useReducedMotion();
+  const [settled, setSettled] = useState(false);
+  const [gridReady, setGridReady] = useState(false);
   const notify = useNotify();
   const completedRef = useRef(false);
   const [creating, setCreating] = useState(false);
@@ -189,7 +196,11 @@ export function AddToAlbumDialog({
       open={open}
       dismissDisabled={create.isPending || add.isPending}
       onOpenChange={(value) => {
-        if (value) add.reset();
+        if (value) {
+          add.reset();
+          setSettled(false);
+          setGridReady(false);
+        }
         if (!value && creating) setCreating(false);
         else setOpen(value);
       }}
@@ -222,6 +233,7 @@ export function AddToAlbumDialog({
         morphFrom="toolbar"
         morphResize
         morphFrameClassName={creating ? undefined : 'w-120'}
+        onMorphLayoutComplete={() => setSettled(true)}
         alignToolbar={alignToolbar}
         placement="bottom"
         onCloseAutoFocus={(event) => {
@@ -269,6 +281,8 @@ export function AddToAlbumDialog({
               {t('createAlbum')}
             </Button>
             <AlbumChoices
+              opening={!reduced && (!settled || !gridReady)}
+              onReady={settled ? setGridReady : undefined}
               createdAlbum={createdAlbum}
               createdButtonRef={createdButtonRef}
               mutation={add}

@@ -79,11 +79,14 @@ originals and expired links use warnings; request failures use errors. The
 viewer keeps its retry inline.
 
 Uploads that return to the album picker do not show an extra toast. Visible
-changes such as pinning, clearing a cover, selection, themes, layout, ratings
+changes such as pinning with the shortcut row in view, clearing a cover, selection, themes, layout, ratings
 and album creation do not produce success toasts. Modal failures stay in the
 modal. Cancelling a maintenance or map package dialog clears its submission
 error without clearing independent background installation failures. Show
 localized recovery guidance instead of server diagnostics.
+
+Offscreen album pins offer **View** for 5 seconds. Unpinning and pinning
+from album details use the standard success duration without an action.
 
 ## Background notifications
 

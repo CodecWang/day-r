@@ -50,7 +50,7 @@ export function createBrowseHistory() {
   return { read, remember, markOrigin };
 }
 
-function findOrigin(key: string) {
+export function findOrigin(key: string) {
   return document.querySelector<HTMLElement>(`main [data-return-key="${CSS.escape(key)}"]`);
 }
 

@@ -6,19 +6,35 @@ Photos, album, tag and person details, and [search results](search.md) share the
 - **Date groups:** Consecutive groups share a row when their photos and headings fit. Keep each date, count and group selection separate. Wrap whole groups in chronological display order as space narrows.
 - **Group counts:** Show `12 loaded` while an adjacent unloaded page could extend a group, including the first group after a timeline jump. Once complete, show only `12`. Group selection applies only to loaded photos.
 - **Shared-row navigation:** Jumping to a group's first row aligns its heading below the header where space permits. Keep the chosen timeline position even when adjacent groups share the same vertical position. On manual scrolling use the leftmost date of the leading shared row. Later rows in large groups and ungrouped views retain photo-level positioning.
-- **Timeline:** When the gallery scrolls or has more pages and date anchors are available, use the right-hand timeline to jump to a date. Loading earlier photos preserves the visible position. A group spanning pages has only one heading.
+- **Timeline:** When the gallery scrolls or has more pages and date anchors are available, use the right-hand timeline to jump to a date. On touchscreens, scroll to reveal the handle, then drag it and release at the desired date. The rest of the rail does not intercept taps or scrolling. Loading earlier photos preserves the visible position. A group spanning pages has only one heading.
 - **Pagination:** Seek from the last or first visible page boundary during continuous browsing. Use offsets for random month jumps and bounded relevance lists. Reuse the initial window count while scrolling; refresh it with the gallery instead of counting every page.
-- **Viewer:** Clicking a photo opens a linkable preview. Left and right arrow keys navigate. Moving the pointer near an edge reveals the corresponding arrow unless the viewer is at that end. Click anywhere in the edge zone to navigate; when zoomed or using touch, use the arrow itself. `Esc` closes details before exiting the viewer.
+- **Viewer:** Clicking a photo opens a linkable preview. Left and right arrow keys navigate. Moving the pointer near an edge reveals the corresponding arrow unless the viewer is at that end. Click anywhere in the edge zone to navigate. On touchscreens, swipe left for the next photo or right for the previous one, or tap an arrow. When zoomed, dragging pans the photo instead. `Esc` closes details before exiting the viewer.
 - **Details preference:** At 1024px and above, remember the user's last explicit sidebar choice locally across viewer sessions and reloads. Opening details to edit tags does not opt in. Narrow viewers start with the sheet closed and do not overwrite the desktop preference. Trash previews never show details.
 - **Move to trash:** After a successful move, show the next photo in the
   current gallery order, including across page boundaries. At the end, show
   the preceding photo. Close only when there is no neighbor. Do not request
   the removed photo again or show a missing photo alert. Failed moves leave
   the current photo open; genuine errors still surface.
-- **Fullscreen and zoom:** `F` toggles browser fullscreen without changing the fit mode. Pinch on the photo with a trackpad to zoom around the pointer from fit to 5× fit. Drag or scroll with two fingers to pan. From fit, `Z` shows the largest available preview at one CSS pixel per preview pixel, not the original file. From 1:1 or any trackpad zoom, `Z` restores fit and centers the photo. Pinching back to fit or navigating to another photo also resets zoom. See [keyboard shortcuts](keyboard-shortcuts.md).
+- **Touch:** Tap the photo to hide or show controls. Double tap to zoom in at that point or return to fit. Pinch to zoom up to 5× and drag to pan. At fit, a horizontal drag reveals the adjacent photo as it moves into view. Release to switch or drag back to cancel. Pull down to close the viewer. Open the details panel with the info button, not an upward swipe.
+- **Fullscreen and zoom:** `F` toggles browser fullscreen without changing the fit mode. Pinch on the photo with a trackpad to zoom around the pointer from fit to 5× fit. Drag or scroll with two fingers to pan. From fit, `Z` shows the largest available preview at one CSS pixel per preview pixel, not the original file. From 1:1 or any zoom, `Z` restores fit and centers the photo. Pinching back to fit or navigating to another photo also resets zoom. See [keyboard shortcuts](keyboard-shortcuts.md).
 - **Details:** Inspect filenames, storage locations, file size, original dimensions, capture metadata and visible [people](people.md). Edit [ratings and tags](ratings-and-tags.md). Each file copy has its own filename and [source-relative location](content-sources.md#storage-locations-and-names). Expand the list for more than three copies. Hover, focus or activate a location to see the full path; copying includes the filename.
 
 Use [Add to album](album-picker.md#add-to-album) from the gallery or viewer to choose a destination. Inside an [album](albums.md), select one photo to set its cover or use [Add photos](album-picker.md#add-photos) to add and remove members together.
+
+## Returning to the grid
+
+On navigation, the gallery follows the **displayed** photo, not a still-loading
+request. Leave the scroll position alone if the tile is already in view.
+Coalesce rapid navigation and prefetch one page when at most three loaded
+photos remain after the current one. A failed prefetch does not prevent
+returning or browsing the loaded photos.
+
+Closing returns to the current tile, including across pages. Recheck its
+position if a pending page rearranges the grid. Do not wait for the grid
+thumbnail to load. When the tile is missing, fade out without leaving a
+hidden tile behind. In the [album picker](album-picker.md) and an expanded
+[map list](places.md), scroll only the inner photo list, never the page or
+map. A collapsed map list stays collapsed.
 
 ## Animated photos
 
@@ -41,13 +57,16 @@ Entering selection mode does not scroll the gallery automatically.
 
 In selection mode, the photo and top-left control toggle selection. The bottom-right
 preview action opens the same viewer without changing the selection or URL.
+Browser or system Back closes the preview first, even after switching photos,
+without leaving the list or losing changes to the selection or album draft.
 Where it overlaps the timeline, the button takes precedence for new clicks
 and taps. A drag started on the timeline continues across the button. Browse
 the whole list in order, including unselected photos and subsequent pages. Use
 the selection button or Space to toggle the displayed photo. Clearing the last
 selection does not close the preview. Keep details, zoom and fullscreen available,
-but omit editing, deletion and album actions. Return to the original list position
-and restore focus to the trigger or its photo when the trigger is gone.
+but omit editing, deletion and album actions. Return to the displayed photo
+and focus its preview control when available, including in Trash and the
+album picker. Fall back to the opening trigger if the target is missing.
 
 ## Photo browsing preferences
 
