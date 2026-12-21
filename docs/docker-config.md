@@ -4,7 +4,7 @@ English · [简体中文](docker-config.cn.md)
 
 For one photo directory, try the [one-command installer](../README.md#docker-compose). Use this guide to choose mounts, permissions and storage locations before starting DayR. Run all commands on the Docker host.
 
-**Existing installation?** Back up `.env` and all Compose files in the original deployment directory. Skip the download and password generation. [Edit settings](#env), [add folders](#folders) or [resume startup](#start). Read [operations](../README.md#operations) before changing versions.
+**Existing installation?** Back up `.env` and all Compose files in the original deployment directory. Skip the download and password generation. [Edit settings](#env), [add folders](#folders) or [resume startup](#start). Read [backup, upgrade and rollback](operations.md#backup-upgrade-and-rollback) before changing versions.
 
 **Windows PowerShell:** Run the [one-command installer](../README.md#docker-compose), then edit `.env` using the table in step 2. Skip the Bash commands below. Use paths such as `D:/Family Photos`; network shares must be accessible to Docker Desktop. Copied paths use Windows separators. To pin a version, append `-Version vX.Y.Z` to the PowerShell command with the actual release tag.
 
@@ -137,7 +137,7 @@ Only if the administrator is unclaimed and you have no valid setup code, run:
 docker compose exec api node apps/api/dist/setup.js
 ```
 
-Complete [first sign-in](../README.md#first-sign-in) within 15 minutes at [http://localhost:1224](http://localhost:1224), replacing the port if needed. On a NAS, `localhost` means the NAS itself. Configure [HTTPS](../README.md#remote-access) before remote sign-in.
+Complete [first sign-in](operations.md#first-sign-in) within 15 minutes at [http://localhost:1224](http://localhost:1224), replacing the port if needed. On a NAS, `localhost` means the NAS itself. Configure [HTTPS](operations.md#remote-access) before remote sign-in.
 
 Mounting folders does not add them to the library. In Content sources, select the photo and archive folders or their subdirectories by host folder name. Scan a small folder first and verify the photos appear and the read-only archive cannot receive uploads.
 
