@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { open, realpath, rm, stat } from 'node:fs/promises';
+import { lstat, open, realpath, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { libraryId, type createDaos, type SourceVersion } from '@day-r/db';
@@ -7,7 +7,9 @@ import { taskDtoSchema, type TaskAccepted, type TaskDto, type TaskListQuery } fr
 import {
   containsPath,
   getAppDataPaths,
+  imageFormat,
   resolveWithin,
+  uploadName,
   type IngestionJob,
   type IngestionQueue,
   type createTaskSubscriber,
@@ -71,6 +73,17 @@ export function createIngestionService(
       photoDirs: sources.map((source) => source.path),
       sourceVersions: sources.map(({ id, revision }) => ({ id, revision })),
     };
+  }
+  async function uploadSource(targetDir: string) {
+    const source = (await database.library.sources()).find(
+      (row) =>
+        row.enabled &&
+        storage.sourceContains(row.path, targetDir) &&
+        !row.exclusions.some((child) => containsPath(join(row.path, child), targetDir)),
+    );
+    if (!source) throw new BadRequestError('Select an enabled, non-ignored upload directory');
+    const directory = await storage.uploadTarget(targetDir, [source.path]);
+    return { source, directory };
   }
   async function enqueue(data: IngestionJob): Promise<TaskAccepted> {
     try {
@@ -143,6 +156,29 @@ export function createIngestionService(
       return enqueue({ type: 'scan', taskId, ...configured, confirmEmpty, deep });
     },
 
+    async uploadPreflight(targetDir: string, names: string[]) {
+      const { directory } = await uploadSource(targetDir);
+      const seen = new Set<string>();
+      const conflicts: number[] = [];
+      for (const [index, name] of names.entries()) {
+        const filename = uploadName(name);
+        if (!filename) continue;
+        if (seen.has(filename)) {
+          conflicts.push(index);
+          continue;
+        }
+        seen.add(filename);
+        if (!imageFormat(filename)) continue;
+        try {
+          await lstat(resolveWithin(directory, filename));
+          conflicts.push(index);
+        } catch (error) {
+          if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+        }
+      }
+      return { conflicts };
+    },
+
     async upload(
       taskId: string,
       files: Extract<IngestionJob, { type: 'upload' }>['files'],
@@ -151,14 +187,7 @@ export function createIngestionService(
     ): Promise<TaskAccepted> {
       let version: SourceVersion;
       try {
-        const source = (await database.library.sources()).find(
-          (row) =>
-            row.enabled &&
-            storage.sourceContains(row.path, targetDir) &&
-            !row.exclusions.some((child) => containsPath(join(row.path, child), targetDir)),
-        );
-        if (!source) throw new BadRequestError('Select an enabled, non-ignored upload directory');
-        await storage.uploadTarget(targetDir, [source.path]);
+        const { source } = await uploadSource(targetDir);
         version = { id: source.id, revision: source.revision };
         for (const albumId of albumIds) {
           if (!(await database.daos.album.findByAlbumId(albumId))) throw new NotFoundError('Album');

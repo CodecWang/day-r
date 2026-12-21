@@ -102,7 +102,7 @@ test('hybrid search: groups results, offers explicit alternatives and skips infe
   const input = page.getByRole('search').getByRole('textbox');
   await input.fill('旅行');
   await expect(page.getByRole('button', { name: '旅行 标签' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '综合搜索「旅行」' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '智能搜索「旅行」' })).toBeVisible();
   expect(parsed).toEqual([]);
   await input.press('Enter');
   await expect(page.getByRole('heading', { name: '关键词匹配' })).toBeVisible();

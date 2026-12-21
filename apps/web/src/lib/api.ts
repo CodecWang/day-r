@@ -42,6 +42,7 @@ import {
   contentSourcesSchema,
   contentSourcesSaveResultSchema,
   taskAcceptedSchema,
+  uploadConflictsSchema,
   taskDtoSchema,
   taskListDtoSchema,
   taskActivityDtoSchema,
@@ -479,6 +480,11 @@ export const api = {
       taskAcceptedSchema,
       photoDirs || deep ? json('POST', { photoDirs, deep }) : { method: 'POST' },
     ),
+  uploadPreflight: (targetDir: string, names: string[], signal: AbortSignal) =>
+    request('/photos/upload/preflight', uploadConflictsSchema, {
+      ...json('POST', { targetDir, names }),
+      signal,
+    }),
   upload: (body: FormData) =>
     request('/photos/upload', taskAcceptedSchema, { method: 'POST', body }),
   maintain: (type: 'metadata-refresh' | 'preview', force: boolean) =>

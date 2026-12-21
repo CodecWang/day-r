@@ -245,17 +245,31 @@ responses are for display only. Deletion requests identify files by ID.
   sources do not block individual scans. Jobs recheck current configured
   sources before processing and publishing files; removing a source can make
   its previously queued jobs fail rather than reinsert removed indexes.
+- `POST /photos/upload/preflight` checks `{ targetDir, names }` for 1–10
+  filenames under the same permissions as upload, without staging files.
+  `conflicts` contains zero-based indices whose normalized image filenames
+  already exist or repeat an earlier choice. Each input counts at most once.
+  This is advisory, not a reservation or a content comparison. It cannot
+  predict format corrections, all filesystem aliases or concurrent changes.
 - `POST /photos/upload` requires a multipart `targetDir` field containing an
   existing writable absolute path equal to or inside a currently configured
   enabled source outside ignored directories. Being inside a storage root alone is insufficient. The API
   checks this before enqueueing, and the worker rechecks against current settings
   when processing. There is no implicit default directory. Source removal or
   permission changes can cause queued uploads to fail; staging is then retained.
-  Originals are saved directly as `<content-hash>.<format>` in the destination,
-  including the library's own managed source. Client filenames are metadata only.
+  New uploads retain safe basenames and matching image extensions, including
+  case. Path components, unsupported characters and excessive lengths are
+  normalized; the decoded format determines the extension if it disagrees.
+  Existing originals are not moved. A matching regular file at the same name
+  is reused. Otherwise a conflict adds `_` and 8, 16 or 64 hex characters
+  of the file's SHA-256 before the extension, never overwriting a file.
+  Different names or directories can store additional copies of one photo.
+  For uploads, `success` counts new photos, `skipped` reused photo records,
+  `failed` failed inputs and `updated` the subset saved under changed names.
   After file selection, the web upload dialog preselects the only configured
   content source or asks the user to choose one if there are multiple. It sends
-  that path as `targetDir` only on confirmation. With no sources configured, it
+  only names and `targetDir` for preflight, then file contents on confirmation.
+  With no sources configured, it
   links to Content sources settings instead of submitting an upload. The photo
   list and album detail pages also accept image files dropped anywhere in
   the viewport. Dropping a directory is not supported.
@@ -432,7 +446,10 @@ preserved and small sources are not enlarged. Duplicate output sizes are stored
 once: a 180 px source has one 180 px `sm` preview, while a 900 px source has
 320/640/900 px previews. All non-terminal outputs use AVIF quality 60; the
 largest available preview uses quality 65, including for small sources.
-Encoding uses effort 4, 8-bit output, and 4:4:4 chroma sampling.
+Encoding uses effort 2 and 8-bit output. JPEG sources use 4:2:0 at output
+long edges of at least 1280 px; all other outputs retain 4:4:4.
+See [ADR 0009](./architecture/decisions/0009-preview-cpu.md). This change
+does not invalidate existing previews or schedule a library-wide rebuild.
 The worker disables Sharp/libvips operation caching because a source path can be
 overwritten between scans. Otherwise a long-running process can combine a new
 file hash with cached dimensions or decoded pixels from the previous file.

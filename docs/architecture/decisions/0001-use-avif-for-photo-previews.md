@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-11
+- Decision 3 amended by [ADR 0009: Preview CPU cost](0009-preview-cpu.md) on 2026-12-21.
 - Related decision: [ADR 0002: Four size tiers](./0002-use-four-photo-preview-size-tiers.md)
 - Evidence: [Photo-preview compression benchmark](../benchmarks/2026-12-11-photo-preview-compression.md)
 

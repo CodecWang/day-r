@@ -84,6 +84,7 @@ describe('library permissions', () => {
 
   it.each([
     ['POST', '/api/v1/photos/upload'],
+    ['POST', '/api/v1/photos/upload/preflight'],
     ['DELETE', '/api/v1/photos/'],
     ['POST', '/api/v1/albums'],
     ['PATCH', '/api/v1/albums/:albumId/photos'],

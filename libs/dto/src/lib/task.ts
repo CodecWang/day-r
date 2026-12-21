@@ -77,6 +77,12 @@ export const uploadFieldsSchema = z.strictObject({
   targetDir: z.string().min(1),
   albumIds: z.array(idSchema).max(1000).default([]),
 });
+export const uploadPreflightSchema = uploadFieldsSchema.pick({ targetDir: true }).extend({
+  names: z.array(z.string().min(1).max(1024)).min(1).max(10),
+});
+export const uploadConflictsSchema = z.strictObject({
+  conflicts: z.array(z.int().min(0).max(9)).max(10),
+});
 export const thumbnailQuerySchema = z.strictObject({
   type: z.enum(['sm', 'md', 'lg', 'xl', 'an']).default('md'),
   v: z

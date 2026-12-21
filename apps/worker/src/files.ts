@@ -1,25 +1,12 @@
 import { constants } from 'node:fs';
 import { access, lstat, opendir, realpath } from 'node:fs/promises';
-import { extname, relative, resolve, sep } from 'node:path';
+import { relative, resolve, sep } from 'node:path';
 
 import type { SourceRecord } from '@day-r/db';
-import { containsPath, isPrivatePath, isTrashPath, resolveWithin } from '@day-r/queue';
+import { containsPath, imageFormat, isPrivatePath, isTrashPath, resolveWithin } from '@day-r/queue';
 
 import type { WorkerRepository } from './repository.ts';
 import { TaskFailure } from './task-error.ts';
-
-const imageExtensions = new Set([
-  '.jpg',
-  '.jpeg',
-  '.png',
-  '.webp',
-  '.avif',
-  '.heif',
-  '.heic',
-  '.tif',
-  '.tiff',
-  '.gif',
-]);
 
 export function eligible(source: SourceRecord, path: string) {
   return (
@@ -64,7 +51,7 @@ export async function* discoverImages(
     for await (const entry of entries) {
       const path = resolveWithin(directory, entry.name);
       if (entry.isDirectory()) yield* visit(path);
-      else if (entry.isFile() && imageExtensions.has(extname(entry.name).toLowerCase())) yield path;
+      else if (entry.isFile() && imageFormat(entry.name)) yield path;
     }
   }
   for (const root of roots) yield* visit(root);

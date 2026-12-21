@@ -3,13 +3,13 @@ import { createReadStream, constants } from 'node:fs';
 import { copyFile, lstat, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { encode } from 'blurhash';
+import { encode, isBlurhashValid } from 'blurhash';
 import exifr from 'exifr';
 import sharp, { type Metadata, type Sharp } from 'sharp';
 import { z } from 'zod';
 
 import { EXIF_METADATA_VERSION, libraryTimeZone } from '@day-r/db';
-import { getAppDataPaths, MAX_STORAGE_PATH_BYTES } from '@day-r/queue';
+import { getAppDataPaths, MAX_STORAGE_PATH_BYTES, resolveWithin, uploadName } from '@day-r/queue';
 
 import { calendarFields, resolveCapture } from './capture-time.ts';
 import { openStill } from './media.ts';
@@ -102,28 +102,42 @@ export function fallbackTimeline(modifiedTime: Date) {
   );
 }
 
-export async function storeUpload(filePath: string, uploadDirectory: string, hash: string) {
+export async function storeUpload(
+  filePath: string,
+  uploadDirectory: string,
+  name: string,
+  assetId: string,
+) {
   const metadata = await sharp(filePath, { limitInputPixels: 100_000_000 })
     .metadata()
     .catch((cause: unknown) => {
       throw new ImageInputError('Cannot read upload metadata', { cause });
     });
-  const storedPath = join(uploadDirectory, `${hash}.${metadata.format}`);
-  checkIndexedPath(storedPath);
-  try {
-    await copyFile(filePath, storedPath, constants.COPYFILE_EXCL);
-  } catch (error) {
-    if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
-    const existing = await lstat(storedPath);
-    if (!existing.isFile() || existing.nlink !== 1 || (await hashFile(storedPath)) !== hash) {
-      throw new TaskFailure(
-        'uploadConflict',
-        'Upload destination already exists with different content',
-        { cause: error },
-      );
+  const format =
+    metadata.format === 'heif' && metadata.compression === 'av1' ? 'avif' : metadata.format;
+  for (const length of [0, 8, 16, 64]) {
+    const filename = uploadName(name, format, length ? `_${assetId.slice(0, length)}` : '');
+    if (!filename) throw new ImageInputError('Unsupported upload format');
+    const storedPath = resolveWithin(uploadDirectory, filename);
+    checkIndexedPath(storedPath);
+    try {
+      await copyFile(filePath, storedPath, constants.COPYFILE_EXCL);
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error;
+      const existing = await lstat(storedPath);
+      if (
+        !existing.isFile() ||
+        existing.nlink !== 1 ||
+        existing.size !== (await lstat(filePath)).size ||
+        (await hashOriginal(storedPath)).assetId !== assetId
+      )
+        continue;
     }
+    return storedPath;
   }
-  return storedPath;
+  throw new ImageInputError('No available upload filename', {
+    cause: new TaskFailure('uploadConflict', 'All upload filenames are occupied'),
+  });
 }
 
 async function extractExif(metadata: Metadata, filePath: string, logger: WorkerLogger) {
@@ -228,6 +242,10 @@ export async function readImageMetadata(
   }
 }
 
+export function previewVersion(data: Buffer) {
+  return createHash('sha256').update(data).digest('hex').slice(0, 16);
+}
+
 export function createImageProcessor(
   mediaRoot: string,
   logger: WorkerLogger,
@@ -240,10 +258,10 @@ export function createImageProcessor(
 
   return async function prepareImage(
     filePath: string,
-    uploadDirectory?: string,
     options?: {
       identity?: { hash: string; assetId: string };
       basic?: boolean;
+      reuse?: Pick<ImportedImage, 'thumbnails' | 'blurHash'>;
       defer?: (publish: () => Promise<void>) => void;
     },
   ): Promise<ImportedImage> {
@@ -304,8 +322,7 @@ export function createImageProcessor(
       width: number,
       height: number,
     ) {
-      const version = createHash('sha256').update(data).digest('hex').slice(0, 16);
-      const filename = `${type}-${version}.${format}`;
+      const filename = `${type}-${previewVersion(data)}.${format}`;
       const target = join(thumbnailDir, filename);
       const temporary = `${target}.${photoId}.tmp`;
       async function publish() {
@@ -330,6 +347,16 @@ export function createImageProcessor(
     }
     for (const [index, { type, size }] of tiers.entries()) {
       if (options?.basic && index > 0) break;
+      const poster = options?.reuse?.thumbnails.find((entry) => entry.type === 'sm');
+      if (
+        type === 'sm' &&
+        poster?.format === 'avif' &&
+        poster.filePath.startsWith(`${directory}/`) &&
+        Math.max(poster.width, poster.height) === size
+      ) {
+        thumbnails.push(poster);
+        continue;
+      }
       const { data, info } = await render(
         base
           .clone()
@@ -341,8 +368,8 @@ export function createImageProcessor(
           })
           .avif({
             quality: index === tiers.length - 1 ? 65 : 60,
-            effort: 4,
-            chromaSubsampling: '4:4:4',
+            effort: 2,
+            chromaSubsampling: metadata.format === 'jpeg' && size >= 1280 ? '4:2:0' : '4:4:4',
             bitdepth: 8,
           }),
       );
@@ -370,19 +397,29 @@ export function createImageProcessor(
       if (data.length > 10 * MiB) animationLimited = true;
       else await savePreview('an', 'webp', data, info.width, info.pageHeight ?? info.height);
     }
-    const preview = await render(
-      base
-        .clone()
-        .resize({
-          width: 32,
-          height: 32,
-          fit: 'inside',
-          withoutEnlargement: true,
-        })
-        .flatten({ background: '#ffffff' })
-        .ensureAlpha()
-        .raw(),
-    );
+    let blurHash = options?.reuse?.blurHash;
+    if (!blurHash || blurHash.length !== 28 || !isBlurhashValid(blurHash).result) {
+      const preview = await render(
+        base
+          .clone()
+          .resize({
+            width: 32,
+            height: 32,
+            fit: 'inside',
+            withoutEnlargement: true,
+          })
+          .flatten({ background: '#ffffff' })
+          .ensureAlpha()
+          .raw(),
+      );
+      blurHash = encode(
+        new Uint8ClampedArray(preview.data),
+        preview.info.width,
+        preview.info.height,
+        4,
+        3,
+      );
+    }
     let extracted: Awaited<ReturnType<typeof extractExif>> | undefined;
     try {
       extracted = await extractExif(metadata, filePath, logger);
@@ -391,9 +428,7 @@ export function createImageProcessor(
     }
     const { capture, ...attributes } = extracted ?? { capture: undefined };
     const modifiedTime = new Date(Math.floor(fileStat.mtimeMs / 1000) * 1000);
-    const storedPath =
-      uploadDirectory === undefined ? filePath : await storeUpload(filePath, uploadDirectory, hash);
-    if (uploadDirectory === undefined) checkIndexedPath(storedPath);
+    checkIndexedPath(filePath);
     const currentStat = await stat(filePath);
     if (currentStat.size !== fileStat.size || currentStat.mtimeMs !== fileStat.mtimeMs) {
       throw new Error(`Image changed during import; retry is required: ${filePath}`);
@@ -405,16 +440,10 @@ export function createImageProcessor(
         options?.basic && (plan !== 'still' || tiers.length > 1) ? 0 : PREVIEW_VERSION,
       ...(animationLimited && !options?.basic && { animationLimited: true }),
       hash,
-      filePath: storedPath,
+      filePath,
       ...original,
       ratio: original.width / original.height,
-      blurHash: encode(
-        new Uint8ClampedArray(preview.data),
-        preview.info.width,
-        preview.info.height,
-        4,
-        3,
-      ),
+      blurHash,
       timelineAt: capture?.shotTime ?? modifiedTime,
       timelineLocal: capture?.local ?? fallbackTimeline(modifiedTime),
       modifiedTime,

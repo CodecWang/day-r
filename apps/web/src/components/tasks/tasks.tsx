@@ -246,16 +246,20 @@ export function TaskDetails({ task }: { task: TaskDto }) {
               'removed',
               'skipped',
             ] as const)
-          : (['success', 'failed', 'skipped'] as const)
+          : task.type === 'upload'
+            ? (['success', 'skipped', 'failed', 'updated'] as const)
+            : (['success', 'failed', 'skipped'] as const)
         ).map((key) => (
           <div key={key} className="flex flex-col gap-1">
             <dt className="text-muted-foreground">
               {t(
-                task.type === 'scan' && key === 'success'
-                  ? 'taskNew'
-                  : task.type === 'scan' && key === 'skipped'
-                    ? 'taskExisting'
-                    : key,
+                task.type === 'upload' && key === 'updated'
+                  ? 'uploadRenamed'
+                  : (task.type === 'scan' || task.type === 'upload') && key === 'success'
+                    ? 'taskNew'
+                    : (task.type === 'scan' || task.type === 'upload') && key === 'skipped'
+                      ? 'taskExisting'
+                      : key,
               )}
             </dt>
             <dd className="text-sm font-medium wrap-anywhere tabular-nums">

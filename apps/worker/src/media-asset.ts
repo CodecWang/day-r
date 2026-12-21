@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -9,6 +9,7 @@ import {
   createImageProcessor,
   fallbackTimeline,
   ImageInputError,
+  previewVersion,
   type WorkerLogger,
 } from './image.ts';
 import type { CachedAsset, ImportedImage, WorkerRepository } from './repository.ts';
@@ -44,10 +45,7 @@ async function usable(root: string, asset: CachedAsset) {
       const path = join(root, preview.filePath);
       const stat = await lstat(path);
       if (!stat.isFile() || stat.size !== preview.size) return false;
-      const version = createHash('sha256')
-        .update(await readFile(path))
-        .digest('hex')
-        .slice(0, 16);
+      const version = previewVersion(await readFile(path));
       if (version !== match[3]) return false;
     }
     return true;
@@ -107,11 +105,14 @@ export async function prepareAsset<T>(
 ): Promise<T> {
   checkIndexedPath(file);
   return repo.library.withAssetLock(identity.assetId, async () => {
+    let reuse: CachedAsset | undefined;
+    const root = getAppDataPaths(appData).thumbnails;
     if (mode !== 'force') {
       const cached = await repo.findAsset(identity.assetId);
-      if (cached && (cached.complete || mode === 'basic')) {
-        const root = getAppDataPaths(appData).thumbnails;
-        if (await usable(root, cached)) {
+      if (cached && (await usable(root, cached))) {
+        if (!cached.complete && mode === 'full') {
+          reuse = cached;
+        } else {
           const stat = await lstat(file);
           if (!stat.isFile() || BigInt(stat.size) !== cached.fileSize)
             throw new ImageInputError('Original changed during import');
@@ -141,12 +142,16 @@ export async function prepareAsset<T>(
     }
     const writes: Array<() => Promise<void>> = [];
     const prepare = createImageProcessor(appData, logger, repo.library.rememberPreviews);
-    const image = await prepare(file, undefined, {
+    const image = await prepare(file, {
       identity,
+      reuse,
       basic: mode === 'basic',
       defer: (fn) => writes.push(fn),
     });
     return commit(image, async () => {
+      // The last reference can be purged while larger tiers are encoding.
+      if (reuse && !(await usable(root, reuse)))
+        throw new Error('Shared poster changed during preview generation; retry required');
       for (const publish of writes) await publish();
     });
   });

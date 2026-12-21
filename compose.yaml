@@ -101,7 +101,10 @@ services:
   worker:
     <<: *backend
     command: ["node", "apps/worker/dist/main.js"]
-    environment: *env
+    cpus: ${DAYR_WORKER_CPUS:-0}
+    environment:
+      <<: *env
+      DAYR_SHARP_THREADS:
     stop_grace_period: 1m
 
   web:

@@ -1643,6 +1643,25 @@ describe('API', () => {
       expect(options.queue.add).not.toHaveBeenCalled();
     });
 
+    it('checks only the selected destination and flags later batch duplicates without staging', async () => {
+      const targetDir = photoPath('school');
+      await mkdir(targetDir);
+      await writeFile(join(targetDir, '旅行.JPG'), 'existing');
+      vi.mocked(database.library.sources).mockResolvedValue([source(targetDir)]);
+      const check = (dir: string) =>
+        server.inject({
+          method: 'POST',
+          url: '/api/v1/photos/upload/preflight',
+          payload: { targetDir: dir, names: ['first.png', '旅行.JPG', 'first.png', 'other.jpg'] },
+        });
+      const result = await check(targetDir);
+      expect(result.statusCode).toBe(200);
+      expect(result.json()).toEqual({ conflicts: [1, 2] });
+      expect((await check(storageDirectory)).statusCode).toBe(400);
+      expect(options.queue.add).not.toHaveBeenCalled();
+      expect(await readdir(join(root, 'uploads'))).toEqual([]);
+    });
+
     it('rejects an upload anywhere below an ignored directory before queuing', async () => {
       await mkdir(photoPath('temp', 'nested'), { recursive: true });
       vi.mocked(database.library.sources).mockResolvedValue([
@@ -1724,7 +1743,10 @@ describe('API', () => {
           method: 'POST',
           url: '/api/v1/photos/upload',
           headers: { 'content-type': 'multipart/form-data; boundary=test-boundary' },
-          payload: multipart(files, '[]', photoPath('school')),
+          payload: multipart(files, '[]', photoPath('school')).replaceAll(
+            '../../escape.png',
+            '旅行.JPG',
+          ),
         });
         expect(response.statusCode).toBe(202);
         expect(options.queue.add).toHaveBeenCalledWith(
@@ -1735,6 +1757,10 @@ describe('API', () => {
           }),
         );
         expect(vi.mocked(options.queue.add).mock.calls[0][0]).toHaveProperty('files.length', files);
+        expect(vi.mocked(options.queue.add).mock.calls[0][0]).toHaveProperty(
+          'files.0.name',
+          '旅行.JPG',
+        );
       },
     );
 

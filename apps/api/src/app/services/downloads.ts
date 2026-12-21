@@ -11,6 +11,7 @@ import {
   type PrepareDownloadInput,
   type PreparedDownload,
 } from '@day-r/dto';
+import { safeName } from '@day-r/queue';
 
 import type { ApiDaos } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
@@ -26,11 +27,7 @@ type Ticket = {
   entries: Entry[];
 };
 
-export function safeName(name: string) {
-  const clean = name.replace(/[<>:"/\\|?*\p{Cc}]/gu, '_').replace(/[. ]+$/, '');
-  if (!clean) return 'Photo';
-  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(clean) ? `_${clean}` : clean;
-}
+export { safeName };
 
 function uniqueName(name: string, used: Set<string>) {
   const extension = extname(name);

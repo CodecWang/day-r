@@ -44,6 +44,15 @@ function TaskCounts({ task }: { task: TaskDto }) {
     return `${t('taskDiscovering')} · ${t('taskFilesProcessed', { count: task.processed })}`;
   if (isTaskActive(task) && task.phase === 'reconciling') return t('taskReconciling');
   if (task.phase === 'downloading') return t('taskModelDownload');
+  if (
+    task.type === 'upload' &&
+    (task.status === 'completed' || (task.status === 'partial' && task.failed > 0))
+  ) {
+    const summary = (['success', 'skipped', 'failed', 'updated'] as const)
+      .filter((key) => task[key] > 0)
+      .map((key) => t(`uploadResult.${key}`, { count: task[key] }));
+    if (summary.length) return summary.join(' · ');
+  }
   if (task.status === 'completed') return t('taskFilesProcessed', { count: task.processed });
   if (task.status === 'partial') {
     if (task.errorCode === 'animationLimit') return t('taskErrors.animationLimit');

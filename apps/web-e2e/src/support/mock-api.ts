@@ -384,6 +384,7 @@ export async function mockApi(
         body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${240 * scale}" viewBox="0 0 ${width} 240"><rect width="100%" height="100%" fill="hsl(${hue} 25% 80%)"/><circle cx="${width * 0.7}" cy="60" r="20" fill="#fff9"/><path d="M0 180L${width * 0.3} 70L${width * 0.7} 190L${width} 110V240H0Z" fill="hsl(${hue} 20% 35%)"/><path d="M0 210L${width * 0.45} 145L${width} 210V240H0Z" fill="hsl(${hue} 15% 23%)"/></svg>`,
       });
     }
+    if (path === '/photos/upload/preflight') return respond({ conflicts: [] });
     if (
       path === '/photos/upload' ||
       path === '/photos/scan' ||

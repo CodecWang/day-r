@@ -32,6 +32,8 @@ import {
   animationPlan,
   createImageProcessor,
   hashFile,
+  hashOriginal,
+  storeUpload,
   readImageMetadata,
   type WorkerLogger,
 } from './image.ts';
@@ -433,7 +435,7 @@ describe('image ingestion', () => {
       const frames = sharp(pixels, { raw: { width: 8, height: 16, channels: 3, pageHeight: 8 } });
       await frames[format]({ delay: [120, 230], loop: 2 }).toFile(file);
       const prepare = createImageProcessor(media, logger);
-      const basic = await prepare(file, undefined, { basic: true });
+      const basic = await prepare(file, { basic: true });
       expect(basic.previewVersion).toBe(0);
       expect(basic.thumbnails.map((entry) => entry.type)).toEqual(['sm']);
       const poster = await sharp(
@@ -520,7 +522,7 @@ describe('image ingestion', () => {
       .gif()
       .toFile(file);
     const prepare = createImageProcessor(join(directory, 'media'), logger);
-    expect((await prepare(file, undefined, { basic: true })).previewVersion).toBeGreaterThan(0);
+    expect((await prepare(file, { basic: true })).previewVersion).toBeGreaterThan(0);
     expect((await prepare(file)).thumbnails.map((entry) => entry.type)).toEqual(['sm']);
   });
 
@@ -543,14 +545,77 @@ describe('image ingestion', () => {
       [],
       expect.anything(),
     );
+    const basic = vi.mocked(repo.saveImage).mock.calls[0][0];
+    if (!('thumbnails' in basic)) throw new Error('Expected a newly imported image');
+    const blurHash = basic.blurHash.slice(0, -1) + (basic.blurHash.endsWith('0') ? '1' : '0');
+    const cached = {
+      id: basic.assetId,
+      width: basic.width,
+      height: basic.height,
+      fileSize: basic.fileSize,
+      blurHash,
+      thumbnails: basic.thumbnails,
+      complete: false,
+      previewVersion: 0,
+      metadataVersion: 3,
+      animationLimited: false,
+      shotTime: null,
+      shotLocal: null,
+      shotOffsetMinutes: null,
+      captureTimeSource: 'modified' as const,
+      cameraMake: null,
+      cameraModel: null,
+      iso: null,
+      exposureTime: null,
+      fNumber: null,
+      gpsLatitude: null,
+      gpsLongitude: null,
+    };
+    vi.mocked(repo.findAsset).mockResolvedValue(cached);
     vi.mocked(repo.previewCandidates).mockResolvedValue([
-      { photoId: 'photo001', hash: await hashFile(file), PhotoFile: [{ filePath: file }] },
+      {
+        photoId: 'photo001',
+        hash: basic.hash,
+        PhotoFile: [{ filePath: file }],
+      },
     ]);
     await run({ ...job, type: 'preview', taskId: 'task0002' }, context);
+    expect(repo.library.rememberPreviews).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(repo.savePreviews).mock.calls[0][1].blurHash).toBe(blurHash);
     expect(vi.mocked(repo.savePreviews).mock.calls[0][1].thumbnails.map((t) => t.width)).toEqual([
       320, 640, 700,
     ]);
     expect(repo.saveImage).toHaveBeenCalledOnce();
+    await run({ ...job, type: 'preview', taskId: 'task0003', force: true }, context);
+    expect(repo.library.rememberPreviews).toHaveBeenCalledTimes(6);
+    expect(vi.mocked(repo.savePreviews).mock.calls[1][1].blurHash).toBe(basic.blurHash);
+    const path = join(directory, 'media', 'thumbnails', basic.thumbnails[0].filePath);
+    const bytes = await readFile(path);
+    await writeFile(path, Buffer.alloc(bytes.length));
+    await run({ ...job, type: 'preview', taskId: 'task0004' }, context);
+    expect(await readFile(path)).toEqual(bytes);
+    expect(vi.mocked(repo.savePreviews).mock.calls[2][1].blurHash).toBe(basic.blurHash);
+  });
+
+  it('retains full chroma for small JPEG previews and subsamples large ones', async () => {
+    const file = join(directory, 'photo.jpg');
+    await sharp({ create: { width: 1400, height: 700, channels: 3, background: 'red' } })
+      .jpeg()
+      .toFile(file);
+    const media = join(directory, 'media');
+    const result = await createImageProcessor(media, logger)(file);
+    for (const t of result.thumbnails) {
+      const expected = await sharp(file)
+        .rotate()
+        .resize({ width: t.width, height: t.width, fit: 'inside', withoutEnlargement: true })
+        .avif({
+          quality: t.type === 'xl' ? 65 : 60,
+          effort: 2,
+          chromaSubsampling: t.type === 'sm' || t.type === 'md' ? '4:4:4' : '4:2:0',
+        })
+        .toBuffer();
+      expect(await readFile(join(media, 'thumbnails', t.filePath))).toEqual(expected);
+    }
   });
 
   it('defers automatic removals and never accepts an empty source automatically', async () => {
@@ -1031,7 +1096,7 @@ describe('image ingestion', () => {
         })
         .avif({
           quality: index === result.thumbnails.length - 1 ? 65 : 60,
-          effort: 4,
+          effort: 2,
           chromaSubsampling: '4:4:4',
           bitdepth: 8,
         })
@@ -1557,7 +1622,7 @@ describe('image ingestion', () => {
       await mkdir(targetDir);
       const file = await image('media/uploads/task0001/file0001');
       const hash = await hashFile(file);
-      const filePath = join(targetDir, `${hash}.png`);
+      const filePath = join(targetDir, 'original.png');
       const duplicate = state === 'duplicate';
       if (duplicate) await writeFile(filePath, await readFile(file));
       const photo = { photoId: 'photo001', trashedAt: null };
@@ -1635,7 +1700,11 @@ describe('image ingestion', () => {
     );
     expect(result).toMatchObject({ success: 1, failed: 0 });
     const [persisted] = await readdir(target);
-    expect(persisted).toMatch(/^[a-f0-9]{32}\.png$/);
+    expect(persisted).toBe('escape.png');
+    expect(repo.updateTask).toHaveBeenCalledWith(
+      'task0001',
+      expect.objectContaining({ processed: 1, updated: 1 }),
+    );
     expect(await readFile(join(target, persisted))).toEqual(bytes);
     expect(repo.saveImage).toHaveBeenCalledWith(
       expect.anything(),
@@ -1692,18 +1761,28 @@ describe('image ingestion', () => {
     },
   );
 
-  it('reuses matching upload files on retry but never overwrites different content or symlinks', async () => {
+  it('preserves original names and resolves collisions without overwriting files or following links', async () => {
     const source = await image();
     const target = join(directory, 'photos');
     await mkdir(target);
-    const prepare = createImageProcessor(join(directory, 'media'), logger);
-    const first = await prepare(source, target);
-    expect((await prepare(source, target)).filePath).toBe(first.filePath);
-    await writeFile(first.filePath, 'existing user data');
-    await expect(prepare(source, target)).rejects.toThrow('different content');
-    expect(await readFile(first.filePath, 'utf8')).toBe('existing user data');
-    await rm(first.filePath);
-    await symlink(source, first.filePath);
-    await expect(prepare(source, target)).rejects.toThrow('different content');
+    const { assetId } = await hashOriginal(source);
+    const save = () => storeUpload(source, target, '旅行.PNG', assetId);
+    const first = join(target, '旅行.PNG');
+    expect(await save()).toBe(first);
+    expect(await save()).toBe(first);
+    await writeFile(first, 'existing user data');
+    const renamed = join(target, `旅行_${assetId.slice(0, 8)}.PNG`);
+    expect(await save()).toBe(renamed);
+    expect(await save()).toBe(renamed);
+    expect(await readFile(first, 'utf8')).toBe('existing user data');
+    await rm(renamed);
+    await symlink(source, renamed);
+    expect(await save()).toBe(join(target, `旅行_${assetId.slice(0, 16)}.PNG`));
+    expect(await storeUpload(source, target, '..\\bad:name.exe', assetId)).toBe(
+      join(target, 'bad_name.png'),
+    );
+    expect(await storeUpload(source, target, 'another.png', assetId)).toBe(
+      join(target, 'another.png'),
+    );
   });
 });
