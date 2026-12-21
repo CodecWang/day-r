@@ -8,15 +8,17 @@ guarantee that all maintenance actions are available on older deployments.
 
 ## 1. Incremental discovery
 
-- Scan all in Content sources and both scan actions in Task center require
+- Start scan on the current library card, Scan all in Content sources
+  and Deep check in Task center require
   a loaded, enabled source and a confirmed absence of active scans.
 - Default scans enumerate enabled sources, respecting exclusions and storage
   boundaries. Match **files**, not photos, by source, relative path, size and
   high-resolution modification time. An unchanged file needs no content read,
   hash, decoder, encoder or photo update. Missing fingerprints require one
   verification. A deep check ignores fingerprints but still reuses matches.
-- Hash new/changed files before decoding. Identical bytes share one photo,
-  dates, ratings, tags, album memberships, people and previews. Establish new
+- Hash new/changed files before decoding. Identical bytes within a library
+  share a photo. Across libraries only [derived media](../storage.md#shared-media-assets)
+  is reused, not personal or library state. Establish new
   links before pruning orphans. Do not infer deletion from an interrupted,
   unreadable or stale scan. Revalidate source identity and file stability at
   publication. A change with identical size and timestamp requires deep check.

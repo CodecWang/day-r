@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CircleCheck, CircleX, Clock3, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -13,6 +13,7 @@ import type { TaskDto } from '@day-r/dto';
 import { DateTime, RelativeTime } from '../date-time';
 import { Alert } from '../ui/alert';
 import { Progress } from '../ui/progress';
+import { useNotify } from '../ui/sonner';
 
 function useActivityQuery(cursor: { current: string | undefined }) {
   const client = useQueryClient();
@@ -117,20 +118,36 @@ export function useTaskActivity() {
   return query;
 }
 
+const scanKey = ['tasks', 'scan'];
+
+export function useScanMutation() {
+  const t = useTranslations();
+  const client = useQueryClient();
+  const notify = useNotify();
+  return useMutation({
+    mutationKey: scanKey,
+    mutationFn: (photoDirs: string[] | undefined) => api.scan(photoDirs),
+    onSuccess: () => notify.info('scan', t('scanSubmitted')),
+    onSettled: () => client.invalidateQueries({ queryKey: ['tasks'] }),
+  });
+}
+
 export function useScanAvailability(enabled = true) {
   const activity = useTaskActivity();
+  const submitting = useIsMutating({ mutationKey: scanKey }) > 0;
   const sources = useQuery({
     queryKey: ['content-sources'],
     queryFn: api.contentSources,
     enabled,
   });
+  const scanning = submitting || !!activity.data?.tasks.some((task) => task.type === 'scan');
   const canScan =
     enabled &&
     sources.isSuccess &&
     sources.data.sources.some(({ enabled }) => enabled) &&
     activity.isSuccess &&
-    !activity.data.tasks.some((task) => task.type === 'scan');
-  return { activity, sources, canScan };
+    !scanning;
+  return { activity, sources, canScan, scanning };
 }
 
 export const taskStatusIcons = {

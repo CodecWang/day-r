@@ -206,7 +206,7 @@ export function MapPackagesPanel({
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />
       {!confirm && !importOpen && error}
       <div className="flex flex-wrap items-center gap-2">
-        <Button asChild variant="outline" className="rounded-full">
+        <Button asChild variant="ghost" className="rounded-full">
           <Link href="/settings/overview#map-storage">{t('manageStorage')}</Link>
         </Button>
         <Dialog

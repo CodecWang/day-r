@@ -27,7 +27,7 @@ test('same-named sources show distinguishing parents and reveal or copy exact pa
     });
   });
   await page.goto('/settings/sources');
-  const list = page.getByRole('list', { name: '已配置的内容源' });
+  const list = page.getByRole('list', { name: '已配置的源' });
   await expect(list.getByText('camera › 2026')).toBeVisible();
   await expect(list.getByText('phone › 2026')).toBeVisible();
   await expect(list).not.toContainText('/mnt/');
@@ -56,7 +56,7 @@ test('shows and copies the host path but saves the runtime source', async ({ pag
   });
   await page.goto('/settings/sources');
   await sourceAction(page, '家庭照片', '查看完整路径');
-  await expect(page.getByRole('list', { name: '已配置的内容源' }).locator('code')).toHaveText(
+  await expect(page.getByRole('list', { name: '已配置的源' }).locator('code')).toHaveText(
     displayPath,
   );
   await sourceAction(page, '家庭照片', '复制完整路径');
@@ -64,7 +64,7 @@ test('shows and copies the host path but saves the runtime source', async ({ pag
   const save = page.waitForRequest(
     (request) => request.method() === 'PUT' && request.url().endsWith('/content-sources'),
   );
-  await page.getByRole('switch', { name: '启用内容源「家庭照片」' }).click();
+  await page.getByRole('switch', { name: '启用源「家庭照片」' }).click();
   expect((await save).postDataJSON().sources).toEqual([
     { ...newSource('/photos'), ...version(1), enabled: false },
   ]);
@@ -100,7 +100,7 @@ test('creates a folder separately from adding a source and handles read-only sto
     });
   });
   await page.goto('/settings/sources');
-  await page.getByRole('button', { name: '新增内容源', exact: true }).first().click();
+  await page.getByRole('button', { name: '新增源', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
   const create = dialog.getByRole('button', { name: '新建文件夹' });
   await dialog.getByRole('button', { name: 'family & friends' }).click();
@@ -149,7 +149,7 @@ test('source settings only submit directory, visibility and version fields', asy
   const request = page.waitForRequest(
     (request) => request.method() === 'PUT' && request.url().endsWith('/content-sources'),
   );
-  const enabled = page.getByRole('switch', { name: '启用内容源「photos」' });
+  const enabled = page.getByRole('switch', { name: '启用源「photos」' });
   await enabled.click();
   await expect(enabled).not.toBeChecked();
   expect((await request).postDataJSON().sources[0]).toEqual({
@@ -168,11 +168,11 @@ test('manages content sources with bounded browsing, individual scans and remova
     if (request.method() === 'DELETE') deletions.push(request.url());
   });
   await page.goto('/settings/sources');
-  const add = page.getByRole('button', { name: '新增内容源', exact: true });
-  const sources = page.getByRole('list', { name: '已配置的内容源', exact: true });
+  const add = page.getByRole('button', { name: '新增源', exact: true });
+  const sources = page.getByRole('list', { name: '已配置的源', exact: true });
   await add.focus();
   await page.keyboard.press('Enter');
-  const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  const picker = page.getByRole('dialog', { name: '新增源', exact: true });
   await expect(picker.getByRole('button', { name: '添加此文件夹', exact: true })).toBeDisabled();
   await picker.getByRole('button', { name: 'photos', exact: true }).click();
   await picker.getByRole('button', { name: '2025', exact: true }).click();
@@ -198,7 +198,7 @@ test('manages content sources with bounded browsing, individual scans and remova
   const scan = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/photos/scan'),
   );
-  const school = page.getByRole('button', { name: '扫描内容源「school」', exact: true });
+  const school = page.getByRole('button', { name: '扫描源「school」', exact: true });
   const all = page.getByRole('button', { name: '扫描全部', exact: true });
   let releaseScan!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -224,17 +224,18 @@ test('manages content sources with bounded browsing, individual scans and remova
   }
   await expect(all).toBeEnabled();
   await page.getByRole('link', { name: '任务中心', exact: true }).click();
-  await expect(page.getByRole('button', { name: '开始扫描', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '开始扫描', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '索引照片', exact: true }).click();
   await expect(page.getByRole('link', { name: /索引照片 · task0001 · 已完成/ })).toBeVisible();
-  await page.getByRole('link', { name: '内容源', exact: true }).click();
+  await page.getByRole('link', { name: '我的图库', exact: true }).click();
+  await page.getByRole('link', { name: '管理源' }).click();
   const scanAll = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/photos/scan'),
   );
   await page.getByRole('button', { name: '扫描全部', exact: true }).click();
   expect((await scanAll).postData()).toBeNull();
-  await sourceAction(page, '2025', '移除内容源');
-  const confirm = page.getByRole('dialog', { name: '移除内容源', exact: true });
+  await sourceAction(page, '2025', '移除源');
+  const confirm = page.getByRole('dialog', { name: '移除源', exact: true });
   await expect(confirm).toContainText('不会删除原始文件');
   await expect(confirm.locator('code')).toHaveText('/photos/2025');
   await confirm.getByRole('button', { name: '取消', exact: true }).click();
@@ -243,37 +244,46 @@ test('manages content sources with bounded browsing, individual scans and remova
     ['/photos/2025', ['/photos/school']],
     ['/photos/school', []],
   ] as const) {
-    await sourceAction(page, path.split('/').at(-1)!, '移除内容源');
+    await sourceAction(page, path.split('/').at(-1)!, '移除源');
     const saved = page.waitForRequest(
       (request) => request.method() === 'PUT' && request.url().endsWith('/content-sources'),
     );
-    await confirm.getByRole('button', { name: '移除内容源', exact: true }).click();
+    await confirm.getByRole('button', { name: '移除源', exact: true }).click();
     expect((await saved).postDataJSON()).toEqual({
       sourceVersions: remaining.length ? [version(1, 2), version(2)] : [version(2, 2)],
       sources: remaining.map((path) => ({ ...newSource(path), ...version(2) })),
     });
     await expect(confirm).toHaveCount(0);
   }
-  await expect(page.getByRole('heading', { name: '暂无内容源', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '暂无源', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '扫描全部', exact: true })).toBeDisabled();
   await page.reload();
-  await expect(page.getByRole('heading', { name: '暂无内容源', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '暂无源', exact: true })).toBeVisible();
   expect(deletions).toEqual([]);
 });
 
 test('scan actions follow enabled sources across settings pages', async ({ page }) => {
   await mockApi(page);
-  await page.goto('/settings/tasks');
+  await page.goto('/settings/libraries');
   const start = page.getByRole('button', { name: '开始扫描' });
   const deep = page.getByRole('button', { name: '深度校验' });
-  await expect(start).toBeEnabled();
+  const request = page.waitForRequest(
+    (req) => req.method() === 'POST' && req.url().endsWith('/photos/scan'),
+  );
+  await start.click();
+  expect((await request).postData()).toBeNull();
+  await expect(page.getByRole('button', { name: '扫描中…' })).toBeDisabled();
+  await expect(start).toBeEnabled({ timeout: 8000 });
+  await page.getByRole('link', { name: '任务中心', exact: true }).click();
+  await expect(start).toHaveCount(0);
   await page.getByRole('button', { name: '维护工具' }).click();
   await expect(deep).toBeEnabled();
 
-  await page.getByRole('link', { name: '内容源', exact: true }).click();
+  await page.getByRole('link', { name: '我的图库', exact: true }).click();
+  await page.getByRole('link', { name: '管理源' }).click();
   const all = page.getByRole('button', { name: '扫描全部' });
   await expect(all).toBeEnabled();
-  const toggle = page.getByRole('switch', { name: '启用内容源「photos」' });
+  const toggle = page.getByRole('switch', { name: '启用源「photos」' });
   await toggle.click();
   await expect(toggle).not.toBeChecked();
   await expect(all).toBeDisabled();
@@ -281,8 +291,9 @@ test('scan actions follow enabled sources across settings pages', async ({ page 
   await page.getByRole('link', { name: '任务中心', exact: true }).click();
   await page.getByRole('button', { name: '维护工具' }).click();
   await expect(page.getByRole('button', { name: '重建预览图' })).toBeEnabled();
-  await expect(start).toBeDisabled();
   await expect(deep).toBeDisabled();
+  await page.getByRole('link', { name: '我的图库', exact: true }).click();
+  await expect(start).toBeDisabled();
 });
 
 test('content source edits use canonical revisions, bounded exclusions and manual scans only', async ({
@@ -298,10 +309,10 @@ test('content source edits use canonical revisions, bounded exclusions and manua
   });
   await page.goto('/settings/sources');
   await expect(page.getByText('尚未成功扫描')).toBeVisible();
-  const toggle = page.getByRole('switch', { name: '启用内容源「photos」' });
+  const toggle = page.getByRole('switch', { name: '启用源「photos」' });
   await toggle.click();
   await expect(toggle).not.toBeChecked();
-  await expect(page.getByRole('button', { name: '扫描内容源「photos」' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '扫描源「photos」' })).toBeDisabled();
   await expect(page.getByRole('button', { name: '扫描全部', exact: true })).toBeDisabled();
   const ignored = page.getByText('school/trip', { exact: true });
   await expect(ignored).toHaveCount(0);
@@ -386,7 +397,7 @@ test('content source paths fit the exclusion list and both pickers on narrow scr
       )
       .toEqual([]);
   };
-  await page.getByRole('button', { name: '新增内容源', exact: true }).click();
+  await page.getByRole('button', { name: '新增源', exact: true }).click();
   await dialog.getByRole('button', { name: root.slice(1), exact: true }).click();
   await expect(dialog.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(dialog.locator('[aria-current="location"]')).toHaveText(root.slice(1));
@@ -398,12 +409,12 @@ test('content source paths fit the exclusion list and both pickers on narrow scr
   const empty = dialog.getByText('没有子文件夹', { exact: true });
   await expect(empty).toBeVisible();
   expect((await empty.boundingBox())!.x).toBeCloseTo(
-    (await dialog.getByRole('button', { name: '返回内容源' }).locator('svg').boundingBox())!.x,
+    (await dialog.getByRole('button', { name: '返回源' }).locator('svg').boundingBox())!.x,
     0,
   );
   await fits(dialog);
   await dialog.getByRole('button', { name: '忽略此文件夹' }).click();
-  const sources = page.getByRole('list', { name: '已配置的内容源' });
+  const sources = page.getByRole('list', { name: '已配置的源' });
   await expect(sources.getByText(name, { exact: true })).toBeVisible();
   await fits(sources);
   await expect(sources.getByRole('button', { name: `取消忽略「${name}」` })).toBeInViewport();
@@ -428,7 +439,7 @@ test('content source conflict reloads concurrent additions', async ({ page }) =>
     });
   });
   await page.goto('/settings/sources');
-  await page.getByRole('switch', { name: '启用内容源「photos」' }).click();
+  await page.getByRole('switch', { name: '启用源「photos」' }).click();
   await expect(page.getByText('other', { exact: true })).toBeVisible();
   await expect(page.getByText(/上次成功扫描/)).toBeVisible();
   const timestamp = page.locator(`time[datetime="${date}"]`);
@@ -466,15 +477,15 @@ test('removing a source invalidates the photo index and exposes retryable cleanu
   await page.goto('/photos');
   await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
   await page.goto('/settings/sources');
-  await sourceAction(page, 'photos', '移除内容源');
-  const dialog = page.getByRole('dialog', { name: '移除内容源', exact: true });
+  await sourceAction(page, 'photos', '移除源');
+  const dialog = page.getByRole('dialog', { name: '移除源', exact: true });
   await expect(dialog).toContainText('不会删除原始文件');
-  await dialog.getByRole('button', { name: '移除内容源', exact: true }).click();
+  await dialog.getByRole('button', { name: '移除源', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const warning = page.getByRole('alert').filter({ hasText: '资源未能回收' });
   await expect(warning).toBeVisible();
   await expect(warning).toHaveAttribute('data-variant', 'warning');
-  await expect(page.getByRole('heading', { name: '暂无内容源', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '暂无源', exact: true })).toBeVisible();
   await warning.getByRole('button', { name: '重试', exact: true }).click();
   await expect(warning).toContainText('服务暂时不可用');
   cleanupPending = 0;
@@ -495,8 +506,8 @@ test('content source children remain browsable but cannot be added beneath an ex
     if (request.method() === 'PUT') writes.push(request.url());
   });
   await page.goto('/settings/sources');
-  await page.getByRole('button', { name: '新增内容源', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  await page.getByRole('button', { name: '新增源', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '新增源', exact: true });
   await picker.getByRole('button', { name: 'photos', exact: true }).click();
   await expect(picker.getByRole('button', { name: '已添加', exact: true })).toBeDisabled();
   await picker.getByRole('button', { name: 'school', exact: true }).click();
@@ -531,21 +542,22 @@ test('content source parent replacement is confirmed, atomic and retryable even 
     });
   });
   await page.goto('/settings/sources');
-  const sources = page.getByRole('list', { name: '已配置的内容源', exact: true });
+  const sources = page.getByRole('list', { name: '已配置的源', exact: true });
   await expect(sources.getByRole('listitem')).toHaveCount(100);
-  await page.getByRole('button', { name: '新增内容源', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  await page.getByRole('button', { name: '新增源', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '新增源', exact: true });
   await picker.getByRole('button', { name: 'photos', exact: true }).click();
   await picker.getByRole('button', { name: '添加此文件夹', exact: true }).click();
-  const confirm = page.getByRole('dialog', { name: '替换已有内容源', exact: true });
-  await expect(
-    confirm.getByRole('button', { name: '替换已有内容源', exact: true }),
-  ).toHaveAttribute('data-variant', 'destructive');
+  const confirm = page.getByRole('dialog', { name: '替换已有源', exact: true });
+  await expect(confirm.getByRole('button', { name: '替换已有源', exact: true })).toHaveAttribute(
+    'data-variant',
+    'destructive',
+  );
   await expect(confirm).toHaveAccessibleDescription(
-    /将添加「photos」，并移除以下内容源及其设置。没有其他来源的照片将从图库中移除，不会删除原始文件。/,
+    /将添加「photos」，并移除以下源及其设置。没有其他来源的照片将从图库中移除，不会删除原始文件。/,
   );
   const childPaths = confirm
-    .getByRole('list', { name: '将被替换的内容源', exact: true })
+    .getByRole('list', { name: '将被替换的源', exact: true })
     .getByRole('listitem');
   await expect(childPaths.locator('code')).toHaveText(children);
   await expect(confirm.getByText('/photos', { exact: true })).toBeVisible();
@@ -555,7 +567,7 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   await expect(picker.getByRole('button', { name: '添加此文件夹', exact: true })).toBeFocused();
   expect(writes).toEqual([]);
   await picker.getByRole('button', { name: '添加此文件夹', exact: true }).click();
-  await confirm.getByRole('button', { name: '替换已有内容源', exact: true }).click();
+  await confirm.getByRole('button', { name: '替换已有源', exact: true }).click();
   await expect(confirm.getByRole('alert')).toContainText('服务暂时不可用');
   const replacement = {
     sourceVersions: Array.from({ length: 100 }, (_, index) => version(index + 1)),
@@ -564,7 +576,7 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   expect(writes).toEqual([replacement]);
   await expect(
     page
-      .getByRole('list', { name: '已配置的内容源', includeHidden: true })
+      .getByRole('list', { name: '已配置的源', includeHidden: true })
       .getByRole('listitem', { includeHidden: true }),
   ).toHaveCount(100);
   await confirm.getByRole('button', { name: '关闭', exact: true }).click();
@@ -573,11 +585,11 @@ test('content source parent replacement is confirmed, atomic and retryable even 
   await picker.getByRole('button', { name: '添加此文件夹', exact: true }).click();
   await expect(confirm.getByRole('alert')).toHaveCount(0);
   saveFails = false;
-  await confirm.getByRole('button', { name: '替换已有内容源', exact: true }).click();
+  await confirm.getByRole('button', { name: '替换已有源', exact: true }).click();
   await expect(confirm).toHaveCount(0);
   await expect(picker).toHaveCount(0);
   await expect(page.locator('[data-slot="shell-bar"]')).toHaveAttribute('data-expanded', 'false');
-  await expect(page.getByRole('button', { name: '新增内容源', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: '新增源', exact: true })).toBeFocused();
   expect(writes).toEqual([replacement, replacement]);
   await expect(sources.getByRole('listitem')).toHaveCount(2);
   await expect(sources.getByText('photos', { exact: true })).toBeVisible();
@@ -608,8 +620,8 @@ test('content source browsing and saving errors remain visible and retryable', a
     });
   });
   await page.goto('/settings/sources');
-  await page.getByRole('button', { name: '新增内容源', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  await page.getByRole('button', { name: '新增源', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '新增源', exact: true });
   await picker.getByRole('button', { name: 'family & friends', exact: true }).click();
   await expect(picker.getByRole('alert')).toContainText('此内容不存在或已被移除');
   await expect(picker.getByRole('button', { name: '添加此文件夹', exact: true })).toBeDisabled();
@@ -621,16 +633,14 @@ test('content source browsing and saving errors remain visible and retryable', a
   expect(saves).toBe(1);
   await expect(
     page
-      .getByRole('list', { name: '已配置的内容源', includeHidden: true })
+      .getByRole('list', { name: '已配置的源', includeHidden: true })
       .getByRole('listitem', { includeHidden: true }),
   ).toHaveCount(1);
   saveFails = false;
   await picker.getByRole('button', { name: '添加此文件夹', exact: true }).click();
   await expect(picker).toHaveCount(0);
   await expect(
-    page
-      .getByRole('list', { name: '已配置的内容源' })
-      .getByText('family & friends', { exact: true }),
+    page.getByRole('list', { name: '已配置的源' }).getByText('family & friends', { exact: true }),
   ).toBeVisible();
   expect(saves).toBe(2);
 });
@@ -650,13 +660,13 @@ for (const [theme, material, width] of [
     await page.getByRole('option', { name: theme, exact: true }).click();
     await page.getByRole('radio', { name: material, exact: true }).check();
     await page.goto('/settings/sources');
-    const add = page.getByRole('button', { name: '新增内容源', exact: true });
+    const add = page.getByRole('button', { name: '新增源', exact: true });
     await add.click();
-    const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+    const picker = page.getByRole('dialog', { name: '新增源', exact: true });
     await picker.getByRole('button', { name: 'photos', exact: true }).click();
     await expect(picker.getByRole('button', { name: '添加此文件夹', exact: true })).toBeEnabled();
     await picker.getByRole('button', { name: '添加此文件夹', exact: true }).click();
-    const replacement = page.getByRole('dialog', { name: '替换已有内容源', exact: true });
+    const replacement = page.getByRole('dialog', { name: '替换已有源', exact: true });
     await expect(replacement.getByRole('listitem')).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
@@ -678,9 +688,10 @@ test('adds a content source, polls a scan, and persists bilingual theme settings
 }) => {
   await mockApi(page, 2, undefined, []);
   await page.goto('/settings');
-  await page.getByRole('link', { name: '内容源', exact: true }).click();
-  await page.getByRole('button', { name: '新增内容源', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  await page.getByRole('link', { name: '我的图库', exact: true }).click();
+  await page.getByRole('link', { name: '管理源' }).click();
+  await page.getByRole('button', { name: '新增源', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '新增源', exact: true });
   await picker.getByRole('button', { name: 'photos', exact: true }).click();
   await picker.getByRole('button', { name: 'school', exact: true }).click();
   const saved = page.waitForRequest(
@@ -759,7 +770,7 @@ for (const [width, theme, material, reducedMotion] of [
     );
     await mockApi(page, 2, undefined, ['/photos/2025']);
     await page.goto('/settings/sources');
-    await expect(page.getByRole('list', { name: '已配置的内容源' })).toBeVisible();
+    await expect(page.getByRole('list', { name: '已配置的源' })).toBeVisible();
     const shell = page.locator('[data-slot="shell-bar"]');
     const content = page.locator('[data-slot="shell-content"]');
     const source = page.locator('[data-slot="shell-surface"]');
@@ -771,15 +782,15 @@ for (const [width, theme, material, reducedMotion] of [
       contentSelector: '[data-slot="shell-content"]',
     };
     for (const [label, triggerLabel] of [
-      ['新增内容源', '新增内容源'],
-      ['移除内容源', '「2025」的更多操作'],
+      ['新增源', '新增源'],
+      ['移除源', '「2025」的更多操作'],
     ]) {
       const trigger = page.getByRole('button', { name: triggerLabel, exact: true });
       await expect(source).toHaveCSS('transform', 'none');
       const sourceBox = (await source.boundingBox())!;
       const shellBox = await shell.boundingBox();
-      if (label === '移除内容源') await trigger.click();
-      const opener = label === '移除内容源' ? page.getByRole('menuitem', { name: label }) : trigger;
+      if (label === '移除源') await trigger.click();
+      const opener = label === '移除源' ? page.getByRole('menuitem', { name: label }) : trigger;
       const opening = await sampleSurfaceMorph(page, () => opener.click(), selectors);
       const dialog = page.getByRole('dialog', { name: label, exact: true });
       const panel = dialog.locator('[data-shell-panel]');
@@ -819,7 +830,7 @@ for (const [width, theme, material, reducedMotion] of [
         'backdrop-filter',
         material === 'glass' ? 'blur(24px)' : 'none',
       );
-      if (label === '新增内容源') {
+      if (label === '新增源') {
         const originalPanel = await panel.elementHandle();
         await dialog.getByRole('button', { name: 'photos', exact: true }).click();
         await expect(panel).toHaveCSS('transform', 'none');
@@ -829,11 +840,11 @@ for (const [width, theme, material, reducedMotion] of [
           () => dialog.getByRole('button', { name: '添加此文件夹', exact: true }).click(),
           selectors,
         );
-        const confirmation = page.getByRole('dialog', { name: '替换已有内容源', exact: true });
+        const confirmation = page.getByRole('dialog', { name: '替换已有源', exact: true });
         await expect(confirmation).toBeVisible();
         await expect(confirmation).toHaveAttribute('data-morph-origin', 'shell');
         await expect(
-          confirmation.getByRole('heading', { name: '替换已有内容源', exact: true }),
+          confirmation.getByRole('heading', { name: '替换已有源', exact: true }),
         ).toBeFocused();
         await expect(page.getByRole('dialog', { includeHidden: true })).toHaveCount(1);
         await expect(page.locator('[data-shell-panel]')).toHaveCount(1);
@@ -914,7 +925,7 @@ test('anchors source removal to the shell after scrolling and restores the row t
   await trigger.click();
   const frames = await sampleSurfaceMorph(
     page,
-    () => page.getByRole('menuitem', { name: '移除内容源' }).click(),
+    () => page.getByRole('menuitem', { name: '移除源' }).click(),
     {
       surfaceSelector: '[data-slot="shell-surface"]',
       panelSelector: '[data-shell-panel]',
@@ -926,7 +937,7 @@ test('anchors source removal to the shell after scrolling and restores the row t
     [],
   );
   await page
-    .getByRole('dialog', { name: '移除内容源', exact: true })
+    .getByRole('dialog', { name: '移除源', exact: true })
     .getByRole('button', { name: '取消', exact: true })
     .click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

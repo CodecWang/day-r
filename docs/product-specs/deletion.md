@@ -151,6 +151,17 @@ missing, outside trash. A group of N copies contributes N − 1 extras. Count
 original bytes once per path; no previews, filesystem block accounting or
 deduplication savings are assumed. Unknown sizes contribute no bytes.
 
+The same administrator-owner summary (`GET /api/v1/storage/summary`) reports
+indexed previews separately from original `bytes`. `previews.libraryLogicalBytes`
+counts each retained preview reference in the current library, including Trash,
+regardless of the number of original copies. `installationLogicalBytes` counts
+those references across all libraries. `installationIndexedBytes` counts each
+distinct preview path once, using its largest indexed size if records disagree.
+`installationSavedBytes` is the installation-wide logical size minus that indexed
+size. These are overlapping views, not additive totals or measured disk usage.
+Only aggregate preview sizes are returned, never paths, hashes or other library
+breakdowns.
+
 Estimate removable copies as the lesser of fingerprinted copies on
 writable roots and the number of fingerprinted copies minus one (minimum
 zero). Individual permissions, links, file changes and mount state can

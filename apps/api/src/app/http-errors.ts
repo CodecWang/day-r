@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 
-import { Prisma, SourceChangedError } from '@day-r/db';
+import { Prisma, SourceChangedError, SourceInUseError } from '@day-r/db';
 import { errorResponseSchema } from '@day-r/dto';
 import { StorageAccessError } from '@day-r/queue';
 
@@ -29,6 +29,7 @@ export class ManagedStorageError extends Error {
     | 'ROOT_UNAVAILABLE'
     | 'ROOT_FULL'
     | 'RESERVED_DIRECTORY'
+    | 'SOURCE_IN_USE'
     | 'CONFLICT';
 
   constructor(code: ManagedStorageError['code'], message: string = code, options?: ErrorOptions) {
@@ -77,7 +78,8 @@ export function installRequestErrors(fastify: FastifyInstance) {
       return reply.code(400).send({ error: { code: 'INVALID_REQUEST', message: error.message } });
     }
     if (error instanceof SourceChangedError) {
-      return reply.code(409).send({ error: { code: 'CONFLICT', message: error.message } });
+      const code = error instanceof SourceInUseError ? 'SOURCE_IN_USE' : 'CONFLICT';
+      return reply.code(409).send({ error: { code, message: error.message } });
     }
     if (error instanceof TagNameConflictError) {
       return reply.code(409).send({ error: { code: 'TAG_NAME_CONFLICT', message: error.message } });

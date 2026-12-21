@@ -1,6 +1,5 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -24,7 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { ApiError } from '@/lib/api';
 
-import { librariesQuery } from '../libraries/api';
+import { useLibraries } from '../libraries/api';
 import { SignOutButton } from '../sign-out-button';
 
 const fields = {
@@ -190,7 +189,7 @@ export default function AccountPage() {
   const t = useTranslations('auth');
   const libraries = useTranslations('libraries');
   const { user } = useSession();
-  const query = useQuery(librariesQuery);
+  const query = useLibraries();
   const current = query.data?.libraries.find(({ id }) => id === query.data?.currentId);
 
   return (
@@ -224,7 +223,7 @@ export default function AccountPage() {
               {query.isPending ? <InlineLoading compact /> : current?.name}
             </div>
           </div>
-          <Button asChild variant="outline" className="rounded-full">
+          <Button asChild variant="ghost" className="rounded-full">
             <Link href="/settings/libraries">{libraries('manage')}</Link>
           </Button>
         </div>

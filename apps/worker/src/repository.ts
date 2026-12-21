@@ -39,6 +39,7 @@ export interface ImageMetadata {
 }
 
 export interface ImportedImage extends ImageMetadata {
+  assetId: string;
   previewVersion: number;
   animationLimited?: boolean;
   fingerprint?: Fingerprint;
@@ -59,6 +60,11 @@ export interface ImportedImage extends ImageMetadata {
     format: string;
   }[];
 }
+
+export type CachedAsset = Prisma.MediaAssetGetPayload<object> & {
+  thumbnails: ImportedImage['thumbnails'];
+  complete: boolean;
+};
 
 export interface Fingerprint {
   indexedSize: bigint;
@@ -95,6 +101,7 @@ export interface WorkerRepository {
     | 'sources'
     | 'assertSources'
     | 'exclusive'
+    | 'withAssetLock'
     | 'reconcile'
     | 'pending'
     | 'referenced'
@@ -127,6 +134,7 @@ export interface WorkerRepository {
     }[]
   >;
   photoState(hash: string): Promise<PhotoState>;
+  findAsset(assetId: string): Promise<CachedAsset | null>;
   requestedPreviews(): Promise<string[]>;
   invalidatePreviews(hash: string): Promise<void>;
   deferMissing(paths: string[]): Promise<string[]>;
@@ -151,6 +159,35 @@ async function lookupHash(client: Prisma.TransactionClient, hash: string) {
   return client.photo.findUnique({
     where: { libraryId_hash: { libraryId: libraryId(), hash } },
     select: { photoId: true, trashedAt: true },
+  });
+}
+
+async function saveAsset(tx: Prisma.TransactionClient, image: ImportedImage) {
+  const { assetId, width, height, fileSize, blurHash, exif } = image;
+  const fields = {
+    width,
+    height,
+    fileSize,
+    blurHash,
+    previewVersion: PREVIEW_VERSION,
+    animationLimited: !!image.animationLimited,
+    metadataVersion: exif.metadataVersion ?? 0,
+    shotTime: exif.shotTime ?? null,
+    shotLocal: exif.shotTime ? image.timelineLocal : null,
+    shotOffsetMinutes: exif.shotOffsetMinutes ?? null,
+    captureTimeSource: exif.captureTimeSource ?? 'modified',
+    cameraMake: exif.cameraMake ?? null,
+    cameraModel: exif.cameraModel ?? null,
+    iso: exif.iso ?? null,
+    exposureTime: exif.exposureTime ?? null,
+    fNumber: exif.fNumber ?? null,
+    gpsLatitude: exif.gpsLatitude ?? null,
+    gpsLongitude: exif.gpsLongitude ?? null,
+  };
+  await tx.mediaAsset.upsert({
+    where: { id: assetId },
+    create: { id: assetId, ...fields },
+    update: fields,
   });
 }
 
@@ -240,6 +277,41 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
       const photo = await lookupHash(client, hash);
       return !photo ? 'new' : photo.trashedAt ? 'trashed' : 'active';
     },
+    async findAsset(id) {
+      // Only encoder outputs are reusable. Never select another library's IDs, paths or edits.
+      const asset = await client.mediaAsset.findUnique({
+        where: { id, previewVersion: PREVIEW_VERSION, metadataVersion: EXIF_METADATA_VERSION },
+        include: {
+          Photos: {
+            where: { previewVersion: { in: [0, PREVIEW_VERSION] } },
+            orderBy: { previewVersion: 'desc' },
+            take: 1,
+            select: {
+              previewVersion: true,
+              Thumbnail: {
+                select: {
+                  filePath: true,
+                  type: true,
+                  format: true,
+                  size: true,
+                  width: true,
+                  height: true,
+                },
+              },
+            },
+          },
+        },
+      });
+      if (!asset) return null;
+      const { Photos, ...metadata } = asset;
+      const ref = Photos[0];
+      if (!ref?.Thumbnail.length) return null;
+      return {
+        ...metadata,
+        complete: ref.previewVersion === PREVIEW_VERSION,
+        thumbnails: ref.Thumbnail,
+      };
+    },
     async requestedPreviews() {
       const requested = await client.photo.findMany({
         where: {
@@ -300,9 +372,11 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
           select: { Thumbnail: { select: { filePath: true } } },
         });
         if (!old) return null;
+        await saveAsset(tx, image);
         await tx.photo.update({
           where: { libraryId: libraryId(), trashedAt: null, photoId },
           data: {
+            assetId: image.assetId,
             previewVersion: image.previewVersion,
             previewRequestedAt: null,
             blurHash: image.blurHash,
@@ -413,6 +487,7 @@ export function createWorkerRepository(client: PrismaClient): WorkerRepository {
                 thumbnails,
                 ...metadata
               } = image;
+              await saveAsset(tx, image);
               photo = await dao.photo.create({
                 photoId,
                 hash,

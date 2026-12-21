@@ -1,4 +1,5 @@
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import { z } from 'zod';
 
 import { request } from '@/lib/api';
@@ -11,12 +12,18 @@ const library = z.object({
   name: z.string(),
   role,
   memberCount: z.number().default(1),
+  memberInitials: z.array(z.string()).optional(),
   sources: z
     .array(z.object({ label: z.string(), managed: z.boolean(), enabled: z.boolean() }))
     .default([]),
 });
 export type Library = z.infer<typeof library>;
-const libraries = z.object({ libraries: z.array(library), currentId: z.number() });
+const libraries = z
+  .object({ libraries: z.array(library), currentId: z.number() })
+  .refine(
+    ({ libraries, currentId }) => libraries.some(({ id }) => id === currentId),
+    'Current library not found',
+  );
 const changed = z.object({ libraryId: z.number() });
 const ok = z.object({ ok: z.literal(true) });
 const deletionPreview = z.object({
@@ -39,15 +46,26 @@ export const librariesQuery = queryOptions({
   queryFn: ({ signal }) => request('/libraries', libraries, { signal }),
 });
 
+export function useLibraries() {
+  const t = useTranslations('libraries');
+  return useQuery({
+    ...librariesQuery,
+    select: (data) => ({
+      ...data,
+      libraries: data.libraries.map((item) =>
+        item.id === 1 && item.name === 'Default' ? { ...item, name: t('primary') } : item,
+      ),
+    }),
+  });
+}
+
 export const membersQuery = (id: number) =>
   queryOptions({
     queryKey: ['library-members', id],
     queryFn: ({ signal }) => request('/libraries/members', members, { signal }),
   });
 
-export function changeLibrary(
-  input: { name: string; paths?: string[]; root?: string } | { libraryId: number },
-) {
+export function changeLibrary(input: { name: string; paths?: string[] } | { libraryId: number }) {
   return request('name' in input ? '/libraries' : '/libraries/switch', changed, {
     method: 'POST',
     body: JSON.stringify(input),
@@ -70,10 +88,10 @@ export function previewDeletion(signal: AbortSignal) {
   return request('/libraries/deletion-preview', deletionPreview, { signal });
 }
 
-export function deleteLibrary(name: string, deleteManaged: boolean) {
+export function deleteLibrary(name: string) {
   return request('/libraries/current', ok.extend({ cleanupPending: z.boolean().optional() }), {
     method: 'DELETE',
-    body: JSON.stringify({ name, deleteManaged }),
+    body: JSON.stringify({ name }),
   });
 }
 

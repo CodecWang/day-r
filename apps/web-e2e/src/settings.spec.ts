@@ -47,6 +47,12 @@ test('dashboard hides duplicate metrics and actions when only originals remain',
         duplicateFiles: 0,
         duplicateBytes: 0,
         movableBytes: 0,
+        previews: {
+          libraryLogicalBytes: 0,
+          installationLogicalBytes: 0,
+          installationIndexedBytes: 0,
+          installationSavedBytes: 0,
+        },
       },
     }),
   );
@@ -89,6 +95,10 @@ test('dashboard separates shared storage from library files and refreshes usage'
   await expect(storage.getByText('磁盘文件')).toHaveCount(0);
   for (const value of [
     '12 MB',
+    '4 MB',
+    '11 MB',
+    '6 MB',
+    '5 MB',
     '232.59 KB',
     '38.7 MB',
     '308.42 MB',
@@ -154,7 +164,7 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
   await page.goto('/settings');
   const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
   const preferences = navigation.getByRole('link', { name: '界面与偏好', exact: true });
-  const sources = navigation.getByRole('link', { name: '内容源', exact: true });
+  const libraries = navigation.getByRole('link', { name: '我的图库', exact: true });
   const content = page.getByRole('region', { name: '界面与偏好', exact: true });
   await expect(preferences).toHaveAttribute('aria-current', 'page');
   const expandedBounds = await content.boundingBox();
@@ -164,20 +174,23 @@ test('settings sidebar collapses to accessible icons and stays collapsed across 
   const expand = page.getByRole('button', { name: '展开设置侧栏', exact: true });
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   expect((await content.boundingBox())!.x).toBeLessThan(expandedBounds!.x);
-  await expect(navigation.getByRole('link')).toHaveCount(10);
-  await expect(navigation.getByRole('link', { name: '我的图库' })).toBeVisible();
-  await expect(navigation.getByRole('link', { name: '存储位置' })).toBeVisible();
+  await expect(navigation.getByRole('link')).toHaveCount(9);
+  const sources = navigation.getByRole('link', { name: '源', exact: true });
+  await expect(sources).toBeVisible();
+  await expect(navigation.getByRole('link', { name: '存储位置' })).toHaveCount(0);
   await expect(navigation.getByRole('link', { name: '账户' })).toBeVisible();
-  await expect(sources).toHaveAccessibleName('内容源');
-  await sources.focus();
-  await expect(page.getByRole('tooltip', { name: '内容源', exact: true })).toBeVisible();
+  await expect(libraries).toHaveAccessibleName('我的图库');
+  await libraries.focus();
+  await expect(page.getByRole('tooltip', { name: '我的图库', exact: true })).toBeVisible();
   await page.keyboard.press('Enter');
+  await page.getByRole('link', { name: '管理源' }).click();
   await expect(page).toHaveURL(/\/settings\/sources$/);
-  await expect(page).toHaveTitle('内容源 · 设置 · DayR');
+  await expect(page).toHaveTitle('源 · 设置 · DayR');
   await expect(sources).toHaveAttribute('aria-current', 'page');
+  await expect(libraries).not.toHaveAttribute('aria-current', 'page');
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   await expect(
-    page.getByRole('list', { name: '已配置的内容源' }).getByText('photos', { exact: true }),
+    page.getByRole('list', { name: '已配置的源' }).getByText('photos', { exact: true }),
   ).toBeVisible();
   await navigation.getByRole('link', { name: '任务中心', exact: true }).click();
   await expect(page.getByRole('region', { name: '任务中心', exact: true })).toBeVisible();
@@ -205,19 +218,19 @@ test('settings use category and detail pages on 320px mobile screens', async ({ 
   await mockApi(page);
   await page.goto('/settings');
   const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
-  await expect(navigation.getByRole('link')).toHaveCount(10);
+  await expect(navigation.getByRole('link')).toHaveCount(9);
   await expect(page.getByRole('combobox')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '收起设置侧栏', exact: true })).toHaveCount(0);
   await expect(navigation.locator('[aria-current]')).toHaveCount(0);
-  await navigation.getByRole('link', { name: '内容源', exact: true }).click();
+  await navigation.getByRole('link', { name: '源', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/sources$/);
   await expect(navigation).toHaveCount(0);
   await expect(
-    page.getByRole('list', { name: '已配置的内容源' }).getByText('photos', { exact: true }),
+    page.getByRole('list', { name: '已配置的源' }).getByText('photos', { exact: true }),
   ).toBeVisible();
   await page.reload();
   await expect(
-    page.getByRole('list', { name: '已配置的内容源' }).getByText('photos', { exact: true }),
+    page.getByRole('list', { name: '已配置的源' }).getByText('photos', { exact: true }),
   ).toBeVisible();
   await expect(navigation).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -308,8 +321,7 @@ for (const width of [1280, 375]) {
     await page.goto('/settings');
     const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
     await expect(navigation.getByRole('region', { name: '图库' }).getByRole('link')).toHaveText([
-      '内容源',
-      '存储位置',
+      '源',
       '任务中心',
       'AI 模型',
       '地图',

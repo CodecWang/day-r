@@ -8,7 +8,7 @@ import exifr from 'exifr';
 import sharp, { type Metadata, type Sharp } from 'sharp';
 import { z } from 'zod';
 
-import { EXIF_METADATA_VERSION, libraryId, libraryTimeZone } from '@day-r/db';
+import { EXIF_METADATA_VERSION, libraryTimeZone } from '@day-r/db';
 import { getAppDataPaths, MAX_STORAGE_PATH_BYTES } from '@day-r/queue';
 
 import { calendarFields, resolveCapture } from './capture-time.ts';
@@ -77,15 +77,29 @@ export async function hashFile(path: string) {
 
 export async function hashOriginal(path: string) {
   try {
-    return await hashFile(path);
+    const local = createHash('md5');
+    const global = createHash('sha256');
+    for await (const chunk of createReadStream(path)) {
+      local.update(chunk);
+      global.update(chunk);
+    }
+    return { hash: local.digest('hex'), assetId: global.digest('hex') };
   } catch (cause) {
     throw new ImageInputError('Cannot hash original', { cause });
   }
 }
 
-function checkIndexedPath(path: string) {
+export function checkIndexedPath(path: string) {
   if (Buffer.byteLength(path) > MAX_STORAGE_PATH_BYTES)
     throw new TaskFailure('pathLength', 'Photo path exceeds the indexed path byte limit');
+}
+
+export function fallbackTimeline(modifiedTime: Date) {
+  return calendarFields(
+    Temporal.Instant.fromEpochMilliseconds(modifiedTime.getTime())
+      .toZonedDateTimeISO(libraryTimeZone)
+      .toPlainDateTime(),
+  );
 }
 
 export async function storeUpload(filePath: string, uploadDirectory: string, hash: string) {
@@ -228,7 +242,7 @@ export function createImageProcessor(
     filePath: string,
     uploadDirectory?: string,
     options?: {
-      hash?: string;
+      identity?: { hash: string; assetId: string };
       basic?: boolean;
       defer?: (publish: () => Promise<void>) => void;
     },
@@ -237,11 +251,12 @@ export function createImageProcessor(
     let metadata: Metadata;
     let fileStat: Awaited<ReturnType<typeof stat>>;
     let hash: string;
+    let assetId: string;
 
     try {
       fileStat = await lstat(filePath);
       if (!fileStat.isFile()) throw new Error('Expected a regular image file');
-      hash = options?.hash ?? (await hashFile(filePath));
+      ({ hash, assetId } = options?.identity ?? (await hashOriginal(filePath)));
       metadata = await sharp(filePath, { limitInputPixels: 100_000_000 }).metadata();
     } catch (error) {
       // Sharp reports the pixel limit without a dedicated error code.
@@ -262,11 +277,11 @@ export function createImageProcessor(
       }
     }
 
-    // Keep immutable preview URLs compatible while isolating equal originals on disk.
-    const directory =
-      libraryId() === 1 ? hash : createHash('md5').update(`${libraryId()}:${hash}`).digest('hex');
+    const directory = assetId;
     const thumbnailDir = join(paths.thumbnails, directory);
     await mkdir(thumbnailDir, { recursive: true });
+    if (!(await lstat(thumbnailDir)).isDirectory())
+      throw new Error('Invalid media cache directory');
     const thumbnails: ImportedImage['thumbnails'] = [];
     const sourceSize = Math.max(metadata.width, metadata.height);
     const tiers = (
@@ -385,6 +400,7 @@ export function createImageProcessor(
     }
     return {
       photoId,
+      assetId,
       previewVersion:
         options?.basic && (plan !== 'still' || tiers.length > 1) ? 0 : PREVIEW_VERSION,
       ...(animationLimited && !options?.basic && { animationLimited: true }),
@@ -400,13 +416,7 @@ export function createImageProcessor(
         3,
       ),
       timelineAt: capture?.shotTime ?? modifiedTime,
-      timelineLocal:
-        capture?.local ??
-        calendarFields(
-          Temporal.Instant.fromEpochMilliseconds(modifiedTime.getTime())
-            .toZonedDateTimeISO(libraryTimeZone)
-            .toPlainDateTime(),
-        ),
+      timelineLocal: capture?.local ?? fallbackTimeline(modifiedTime),
       modifiedTime,
       exif: {
         ...attributes,

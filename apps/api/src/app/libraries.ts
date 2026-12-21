@@ -27,7 +27,7 @@ export function installLibraries(
 ) {
   const api = server.withTypeProvider<ZodTypeProvider>();
   api.get('/api/v1/libraries', async () => {
-    const { userId, libraryId, systemAdmin } = currentMember();
+    const { userId, libraryId } = currentMember();
     const rows = await db.libraryMember.findMany({
       where: { userId },
       select: {
@@ -38,6 +38,11 @@ export function installLibraries(
             name: true,
             managedPath: true,
             _count: { select: { Members: true } },
+            Members: {
+              orderBy: [{ role: 'asc' }, { userId: 'asc' }],
+              take: 4,
+              select: { User: { select: { name: true } } },
+            },
             Sources: { select: { path: true, enabled: true }, orderBy: { id: 'asc' } },
           },
         },
@@ -48,12 +53,15 @@ export function installLibraries(
       currentId: libraryId,
       libraries: rows.map(({ role, Library: row }) => {
         const paths = row.Sources.map(({ path }) => storageDisplayPath(storage, path));
-        const labels = systemAdmin ? paths : storageLabels(paths);
+        const labels = storageLabels(paths);
         return {
           id: row.id,
           name: row.name,
           role,
           memberCount: row._count.Members,
+          memberInitials: row.Members.map(({ User }) =>
+            Array.from(User.name.trim()).slice(0, 2).join('').toUpperCase(),
+          ),
           sources: row.Sources.map(({ path, enabled }, i) => ({
             label: labels[i],
             enabled,
@@ -64,14 +72,7 @@ export function installLibraries(
     };
   });
 
-  api.get('/api/v1/storage/locations', async () => {
-    const locations = await storageLocations(db, storage);
-    const retained = await db.retainedLibrary.findMany({ orderBy: { id: 'asc' } });
-    return {
-      ...locations,
-      retained: retained.map((row) => ({ ...row, path: storageDisplayPath(storage, row.path) })),
-    };
-  });
+  api.get('/api/v1/storage/locations', () => storageLocations(db, storage));
   api.put(
     '/api/v1/storage/locations',
     { schema: { body: z.strictObject({ path: z.string().min(1) }) } },
@@ -115,7 +116,6 @@ export function installLibraries(
       schema: {
         body: z.strictObject({
           name: z.string().min(1).max(64),
-          deleteManaged: z.boolean().default(false),
         }),
       },
     },

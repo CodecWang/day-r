@@ -198,9 +198,9 @@ export function createIngestionService(
         const root = await realpath(paths.thumbnails);
         const file = await realpath(resolveWithin(root, thumbnail.filePath));
         resolveWithin(root, file);
-        const version = previewVersion(thumbnail.filePath);
+        const version = previewVersion(photoId, thumbnail.filePath);
         const immutable =
-          /^[a-f0-9]{32}\/(?:(?:sm|md|lg|xl)-[a-f0-9]{16}\.avif|an-[a-f0-9]{16}\.(?:webp|gif))$/.test(
+          /^(?:[a-f0-9]{32}|[a-f0-9]{64})\/(?:(?:sm|md|lg|xl)-[a-f0-9]{16}\.avif|an-[a-f0-9]{16}\.(?:webp|gif))$/.test(
             thumbnail.filePath,
           );
         // Only worker-generated content-addressed names guarantee immutable bytes.

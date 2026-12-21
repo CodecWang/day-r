@@ -237,6 +237,7 @@ function OnlineProvider({ online }: { online: TileProvider | null }) {
         )}
         <Button
           className="rounded-full"
+          variant={unchanged ? 'outline' : 'default'}
           disabled={!valid || unchanged}
           onClick={() => save({ mapSource: candidate })}
         >

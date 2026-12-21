@@ -7,6 +7,7 @@ export function errorKey(error: Error) {
     if (error.code === 'ROOT_UNAVAILABLE') return 'errors.rootUnavailable';
     if (error.code === 'ROOT_FULL') return 'errors.rootFull';
     if (error.code === 'RESERVED_DIRECTORY') return 'errors.reservedDirectory';
+    if (error.code === 'SOURCE_IN_USE') return 'errors.sourceInUse';
     if (error.code === 'INVALID_FACE_MODEL') return 'recognition.invalidFiles';
     if (error.code === 'INVALID_SEMANTIC_MODEL') return 'semantic.model';
     if (error.code === 'TAG_NAME_CONFLICT') return 'photoAttributes.tagNameExists';

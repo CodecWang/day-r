@@ -56,6 +56,12 @@ export const storageSummarySchema = z.strictObject({
   duplicateFiles: count,
   duplicateBytes: count,
   movableBytes: count,
+  previews: z.strictObject({
+    libraryLogicalBytes: count,
+    installationLogicalBytes: count,
+    installationIndexedBytes: count,
+    installationSavedBytes: count,
+  }),
 });
 export const duplicatesQuerySchema = paginationSchema;
 export type DuplicatesQuery = z.infer<typeof duplicatesQuerySchema>;

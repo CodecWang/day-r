@@ -24,7 +24,7 @@ import { IconButton } from '@/components/icon-button';
 import { ActionButton, ActionIcon, SectionSkeleton } from '@/components/loading';
 import { useSession } from '@/components/session';
 import { TagChip } from '@/components/tags/tag-chip';
-import { useScanAvailability } from '@/components/tasks/tasks';
+import { useScanAvailability, useScanMutation } from '@/components/tasks/tasks';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -230,13 +230,7 @@ function DirectorySettings({
     );
   }
 
-  const scan = useMutation({
-    mutationFn: (photoDirs: string[] | undefined) => api.scan(photoDirs),
-    onSuccess: () => {
-      notify.info('scan', t('scanSubmitted'));
-      return client.invalidateQueries({ queryKey: ['tasks'] });
-    },
-  });
+  const scan = useScanMutation();
   const busy = save.isPending || scan.isPending;
 
   return (

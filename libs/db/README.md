@@ -174,6 +174,31 @@ For the multi-user integration test, set `MEMBERS_TEST_DATABASE_URL` to a
 fresh disposable snapshot ending in `_members_test`. The test claims the
 initial account and creates libraries; do not point it at an existing installation.
 
+## Shared media assets
+
+Upgrading an existing multi-user database without `Photo.assetId` requires
+[media-assets.sql](prisma/changes/media-assets.sql) once, as the table owner.
+First finish any earlier upgrades. Drain jobs, stop the application and back
+up the database, originals and application data. Fresh installations use the
+snapshot only. Never run the incremental script on a fresh snapshot.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U dayr -d dayr -f libs/db/prisma/changes/media-assets.sql
+pnpm --filter @day-r/db exec prisma generate
+pnpm nx run-many -p db api worker web -t build
+```
+
+The additive migration leaves legacy photos readable with `assetId = NULL`.
+Never infer global identity from the old library-local hash alone. Run the
+[optional offline backfill](../../apps/worker/README.md#offline-historical-media-deduplication)
+before restarting services if historical deduplication is desired. Do not
+roll back the schema alone after backfill: older cleanup rules may assume
+private previews. Restore matching database and storage backups together.
+
+`release_media_asset` is a PostgreSQL trigger, not represented by Prisma.
+Keep it when updating the snapshot. `MEDIA_TEST_DATABASE_URL` must point
+to a fresh disposable snapshot named `media_asset_test`.
+
 ## Capture metadata
 
 `Exif.exposureTime` stores positive exposure seconds (for example, `0.008`

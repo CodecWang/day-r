@@ -85,6 +85,40 @@ pnpm exec nx serve worker
 pnpm exec nx serve api
 ```
 
+## Offline historical media deduplication
+
+**Drain jobs and stop the API, all workers and other writers first.** Keep the
+originals and mounts unchanged throughout. Back up PostgreSQL and application
+data, apply the media asset schema change and regenerate the Prisma client.
+Run one process from the repository root with the worker's `DATABASE_URL`,
+`APP_DATA_ROOT` and `STORAGE_DIRS` (including the same absolute mount paths).
+PostgreSQL must be available; Redis is not used.
+
+```sh
+pnpm media:dedup                        # dry run, first 100 candidates
+pnpm media:dedup --limit 250 --after 123 # continue a dry run after Photo.id 123
+pnpm media:dedup --apply                # start applying from the beginning
+pnpm media:dedup --apply --after 123    # resume using the APPLY summary's after
+```
+
+Each invocation visits at most `--limit` (1–1000) active, unlinked photos across
+all libraries, in increasing `Photo.id` order. Repeat with the reported `after`
+until `done` is true. Dry runs read and hash originals but do not decode, publish,
+clean up, or write to the database. A verified candidate may still fail to decode.
+
+The tool checks each library's enabled, non-excluded indexed copies independently,
+compares available indexed stamps and the recorded MD5, and computes SHA-256
+from the original bytes. It skips trash and reports photos without a safe,
+readable, matching copy. Apply rechecks the source, file and photo before
+publication. It generates full previews when no verified shared set exists,
+retains library-local photos and edits, and never removes original files.
+Only recognized legacy previews no longer referenced anywhere are cleaned up.
+
+Review `skipped`, `failed` and `cleanupFailed` (failures exit nonzero). Fix
+source issues and restart without `--after` to retry missed photos. Already
+linked photos are not processed again. Interruption or failed cleanup can
+leave unused previews on disk; rerunning is not a filesystem orphan sweep.
+
 ## One-off GPS backfill
 
 After deploying the fixed worker, run **one** of the following from the repository

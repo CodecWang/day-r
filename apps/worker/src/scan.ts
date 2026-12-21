@@ -14,14 +14,9 @@ import {
 } from '@day-r/queue';
 
 import { discoverImages, eligible, missingFiles } from './files.ts';
-import {
-  createImageProcessor,
-  hashOriginal,
-  ImageInputError,
-  ImagePixelLimitError,
-  type WorkerLogger,
-} from './image.ts';
-import type { WorkerRepository } from './repository.ts';
+import { hashOriginal, ImageInputError, ImagePixelLimitError, type WorkerLogger } from './image.ts';
+import { prepareAsset } from './media-asset.ts';
+import type { ImportedImage, WorkerRepository } from './repository.ts';
 import { taskIssue } from './task-error.ts';
 
 type Source = SourceRecord & { checkIdentity(): Promise<void> };
@@ -69,7 +64,6 @@ export async function scanFiles(
 ) {
   const { taskId, sourceVersions, photoDirs } = job;
   const check = () => repo.library.assertSources(photoDirs, sourceVersions);
-  const prepare = createImageProcessor(appData, logger, repo.library.rememberPreviews);
   const thumbnails = getAppDataPaths(appData).thumbnails;
   const seen = new Set<string>();
   let discovered = false;
@@ -119,7 +113,8 @@ export async function scanFiles(
         counts.skipped++;
         return;
       }
-      const hash = await hashOriginal(file);
+      const identity = await hashOriginal(file);
+      const { hash } = identity;
       if (matches && old.Photo.hash === hash) {
         await verifyStamp(file, fingerprint);
         stats.unchanged++;
@@ -131,24 +126,20 @@ export async function scanFiles(
         relativePath: relative(source.path, file).split(sep).join('/'),
       };
       const commit = async () => {
-        const publish: Array<() => Promise<void>> = [];
         const state = await repo.photoState(hash);
-        const image =
-          state !== 'new'
-            ? { hash }
-            : await prepare(file, undefined, {
-                hash,
-                basic: true,
-                defer: (fn) => publish.push(fn),
-              });
-        const result = await repo.library.exclusive(async () => {
-          await check();
-          await source.checkIdentity();
-          await resolveStorageDirectory(config, dirname(file));
-          await verifyStamp(file, fingerprint);
-          for (const write of publish) await write();
-          return repo.saveImage(image, [], { ...location, filePath: file, fingerprint });
-        });
+        const save = (image: ImportedImage | { hash: string }, publish?: () => Promise<void>) =>
+          repo.library.exclusive(async () => {
+            await check();
+            await source.checkIdentity();
+            await resolveStorageDirectory(config, dirname(file));
+            await verifyStamp(file, fingerprint);
+            await publish?.();
+            return repo.saveImage(image, [], { ...location, filePath: file, fingerprint });
+          });
+        const result =
+          state === 'new'
+            ? await prepareAsset(repo, file, appData, logger, identity, 'basic', save)
+            : await save({ hash });
         if (!result) {
           counts.skipped++;
           return;

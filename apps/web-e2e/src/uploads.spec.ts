@@ -135,7 +135,7 @@ test('upload selection opens the destination dialog and handles settings failure
   });
   await page.goto('/photos');
   await expect(page.getByRole('heading', { name: '还没有照片', exact: true })).toBeVisible();
-  await expect(page.getByText('上传照片或在设置中配置内容源后扫描。')).toBeVisible();
+  await expect(page.getByText('上传照片或在设置中配置照片源后扫描。')).toBeVisible();
   await expect(page.locator('a[href="/settings/sources"]')).toBeVisible();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '上传照片', exact: true }).last().click();
@@ -146,8 +146,8 @@ test('upload selection opens the destination dialog and handles settings failure
   await expect(dialog.getByText(/服务暂时不可用/)).toBeVisible();
   settingsFail = false;
   await dialog.getByRole('button', { name: '重试', exact: true }).click();
-  await expect(dialog.getByText('请先添加或启用内容源，再上传照片。')).toBeVisible();
-  await dialog.getByRole('link', { name: '内容源', exact: true }).click();
+  await expect(dialog.getByText('请先添加或启用照片源，再上传照片。')).toBeVisible();
+  await dialog.getByRole('link', { name: '源', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/sources$/);
   expect(uploads).toBe(0);
 });

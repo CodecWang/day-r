@@ -62,7 +62,11 @@ function publicRoute(method: string, route: string | undefined) {
 }
 
 export async function app(fastify: FastifyInstance, options: AppOptions) {
-  const storageService = createStorageService(options.storage, options.database.library);
+  const storageService = createStorageService(
+    options.storage,
+    options.database.library,
+    options.client,
+  );
   const paths = getAppDataPaths(options.storage.appDataRoot);
 
   fastify.setValidatorCompiler(validatorCompiler);

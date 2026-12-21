@@ -123,6 +123,10 @@ it.skipIf(!url)(
       expect(libraryId).toBeGreaterThan(1);
       expect((await call(guest, 'GET', '/libraries')).json()).toMatchObject({
         currentId: libraryId,
+        libraries: [
+          { id: 1, memberInitials: ['PA', 'GU'] },
+          { id: libraryId, memberInitials: ['GU'] },
+        ],
       });
       expect((await call(otherDevice, 'GET', '/libraries')).json()).toMatchObject({ currentId: 1 });
       expect((await call(owner, 'POST', '/libraries/switch', { libraryId })).statusCode).toBe(403);
@@ -145,6 +149,54 @@ it.skipIf(!url)(
         200,
       );
       const source = await db.contentSource.create({ data: { path: join(disk, 'family') } });
+      const subfolder = join(source.path, 'trips');
+      await mkdir(subfolder, { recursive: true });
+      const foreign = await db.contentSource.create({
+        data: { libraryId, path: other, enabled: false },
+      });
+      const nested = join(other, 'a');
+      await mkdir(nested);
+      const checkSource = (path: string) =>
+        call(owner, 'GET', `/storage/directories?path=${encodeURIComponent(path)}`);
+      expect((await checkSource(nested)).json()).toMatchObject({
+        sourceInUse: true,
+        sourceConflict: 'inside',
+      });
+      expect((await checkSource(disk)).json()).toMatchObject({ sourceInUse: false });
+      const blocked = await call(owner, 'PUT', '/content-sources', {
+        sourceVersions: [{ id: source.id, revision: source.revision }],
+        sources: [
+          {
+            id: source.id,
+            revision: source.revision,
+            path: source.path,
+            enabled: true,
+            exclusions: [],
+          },
+          { path: nested, enabled: true, exclusions: [] },
+        ],
+      });
+      expect(blocked.statusCode).toBe(409);
+      expect(blocked.json()).toMatchObject({ error: { code: 'SOURCE_IN_USE' } });
+      await db.contentSource.delete({ where: { id: foreign.id } });
+      for (const [folder, conflictType] of [
+        [disk, 'contains'],
+        [source.path, 'exact'],
+        [subfolder, 'inside'],
+      ]) {
+        const browse = await call(
+          owner,
+          'GET',
+          `/storage/directories?path=${encodeURIComponent(folder)}&newLibrary=1`,
+        );
+        expect(browse.json()).toMatchObject({ sourceInUse: true, sourceConflict: conflictType });
+        const conflict = await call(owner, 'POST', '/libraries', {
+          name: 'Conflict',
+          paths: [folder],
+        });
+        expect(conflict.statusCode).toBe(409);
+        expect(conflict.json()).toMatchObject({ error: { code: 'SOURCE_IN_USE' } });
+      }
       const now = new Date();
       const photoId = 'photo001';
       await db.photo.create({
@@ -256,46 +308,44 @@ it.skipIf(!url)(
         (await call(owner, 'DELETE', '/libraries/current', { name: 'Renamed' })).statusCode,
       ).toBe(409);
       await db.queueTask.delete({ where: { id: task.id } });
+      const trash = join(disk, '.dayr-trash');
+      await writeFile(trash, 'blocked');
+      expect(
+        (await call(owner, 'DELETE', '/libraries/current', { name: 'Renamed' })).statusCode,
+      ).toBeGreaterThanOrEqual(400);
+      expect(await readFile(join(directory, 'kept.jpg'), 'utf8')).toBe('original');
+      expect(await db.library.count({ where: { id: libraryId } })).toBe(1);
+      await rm(trash);
       expect(
         (await call(owner, 'DELETE', '/libraries/current', { name: 'Renamed' })).statusCode,
       ).toBe(200);
-      expect(await readFile(join(directory, 'kept.jpg'), 'utf8')).toBe('original');
       expect((await call(owner, 'GET', '/auth/session')).json()).toMatchObject({
         user: { libraryId: 1 },
       });
-      expect((await call(owner, 'GET', '/storage/locations')).json()).toMatchObject({
-        retained: [{ id: libraryId }],
-      });
+      expect((await call(owner, 'GET', '/storage/locations')).json()).not.toHaveProperty(
+        'retained',
+      );
       expect(
-        (await call(guest, 'POST', '/storage/locations/restore', { id: libraryId })).statusCode,
-      ).toBe(403);
-      const restored = await call(owner, 'POST', '/storage/locations/restore', { id: libraryId });
-      expect(restored.statusCode).toBe(200);
-      expect(restored.json().libraryId).not.toBe(libraryId);
-      expect((await call(owner, 'GET', '/content-sources')).json()).toMatchObject({
-        sources: [{ path: directory }],
-      });
-      expect(
-        (
-          await call(owner, 'DELETE', '/libraries/current', {
-            name: 'Renamed',
-            deleteManaged: true,
-          })
-        ).json(),
-      ).toMatchObject({ ok: true, cleanupPending: false });
+        (await call(owner, 'POST', '/storage/locations/restore', { id: libraryId })).statusCode,
+      ).toBe(404);
+      expect(await db.retainedLibrary.count({ where: { id: libraryId } })).toBe(0);
       await expect(readFile(join(directory, 'kept.jpg'))).rejects.toMatchObject({ code: 'ENOENT' });
       expect(
         (await readdir(join(disk, '.dayr-trash'), { recursive: true })).some((file) =>
           file.endsWith('kept.jpg'),
         ),
       ).toBe(true);
-      const paths = [join(other, 'one'), join(other, 'two')];
-      for (const path of paths) await mkdir(path);
+      const paths = [join(other, 'one', '2026'), join(other, 'two', '2026')];
+      for (const path of paths) await mkdir(path, { recursive: true });
       await writeFile(join(paths[0], 'outside.jpg'), 'external');
       expect(
         (await call(owner, 'POST', '/libraries', { name: 'External', paths })).statusCode,
       ).toBe(200);
       expect((await call(owner, 'GET', '/content-sources')).json().sources).toHaveLength(2);
+      expect((await call(owner, 'GET', '/libraries')).json().libraries).toMatchObject([
+        { sources: [{ label: 'family' }] },
+        { sources: [{ label: 'one › 2026' }, { label: 'two › 2026' }] },
+      ]);
       expect(
         (
           await call(owner, 'DELETE', '/libraries/current', {

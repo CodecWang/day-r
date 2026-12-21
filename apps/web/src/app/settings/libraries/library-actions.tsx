@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Ellipsis, LogOut, Pencil, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ErrorNotice } from '@/components/feedback';
+import { IconButton } from '@/components/icon-button';
 import { ActionButton, InlineLoading } from '@/components/loading';
 import { useSession } from '@/components/session';
 import { Alert } from '@/components/ui/alert';
@@ -16,18 +18,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from '@/components/ui/field';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 
 import {
   deleteLibrary,
@@ -39,14 +39,21 @@ import {
   type Library,
 } from './api';
 
-function OwnerDialog({ library, deleting = false }: { library: Library; deleting?: boolean }) {
+function OwnerDialog({
+  library,
+  deleting,
+  onClose,
+}: {
+  library: Library;
+  deleting: boolean;
+  onClose: () => void;
+}) {
   const t = useTranslations('libraryActions');
   const common = useTranslations();
   const client = useQueryClient();
   const { libraryChanged } = useSession();
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [move, setMove] = useState(false);
+  const [open, setOpen] = useState(true);
+  const [name, setName] = useState(deleting ? '' : library.name);
   const query = useQuery({
     queryKey: ['library-deletion-preview', library.id],
     queryFn: ({ signal }) => previewDeletion(signal),
@@ -61,8 +68,7 @@ function OwnerDialog({ library, deleting = false }: { library: Library; deleting
     ? preview && !preview.busy && name === preview.name
     : name.trim() && name.trim() !== library.name;
   const mutation = useMutation<{ ok: true; cleanupPending?: boolean }>({
-    mutationFn: () =>
-      deleting ? deleteLibrary(name, !!preview?.managed && move) : renameLibrary(name.trim()),
+    mutationFn: () => (deleting ? deleteLibrary(name) : renameLibrary(name.trim())),
     onSuccess: async (result) => {
       if (deleting) {
         if (!result.cleanupPending) libraryChanged();
@@ -80,26 +86,14 @@ function OwnerDialog({ library, deleting = false }: { library: Library; deleting
   const label = t(deleting ? 'delete' : 'rename');
 
   return (
-    <Dialog
-      open={open}
-      dismissDisabled={busy}
-      onOpenChange={(value) => {
-        if (value) {
-          mutation.reset();
-          setName(deleting ? '' : library.name);
-          setMove(false);
-        }
-        setOpen(value);
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="ghost" className="rounded-full">
-          {label}
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} dismissDisabled={busy} onOpenChange={setOpen}>
       <DialogContent
         morphFrom="shell"
         showCloseButton={false}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onClose();
+        }}
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         {cleanup ? (
@@ -128,6 +122,7 @@ function OwnerDialog({ library, deleting = false }: { library: Library; deleting
               <DialogTitle>{label}</DialogTitle>
               <DialogDescription>
                 {t(deleting ? 'deleteHint' : 'renameHint', { name: preview?.name ?? library.name })}
+                {preview?.managed && <> {t('move')}</>}
               </DialogDescription>
             </DialogHeader>
             {deleting &&
@@ -169,21 +164,6 @@ function OwnerDialog({ library, deleting = false }: { library: Library; deleting
             )}
             {(!deleting || (preview && !preview.busy)) && (
               <FieldGroup>
-                {preview?.managed && (
-                  <Field orientation="horizontal" data-disabled={busy}>
-                    <FieldContent>
-                      <FieldLabel htmlFor="move-directory">{t('move')}</FieldLabel>
-                      <FieldDescription id="move-hint">{t('keep')}</FieldDescription>
-                    </FieldContent>
-                    <Switch
-                      id="move-directory"
-                      aria-describedby="move-hint"
-                      checked={move}
-                      onCheckedChange={setMove}
-                      disabled={busy}
-                    />
-                  </Field>
-                )}
                 <Field data-invalid={invalid}>
                   <FieldLabel className="wrap-anywhere" htmlFor="action-name">
                     {preview ? t('confirm', { name: preview.name }) : t('name')}
@@ -233,22 +213,65 @@ function OwnerDialog({ library, deleting = false }: { library: Library; deleting
 
 export function LibraryActions({ library }: { library: Library }) {
   const t = useTranslations('libraryActions');
+  const common = useTranslations();
   const { libraryChanged } = useSession();
-  if (library.role !== 'OWNER') {
-    return (
-      <ConfirmDialog
-        morphFrom="shell"
-        label={t('leave')}
-        description={t('leaveHint', { name: library.name })}
-        action={leaveLibrary}
-        onDone={libraryChanged}
-      />
-    );
+  const [action, setAction] = useState<'rename' | 'delete' | 'leave' | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  function close() {
+    setAction(null);
+    triggerRef.current?.focus({ preventScroll: true });
   }
   return (
-    <div className="flex flex-wrap gap-2">
-      <OwnerDialog library={library} />
-      {library.id !== 1 && <OwnerDialog library={library} deleting />}
-    </div>
+    <>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <IconButton ref={triggerRef} label={common('more')} className="ml-auto">
+            <Ellipsis />
+          </IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            if (action) event.preventDefault();
+          }}
+        >
+          <DropdownMenuGroup>
+            {library.role === 'OWNER' ? (
+              <>
+                <DropdownMenuItem onSelect={() => setAction('rename')}>
+                  <Pencil />
+                  {t('rename')}
+                </DropdownMenuItem>
+                {library.id !== 1 && (
+                  <DropdownMenuItem variant="destructive" onSelect={() => setAction('delete')}>
+                    <Trash2 />
+                    {t('delete')}
+                  </DropdownMenuItem>
+                )}
+              </>
+            ) : (
+              <DropdownMenuItem variant="destructive" onSelect={() => setAction('leave')}>
+                <LogOut />
+                {t('leave')}
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {action === 'leave' ? (
+        <ConfirmDialog
+          defaultOpen
+          hideTrigger
+          onClose={close}
+          morphFrom="shell"
+          label={t('leave')}
+          description={t('leaveHint', { name: library.name })}
+          action={leaveLibrary}
+          onDone={libraryChanged}
+        />
+      ) : (
+        action && <OwnerDialog library={library} deleting={action === 'delete'} onClose={close} />
+      )}
+    </>
   );
 }

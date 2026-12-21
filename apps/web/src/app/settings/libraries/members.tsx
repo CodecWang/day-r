@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowRightLeft, ChevronDown, UserMinus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { CopyButton } from '@/components/copy-button';
 import { DateTime } from '@/components/date-time';
 import { EmptyText, ErrorNotice } from '@/components/feedback';
 import { ActionButton, SectionSkeleton } from '@/components/loading';
@@ -21,8 +21,19 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 
 import { ChoiceGroup } from '../choice-group';
 import {
@@ -70,6 +81,28 @@ function InvitationDialog({ disabled, refresh }: { disabled: boolean; refresh: (
   const [error, setError] = useState<Error | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
   const [link, setLink] = useState('');
+  const [open, setOpen] = useState(false);
+
+  function changeOpen(value: boolean) {
+    setOpen(value);
+    if (value) return;
+    setLink('');
+    setCopyFailed(false);
+    setRole('VIEWER');
+    setError(null);
+  }
+
+  async function copyAndClose() {
+    setBusy(true);
+    try {
+      await navigator.clipboard.writeText(link);
+      changeOpen(false);
+    } catch {
+      setCopyFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function create() {
     setBusy(true);
@@ -87,16 +120,7 @@ function InvitationDialog({ disabled, refresh }: { disabled: boolean; refresh: (
   }
 
   return (
-    <Dialog
-      dismissDisabled={busy}
-      onOpenChange={(open) => {
-        if (open) return;
-        setLink('');
-        setCopyFailed(false);
-        setRole('VIEWER');
-        setError(null);
-      }}
-    >
+    <Dialog open={open} dismissDisabled={busy} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <Button variant="outline" className="rounded-full" disabled={disabled}>
           {t('invite')}
@@ -109,20 +133,12 @@ function InvitationDialog({ disabled, refresh }: { disabled: boolean; refresh: (
         </DialogHeader>
         {link ? (
           <>
-            <div className="flex min-w-0 items-center gap-2">
-              <Input
-                aria-label={t('link')}
-                readOnly
-                value={link}
-                onFocus={(event) => event.currentTarget.select()}
-              />
-              <CopyButton
-                text={link}
-                label={t('copy')}
-                copiedLabel={t('copied')}
-                onFailureChange={setCopyFailed}
-              />
-            </div>
+            <Input
+              aria-label={t('link')}
+              readOnly
+              value={link}
+              onFocus={(event) => event.currentTarget.select()}
+            />
             {copyFailed && <Alert>{t('copyFailed')}</Alert>}
           </>
         ) : (
@@ -142,15 +158,21 @@ function InvitationDialog({ disabled, refresh }: { disabled: boolean; refresh: (
         )}
         <ErrorNotice error={error} />
         <DialogFooter>
-          <DialogClose asChild>
-            <Button variant={link ? 'default' : 'outline'} className="rounded-full" disabled={busy}>
-              {common(link ? 'close' : 'cancel')}
-            </Button>
-          </DialogClose>
-          {!link && (
-            <ActionButton busy={busy} className="rounded-full" onClick={create}>
-              {t('invite')}
+          {link ? (
+            <ActionButton busy={busy} className="rounded-full" onClick={copyAndClose}>
+              {t('copyAndClose')}
             </ActionButton>
+          ) : (
+            <>
+              <DialogClose asChild>
+                <Button variant="outline" className="rounded-full" disabled={busy}>
+                  {common('cancel')}
+                </Button>
+              </DialogClose>
+              <ActionButton busy={busy} className="rounded-full" onClick={create}>
+                {t('invite')}
+              </ActionButton>
+            </>
           )}
         </DialogFooter>
       </DialogContent>
@@ -158,10 +180,101 @@ function InvitationDialog({ disabled, refresh }: { disabled: boolean; refresh: (
   );
 }
 
-export function Members({ library, disabled }: { library: Library; disabled: boolean }) {
+function MemberMenu({
+  userId,
+  username,
+  role,
+  library,
+  disabled,
+  onChange,
+  onRemoved,
+}: {
+  userId: number;
+  username: string;
+  role: GuestRole;
+  library: Library;
+  disabled: boolean;
+  onChange: (role: GuestRole) => void;
+  onRemoved: () => void;
+}) {
   const t = useTranslations('libraries');
   const actions = useTranslations('libraryActions');
+  const roles = useTranslations('auth.roles');
   const { libraryChanged } = useSession();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [action, setAction] = useState<'remove' | 'transfer' | null>(null);
+  const transfer = action === 'transfer';
+  return (
+    <>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={triggerRef}
+            size="sm"
+            variant="ghost"
+            className="rounded-full"
+            aria-label={`${t('role', { name: username })}: ${roles(role)}`}
+            disabled={disabled}
+          >
+            {roles(role)}
+            <ChevronDown data-icon="inline-end" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            if (action) event.preventDefault();
+          }}
+        >
+          <DropdownMenuRadioGroup
+            value={role}
+            onValueChange={(value) => {
+              if (value !== role && (value === 'VIEWER' || value === 'EDITOR')) onChange(value);
+            }}
+          >
+            <DropdownMenuRadioItem value="VIEWER">{roles('VIEWER')}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="EDITOR">{roles('EDITOR')}</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            {library.role === 'OWNER' && library.id !== 1 && (
+              <DropdownMenuItem onSelect={() => setAction('transfer')}>
+                <ArrowRightLeft />
+                {actions('transfer')}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem variant="destructive" onSelect={() => setAction('remove')}>
+              <UserMinus />
+              {t('remove')}
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {action && (
+        <ConfirmDialog
+          defaultOpen
+          hideTrigger
+          morphFrom="shell"
+          label={transfer ? actions('transfer') : t('remove')}
+          description={
+            transfer
+              ? actions('transferHint', { name: library.name, username })
+              : t('removeHint', { name: username })
+          }
+          action={() => (transfer ? transferLibrary(userId) : updateMember(userId))}
+          onDone={transfer ? libraryChanged : onRemoved}
+          onClose={() => {
+            setAction(null);
+            triggerRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+export function Members({ library, disabled }: { library: Library; disabled: boolean }) {
+  const t = useTranslations('libraries');
   const client = useQueryClient();
   const roles = useTranslations('auth.roles');
   const query = useQuery(membersQuery(library.id));
@@ -175,49 +288,29 @@ export function Members({ library, disabled }: { library: Library; disabled: boo
   if (query.isPending) return <SectionSkeleton variant="list" />;
   return (
     <>
-      <section className="flex flex-col gap-4 rounded-2xl border p-4 sm:p-6">
-        <h3 className="text-lg font-medium wrap-anywhere">
-          {t('members', { name: library.name })}
-        </h3>
+      <section className="flex min-w-0 flex-col gap-4">
         <ErrorNotice error={query.error} retry={() => refetch()} busy={query.isFetching} />
         <ErrorNotice error={change.error} />
         <ul className="flex flex-col gap-3">
           {data?.members.map(({ userId, username, role }) => (
-            <li key={userId} className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <li key={userId} className="flex items-center justify-between gap-2 text-sm">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="font-medium wrap-anywhere">{username}</span>
                 {userId === data.userId && <Badge variant="secondary">{t('you')}</Badge>}
               </div>
               {role !== 'OWNER' && userId !== data.userId ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <RoleChoice
-                    label={t('role', { name: username })}
-                    value={role}
-                    disabled={busy}
-                    onChange={(role) => change.mutate({ id: userId, role })}
-                  />
-                  {library.role === 'OWNER' && library.id !== 1 && (
-                    <ConfirmDialog
-                      morphFrom="shell"
-                      label={actions('transfer')}
-                      description={actions('transferHint', { name: library.name, username })}
-                      disabled={busy}
-                      action={() => transferLibrary(userId)}
-                      onDone={libraryChanged}
-                    />
-                  )}
-                  <ConfirmDialog
-                    morphFrom="shell"
-                    label={t('remove')}
-                    description={t('removeHint', { name: username })}
-                    disabled={busy}
-                    action={() => updateMember(userId)}
-                    onDone={() => {
-                      void refetch();
-                      void client.invalidateQueries({ queryKey: librariesQuery.queryKey });
-                    }}
-                  />
-                </div>
+                <MemberMenu
+                  userId={userId}
+                  username={username}
+                  role={role}
+                  library={library}
+                  disabled={busy}
+                  onChange={(role) => change.mutate({ id: userId, role })}
+                  onRemoved={() => {
+                    void refetch();
+                    void client.invalidateQueries({ queryKey: librariesQuery.queryKey });
+                  }}
+                />
               ) : (
                 <span className="text-muted-foreground">{roles(role)}</span>
               )}
@@ -226,7 +319,8 @@ export function Members({ library, disabled }: { library: Library; disabled: boo
         </ul>
       </section>
       {data && (
-        <section className="flex flex-col gap-4 rounded-2xl border p-4 sm:p-6">
+        <section className="flex min-w-0 flex-col gap-4">
+          <Separator />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-lg font-medium">{t('invitations')}</h3>
             <InvitationDialog disabled={busy} refresh={() => refetch()} />

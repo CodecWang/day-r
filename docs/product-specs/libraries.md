@@ -19,6 +19,8 @@ Apply scope before pagination, grouping, counts and search.
   people, face index and tasks. Hash deduplication, album title uniqueness
   and normalized tag uniqueness are per library. Public object IDs remain
   globally unique. Children such as EXIF and thumbnails inherit photo scope.
+  The worker's [shared media asset](../storage.md#shared-media-assets) is not
+  a public photo. Identical preview bytes do not confer another library's access.
 - Personal data: a user favorites and rates photos and pins albums independently of
   other members. Absent state means not favorited, unrated and unpinned. Filtering, ordering
   and counts must reflect the requesting user's state.
@@ -109,10 +111,9 @@ pending uploads before switching databases.
 - Owners can rename the current library without moving files. The bootstrap
   library (ID 1) cannot be deleted or transferred, even after a rename.
   Deletion requires a name confirmation and no active work. External
-  originals always remain on disk. Managed originals default to retention;
-  administrators can reattach them as a new library and rescan. Opting into
-  recycling instead moves the entire managed directory to the root's
-  `.dayr-trash`, including unindexed files. Neither option restores metadata.
+  originals always stay in place. The entire dedicated directory moves to
+  the photo root's `.dayr-trash`, including unindexed files. A failed move
+  aborts deletion. There is no in-app undo or restore for deleted libraries.
 
 Source transfers, splitting an existing index, SSO,
 passkeys and MFA remain out of scope.

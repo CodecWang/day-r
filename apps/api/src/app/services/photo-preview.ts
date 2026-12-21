@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 
 import { animationDtoSchema, thumbnailDtoSchema, type PhotoDto } from '@day-r/dto';
 
-export function previewVersion(filePath: string) {
-  return createHash('sha256').update(filePath).digest('hex').slice(0, 16);
+export function previewVersion(photoId: string, filePath: string) {
+  return createHash('sha256').update(`${photoId}:${filePath}`).digest('hex').slice(0, 16);
 }
 
 export function photoPreview(photo: {
@@ -37,7 +37,7 @@ export function photoPreview(photo: {
     width,
     height,
     format,
-    version: previewVersion(filePath),
+    version: previewVersion(photo.photoId, filePath),
   });
   return {
     photoId: photo.photoId,

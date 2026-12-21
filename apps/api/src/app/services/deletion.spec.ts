@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -18,6 +19,54 @@ const photoId = 'photo001';
 const photo = { photoId, hash: 'hash', trashedAt: new Date() };
 
 afterEach(() => rm(root, { recursive: true, force: true }));
+
+it('counts retained preview references by library but indexed files once per installation path', async () => {
+  const index = new DatabaseSync(':memory:');
+  try {
+    index.exec(`
+      CREATE TABLE Photo (photoId TEXT, libraryId INTEGER);
+      CREATE TABLE Thumbnail (photoId TEXT, filePath TEXT, size INTEGER);
+      INSERT INTO Photo VALUES ('a', 2), ('b', 3), ('c', 3);
+    `);
+    const originals = { files: 2, bytes: 100, duplicates: 1, redundant: 50, movable: 0 };
+    const db = {
+      $queryRaw: async (sql: TemplateStringsArray, id: number) =>
+        sql.join('').includes('"Thumbnail"') ? index.prepare(sql.join('?')).all(id) : [originals],
+    };
+    const service = createDeletionService(
+      db as unknown as PrismaClient,
+      { sources: async () => [] } as unknown as Library,
+      { appDataRoot: root, storageDirs: [root] },
+    );
+    const summary = () =>
+      withMember({ ...owner, systemAdmin: true }, () => service.storageSummary());
+    expect((await summary()).previews).toEqual({
+      libraryLogicalBytes: 0,
+      installationLogicalBytes: 0,
+      installationIndexedBytes: 0,
+      installationSavedBytes: 0,
+    });
+    index.exec(`
+      INSERT INTO Thumbnail VALUES
+        ('a', 'shared', 10), ('a', 'small', 3), ('b', 'shared', 10), ('c', 'other', 10);
+    `);
+    expect(await summary()).toEqual({
+      files: 2,
+      bytes: 100,
+      duplicateFiles: 1,
+      duplicateBytes: 50,
+      movableBytes: 0,
+      previews: {
+        libraryLogicalBytes: 13,
+        installationLogicalBytes: 33,
+        installationIndexedBytes: 23,
+        installationSavedBytes: 10,
+      },
+    });
+  } finally {
+    index.close();
+  }
+});
 
 async function setup() {
   await mkdir(managedPath, { recursive: true });

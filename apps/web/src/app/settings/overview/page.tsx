@@ -89,12 +89,34 @@ function StorageSummary({
               )}
             </dl>
             {stats.duplicateFiles > 0 && (
-              <Button asChild variant="outline" className="self-start rounded-full">
+              <Button asChild variant="ghost" className="self-start rounded-full">
                 <BrowseLink href="/settings/overview/duplicates">
                   {t('duplicateFiles.manage')}
                 </BrowseLink>
               </Button>
             )}
+            <Separator />
+            <section className="flex flex-col gap-3">
+              <h4 className="font-medium">{t('storageUsage.previews')}</h4>
+              <p className="text-sm text-muted-foreground">{t('storageUsage.previewScope')}</p>
+              <dl className="flex flex-col gap-2 text-sm">
+                {(
+                  [
+                    'libraryLogicalBytes',
+                    'installationLogicalBytes',
+                    'installationIndexedBytes',
+                    'installationSavedBytes',
+                  ] as const
+                ).map((key) => (
+                  <div key={key} className="flex items-baseline justify-between gap-3">
+                    <dt className="wrap-anywhere text-muted-foreground">
+                      {t(`storageUsage.${key}`)}
+                    </dt>
+                    <dd className="shrink-0 tabular-nums">{size(stats.previews[key])}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           </>
         )}
         <Separator />
@@ -143,7 +165,7 @@ function StorageSummary({
                     </div>
                   ))}
                 </dl>
-                <Button asChild variant="outline" className="mt-auto self-start rounded-full">
+                <Button asChild variant="ghost" className="mt-auto self-start rounded-full">
                   <Link href={href} prefetch={false}>
                     {action}
                   </Link>

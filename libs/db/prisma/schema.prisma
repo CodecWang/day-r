@@ -249,7 +249,32 @@ model Exif {
   Photo             Photo             @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 }
 
+model MediaAsset {
+  id                String            @id @db.VarChar(64)
+  fileSize          BigInt
+  width             Int
+  height            Int
+  blurHash          String            @db.VarChar(32)
+  metadataVersion   Int
+  previewVersion    Int
+  animationLimited  Boolean
+  shotTime          DateTime?         @db.Timestamptz(0)
+  shotLocal         DateTime?         @db.Timestamp(0)
+  shotOffsetMinutes Int?              @db.SmallInt
+  captureTimeSource CaptureTimeSource
+  cameraMake        String?           @db.VarChar(50)
+  cameraModel       String?           @db.VarChar(50)
+  iso               Int?              @db.SmallInt
+  exposureTime      Float?
+  fNumber           Float?
+  gpsLatitude       Float?            @db.Real
+  gpsLongitude      Float?            @db.Real
+  Photos            Photo[]
+}
+
 model Photo {
+  assetId            String?         @db.VarChar(64)
+  Asset              MediaAsset?     @relation(fields: [assetId], references: [id], onDelete: Restrict)
   trashedAt          DateTime?       @db.Timestamptz(3)
   trashedById        Int?
   libraryId          Int             @default(1)
@@ -282,6 +307,7 @@ model Photo {
   Embedding          PhotoEmbedding?
 
   @@unique([libraryId, hash])
+  @@index([assetId])
   @@index([libraryId, trashedAt])
   @@index([previewRequestedAt])
   @@index([previewVersion, id])
@@ -515,4 +541,5 @@ model Thumbnail {
   Photo     Photo    @relation(fields: [photoId], references: [photoId], onDelete: Cascade)
 
   @@index([photoId])
+  @@index([filePath])
 }

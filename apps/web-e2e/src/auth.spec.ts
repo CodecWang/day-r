@@ -4,28 +4,313 @@ import { mockApi } from './support/mock-api';
 
 test.use({ reducedMotion: 'reduce' });
 
+test('settings switch libraries in place with fresh permissions and source data', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 375, height: 720 });
+  let libraryId = 1;
+  const libraries = [
+    { id: 1, name: 'Default', role: 'OWNER' },
+    { id: 2, name: 'Travel', role: 'EDITOR' },
+    { id: 3, name: 'Family', role: 'VIEWER' },
+  ];
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        user: {
+          username: 'owner',
+          systemAdmin: true,
+          role: libraries[libraryId - 1].role,
+          libraryId,
+          userId: 1,
+        },
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      },
+    }),
+  );
+  await page.route('**/api/v1/libraries', (route) =>
+    route.fulfill({ json: { currentId: libraryId, libraries } }),
+  );
+  let failSwitch = true;
+  await page.route('**/api/v1/libraries/switch', (route) => {
+    if (failSwitch) {
+      failSwitch = false;
+      return route.fulfill({ status: 503, json: { error: { message: 'Unavailable' } } });
+    }
+    libraryId = route.request().postDataJSON().libraryId;
+    return route.fulfill({ json: { libraryId } });
+  });
+  await page.route('**/api/v1/content-sources', (route) => {
+    const id = Number(route.request().headers()['x-dayr-library']);
+    return route.fulfill({
+      json: {
+        sources: [
+          {
+            id,
+            revision: 1,
+            path: `/photos/source-${id}`,
+            enabled: true,
+            exclusions: [],
+            lastScannedAt: null,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto('/settings/sources');
+  await expect(page.getByText('source-1', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '扫描全部' })).toBeEnabled();
+  const navigations: string[] = [];
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) navigations.push(frame.url());
+  });
+  await page.getByRole('button', { name: /切换图库.*主图库/ }).click();
+  await expect(page.getByRole('menuitemradio', { name: /Family/ })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await page.getByRole('menuitemradio', { name: /Travel/ }).click();
+  const sources = page.getByRole('region', { name: '源', exact: true });
+  await expect(sources.getByRole('alert')).toBeVisible();
+  await expect(page.getByText('source-1', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /切换图库.*主图库/ }).click();
+  await page.getByRole('menuitemradio', { name: /Travel/ }).click();
+  await expect(page.getByText('source-2', { exact: true })).toBeVisible();
+  await expect(page.getByText('source-1', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '扫描全部' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /切换图库.*Travel/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/sources$/);
+  expect(navigations).toEqual([]);
+});
+
+test('member actions share a role menu and destructive changes require confirmation', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/v1/libraries/members', (route) =>
+    route.fulfill({
+      json: {
+        userId: 1,
+        members: [
+          { userId: 1, username: 'owner', role: 'OWNER' },
+          { userId: 2, username: 'family.member', role: 'VIEWER' },
+        ],
+        invitations: [],
+      },
+    }),
+  );
+  await page.goto('/settings/libraries');
+  await page.getByRole('button', { name: '成员与邀请' }).click();
+  const role = page.getByRole('button', { name: /family\.member.*查看者/ });
+  await expect(page.getByRole('button', { name: '移除', exact: true })).toHaveCount(0);
+  await role.press('Enter');
+  await expect(page.getByRole('menuitemradio', { name: '查看者' })).toBeChecked();
+  await page.getByRole('menuitem', { name: '移除', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '移除' });
+  await expect(dialog).toContainText('family.member');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(role).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test('library controls protect the bootstrap library and show the active storage scope', async ({
   page,
 }) => {
   await mockApi(page);
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/settings/libraries');
-  await expect(page.getByRole('button', { name: '重命名图库' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '删除图库' })).toHaveCount(0);
-  await expect(page.getByText('/photos', { exact: true }).first()).toBeVisible();
+  const more = page.locator('[data-slot="card"]').getByRole('button', { name: '更多操作' });
+  await more.press('Enter');
+  await expect(page.getByRole('menuitem', { name: '删除图库' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: '重命名图库' }).click();
+  await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await expect(page.getByText('photos', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('1 位成员')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await page.goto('/settings/storage');
-  const disk = page.getByRole('region', { name: '存储位置' }).getByRole('listitem');
-  await expect(disk).toContainText('可用 · 可写 · 剩余');
-  await expect(disk).toContainText('默认');
-  await page.goto('/settings/sources');
-  await expect(page.getByText(/Default/).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: '新图库默认存储位置' })).toHaveCount(0);
+  await page.getByRole('link', { name: '管理源' }).click();
+  await expect(page).toHaveURL(/\/settings\/sources$/);
+  await expect(page.getByText('主图库').first()).toBeVisible();
 });
 
-test('managed owner confirms the library name and retains originals by default', async ({
+test('library cards show round member initials, overflow and current actions at both widths', async ({
   page,
 }) => {
+  await mockApi(page);
+  await page.route('**/api/v1/libraries', (route) =>
+    route.fulfill({
+      json: {
+        currentId: 1,
+        libraries: [
+          {
+            id: 1,
+            name: 'Default',
+            role: 'OWNER',
+            memberCount: 6,
+            memberInitials: ['AL', 'BO', 'CA', 'DA'],
+            sources: [{ label: 'photos', managed: true, enabled: true }],
+          },
+          {
+            id: 2,
+            name: 'Family',
+            role: 'VIEWER',
+            memberCount: 1,
+            memberInitials: ['AL'],
+            sources: [],
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/settings/libraries');
+  const cards = page.locator('[data-slot="card"]');
+  await expect(cards).toHaveCount(2);
+  const first = cards.first();
+  await expect(first.locator('[data-slot="member-avatar"]')).toHaveText(['AL', 'BO', 'CA', 'DA']);
+  await expect(first.getByText('+2', { exact: true })).toBeVisible();
+  await expect(first.getByText('默认源', { exact: true })).toBeVisible();
+  await expect(first.getByRole('heading', { name: /主图库/ }).getByText('当前图库')).toBeVisible();
+  await expect(first.getByRole('button', { name: '成员与邀请' })).toBeVisible();
+  await expect(cards.last().getByRole('button', { name: '成员与邀请' })).toHaveCount(0);
+  await expect(cards.last().getByRole('button', { name: '切换到「Family」' })).toBeVisible();
+  await expect(first.getByRole('button', { name: '开始扫描' })).toBeEnabled();
+  await expect(first.getByRole('button', { name: '开始扫描' })).toHaveAttribute(
+    'data-variant',
+    'outline',
+  );
+  await expect(page.getByRole('button', { name: '新建图库' })).toHaveAttribute(
+    'data-variant',
+    'default',
+  );
+  await expect(cards.last().getByRole('button', { name: '开始扫描' })).toHaveCount(0);
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(first.getByRole('link', { name: '管理源' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    expect(
+      await first
+        .locator('[data-slot="member-avatar"]')
+        .first()
+        .evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return (
+            rect.width === rect.height &&
+            parseFloat(getComputedStyle(el).borderRadius) >= rect.width / 2
+          );
+        }),
+    ).toBe(true);
+  }
+});
+
+test('new library morphs to folder selection and back in one dialog without losing the draft', async ({
+  page,
+}) => {
+  await mockApi(page, 2, undefined, []);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
+  await page.goto('/settings/libraries');
+  const trigger = page.getByRole('button', { name: '新建图库' });
+  await expect(page.getByRole('textbox', { name: '新图库名称' })).toHaveCount(0);
+  await trigger.click();
+  const create = page.getByRole('dialog', { name: '新建图库' });
+  const name = create.getByRole('textbox', { name: '新图库名称' });
+  await name.fill('Travel');
+  await expect(create.getByRole('radio', { name: '默认源' })).toBeChecked();
+  await create.getByRole('radio', { name: '选择源' }).click();
+  const add = create.getByRole('button', { name: '新增源' });
+  const original = await create.elementHandle();
+  await add.click();
+  const picker = page.getByRole('dialog', { name: '新增源' });
+  await expect(picker).toBeVisible();
+  await expect(page.locator('[role="dialog"]')).toHaveCount(1);
+  expect(await picker.evaluate((element, prior) => element === prior, original)).toBe(true);
+  await expect(picker.getByRole('heading', { name: '新增源' })).toBeFocused();
+  await picker.getByRole('button', { name: 'photos', exact: true }).click();
+  await picker.getByRole('button', { name: '新建文件夹' }).click();
+  await expect(page.getByRole('textbox', { name: '文件夹名称' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(picker.getByRole('button', { name: '新建文件夹' })).toBeFocused();
+  await picker.getByRole('button', { name: '2025', exact: true }).click();
+  await picker.getByRole('button', { name: '添加此文件夹' }).click();
+  await expect(add).toBeFocused();
+  expect(await create.evaluate((element, prior) => element === prior, original)).toBe(true);
+  await add.click();
+  await expect(picker.locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(add).toBeFocused();
+  await expect(create.getByText('2025', { exact: true })).toBeVisible();
+  await expect(name).toHaveValue('Travel');
+  await expect(create.getByRole('button', { name: '创建并切换' })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+});
+
+test('the current library card opens members and invitations without losing focus', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/settings/libraries');
+  const members = page.getByRole('button', { name: '成员与邀请' });
+  await members.press('Enter');
+  await expect(members).toHaveAttribute('aria-expanded', 'true');
+  const card = page.locator('[data-slot="card"]').filter({ has: members });
+  const folder = await card.getByText('photos', { exact: true }).boundingBox();
+  expect(folder!.y + folder!.height).toBeLessThanOrEqual((await members.boundingBox())!.y);
+  const invite = card.getByRole('button', { name: '创建链接' });
+  await expect(invite).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await invite.click();
+  await expect(page.getByRole('dialog', { name: '创建链接' }).locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(invite).toBeFocused();
+  await members.press('Enter');
+  await expect(members).toHaveAttribute('aria-expanded', 'false');
+  await expect(invite).toHaveCount(0);
+  await expect(members).toBeFocused();
+});
+
+test('multiple locations use a single default setting under Libraries', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/api/v1/storage/locations', (route) =>
+    route.fulfill({
+      json: {
+        defaultRoot: '/photos',
+        roots: [
+          {
+            path: '/photos',
+            displayPath: '/photos',
+            writable: true,
+            available: true,
+            freeBytes: 123456789,
+          },
+          {
+            path: '/other',
+            displayPath: '/other',
+            writable: true,
+            available: true,
+            freeBytes: 45678,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/settings/storage');
+  await expect(page).toHaveURL(/\/settings\/libraries#default-location$/);
+  const section = page.getByRole('region', { name: '新图库默认存储位置' });
+  await expect(section.getByText('默认', { exact: true })).toBeVisible();
+  await expect(section.getByRole('button', { name: /设为默认/ })).toHaveCount(1);
+});
+
+test('managed owner confirms the irreversible move to disk trash', async ({ page }) => {
   await mockApi(page);
   const name = '小明的旅行图库';
   await page.route('**/api/v1/auth/session', (route) =>
@@ -65,17 +350,22 @@ test('managed owner confirms the library name and retains originals by default',
   );
   await page.route('**/api/v1/libraries/current', (route) => route.fulfill({ json: { ok: true } }));
   await page.goto('/settings/libraries');
-  await expect(page.getByRole('link', { name: '存储位置', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: '删除图库' }).click();
+  await expect(page.getByRole('heading', { name: '新图库默认存储位置' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '管理源' })).toHaveCount(0);
+  await page.locator('[data-slot="card"]').getByRole('button', { name: '更多操作' }).click();
+  await page.getByRole('menuitem', { name: '删除图库' }).click();
   const dialog = page.getByRole('dialog');
   const confirm = dialog.getByRole('button', { name: '删除图库' });
   await expect(confirm).toBeDisabled();
   await dialog.getByRole('textbox').fill(name);
+  await expect(dialog).toContainText('无法撤销');
+  await expect(dialog).toContainText('.dayr-trash');
+  await expect(dialog.getByRole('switch')).toHaveCount(0);
   const deletion = page.waitForRequest(
     (request) => request.method() === 'DELETE' && request.url().endsWith('/libraries/current'),
   );
   await confirm.click();
-  expect((await deletion).postDataJSON()).toEqual({ name, deleteManaged: false });
+  expect((await deletion).postDataJSON()).toEqual({ name });
   await expect(page).toHaveURL(/\/photos$/);
 });
 
@@ -180,6 +470,7 @@ test('favorites can be added and removed by a viewer without editing the library
 test('browser preferences survive account switches without crossing accounts', async ({ page }) => {
   await mockApi(page);
   let userId = 2;
+  let libraryId = 1;
   await page.route('**/api/v1/auth/session', (route) =>
     route.fulfill({
       json: {
@@ -189,7 +480,7 @@ test('browser preferences survive account switches without crossing accounts', a
           role: 'VIEWER',
           systemAdmin: false,
           userId,
-          libraryId: 1,
+          libraryId,
         },
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
       },
@@ -197,9 +488,17 @@ test('browser preferences survive account switches without crossing accounts', a
   );
   await page.goto('/settings/appearance');
   await page.getByRole('radio', { name: '纯色' }).click();
+  await expect(page.getByRole('button', { name: /切换图库/ })).toHaveCount(0);
   await expect(page.locator('html')).toHaveAttribute('data-material', 'solid');
+  libraryId = 2;
+  await page.goto('/settings');
+  await expect(page.getByRole('radio', { name: '纯色' })).toBeChecked();
+  await expect(page.getByText('当前图库', { exact: true })).toHaveCount(0);
+  await page.goto('/settings/overview');
+  await expect(page.getByText('主图库', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /切换图库/ })).toHaveCount(0);
   userId = 3;
-  await page.reload();
+  await page.goto('/settings/appearance');
   await expect(page.getByRole('radio', { name: '纯色' })).not.toBeChecked();
   userId = 2;
   await page.reload();
@@ -494,7 +793,7 @@ test('viewer cannot open sources, and an expired session removes private state',
   });
   await page.goto('/settings/sources');
   await expect(page.getByRole('alert').filter({ hasText: /权限/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: '内容源' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '源' })).toHaveCount(0);
   await page.route('**/api/v1/photos?*', (route) =>
     route.fulfill({
       status: 401,

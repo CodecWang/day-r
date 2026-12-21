@@ -25,7 +25,10 @@ create it by hand or reuse a conflicting user directory. An administrator
 can instead create a library from one or more existing external directories.
 
 The only writable root is used automatically unless a default was set.
-With multiple writable roots, select a default in **Settings → Storage locations**.
+With multiple writable roots, select a default in **Settings → Libraries →
+Default storage location for new libraries**. The creation form uses this
+default without asking again. The section is hidden when a single healthy
+writable root needs no action.
 An explicit choice applies only to new libraries. A missing, read-only or full
 default never causes a silent switch to another mount or application data.
 On a read-only installation use existing sources, or add a writable photo
@@ -85,6 +88,12 @@ selection skip this reserved tree. Enable hidden files in the host file
 manager to recover an original: move it back to a regular directory and
 rescan. DayR never empties this tree. It still consumes space; only manual
 cleanup outside DayR can release it. This is not a backup.
+
+Deleting a library is different from deleting individual photos. Its entire
+dedicated folder moves to `<photo root>/.dayr-trash/library-<random>/`,
+including unindexed files. External content sources stay in place. DayR
+does not provide a library recycle bin or a restore action. Older folders
+previously retained in place are not moved retroactively.
 
 ## Manual deployment
 
@@ -194,6 +203,13 @@ responses are for display only. Deletion requests identify files by ID.
   Directories are sorted by name. Only directories
   are listed, not files. At a root `parent` is `null`; elsewhere it stays within
   that root. Roots must be selected through `/storage/roots`, not by browsing `/`.
+  For administrators, `sourceInUse` indicates overlap with an external source
+  in another library. `sourceConflict` distinguishes an exact match (`exact`),
+  a folder within a source (`inside`) and a folder containing a source
+  (`contains`) without disclosing another library's path or name.
+  `newLibrary=1` also includes the current library.
+  Creation and source updates recheck under lock and return `409 SOURCE_IN_USE`
+  on conflict, distinct from a stale source revision.
 - `PUT /content-sources` with
   `{ "sources": [{"path":"/volume1/photos/school","enabled":true,"exclusions":["temp"]}], "sourceVersions":[] }`
   configures a first source. New directories must be accessible. For edits, send
@@ -374,6 +390,39 @@ Deployment-wide directory browsing and source configuration require an
 authenticated system administrator with library membership. Keep the API private. Protect
 `APP_DATA_ROOT/auth.secret` (the default generated cookie signing key) from
 other users and do not expose application data as a content source.
+
+## Shared media assets
+
+For a new original the worker computes the library lookup key and an
+installation-wide SHA-256 digest in the same read. `MediaAsset` stores only
+content-derived facts: byte size, oriented dimensions, BlurHash, embedded
+capture data and basic EXIF. File modification times and fallback timelines
+come from the current original. Photos, file paths, metadata overrides,
+tags, albums, people, ratings and favorites remain scoped as before.
+
+The worker takes a PostgreSQL advisory lock per digest before consulting the
+cache. Encoders for unrelated inputs can run in parallel. Compatible previews
+are checked for expected tiers, size and encoded content version. A complete
+hit skips encoding; a basic hit may still need larger tiers. Explicit forced
+rebuilds bypass reuse. Publishing and releasing the last reference use the
+existing library mutation lock. Each photo keeps its own authorized thumbnail
+records pointing to `thumbnails/<sha256>/<tier>-<version>.<format>`.
+Deleting one photo cannot unlink a file still referenced by any library,
+including trash. A database trigger drops the asset on final detachment.
+No endpoint accepts a content digest in place of an authorized photo ID.
+See [upgrade and backfill](../libs/db/README.md#shared-media-assets).
+
+### AI feature reuse decision
+
+Keep both indexes library-local for now. Semantic image vectors are the
+best future candidate: key an opt-in cache by asset, exact model weights,
+preprocessing and normalization version. Require local feature enablement
+and enforce library visibility **before** ranking. Clearing the last opted-in
+index must release cached vectors independently of preview references.
+Measure duplicate rates and inference time first. Face detection boxes and
+embeddings carry additional privacy and consent risks; do not share them,
+face identities, clusters, names, manual merges or failure records. A shared
+preview must never enable or repopulate a cleared AI index.
 
 ## Photo previews and rescan rollout
 

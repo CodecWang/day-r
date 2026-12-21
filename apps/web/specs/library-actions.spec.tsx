@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { Library } from '../src/app/settings/libraries/api';
 import { LibraryActions } from '../src/app/settings/libraries/library-actions';
 import { Members } from '../src/app/settings/libraries/members';
+import { TooltipProvider } from '../src/components/ui/tooltip';
 import { messages } from '../src/i18n/config';
 
 const libraryChanged = vi.fn<() => void>();
@@ -48,7 +49,9 @@ function setup(role: Library['role'], id = 2) {
   render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages.en} timeZone="UTC">
-        <LibraryActions library={library} />
+        <TooltipProvider>
+          <LibraryActions library={library} />
+        </TooltipProvider>
         {role === 'OWNER' && <Members library={library} disabled={false} />}
       </NextIntlClientProvider>
     </QueryClientProvider>,
@@ -57,7 +60,15 @@ function setup(role: Library['role'], id = 2) {
 }
 
 async function open(name: string) {
-  fireEvent.click(await screen.findByRole('button', { name }));
+  if (name === 'Transfer ownership') {
+    fireEvent.keyDown(await screen.findByRole('button', { name: /Role for Sam/ }), {
+      key: 'Enter',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name }));
+  } else {
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name }));
+  }
   return within(await screen.findByRole('dialog'));
 }
 
@@ -133,31 +144,29 @@ it('blocks deletion during jobs and never offers to move external files', async 
   expect(dialog.queryByRole('switch')).toBeNull();
 });
 
-it.each([false, true])(
-  'requires an exact name and explicit consent to move files (move=%s)',
-  async (move) => {
-    const { fetch } = setup('OWNER');
-    const dialog = await open('Delete library');
-    await dialog.findByText('4 photos · 1 album · 2 members');
-    const toggle = dialog.getByRole('switch', { name: /including unindexed files/ });
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    if (move) fireEvent.click(toggle);
-    const submit = dialog.getByRole('button', { name: 'Delete library' });
-    const input = dialog.getByRole('textbox');
-    fireEvent.change(input, { target: { value: 'Home ' } });
-    expect(submit.hasAttribute('disabled')).toBe(true);
-    fireEvent.change(input, { target: { value: 'Home' } });
-    fireEvent.click(submit);
-    await waitFor(() => expect(libraryChanged).toHaveBeenCalledOnce());
-    expect(fetch).toHaveBeenCalledWith(
-      '/api/v1/libraries/current',
-      expect.objectContaining({
-        method: 'DELETE',
-        body: JSON.stringify({ name: 'Home', deleteManaged: move }),
-      }),
-    );
-  },
-);
+it('requires an exact name and explains the irreversible directory move', async () => {
+  const { fetch } = setup('OWNER');
+  const dialog = await open('Delete library');
+  await dialog.findByText('4 photos · 1 album · 2 members');
+  expect(dialog.queryByRole('switch')).toBeNull();
+  expect(
+    dialog.getByText(/cannot be undone.*including unindexed files.*\.dayr-trash/),
+  ).toBeTruthy();
+  const submit = dialog.getByRole('button', { name: 'Delete library' });
+  const input = dialog.getByRole('textbox');
+  fireEvent.change(input, { target: { value: 'Home ' } });
+  expect(submit.hasAttribute('disabled')).toBe(true);
+  fireEvent.change(input, { target: { value: 'Home' } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(libraryChanged).toHaveBeenCalledOnce());
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/v1/libraries/current',
+    expect.objectContaining({
+      method: 'DELETE',
+      body: JSON.stringify({ name: 'Home' }),
+    }),
+  );
+});
 
 it('keeps a cleanup warning open until acknowledged after successful deletion', async () => {
   const { fetch } = setup('OWNER');

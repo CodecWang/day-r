@@ -3,7 +3,7 @@ import { lstat, mkdir, open, readdir, realpath, rmdir, unlink } from 'node:fs/pr
 import { basename, dirname, join, resolve } from 'node:path';
 
 import type { Prisma, PrismaClient } from '@day-r/db';
-import { MAX_STORAGE_PATH_BYTES, photoDirectoriesSchema } from '@day-r/dto';
+import { MAX_STORAGE_PATH_BYTES, photoDirectoriesSchema, type StorageBrowseDto } from '@day-r/dto';
 import {
   containsPath,
   isPrivatePath,
@@ -101,9 +101,31 @@ function overlaps(left: string, right: string) {
   return containsPath(left, right) || containsPath(right, left);
 }
 
+async function externalSources(db: Pick<PrismaClient, 'contentSource'>, excludeLibrary?: number) {
+  const sources = await db.contentSource.findMany({
+    ...(excludeLibrary !== undefined && { where: { libraryId: { not: excludeLibrary } } }),
+    select: { path: true, Library: { select: { managedPath: true } } },
+  });
+  return sources.filter((row) => row.path !== row.Library.managedPath).map((row) => row.path);
+}
+
+export async function sourceConflict(
+  db: PrismaClient,
+  path: string,
+  excludeLibrary?: number,
+): Promise<StorageBrowseDto['sourceConflict']> {
+  const existing = (await externalSources(db, excludeLibrary)).find((other) =>
+    overlaps(other, path),
+  );
+  if (!existing) return undefined;
+  if (existing === path) return 'exact';
+  return containsPath(existing, path) ? 'inside' : 'contains';
+}
+
 async function externalPaths(config: StorageConfig, paths: string[], reserved: string[]) {
   if (!photoDirectoriesSchema.safeParse(paths).success)
     throw new StorageAccessError('invalid', 'Select 1-100 existing directories');
+  const selected: string[] = [];
   for (const path of paths) {
     if (
       path !== resolve(path) ||
@@ -113,8 +135,10 @@ async function externalPaths(config: StorageConfig, paths: string[], reserved: s
       (await resolveStorageDirectory(config, path)) !== path
     )
       throw new StorageAccessError('invalid', 'Invalid external directory');
-    if (reserved.some((other) => overlaps(other, path))) throw new ManagedStorageError('CONFLICT');
-    reserved.push(path);
+    if (reserved.some((other) => overlaps(other, path)))
+      throw new ManagedStorageError('SOURCE_IN_USE');
+    if (selected.some((other) => overlaps(other, path))) throw new ManagedStorageError('CONFLICT');
+    selected.push(path);
   }
   return paths;
 }
@@ -188,12 +212,7 @@ export async function createPrivateLibrary(
         if (!user?.systemAdmin || (options.paths !== undefined && options.root !== undefined))
           throw new StorageAccessError('invalid', 'Invalid library storage selection');
       }
-      const sources = await tx.contentSource.findMany({
-        select: { path: true, Library: { select: { managedPath: true } } },
-      });
-      const reserved = sources
-        .filter((row) => row.path !== row.Library.managedPath)
-        .map((row) => row.path);
+      const reserved = await externalSources(tx);
       let managedPath: string | null = null;
       let paths: string[];
       if (options.paths === undefined) {

@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { access, lstat, mkdir, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
-import { currentMember, type Library, type SourceRecord } from '@day-r/db';
+import { currentMember, type Library, type PrismaClient, type SourceRecord } from '@day-r/db';
 import { photoDirectoriesSchema } from '@day-r/dto';
 import {
   containsPath,
@@ -23,6 +23,7 @@ import {
 } from '@day-r/queue';
 
 import { BadRequestError } from '../http-errors.ts';
+import { sourceConflict } from './private-library.ts';
 
 async function modelBytes(path: string) {
   const file = await lstat(path).catch((error: NodeJS.ErrnoException) => {
@@ -39,7 +40,11 @@ function isReadOnly(error: unknown) {
   );
 }
 
-export function createStorageService(config: StorageConfig, library: Pick<Library, 'sources'>) {
+export function createStorageService(
+  config: StorageConfig,
+  library: Pick<Library, 'sources'>,
+  db?: PrismaClient,
+) {
   const scoped = () => libraryStorage(config, currentMember().managedPath);
   function eligibleSource({ enabled, path }: SourceRecord) {
     return enabled && storageSourceContains(scoped(), path, path);
@@ -123,7 +128,7 @@ export function createStorageService(config: StorageConfig, library: Pick<Librar
       }
       return { path };
     },
-    async browse(inputPath: string) {
+    async browse(inputPath: string, newLibrary = false) {
       const { storage, root, excluded } = await browser(inputPath);
       const resolvedPath = await resolveStorageDirectory(storage, inputPath);
       const path = resolve(inputPath);
@@ -148,8 +153,13 @@ export function createStorageService(config: StorageConfig, library: Pick<Librar
         if (!isReadOnly(error)) throw error;
         writable = false;
       }
+      const check = currentMember().systemAdmin && db && !isPrivatePath(path);
+      const conflict = check
+        ? await sourceConflict(db, path, newLibrary ? undefined : currentMember().libraryId)
+        : undefined;
       return {
         ...location(path),
+        ...(check && { sourceInUse: !!conflict, sourceConflict: conflict }),
         parent: path === root ? null : dirname(path),
         writable,
         directories,

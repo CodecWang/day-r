@@ -446,12 +446,32 @@ export function createDeletionService(db: PrismaClient, library: Library, storag
               AND f."indexedSize" IS NOT NULL AND f."indexedMtimeNs" IS NOT NULL) eligible
           ${indexedGroups()}
         ) grouped`;
+      // Count references independently of original copies, including previews retained in trash.
+      const [previews] = await db.$queryRaw<
+        { local: Prisma.Decimal | null; logical: Prisma.Decimal | null; indexed: bigint | null }[]
+      >`
+        SELECT SUM(library_bytes) AS local, SUM(reference_bytes) AS logical, SUM(path_bytes) AS indexed
+        FROM (
+          SELECT SUM(t.size) FILTER (WHERE p."libraryId" = ${libraryId()}) AS library_bytes,
+            SUM(t.size) AS reference_bytes, MAX(t.size) AS path_bytes
+          FROM "Thumbnail" t
+          JOIN "Photo" p ON p."photoId" = t."photoId"
+          GROUP BY t."filePath"
+        ) paths`;
+      const installationLogicalBytes = Number(previews.logical);
+      const installationIndexedBytes = Number(previews.indexed);
       return {
         files: Number(row.files),
         bytes: Number(row.bytes),
         duplicateFiles: Number(row.duplicates),
         duplicateBytes: Number(row.redundant),
         movableBytes: Number(row.movable),
+        previews: {
+          libraryLogicalBytes: Number(previews.local),
+          installationLogicalBytes,
+          installationIndexedBytes,
+          installationSavedBytes: installationLogicalBytes - installationIndexedBytes,
+        },
       };
     },
 

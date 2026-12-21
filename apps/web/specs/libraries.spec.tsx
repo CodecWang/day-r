@@ -9,6 +9,10 @@ import { TooltipProvider } from '../src/components/ui/tooltip';
 import { messages } from '../src/i18n/config';
 
 const libraryChanged = vi.fn<() => void>();
+vi.mock('@/components/tasks/tasks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/components/tasks/tasks')>()),
+  useScanAvailability: () => ({ activity: {}, sources: {}, canScan: false, scanning: false }),
+}));
 vi.mock('@/components/session', () => ({
   useSession: () => ({
     libraryChanged,
@@ -76,6 +80,7 @@ it('links to library settings from the account and keeps the existing account de
 it('lets viewers switch without loading owner-only details', async () => {
   const fetch = open('VIEWER');
   fireEvent.click(await screen.findByRole('button', { name: 'Switch to “Work”' }));
+  expect(screen.queryByRole('button', { name: 'Start scan' })).toBeNull();
   await waitFor(() => expect(libraryChanged).toHaveBeenCalledOnce());
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(fetch).toHaveBeenCalledWith(
@@ -89,6 +94,7 @@ it('lets viewers switch without loading owner-only details', async () => {
 
 it('trims new names and only resets the session after a successful creation', async () => {
   const fetch = open('EDITOR');
+  fireEvent.click(await screen.findByRole('button', { name: 'New library' }));
   const input = await screen.findByLabelText('New library name');
   const submit = screen.getByRole('button', { name: 'Create and switch' });
   fireEvent.change(input, { target: { value: '   ' } });
@@ -111,9 +117,14 @@ it('trims new names and only resets the session after a successful creation', as
 
 it('only offers changes for non-owners and requires confirmation to remove', async () => {
   const fetch = open('OWNER');
+  fireEvent.click(await screen.findByRole('button', { name: 'Members and invitations' }));
   await screen.findByText('Cam');
-  expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1);
-  fireEvent.click(screen.getByRole('radio', { name: 'Editor' }));
+  const role = screen.getByRole('button', { name: /Role for Cam/ });
+  expect(screen.getAllByRole('button', { name: /Role for/ })).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+  fireEvent.keyDown(role, { key: 'Enter' });
+  expect(screen.queryByRole('menuitem', { name: 'Transfer ownership' })).toBeNull();
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Editor' }));
   await waitFor(() =>
     expect(fetch).toHaveBeenCalledWith(
       '/api/v1/libraries/members/5',
@@ -123,9 +134,9 @@ it('only offers changes for non-owners and requires confirmation to remove', asy
       }),
     ),
   );
-  const remove = screen.getByRole('button', { name: 'Remove' });
-  await waitFor(() => expect(remove.hasAttribute('disabled')).toBe(false));
-  fireEvent.click(remove);
+  await waitFor(() => expect(role.hasAttribute('disabled')).toBe(false));
+  fireEvent.keyDown(role, { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }));
   const dialog = within(await screen.findByRole('dialog'));
   expect(dialog.getByText(/Cam.*lose access/)).toBeTruthy();
   fireEvent.click(dialog.getByRole('button', { name: 'Remove' }));
@@ -139,6 +150,7 @@ it('only offers changes for non-owners and requires confirmation to remove', asy
 
 it('shows a fragment link only once and revokes by invitation ID', async () => {
   const fetch = open('OWNER');
+  fireEvent.click(await screen.findByRole('button', { name: 'Members and invitations' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Create link' }));
   const dialog = within(await screen.findByRole('dialog'));
   fireEvent.click(dialog.getByRole('button', { name: 'Create link' }));
@@ -151,8 +163,18 @@ it('shows a fragment link only once and revokes by invitation ID', async () => {
       body: JSON.stringify({ role: 'VIEWER' }),
     }),
   );
-  fireEvent.click(dialog.getByText('Close', { selector: 'button' }));
+  const writeText = vi
+    .fn<(text: string) => Promise<void>>()
+    .mockRejectedValueOnce(new Error('Clipboard unavailable'))
+    .mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  const copy = dialog.getByRole('button', { name: 'Copy and close' });
+  fireEvent.click(copy);
+  await dialog.findByText(/Could not copy the link/);
+  expect(dialog.getByDisplayValue(url)).toBeTruthy();
+  fireEvent.click(copy);
   await waitFor(() => expect(screen.queryByDisplayValue(url)).toBeNull());
+  expect(writeText).toHaveBeenCalledWith(url);
   fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
   fireEvent.click(
     within(await screen.findByRole('dialog')).getByRole('button', { name: 'Revoke' }),

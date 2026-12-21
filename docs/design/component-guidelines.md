@@ -517,7 +517,7 @@ for document scrolling with manually calculated toolbar transforms.
   count and preselect the destination only if exactly one content source is
   configured. With multiple sources, leave the destination blank until the
   user selects one. Always require upload confirmation. Show loading, retryable
-  settings errors, and a link to Content sources when none are configured.
+  settings errors, and a link to Sources when none are configured.
 - Top-level upload confirmations morph from the Shell bar, including gallery
   actions, album Add photos, and file drops. Album upload closes the photo
   picker before opening the native file chooser, then resumes it with unsaved
@@ -1007,16 +1007,29 @@ Keep the ungrouped grid free of year controls.
   settings at `/settings/sources`. Desktop `/settings` also shows interface
   preferences by default.
 - Link to `/settings/libraries` from personal settings and the current library
-  row in Account. Keep the current library and a switch link visible in
-  settings, including Content sources. Show source labels, not server paths,
+  row in Account. On library settings, use the current name as an in-place
+  switcher. Disable destinations without access to the page. Show a static name
+  for a single library or a task detail. Omit the switcher on the index and personal
+  appearance preferences. Show source labels, not server paths,
   in the library list. Everyone can switch or create libraries. Only owners see
-  member and invitation controls for the current library. Show a new link
+  member and invitation controls for the current library. Group role changes,
+  transfer and removal in each member's role menu. Show a new link
   only in its creation dialog, with a copy action and selectable fallback.
-- Reserve `/settings/storage` for system administrators. Show availability,
-  write access and free space separately. Changing the default affects new
-  managed libraries only. Keep recovery of retained originals separate from
-  location selection. Content source configuration also requires an editor
-  or owner role; managed sources cannot be removed or replaced.
+- In Libraries, show the default location for new libraries to system
+  administrators unless a single writable location needs no action. Keep
+  one responsive card per library, using the task card's rounded corners,
+  header padding and muted leading icon. Put a success check and the current
+  library label beside the title. Show up to four circular member initials,
+  then a remaining count. Place source folders above the member row so it
+  sits directly above its expanded content. On the current owner's card the avatars and
+  Members and invitations expand the same inline disclosure used for task
+  history. Let adjacent cards keep their own height. The New library dialog
+  morphs to directory selection and back without replacing its Shell surface
+  or losing the draft. Each dismissal goes back one step. Use the same short
+  source labels as Sources, including for administrators.
+  Keep the member count in text. Link to `/settings/sources` from the current
+  card and directly from the sidebar; the latter owns the active state. Source
+  configuration requires a system administrator with an editor or owner role.
 - Material preview cards are left-aligned and capped at 14.5rem each. Keep both
   cards in one row, shrinking them equally to fit narrower content areas. Keep
   the border neutral and use a muted fill and the radio indicator for selection.
@@ -1048,7 +1061,8 @@ Keep the ungrouped grid free of year controls.
   Fade the water level into the terminal result without replaying on page
   load. Keep each category's history heading visible while roughly four rows
   scroll internally, including pagination and retry controls.
-- Keep Start scan in the task center header and Scan all beside the individual
+- Show Start scan only on the current owner's library card. Group rename,
+  delete and leave under More. Keep Scan all beside the individual
   source scans in content source settings. Place collapsible Maintenance
   tools below the task cards with a wrench on the trigger and text-only actions.
   Group scan and preview actions, capture
@@ -1083,7 +1097,9 @@ Keep the ungrouped grid free of year controls.
   partial and failed results in the panel or on their detail page. The first activity
   snapshot establishes a baseline and does not replay historical results.
   Closing never deletes server history or cancels background work.
-- Order Library links as Content sources, Task center, AI models, Map, Tags,
+- Give each settings section one primary action at most. Use outline for
+  secondary operations (including scans) and ghost for navigation and tools.
+- Order Library links as Sources, Task center, AI models, Map, Tags,
   Dashboard (`/settings/overview`). Keep AI models at `/settings/people`, with
   Face recognition and Semantic understanding tabs instead of stacked cards.
   Open Face recognition by default and retain the model selection across tab changes.

@@ -143,10 +143,11 @@ export function setRequestLibrary(libraryId?: number) {
 }
 
 async function fetchResponse(path: string, init?: RequestInit) {
+  const requestLibrary = currentLibrary;
   const response = await fetch(`/api/v1${path}`, {
     ...init,
     headers: {
-      ...(currentLibrary && { 'X-DayR-Library': String(currentLibrary) }),
+      ...(requestLibrary && { 'X-DayR-Library': String(requestLibrary) }),
       ...(init?.body && !(init.body instanceof FormData)
         ? { 'Content-Type': 'application/json' }
         : {}),
@@ -179,7 +180,10 @@ async function fetchResponse(path: string, init?: RequestInit) {
         : response.statusText;
     const code =
       details && 'code' in details && typeof details.code === 'string' ? details.code : undefined;
-    if (code === 'LIBRARY_CHANGED' || code === 'MEMBERSHIP_REQUIRED')
+    if (
+      requestLibrary === currentLibrary &&
+      (code === 'LIBRARY_CHANGED' || code === 'MEMBERSHIP_REQUIRED')
+    )
       window.location.replace('/photos');
     throw new ApiError(response.status, message || `HTTP ${response.status}`, code);
   }
@@ -277,7 +281,11 @@ export const api = {
   invitation: (token: string) =>
     request(
       '/auth/invitation',
-      z.object({ name: z.string(), role: z.enum(['EDITOR', 'VIEWER']) }),
+      z.object({
+        name: z.string(),
+        role: z.enum(['EDITOR', 'VIEWER']),
+        primary: z.boolean().optional(),
+      }),
       json('POST', { token }),
     ),
   register: (token: string, registration: { username: string; password: string }) =>
@@ -457,10 +465,14 @@ export const api = {
     request('/storage/roots', storageRootsDtoSchema, { signal }),
   createDirectory: (path: string, name: string) =>
     request('/storage/directories', storageBrowseQuerySchema, json('POST', { path, name })),
-  storageDirectories: (path: string, signal?: AbortSignal) =>
-    request(`/storage/directories?${new URLSearchParams({ path })}`, folderResponseSchema, {
-      signal,
-    }),
+  storageDirectories: (path: string, signal?: AbortSignal, newLibrary = false) =>
+    request(
+      `/storage/directories?${new URLSearchParams({ path, ...(newLibrary && { newLibrary: '1' }) })}`,
+      folderResponseSchema,
+      {
+        signal,
+      },
+    ),
   scan: (photoDirs?: string[], deep?: boolean) =>
     request(
       '/photos/scan',

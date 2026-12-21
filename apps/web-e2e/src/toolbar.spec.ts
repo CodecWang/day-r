@@ -873,9 +873,9 @@ test('keeps shell dialog controls usable in a short viewport', async ({ page }) 
   await page.setViewportSize({ width: 390, height: 320 });
   await mockApi(page);
   await page.goto('/settings/sources');
-  const trigger = page.getByRole('button', { name: '新增内容源', exact: true });
+  const trigger = page.getByRole('button', { name: '新增源', exact: true });
   await trigger.click();
-  const dialog = page.getByRole('dialog', { name: '新增内容源', exact: true });
+  const dialog = page.getByRole('dialog', { name: '新增源', exact: true });
   const panel = dialog.locator('[data-shell-panel]');
   await expect(panel).toHaveCSS('transform', 'none');
   const bounds = (await panel.boundingBox())!;
