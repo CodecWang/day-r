@@ -52,6 +52,7 @@ type GallerySearch = { draft: FilterDraft; query: SearchQuery };
 
 type GalleryProps = {
   albumId?: string;
+  coverId?: string | null;
   collection?: { scopeTagId: string } | { scopePersonId: string } | { favorite: 'true' };
   title?: string;
   subtitle?: React.ReactNode;
@@ -70,6 +71,7 @@ export function PhotoGallery(props: GalleryProps) {
 
 function PhotoGalleryContent({
   albumId,
+  coverId,
   collection,
   title,
   subtitle,
@@ -641,6 +643,8 @@ function PhotoGalleryContent({
         {viewerId && (
           <PhotoViewer
             key="photo-viewer"
+            albumId={albumId}
+            coverId={coverId}
             id={viewerId}
             ids={photos.map((photo) => photo.photoId)}
             photos={photos}

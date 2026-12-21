@@ -10,6 +10,7 @@ import {
   mapQuerySchema,
 } from '@day-r/dto';
 
+import { matchesIfNoneMatch, PRIVATE_REVALIDATE } from '../http-cache.ts';
 import { BadRequestError, errorResponses } from '../http-errors.ts';
 import type { MapData } from '../services/map-data.ts';
 import type { PhotoService } from '../services/photo.ts';
@@ -79,9 +80,13 @@ export const mapRoutes: FastifyPluginAsyncZod<{ service: PhotoService; maps: Map
           .refine(({ z, x, y }) => x < 2 ** z && y < 2 ** z),
       },
     },
-    async ({ params }, reply) => {
-      const tile = await maps.tile(params.sha256, params.z, params.x, params.y);
+    async ({ params, headers }, reply) => {
+      const { sha256, z, x, y } = params;
+      const tile = await maps.tile(sha256, z, x, y);
       if (!tile) return reply.code(204).send();
+      const etag = `"${sha256}-${z}-${x}-${y}"`;
+      reply.header('ETag', etag).header('Cache-Control', PRIVATE_REVALIDATE);
+      if (matchesIfNoneMatch(headers['if-none-match'], etag)) return reply.code(304).send();
       return reply.type(tile.mime).header('X-Content-Type-Options', 'nosniff').send(tile.data);
     },
   );

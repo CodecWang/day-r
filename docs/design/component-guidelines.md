@@ -62,7 +62,8 @@ document scrolling rather than fixing its position or measuring it with JS.
 Use the Unicode Dayℝ wordmark on sign-in, initial setup and About.
 Keep DayR in accessible names, titles and prose.
 
-Photo search is a non-modal Shell mode. Use the static, transparent DayR
+Photo search is modal outside search results and non-modal on results.
+Use the static, transparent DayR
 Orbit mark in the center search button, at the standard icon size. It
 transitions to a magnifier at the leading edge of the input, without scaling the field or
 suggestion text. Suggestions and the bottom input row share a single Shell
@@ -117,12 +118,12 @@ Selecting a tag, person or album suggestion saves the selected collection
 by type and ID, not the typed prefix. Show its name and type in recent searches.
 Selecting it again opens its detail page without changing the committed search.
 Only search results and the full Places map sync filters to the URL.
-Outside search results, a pointer action outside the search surface cancels
-the temporary search mode and discards its unsubmitted draft. On search
-results it only hides suggestions, keeping the input and draft available.
-Handle this centrally in Shell/Search without page-level dismissal handlers,
-blocking the clicked action, or moving focus back to Shell. Keyboard blur
-alone does not cancel search or interfere with its controls.
+Temporary search uses a transparent overlay without dimming or blur. Trap
+focus in search and lock background scrolling while allowing suggestions to
+scroll. An outside click only cancels search, discards the unsubmitted draft
+and restores trigger focus. On results, let the clicked action proceed and
+only hide suggestions, keeping the input and draft available. Keyboard blur
+alone does not cancel search.
 Escape dismisses suggestions before collapsing search and restoring trigger
 focus. Existing modal Shell and task panels take precedence over search.
 Disable the whole action toolbar while the current list is pending without
@@ -366,7 +367,8 @@ for document scrolling with manually calculated toolbar transforms.
   Apply this to selection-mode album picking, deletion and removal dialogs too,
   in both the library and album galleries. New album is a `morphResize` step
   inside the album picker. Focus the title input on entry. On cancellation
-  focus New album; on success highlight and focus the new tile. Keep New album
+  focus New album. Save and add closes the picker on success. If adding fails
+  after creation, focus the new tile for retry. Keep New album
   above the scrolling grid. Show pins by most recent pin first, then other
   albums by newest creation first, with
   square covers, names and photo counts. Use two or three columns depending
@@ -443,6 +445,9 @@ for document scrolling with manually calculated toolbar transforms.
   user's saved application theme.
 
 ### Viewer Controls
+
+- In the album viewer, owners and editors can use More → Set as cover for
+  the displayed photo. Show a disabled Current cover item if already set.
 
 - Use a back arrow to return to the originating photo collection, preserving
   the existing exit transition, URL behavior, and thumbnail focus restoration.

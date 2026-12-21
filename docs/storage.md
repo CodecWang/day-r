@@ -516,8 +516,10 @@ not the legacy-asset compatibility mechanism.
 Use the `type` and `version` advertised together by the API. All previews
 now require session and visibility checks even for matching versions.
 The API sends `private, no-cache` and honors `If-None-Match` with a 304
-after authorization. Errors use `no-store`. The Web proxy uses the stricter
-`private, no-store`. Never enable shared caching. Clear browser data on
+after authorization. The same policy applies to offline map tiles. The API
+defaults to `private, no-store`, including errors, trash previews, shares and
+downloads. Only resources that explicitly opt in to revalidation may be
+reused by the browser. Never enable shared caching. Clear browser data on
 shared devices when upgrading: previously fresh responses from Phase 1
 may still be cached for up to 24 hours.
 

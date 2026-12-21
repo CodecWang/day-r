@@ -15,6 +15,7 @@ import { Prisma, type MemberScope, type PrismaClient } from '@day-r/db';
 import type { StorageConfig } from '@day-r/queue';
 
 import type { Database } from './database.ts';
+import { PRIVATE_NO_STORE } from './http-cache.ts';
 import { installRequestErrors } from './http-errors.ts';
 import { invitationDigest } from './libraries.ts';
 import { demoRoute } from './permissions.ts';
@@ -180,7 +181,7 @@ export async function installAuth(
   }
 
   server.addHook('onRequest', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
+    reply.header('Cache-Control', PRIVATE_NO_STORE);
     if (demo && !demoRoute(request.method, request.routeOptions.url))
       return reject(reply, 403, 'FORBIDDEN', 'Unavailable in demo mode');
     if (request.method === 'GET' || request.method === 'HEAD') return;

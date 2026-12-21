@@ -14,21 +14,19 @@ import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { useRef, useState } from 'react';
 
-import { useLibraryMutation } from '@/hooks/use-library';
 import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { api } from '@/lib/api';
 import { SELECT_ALL_SHORTCUTS } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDto } from '@day-r/dto';
 
-import { AddToAlbumDialog } from '../albums/album-dialogs';
+import { AddToAlbumDialog, useAlbumCover } from '../albums/album-dialogs';
 import { ConfirmDialog } from '../confirm-dialog';
 import { IconButton } from '../icon-button';
 import { ActionIcon } from '../loading';
 import { PhotoSelectionMenu } from '../photo-download';
 import { ActionToolbar } from '../ui/action-toolbar';
 import { DropdownMenuGroup, DropdownMenuItem } from '../ui/dropdown-menu';
-import { useNotify } from '../ui/sonner';
 
 const BulkPhotoAttributesDialog = dynamic(
   () => import('../photo-attributes').then((module) => module.BulkPhotoAttributesDialog),
@@ -51,7 +49,6 @@ export default function PhotoSelectionToolbar({
   pending: boolean;
 }) {
   const t = useTranslations();
-  const notify = useNotify();
   const clear = useAppStore((state) => state.clearSelection);
   const selectPhotos = useAppStore((state) => state.selectPhotos);
   const selectionMenuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -68,22 +65,7 @@ export default function PhotoSelectionToolbar({
     else selectionMenuTriggerRef.current?.focus();
   };
 
-  const cover = useLibraryMutation(({ albumId, photoId }: { albumId: string; photoId: string }) =>
-    api.cover(albumId, photoId),
-  );
-  const setCover = (id: string) => {
-    const key = `cover:${id}`;
-    cover.mutate(
-      { albumId: id, photoId: selected[0] },
-      {
-        onError: (error) => notify.error(key, t('errors.cover'), error),
-        onSuccess: () => {
-          notify.success(key, t('errors.coverSet'));
-          clear();
-        },
-      },
-    );
-  };
+  const cover = useAlbumCover(clear);
 
   const selectAll = () =>
     selectPhotos(
@@ -172,7 +154,7 @@ export default function PhotoSelectionToolbar({
               className="hidden sm:@min-[38rem]/header:inline-flex"
               disabled={cover.isPending}
               aria-busy={cover.isPending}
-              onClick={() => setCover(albumId)}
+              onClick={() => cover.setCover(albumId, selected[0])}
             >
               <ActionIcon busy={cover.isPending} icon={ImageIcon} />
             </IconButton>
@@ -251,7 +233,10 @@ export default function PhotoSelectionToolbar({
               {t('selectAll')}
             </DropdownMenuItem>
             {canEdit && albumId && selected.length === 1 && (
-              <DropdownMenuItem disabled={cover.isPending} onSelect={() => setCover(albumId)}>
+              <DropdownMenuItem
+                disabled={cover.isPending}
+                onSelect={() => cover.setCover(albumId, selected[0])}
+              >
                 <ImageIcon />
                 {t('cover')}
               </DropdownMenuItem>

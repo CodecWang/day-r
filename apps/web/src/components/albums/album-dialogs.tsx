@@ -22,6 +22,7 @@ import {
   DialogTrigger,
 } from '../ui/dialog';
 import type { MorphOrigin } from '../ui/morph-origin';
+import { useNotify } from '../ui/sonner';
 import { useAlbumMutation, AlbumTitleForm } from './album-title-form';
 
 const AlbumPicker = dynamic(() => import('./album-picker'), {
@@ -118,6 +119,28 @@ export function AlbumTitleDialog({
   );
 }
 
+export function useAlbumCover(onDone?: () => void) {
+  const t = useTranslations();
+  const notify = useNotify();
+  const cover = useLibraryMutation(({ albumId, photoId }: { albumId: string; photoId: string }) =>
+    api.cover(albumId, photoId),
+  );
+  const setCover = (albumId: string, photoId: string) => {
+    const key = `cover:${albumId}`;
+    cover.mutate(
+      { albumId, photoId },
+      {
+        onError: (error) => notify.error(key, t('errors.cover'), error),
+        onSuccess: () => {
+          notify.success(key, t('errors.coverSet'));
+          onDone?.();
+        },
+      },
+    );
+  };
+  return { setCover, isPending: cover.isPending };
+}
+
 export function useAddToAlbum(photoIds: string[], onDone: () => void) {
   return useLibraryMutation((id: string) => api.albumPhotos(id, photoIds, 'POST'), onDone);
 }
@@ -139,19 +162,23 @@ export function AddToAlbumDialog({
 }) {
   const t = useTranslations();
   const [open, setOpen] = useState(!!onMenuClose);
+  const notify = useNotify();
   const completedRef = useRef(false);
   const [creating, setCreating] = useState(false);
   const [createdAlbum, setCreatedAlbum] = useState<AlbumDto | null>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
   const createdButtonRef = useRef<HTMLButtonElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
-  const create = useAlbumMutation((saved) => {
-    setCreatedAlbum(saved);
-    setCreating(false);
-  });
   const add = useAddToAlbum(photoIds, () => {
     completedRef.current = true;
     setOpen(false);
+  });
+  const create = useAlbumMutation((saved) => {
+    setCreatedAlbum(saved);
+    add.mutate(saved.albumId, {
+      onError: () => setCreating(false),
+      onSuccess: () => notify.success(`album:${saved.albumId}`, t('savedAndAdded')),
+    });
   });
   useLayoutEffect(() => {
     if (creating) titleInputRef.current?.focus();
@@ -198,6 +225,7 @@ export function AddToAlbumDialog({
         alignToolbar={alignToolbar}
         placement="bottom"
         onCloseAutoFocus={(event) => {
+          setCreating(false);
           setCreatedAlbum(null);
           if (onMenuClose) {
             event.preventDefault();
@@ -212,6 +240,8 @@ export function AddToAlbumDialog({
         {creating ? (
           <AlbumTitleForm
             label={t('createAlbum')}
+            submitLabel={t('saveAndAdd')}
+            saving={create.isPending || add.isPending}
             inputRef={titleInputRef}
             mutation={create}
             onCancel={() => setCreating(false)}

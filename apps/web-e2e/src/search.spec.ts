@@ -34,16 +34,28 @@ test('semantic search: enable, submit a place and description, restore relevance
   expect(params.get('timelineTo')).toBe('2025-12-31');
   const results = page.getByRole('button', { name: /^照片 p/ });
   await expect(results.first()).toHaveAccessibleName('照片 p0000003');
+  await expect(input).toHaveValue('去年在合肥拍的狗狗照片');
+  await expect(page.getByRole('heading', { name: '「狗狗」的搜索结果' })).toBeVisible();
+  await expect(page.locator('[data-slot="shell-bar"] :focus')).toHaveCount(0);
   const link = page.url();
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.reload();
   await expect(results.first()).toHaveAccessibleName('照片 p0000003');
-  await expect(input).toHaveValue('狗狗');
+  await expect(input).toHaveValue('去年在合肥拍的狗狗照片');
   await input.fill('去年在合肥的照片');
   await input.press('Enter');
   await expect(results.first()).toHaveAccessibleName('照片 p0000001');
   expect(new URL(page.url()).searchParams.has('q')).toBe(false);
+  await expect(input).toHaveValue('去年在合肥的照片');
+  await page.goBack();
+  await expect(input).toHaveValue('去年在合肥拍的狗狗照片');
+  await page.goForward();
+  await expect(input).toHaveValue('去年在合肥的照片');
+  await page.getByRole('button', { name: '清空搜索词' }).click();
+  const recent = page.getByRole('search').locator('[data-search-option]');
+  await expect(recent).toHaveText(['去年在合肥的照片', '去年在合肥拍的狗狗照片']);
+  await input.press('Escape');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByRole('button', { name: '移除筛选：2025-01-01 – 2025-12-31' }).click();
   await expect(page).not.toHaveURL(/timelineFrom/);
@@ -66,6 +78,7 @@ test('semantic search: enable, submit a place and description, restore relevance
   await expect(dialog).not.toBeVisible();
   await page.goto(link);
   await expect(page.getByText(/画面搜索暂不可用/)).toBeVisible();
+  await expect(input).toHaveValue('狗狗');
 });
 
 test('hybrid search: groups results, offers explicit alternatives and skips inference for filenames', async ({
@@ -113,13 +126,20 @@ test('hybrid search: groups results, offers explicit alternatives and skips infe
   await input.click();
   await page.getByRole('button', { name: '仅查关键词「旅行」' }).click();
   await expect(page).toHaveURL(/\/search\?q=[^&]+$/);
-  await input.click();
-  await page.getByRole('button', { name: '仅搜画面「旅行」' }).click();
+  await input.fill('海边');
+  await page.getByRole('button', { name: '仅搜画面「海边」' }).click();
   await expect(page).toHaveURL(/mode=semantic/);
+  await expect(page.getByRole('heading', { name: '「海边」的搜索结果' })).toBeVisible();
   await input.fill('IMG_1.jpg');
   await input.press('Enter');
   await expect(page).toHaveURL(/\/search\?q=IMG_1.jpg$/);
   expect(parsed).toEqual(['旅行']);
+  await page.getByRole('button', { name: '清空搜索词' }).click();
+  const recent = page.getByRole('search').locator('[data-search-option]');
+  await expect(recent).toHaveText(['IMG_1.jpg', '海边', '旅行']);
+  await recent.nth(1).click();
+  await expect(page).toHaveURL(/mode=hybrid/);
+  expect(parsed).toEqual(['旅行', '海边']);
 });
 
 test('semantic search: weak candidates are opt-in, reversible and keep the same constraints', async ({
@@ -187,6 +207,7 @@ test('photo search: submits from Shell, shares filters and restores results from
   await input.dispatchEvent('compositionend');
   await input.press('Enter');
   await expect(page.getByRole('heading', { name: '「img_1」的搜索结果' })).toBeVisible();
+  await expect(bar.locator(':focus')).toHaveCount(0);
   const matchingPhoto = page.getByRole('button', { name: '照片 p0000001', exact: true });
   await expect(matchingPhoto).toBeVisible();
   await expect(page.getByRole('button', { name: '照片 p0000002', exact: true })).toHaveCount(0);
@@ -346,26 +367,40 @@ test('photo search: slash opens or refocuses search without intercepting typing'
 
 test('photo search: cancels outside the Shell only away from search results', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await mockApi(page);
+  await mockApi(page, 100);
   const open = page.getByRole('button', { name: 'DayR · AI 中心', exact: true });
   const search = page.getByRole('search');
   const input = search.getByRole('textbox');
   const panel = page.locator('[data-slot="photo-search-suggestions"]');
   for (const draft of ['', 'not-submitted']) {
     await page.goto('/photos');
+    const photo = page.getByRole('button', { name: '照片 p0000001', exact: true });
+    await expect(photo).toBeVisible();
+    const box = (await photo.boundingBox())!;
+    const clickPhoto = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await open.click();
+    await expect(page.getByRole('dialog').getByRole('search')).toBeVisible();
     await input.fill(draft);
-    await input.press('Tab');
-    await expect(search).toBeVisible();
-    await page.getByRole('heading', { name: '照片', exact: true }).click();
+    await input.press('Shift+Tab');
+    await expect(search.locator(':focus')).toHaveCount(1);
+    await page.keyboard.press('Tab');
+    await expect(input).toBeFocused();
+    await page.mouse.move(10, 10);
+    await page.mouse.wheel(0, 500);
+    await clickPhoto();
     await expect(search).toHaveCount(0);
+    await expect(open).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expect(page).toHaveURL(/\/photos$/);
     await open.click();
     await expect(input).toHaveValue('');
     await expect(page.getByText('最近搜索', { exact: true })).toHaveCount(0);
     await input.press('Escape');
     await expect(panel).toHaveCount(0);
-    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    await input.press('Escape');
+    await expect(open).toBeFocused();
+    await expect(page).toHaveURL(/\/photos$/);
+    await photo.click();
     await expect(page.getByRole('dialog', { name: '照片信息', exact: true })).toBeFocused();
     await page.keyboard.press('/');
     await expect(search).toHaveCount(0);
@@ -376,6 +411,7 @@ test('photo search: cancels outside the Shell only away from search results', as
   await input.press('Enter');
   const heading = page.getByRole('heading', { name: '「img_1」的搜索结果' });
   await expect(heading).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await input.fill('draft');
   await heading.click();
   await expect(panel).toHaveCount(0);
@@ -403,6 +439,11 @@ touchTest(
     await page.goto('/photos');
     const open = page.getByRole('button', { name: 'DayR · AI 中心', exact: true });
     const input = page.getByRole('search').getByRole('textbox');
+    await open.tap();
+    await expect(input).toBeFocused();
+    await page.touchscreen.tap(50, 120);
+    await expect(open).toBeFocused();
+    await expect(page).toHaveURL(/\/photos$/);
     await open.tap();
     await input.fill('img_1');
     await input.press('Enter');

@@ -38,6 +38,7 @@ export function updateGalleryHistory(
   // Next copies its own router state; forwarding it here bypasses URL synchronization.
   const state = {
     [key]: depth ? depth + (replace ? 0 : 1) : undefined,
+    photoSearchText: key === 'photoSearchDepth' ? window.history.state?.photoSearchText : undefined,
     browseId: replace || viewer ? window.history.state?.browseId : undefined,
     galleryViewer: replace ? window.history.state?.galleryViewer : viewer,
   };
