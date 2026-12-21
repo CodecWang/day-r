@@ -1,6 +1,5 @@
 'use client';
 
-import { Search } from 'lucide-react';
 import { AnimatePresence, LayoutGroup, useIsPresent, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
@@ -38,6 +37,7 @@ import { createShortcuts, SEARCH_SHORTCUT, ShortcutContext } from '@/lib/shortcu
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
+import { DayRLogo } from './dayr-logo';
 import { IconButton } from './icon-button';
 import { SIDE_PANEL_WIDTH } from './responsive-side-panel';
 import { ShellSearch } from './shell-search';
@@ -435,7 +435,7 @@ function ShellNavigation({
       </div>
       <IconButton
         ref={searchButtonRef}
-        label={t('photoSearch.title')}
+        label={t('aiCenter')}
         aria-keyshortcuts={shortcutsEnabled ? SEARCH_SHORTCUT : undefined}
         aria-expanded={false}
         aria-current={pathname === SEARCH_PATH ? 'page' : undefined}
@@ -443,7 +443,7 @@ function ShellNavigation({
         onClick={onSearch}
       >
         <m.span layoutId={iconId} transition={reducedMotion ? { duration: 0 } : morphTransition}>
-          <Search />
+          <DayRLogo />
         </m.span>
       </IconButton>
       <div className="grid grid-cols-2 items-center gap-1">

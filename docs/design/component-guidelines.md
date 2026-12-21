@@ -59,8 +59,12 @@ empty pages reserve the bar's footprint in their own layout instead of twice.
 Center the group below all in-flow controls, allowing natural
 document scrolling rather than fixing its position or measuring it with JS.
 
-Photo search is a non-modal Shell mode. The search icon moves from the
-navigation to the leading edge of the input, without scaling the field or
+Use the Unicode Dayℝ wordmark on sign-in, initial setup and About.
+Keep DayR in accessible names, titles and prose.
+
+Photo search is a non-modal Shell mode. Use the static, transparent DayR
+Orbit mark in the center search button, at the standard icon size. It
+transitions to a magnifier at the leading edge of the input, without scaling the field or
 suggestion text. Suggestions and the bottom input row share a single Shell
 surface: no detached popover, gap, second border, shadow, or material layer.
 The surface grows upward from the resting bar, including an initial search
@@ -989,8 +993,8 @@ Keep the ungrouped grid free of year controls.
 ## Settings Layout
 
 - Keep settings in a shared nested layout with grouped category links:
-  library-wide management and personal preferences. Only show implemented
-  categories.
+  personal preferences, library-wide management and app information. Keep
+  About last, without the library switcher.
 - Use the existing shadcn Button with `asChild` for category links, the
   `secondary` variant for the current page, and `ghost` for other pages.
   Expose the current link with `aria-current="page"`.

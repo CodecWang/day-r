@@ -26,6 +26,7 @@ import {
 } from '@/lib/api';
 import { resetPrivateState, selectAccountPreferences, useAppStore } from '@/lib/store';
 
+import { DayRLogo, DayRWordmark } from './dayr-logo';
 import { ErrorNotice, ErrorState } from './feedback';
 import { ActionButton, InlineLoading } from './loading';
 import { Button } from './ui/button';
@@ -366,7 +367,10 @@ export function SignIn({
     <Card className="w-full max-w-sm">
       <CardHeader>
         <CardTitle>
-          <h1>DayR</h1>
+          <h1 className="flex items-center gap-2">
+            <DayRLogo className="size-5" />
+            <DayRWordmark />
+          </h1>
         </CardTitle>
         <CardDescription>
           {invitation?.label ?? t(isSetup ? 'setupHint' : 'loginHint')}

@@ -4,6 +4,7 @@ import {
   BrainCircuit,
   ChevronRight,
   FolderOpen,
+  Info,
   LayoutDashboard,
   Library,
   Palette,
@@ -64,6 +65,10 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
         { title: 'tagManagement', href: '/settings/tags', icon: Tags },
         { title: 'overview', href: '/settings/overview', icon: LayoutDashboard },
       ],
+    },
+    {
+      label: 'settingsApp',
+      items: [{ title: 'about', href: '/settings/about', icon: Info }],
     },
   ] as const;
   const showLibrary = groups.some(
