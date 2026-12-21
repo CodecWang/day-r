@@ -54,6 +54,9 @@ All members can choose a personal source in **Settings → Map**:
 
 - Built-in overview always uses bundled outlines, even when a server package is active.
 - Offline map (default) uses the server's active package or the built-in overview.
+  Browsers can reuse a tile only after the server verifies access and the
+  active package. The tile ETag includes the package digest and coordinates.
+  Photo locations and map settings are not stored in the HTTP cache.
 - Online map uses [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/),
   [OpenTopoMap](https://opentopomap.org/about)
   or custom HTTPS XYZ tiles with attribution. These are interactive viewing

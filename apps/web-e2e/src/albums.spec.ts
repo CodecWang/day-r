@@ -834,12 +834,39 @@ test('adding to an album blocks dismissal until failure and allows retry', async
   await expect(picker).toHaveCount(0);
 });
 
-test('creates an album in the same picker and focuses it for adding selected photos', async ({
+test('sets the album cover from the viewer and disables the current cover', async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/albums/album001');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const more = page.getByRole('dialog').getByRole('button', { name: '更多操作', exact: true });
+  await expect(more).toBeInViewport();
+  await expect(
+    page.locator('[data-slot="viewer-header"]').getByRole('button').last(),
+  ).toHaveAccessibleName('更多操作');
+  await more.click();
+  const update = page.waitForRequest(
+    (request) => request.method() === 'PUT' && request.url().endsWith('/albums/album001/cover'),
+  );
+  await page.getByRole('menuitem', { name: '设为封面' }).click();
+  expect((await update).postDataJSON()).toEqual({ photoId: 'p0000001' });
+  await more.click();
+  await expect(page.getByRole('menuitem', { name: '当前封面' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/photo=p0000002/);
+  await more.click();
+  await expect(page.getByRole('menuitem', { name: '设为封面' })).toBeEnabled();
+});
+
+test('creates an album in the same picker and adds selected photos immediately', async ({
   page,
 }) => {
   await mockApi(page);
   await page.goto('/photos');
   await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '选择 p0000002', exact: true }).click();
   await page.getByRole('button', { name: '加入相册', exact: true }).click();
   const picker = page.getByRole('dialog', { name: '加入相册', exact: true });
   const pickerId = await picker.evaluate((element) => element.id);
@@ -848,15 +875,34 @@ test('creates an album in the same picker and focuses it for adding selected pho
   const create = page.getByRole('dialog', { name: '新建相册', exact: true });
   await expect(create).toHaveId(pickerId);
   await create.getByLabel('相册名称').fill('Holidays');
-  await create.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(picker.getByRole('button', { name: /Holidays/ })).toBeFocused();
-  await expect(page).toHaveURL(/\/photos$/);
   const add = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/albums/album002/photos'),
   );
+  await create.getByRole('button', { name: '保存并加入', exact: true }).click();
+  expect((await add).postDataJSON()).toEqual({ photoIds: ['p0000001', 'p0000002'] });
+  await expect(page.getByText('已新建相册并加入照片', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/photos$/);
+});
+
+test('retries a failed add without creating the album twice', async ({ page }) => {
+  await mockApi(page);
+  await page.route(
+    '**/api/v1/albums/album002/photos',
+    (route) => route.fulfill({ status: 400, json: { error: { code: 'BAD_REQUEST' } } }),
+    { times: 1 },
+  );
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '加入相册', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '新建相册' }).click();
+  await dialog.getByLabel('相册名称').fill('Holidays');
+  await dialog.getByRole('button', { name: '保存并加入' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('请求无效');
+  await expect(dialog.getByRole('button', { name: /Holidays/ })).toBeFocused();
   await page.keyboard.press('Enter');
-  expect((await add).postDataJSON()).toEqual({ photoIds: ['p0000001'] });
-  await expect(picker).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
 });
 
 test('morphs album-list rename and delete dialogs from the shell', async ({ page }) => {

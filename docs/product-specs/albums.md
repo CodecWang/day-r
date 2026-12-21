@@ -52,7 +52,7 @@ Every album has a regular card with a square cover or placeholder, title and pho
 | --- | --- |
 | **Pin** / **Unpin** | Add or remove a shortcut in the horizontal row above the grid. Show landscape covers with titles and counts, without a visible section heading. |
 | **Feature album** / **Unfeature album** | Add or remove the star on the regular card and change which albums the showcase can display. |
-| **Clear cover** | Remove the chosen cover, not the photo. To set a cover, select one photo in the album gallery. |
+| **Clear cover** | Remove the chosen cover, not the photo. To set a cover, select one photo in the album gallery or use **More → Set as cover** while viewing it in the album. |
 | **Delete** | Confirm before deleting the album and its memberships. Keep the photos, originals and other albums. |
 
 ## Featured showcase

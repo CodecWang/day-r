@@ -62,7 +62,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const filterOpen = filter.path === pathname;
   const navigationRef = useRef<HTMLDivElement>(null);
   const shellTriggerRef = useRef<HTMLButtonElement>(null);
-  const pendingSearchEntryRef = useRef(false);
+  const pendingSearchEntryRef = useRef<{ text?: string } | null>(null);
   const pendingCollectionRef = useRef<string | null>(null);
   const anchor = useMemo(
     () => ({
@@ -104,7 +104,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 fromShell: filter.fromShell && searchMode !== 'closed',
                 shellTriggerRef,
                 markSearchEntry: () => {
-                  pendingSearchEntryRef.current = true;
+                  pendingSearchEntryRef.current = {};
                 },
                 markCollectionEntry: (href, source) => {
                   if (href !== pathname) {
@@ -118,7 +118,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 close: closeFilter,
               }}
             >
-              <main className="shell-main min-h-dvh">{children}</main>
+              <main
+                className="shell-main min-h-dvh"
+                inert={searchMode !== 'closed' && pathname !== SEARCH_PATH}
+              >
+                {children}
+              </main>
               <LayoutGroup>
                 <Suspense>
                   <ShellDock
@@ -159,7 +164,7 @@ function ShellDock({
   layoutId: string;
   expanded: boolean;
   filterOpen: boolean;
-  pendingSearchEntryRef: React.RefObject<boolean>;
+  pendingSearchEntryRef: React.RefObject<{ text?: string } | null>;
   pendingCollectionRef: React.RefObject<string | null>;
   searchMode: SearchMode;
   setSearchMode: (mode: SearchMode) => void;
@@ -183,6 +188,11 @@ function ShellDock({
   const viewerActive = useAppStore((state) => state.viewerActive);
   const viewingPhoto = params.has('photo') || viewerActive;
   const searching = searchMode !== 'closed' && !expanded && !viewingPhoto;
+  const modalSearch = searching && !onSearchPage;
+  const closeSearch = () => {
+    restoreFocusRef.current = true;
+    setSearchMode('closed');
+  };
 
   const shortcuts = useContext(ShortcutContext);
   useShortcut('global', Object.values(navigationKeys).join(' '), (key) => {
@@ -215,8 +225,15 @@ function ShellDock({
       pendingCollectionRef.current = null;
     }
     if (onSearchPage && pendingSearchEntryRef.current) {
-      pendingSearchEntryRef.current = false;
-      window.history.replaceState({ ...window.history.state, photoSearchDepth: 1 }, '');
+      window.history.replaceState(
+        {
+          ...window.history.state,
+          photoSearchDepth: 1,
+          photoSearchText: pendingSearchEntryRef.current.text,
+        },
+        '',
+      );
+      pendingSearchEntryRef.current = null;
     }
     const leavingGallery = previousPathRef.current !== pathname && !onSearchPage;
     if (leavingGallery) closeFilter();
@@ -236,7 +253,7 @@ function ShellDock({
     pendingCollectionRef,
   ]);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!searching && restoreFocusRef.current) {
       restoreFocusRef.current = false;
       searchButtonRef.current?.focus();
@@ -263,25 +280,33 @@ function ShellDock({
     };
   }, [searching]);
 
-  const submit = (query: SearchSubmission) => {
+  const submit = (query: SearchSubmission, original?: string) => {
     if (!onSearchPage && !query.q && !query.mode) return;
     const current = new URLSearchParams(onSearchPage ? window.location.search : '');
     const href = searchHref(withSearchQuery(current, query));
-    if (href !== window.location.pathname + window.location.search) {
-      if (onSearchPage) {
+    if (onSearchPage) {
+      if (href !== window.location.pathname + window.location.search) {
         updateGalleryHistory('photoSearchDepth', href);
         window.scrollTo({ top: 0, behavior: 'instant' });
-      } else {
-        history?.markOrigin('shell-search');
-        pendingSearchEntryRef.current = true;
-        router.push(href);
       }
+      window.history.replaceState({ ...window.history.state, photoSearchText: original }, '');
+    } else {
+      history?.markOrigin('shell-search');
+      pendingSearchEntryRef.current = { text: original };
+      router.push(href);
     }
   };
 
   return (
     <m.div layout layoutRoot layoutScroll className="pointer-events-none fixed inset-0 z-40">
       <ShortcutHelp />
+      {modalSearch && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-auto absolute inset-0"
+          onClick={closeSearch}
+        />
+      )}
       <m.div
         ref={dockRef}
         layout={!reducedMotion}
@@ -290,7 +315,8 @@ function ShellDock({
         data-searching={searching}
         style={{ left: filterOpen && desktop ? `calc(50% - ${SIDE_PANEL_WIDTH / 2}px)` : '50%' }}
         className={cn(
-          'pointer-events-auto absolute bottom-[calc(var(--shell-keyboard,0px)+var(--shell-bottom))] flex max-w-[calc(100%-2*var(--shell-gutter))] -translate-x-1/2 items-end gap-2',
+          'absolute bottom-[calc(var(--shell-keyboard,0px)+var(--shell-bottom))] flex max-w-[calc(100%-2*var(--shell-gutter))] -translate-x-1/2 items-end gap-2',
+          !modalSearch && 'pointer-events-auto',
           chrome.dock,
           searching && 'w-[min(34rem,calc(100%-2rem))]',
         )}
@@ -305,6 +331,7 @@ function ShellDock({
           data-expanded={expanded}
           className={cn(
             'group/shell relative isolate flex min-w-0 items-center rounded-full border border-transparent p-1',
+            modalSearch && 'pointer-events-auto',
             searching ? 'flex-1' : 'w-max',
           )}
         >
@@ -332,9 +359,7 @@ function ShellDock({
                     : {}
                 }
                 onSubmit={submit}
-                onDismiss={() => {
-                  if (!onSearchPage) setSearchMode('closed');
-                }}
+                modal={modalSearch}
                 onCollection={(href) => {
                   setSearchMode('closed');
                   if (href !== pathname) {
@@ -347,14 +372,11 @@ function ShellDock({
                   showFilter(true);
                   if (!onSearchPage) {
                     history?.markOrigin('shell-search');
-                    pendingSearchEntryRef.current = true;
+                    pendingSearchEntryRef.current = {};
                     router.push(SEARCH_PATH);
                   }
                 }}
-                onClose={() => {
-                  restoreFocusRef.current = true;
-                  setSearchMode('closed');
-                }}
+                onClose={closeSearch}
               />
             ) : (
               <ShellNavigation

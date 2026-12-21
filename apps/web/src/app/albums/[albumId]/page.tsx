@@ -69,6 +69,7 @@ export default function AlbumPage({ params }: { params: Promise<{ albumId: strin
         <Suspense fallback={<PhotoGridSkeleton />}>
           <PhotoGallery
             albumId={albumId}
+            coverId={album.coverId}
             title={album.title}
             subtitle={album.startDate && <AlbumDates album={album} />}
             actions={

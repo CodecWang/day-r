@@ -23,6 +23,7 @@ import {
 } from '@day-r/queue';
 
 import type { Database } from './database.ts';
+import { PRIVATE_NO_STORE } from './http-cache.ts';
 import { errorResponses, installErrorHandler } from './http-errors.ts';
 import { installLibraries } from './libraries.ts';
 import { permitted } from './permissions.ts';
@@ -72,6 +73,12 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
   fastify.setValidatorCompiler(validatorCompiler);
   fastify.setSerializerCompiler(serializerCompiler);
   installErrorHandler(fastify);
+  fastify.addHook('onSend', async (_, reply, payload) => {
+    if (reply.statusCode >= 400 || !reply.hasHeader('Cache-Control')) {
+      reply.header('Cache-Control', PRIVATE_NO_STORE);
+    }
+    return payload;
+  });
   fastify.addHook('onRequest', (request, reply, done) => {
     if (publicRoute(request.method, request.routeOptions.url)) return done();
     void options.database.membership(request).then((member) => {
@@ -135,8 +142,7 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
   const response = { 200: semanticStatusSchema, ...errorResponses };
   fastify
     .withTypeProvider<ZodTypeProvider>()
-    .get('/api/v1/semantic', { schema: { response } }, async (_, reply) => {
-      reply.header('Cache-Control', 'no-store');
+    .get('/api/v1/semantic', { schema: { response } }, async () => {
       return modelStatus(await semantic.status());
     });
   fastify
@@ -174,8 +180,7 @@ export async function app(fastify: FastifyInstance, options: AppOptions) {
         response: { 200: semanticQuerySchema, ...errorResponses },
       },
     },
-    async (request, reply) => {
-      reply.header('Cache-Control', 'no-store');
+    async (request) => {
       const [places, people] = await Promise.all([
         maps.places(),
         options.database.people.searchNames(),

@@ -400,7 +400,9 @@ describe('API', () => {
         })
       ).statusCode,
     ).toBe(403);
-    expect((await server.inject('/api/v1/map/source')).json()).toBeNull();
+    const source = await server.inject('/api/v1/map/source');
+    expect(source.json()).toBeNull();
+    expect(source.headers['cache-control']).toBe('private, no-store');
   });
 
   function importPackage(id: string, kind: 'tiles' | 'boundaries', payload: Buffer) {
@@ -470,6 +472,22 @@ describe('API', () => {
     const tile = await server.inject(url);
     expect(tile.headers['content-type']).toBe('image/png');
     expect(tile.rawPayload).toEqual(png);
+    expect(tile.headers['cache-control']).toBe('private, no-cache');
+    const etag = tile.headers.etag;
+    expect(etag).toBeTruthy();
+    const headers = { 'if-none-match': `"old", W/${etag}` };
+    const cached = await server.inject({ url, headers });
+    expect(cached.statusCode).toBe(304);
+    expect(cached.body).toBe('');
+    expect(cached.headers.etag).toBe(etag);
+    expect(cached.headers['cache-control']).toBe('private, no-cache');
+    const stale = await server.inject({ url, headers: { 'if-none-match': '"old"' } });
+    expect(stale.statusCode).toBe(200);
+    expect(stale.rawPayload).toEqual(png);
+    vi.spyOn(database, 'membership').mockResolvedValueOnce(null);
+    const denied = await server.inject({ url, headers });
+    expect(denied.statusCode).toBe(401);
+    expect(denied.headers['cache-control']).toBe('private, no-store');
     expect((await importPackage('invalid', 'tiles', Buffer.from('not PMTiles'))).statusCode).toBe(
       400,
     );
@@ -479,7 +497,10 @@ describe('API', () => {
       url: '/api/v1/map/packages',
       payload: { action: 'select', id: null },
     });
-    expect((await server.inject(url)).statusCode).toBe(404);
+    const inactive = await server.inject({ url, headers });
+    expect(inactive.statusCode).toBe(404);
+    expect(inactive.headers['cache-control']).toBe('private, no-store');
+    expect(inactive.headers.etag).toBeUndefined();
   });
 
   it('activates and removes installed boundaries without stale geocoding or restarting', async () => {
@@ -1844,7 +1865,7 @@ describe('API', () => {
       });
       const response = await server.inject('/api/v1/photos/photo001/thumbnails');
       expect(response.statusCode).toBe(500);
-      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['cache-control']).toBe('private, no-store');
       expect(response.body).not.toContain('outside.avif');
     });
 
@@ -1912,7 +1933,7 @@ describe('API', () => {
         headers: { 'if-none-match': '*' },
       });
       expect(response.statusCode).toBe(404);
-      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['cache-control']).toBe('private, no-store');
       expect(response.headers.etag).toBeUndefined();
     });
 
@@ -1953,7 +1974,7 @@ describe('API', () => {
       await rm(path);
       const missing = await server.inject({ url, headers: { 'if-none-match': '*' } });
       expect(missing.statusCode).toBe(404);
-      expect(missing.headers['cache-control']).toBe('no-store');
+      expect(missing.headers['cache-control']).toBe('private, no-store');
     });
   });
 

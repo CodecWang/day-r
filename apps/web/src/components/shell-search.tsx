@@ -1,3 +1,4 @@
+import { FocusScope } from '@radix-ui/react-focus-scope';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, History, Images, ListFilter, Search, Tag, UserRound, X } from 'lucide-react';
 import { useIsPresent, useReducedMotion } from 'motion/react';
@@ -11,10 +12,12 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
   type Ref,
   type RefObject,
 } from 'react';
+import { RemoveScroll } from 'react-remove-scroll';
 
 import { useSemanticStatus } from '@/hooks/use-semantic';
 import { api } from '@/lib/api';
@@ -37,6 +40,11 @@ import { morphTransition } from './ui/morph-origin';
 
 const SearchSuggestions = dynamic(() => import('./search-suggestions'), { ssr: false });
 
+function subscribeToHistory(notify: () => void) {
+  window.addEventListener('popstate', notify);
+  return () => window.removeEventListener('popstate', notify);
+}
+
 export function ShellSearch({
   ref,
   inputRef,
@@ -48,19 +56,19 @@ export function ShellSearch({
   onCollection,
   onFilter,
   onClose,
-  onDismiss,
+  modal,
 }: {
-  ref?: Ref<HTMLFormElement>;
+  ref?: Ref<HTMLDivElement>;
   inputRef: RefObject<HTMLInputElement | null>;
   committed: SearchQuery;
   iconId: string;
   focusOnOpen: boolean;
   filterOpen: boolean;
-  onSubmit: (query: SearchSubmission) => void;
+  onSubmit: (query: SearchSubmission, original?: string) => void;
   onCollection: (href: string) => void;
   onFilter: () => void;
   onClose: () => void;
-  onDismiss: () => void;
+  modal: boolean;
 }) {
   const t = useTranslations('photoSearch');
   const common = useTranslations();
@@ -71,14 +79,22 @@ export function ShellSearch({
   const composingRef = useRef(false);
   const panelId = useId();
   const [suggestionsOpen, setSuggestionsOpen] = useState(focusOnOpen);
-  const [draft, setDraft] = useState(committed.q ?? '');
+  const originalText = useSyncExternalStore(
+    subscribeToHistory,
+    () => {
+      const text: unknown = window.history.state?.photoSearchText;
+      return !modal && typeof text === 'string' ? text : committed.q;
+    },
+    () => committed.q,
+  );
+  const [draft, setDraft] = useState(originalText ?? '');
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState<Error | null>(null);
   const requestRef = useRef<AbortController | null>(null);
-  const [previous, setPrevious] = useState(committed);
-  if (previous.q !== committed.q || previous.place !== committed.place) {
-    setPrevious(committed);
-    if (previous.q !== committed.q) setDraft(committed.q ?? '');
+  const [previous, setPrevious] = useState({ text: originalText, place: committed.place });
+  if (previous.text !== originalText || previous.place !== committed.place) {
+    setPrevious({ text: originalText, place: committed.place });
+    if (previous.text !== originalText) setDraft(originalText ?? '');
     setParsing(false);
     setParseError(null);
   }
@@ -104,36 +120,40 @@ export function ShellSearch({
     if (focusOnOpen) inputRef.current?.focus({ preventScroll: true });
   }, [focusOnOpen, inputRef]);
   useEffect(() => {
+    if (!focusOnOpen) inputRef.current?.blur();
+  }, [focusOnOpen, inputRef]);
+  useEffect(() => {
     if (!term || !panelOpen) return;
     const timer = window.setTimeout(() => setDebounced(term), 180);
     return () => window.clearTimeout(timer);
   }, [term, panelOpen]);
   useEffect(() => {
-    if (!present) return;
+    if (!present || modal) return;
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Node && !inputRef.current?.form?.contains(event.target)) {
         setSuggestionsOpen(false);
-        onDismiss();
       }
     };
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
-  }, [present, onDismiss, inputRef]);
+  }, [present, modal, inputRef]);
 
-  useEffect(() => () => requestRef.current?.abort(), [present, committed.q, committed.place]);
+  useEffect(() => () => requestRef.current?.abort(), [present, originalText, committed.place]);
   const cancelParse = () => {
     requestRef.current?.abort();
     setParsing(false);
     setParseError(null);
   };
 
-  const finish = (search: SearchSubmission) => {
+  const finish = (search: SearchSubmission, original = search.q) => {
     cancelParse();
-    setDraft(search.q ?? '');
+    setDraft(original ?? '');
+    // Keep focus on a mounted control until the results page releases the focus trap.
+    if (modal) inputRef.current?.focus({ preventScroll: true });
+    else inputRef.current?.blur();
     setSuggestionsOpen(false);
-    inputRef.current?.blur();
-    if (search.q && !search.mode) remember(search.q);
-    onSubmit(search);
+    if (original) remember(original);
+    onSubmit(search, original);
   };
   const submit = async (text: string) => {
     if (looksLikeFilename(text) || (!enabled && !status.isPending)) {
@@ -156,7 +176,10 @@ export function ShellSearch({
       }
       const parsedQuery = await api.parseSemanticQuery(text, request.signal);
       if (!request.signal.aborted) {
-        finish({ ...parsedQuery, mode: 'hybrid', place: parsedQuery.place ?? committed.place });
+        finish(
+          { ...parsedQuery, mode: 'hybrid', place: parsedQuery.place ?? committed.place },
+          text,
+        );
       }
     } catch (error) {
       if (!request.signal.aborted) {
@@ -207,9 +230,8 @@ export function ShellSearch({
     (index >= 0 ? options[Math.min(index, options.length - 1)] : inputRef.current)?.focus();
   };
 
-  return (
+  const form = (
     <m.form
-      ref={ref}
       layout={reducedMotion ? false : 'position'}
       exit={{ opacity: 0 }}
       transition={{
@@ -434,5 +456,24 @@ export function ShellSearch({
         )}
       </search>
     </m.form>
+  );
+
+  const activeModal = modal && present;
+  return (
+    <FocusScope
+      ref={ref}
+      trapped={activeModal}
+      loop={activeModal}
+      role={activeModal ? 'dialog' : undefined}
+      aria-modal={activeModal || undefined}
+      aria-label={activeModal ? t('title') : undefined}
+      className="min-w-0 flex-1"
+      onMountAutoFocus={(event) => event.preventDefault()}
+      onUnmountAutoFocus={(event) => event.preventDefault()}
+    >
+      <RemoveScroll enabled={activeModal} allowPinchZoom forwardProps>
+        {form}
+      </RemoveScroll>
+    </FocusScope>
   );
 }

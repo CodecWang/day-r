@@ -26,12 +26,16 @@ export function useAlbumMutation(onSuccess: (saved: AlbumDto) => void, albumId?:
 
 export function AlbumTitleForm({
   label,
+  submitLabel,
   album,
   inputRef,
   mutation,
+  saving = mutation.isPending,
   onCancel,
 }: {
   label: string;
+  submitLabel?: string;
+  saving?: boolean;
   album?: AlbumDto;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   mutation: ReturnType<typeof useAlbumMutation>;
@@ -65,7 +69,7 @@ export function AlbumTitleForm({
   const reversed = !invalidStart && !endOutOfRange && !!endDate && endDate < startDate;
   const invalidEnd = endOutOfRange || reversed;
   const invalidDates = invalidStart || invalidEnd;
-  const busy = mutation.isPending || fill.isPending;
+  const busy = saving || fill.isPending;
   return (
     <>
       <DialogHeader>
@@ -92,7 +96,7 @@ export function AlbumTitleForm({
             aria-invalid={invalid}
             aria-describedby={invalid ? 'album-title-error' : undefined}
             value={title}
-            disabled={mutation.isPending}
+            disabled={saving}
             onChange={(e) => {
               setTitleEdited(true);
               setTitle(e.target.value);
@@ -182,7 +186,7 @@ export function AlbumTitleForm({
                     variant="ghost"
                     className="h-auto min-h-9 max-w-full self-start rounded-full whitespace-normal"
                     busy={fill.isPending}
-                    disabled={mutation.isPending}
+                    disabled={saving}
                     onClick={() => fill.mutate(album.albumId)}
                   >
                     {t('albumFillDates')}
@@ -213,7 +217,7 @@ export function AlbumTitleForm({
             type="button"
             variant="outline"
             className="rounded-full"
-            disabled={mutation.isPending}
+            disabled={saving}
             onClick={onCancel}
           >
             {t('cancel')}
@@ -221,10 +225,10 @@ export function AlbumTitleForm({
           <ActionButton
             type="submit"
             className="rounded-full"
-            busy={mutation.isPending}
+            busy={saving}
             disabled={!title.trim() || invalidDates || fill.isPending || conflict}
           >
-            {t('save')}
+            {submitLabel ?? t('save')}
           </ActionButton>
         </DialogFooter>
       </form>

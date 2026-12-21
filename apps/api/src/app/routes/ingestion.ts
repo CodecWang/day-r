@@ -27,6 +27,7 @@ import {
 import { getAppDataPaths, resolveWithin, type IngestionJob } from '@day-r/queue';
 
 import type { Database } from '../database.ts';
+import { PRIVATE_NO_STORE, PRIVATE_REVALIDATE } from '../http-cache.ts';
 import { BadRequestError, errorResponses } from '../http-errors.ts';
 import type { IngestionOptions, IngestionService } from '../services/ingestion.ts';
 
@@ -48,7 +49,7 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
     const stream = reply.raw;
     stream.writeHead(200, {
       'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-store, no-transform',
+      'Cache-Control': `${PRIVATE_NO_STORE}, no-transform`,
       'X-Accel-Buffering': 'no',
     });
     streams.add(stream);
@@ -227,9 +228,6 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
   api.get(
     '/:photoId/thumbnails/trash',
     {
-      onRequest: async (_, reply) => {
-        reply.header('Cache-Control', 'no-store');
-      },
       schema: {
         params: photoParamsSchema,
         querystring: thumbnailQuerySchema,
@@ -248,9 +246,6 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
   api.get(
     '/:photoId/thumbnails',
     {
-      onRequest: async (_, reply) => {
-        reply.header('Cache-Control', 'no-store');
-      },
       schema: {
         params: photoParamsSchema,
         querystring: thumbnailQuerySchema,
@@ -263,7 +258,7 @@ export const ingestionRoutes: FastifyPluginAsyncZod<{
         request.query.type,
         request.headers['if-none-match'],
       );
-      reply.header('ETag', preview.etag).header('Cache-Control', 'private, no-cache');
+      reply.header('ETag', preview.etag).header('Cache-Control', PRIVATE_REVALIDATE);
       if (!('stream' in preview)) return reply.code(304).send(undefined);
       return reply.type(preview.contentType).send(preview.stream);
     },

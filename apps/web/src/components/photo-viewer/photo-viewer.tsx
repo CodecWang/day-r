@@ -5,7 +5,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Ellipsis,
   Heart,
+  ImageIcon,
   Info,
   Play,
   RotateCw,
@@ -32,7 +34,7 @@ import { DOWNLOAD_SHORTCUT, isPlainKey } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDto, Rating } from '@day-r/dto';
 
-import { AddToAlbumDialog } from '../albums/album-dialogs';
+import { AddToAlbumDialog, useAlbumCover } from '../albums/album-dialogs';
 import { ConfirmDialog } from '../confirm-dialog';
 import { ErrorNotice, MediaError } from '../feedback';
 import { IconButton } from '../icon-button';
@@ -45,6 +47,13 @@ import { ShortcutHelp } from '../shortcut-help';
 import { ActionToolbar } from '../ui/action-toolbar';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
 import { PortalScope } from '../ui/portal-scope';
 import {
   PhotoViewerImage,
@@ -62,6 +71,8 @@ const PhotoDetails = dynamic(() => import('./photo-details'), {
 
 export function PhotoViewer({
   id,
+  albumId,
+  coverId,
   ids,
   photos,
   onNavigate,
@@ -75,6 +86,8 @@ export function PhotoViewer({
   selection,
 }: {
   id: string;
+  albumId?: string;
+  coverId?: string | null;
   ids: string[];
   photos: PhotoDto[];
   onNavigate: (id: string) => void;
@@ -96,6 +109,7 @@ export function PhotoViewer({
   const format = useFormatter();
   const { user } = useSession();
   const canEdit = !selection && user.role !== 'VIEWER';
+  const cover = useAlbumCover();
   const trash = !!selection?.trash;
   const hasNextPage = pagination?.hasNextPage ?? false;
   const isFetchingNextPage = pagination?.isFetchingNextPage ?? false;
@@ -762,6 +776,28 @@ export function PhotoViewer({
                       >
                         <Info />
                       </IconButton>
+                    )}
+                    {canEdit && albumId && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <IconButton label={t('more')} aria-busy={cover.isPending}>
+                            <ActionIcon busy={cover.isPending} icon={Ellipsis} />
+                          </IconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuGroup>
+                            <DropdownMenuItem
+                              disabled={
+                                actionsDisabled || cover.isPending || coverId === displayedId
+                              }
+                              onSelect={() => cover.setCover(albumId, displayedId)}
+                            >
+                              <ImageIcon />
+                              {t(coverId === displayedId ? 'currentCover' : 'cover')}
+                            </DropdownMenuItem>
+                          </DropdownMenuGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     )}
                   </ActionToolbar>
                 </header>

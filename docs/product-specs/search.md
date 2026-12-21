@@ -13,14 +13,17 @@ Click the center search button in navigation or press `/`. On the results page, 
 
 `/search` stores [filter panel](filters.md) conditions in the URL: text in `q`, tag names in `tags` and selected people in repeated `personIds` parameters. The [map](places.md) uses a separate filter URL. Opening a suggestion leaves the committed search intact for Back. Refresh and back navigation restore the filters. A renamed or deleted tag must not silently expand the results to the whole library.
 
-Clicking outside collapses search on other pages. On results it closes suggestions but preserves the draft. Clear filters without losing the term or exit to return to the originating page.
+On other pages, temporary search keeps the library visible but blocks background scrolling and interaction. Clicking outside only dismisses search. On results it closes suggestions but preserves the draft and allows the clicked action. Clear filters without losing the term or exit to return to the originating page.
 
 Typing only loads suggestions. Filename-like terms such as `IMG_1234.jpg`
 or `DSC_0088` go straight to keyword search. The suggestion list offers
 explicit alternatives instead of a mode switch. Choosing a collection
 still opens it directly. Disabling [face recognition](people.md) removes
-people from matching. Only keyword terms and selected collections are
-added to recent searches.
+people from matching. Recent searches store the original submitted text for
+keyword, hybrid and visual-only searches, even when parsing leaves only
+filters. Selecting a recent term runs it through the current default search
+again, so relative dates are resolved anew. Selected collections retain their
+type and ID. Empty submissions and unsubmitted drafts are not recorded.
 
 ## Hybrid results
 
@@ -45,4 +48,9 @@ On hybrid submission `GET /api/v1/semantic/parse?q=…` uses local rules, not a 
 - One place from active offline boundaries. A location with no matching GPS data yields no results; remove the place filter or check the installed boundaries. Explicit location phrases such as `在合肥拍的` can still be retained if boundaries are missing.
 - Unambiguous names of visible people (any selected person), and one rating such as `四星以上`, `5-star` or `at most 3 stars`.
 
-The input and `q` retain the remaining visual description, e.g. `狗狗`. If only conditions remain, as in `去年在合肥的照片`, the search uses metadata alone, without inference or a ranked result limit. Results show the resolved filters. Remove a condition using its × button, adjust dates, ratings or people in Filters, or submit a replacement place in the same field. Unrelated filters persist across submissions, viewer navigation and reload. Unrecognized text may remain in the visual description; no translated aliases are invented for local data.
+The input keeps the submitted wording in the browser history entry, including
+when only filters remain. The results title and `q` still use the parsed
+description, e.g. `狗狗`. A shared link contains only the resolved query and
+filters, so the input falls back to `q` when opened directly.
+
+If only conditions remain, as in `去年在合肥的照片`, the search uses metadata alone, without inference or a ranked result limit. Results show the resolved filters. Remove a condition using its × button, adjust dates, ratings or people in Filters, or submit a replacement place in the same field. Unrelated filters persist across submissions, viewer navigation and reload. Unrecognized text may remain in the visual description; no translated aliases are invented for local data.
