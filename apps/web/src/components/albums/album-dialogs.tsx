@@ -5,12 +5,13 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 
-import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
+import { invalidateLibraryQueries, useAlbums, useLibraryMutation } from '@/hooks/use-library';
 import { api } from '@/lib/api';
 import { SearchFilterContext } from '@/lib/photo-search';
 import type { AlbumDto } from '@day-r/dto';
 
 import { IconButton } from '../icon-button';
+import { AlbumGridSkeleton } from '../loading';
 import { Button } from '../ui/button';
 import {
   Dialog,
@@ -23,7 +24,22 @@ import {
 import type { MorphOrigin } from '../ui/morph-origin';
 import { useAlbumMutation, AlbumTitleForm } from './album-title-form';
 
-const AlbumPicker = dynamic(() => import('./album-picker'), { ssr: false });
+const AlbumPicker = dynamic(() => import('./album-picker'), {
+  ssr: false,
+  loading: () => (
+    <div className="@container max-h-[60dvh] overflow-hidden">
+      <AlbumGridSkeleton
+        grouped={false}
+        gridClassName="grid grid-cols-2 gap-3 p-1 @2xs:grid-cols-3"
+      />
+    </div>
+  ),
+});
+
+function AlbumChoices(props: Omit<React.ComponentProps<typeof AlbumPicker>, 'query'>) {
+  const query = useAlbums('none', 'pinned');
+  return <AlbumPicker {...props} query={query} />;
+}
 
 export function AlbumTitleDialog({
   album,
@@ -207,18 +223,27 @@ export function AddToAlbumDialog({
           </DialogHeader>
         )}
         {open && (
-          <AlbumPicker
-            hidden={creating}
-            createButtonRef={createButtonRef}
-            createdAlbum={createdAlbum}
-            createdButtonRef={createdButtonRef}
-            onCreate={() => {
-              create.reset();
-              setCreatedAlbum(null);
-              setCreating(true);
-            }}
-            mutation={add}
-          />
+          <div hidden={creating} className="flex min-h-0 min-w-0 flex-col gap-3">
+            <Button
+              ref={createButtonRef}
+              variant="outline"
+              className="self-start rounded-full"
+              onClick={() => {
+                create.reset();
+                setCreatedAlbum(null);
+                setCreating(true);
+              }}
+              disabled={add.isPending}
+            >
+              <Plus data-icon="inline-start" />
+              {t('createAlbum')}
+            </Button>
+            <AlbumChoices
+              createdAlbum={createdAlbum}
+              createdButtonRef={createdButtonRef}
+              mutation={add}
+            />
+          </div>
         )}
       </DialogContent>
     </Dialog>

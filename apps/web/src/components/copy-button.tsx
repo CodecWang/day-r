@@ -30,6 +30,7 @@ export function CopyButton({
 
   return (
     <IconButton
+      type="button"
       size="icon-xs"
       label={copied ? copiedLabel : label}
       className={cn(

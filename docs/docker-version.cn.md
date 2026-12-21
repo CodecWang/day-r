@@ -13,7 +13,7 @@ read -r -p '版本标签（vX.Y.Z）：' version
 script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.sh) && DAYR_LANG=zh bash -c "$script" dayr "${version:?请提供版本号}"
 ```
 
-照片目录默认读写，输入 `y` 改为只读。确认后脚本会使用相同版本的 `compose.yaml` 和镜像启动服务，显示管理员设置码。运行 `docker compose config --images` 可查看所选镜像。
+按回车或输入 `y` 保持读写和上传，输入 `n` 改为只读。确认后脚本会使用相同版本的 `compose.yaml` 和镜像启动服务，显示管理员设置码。运行 `docker compose config --images` 可查看所选镜像。
 
 ## 已有部署切换版本
 

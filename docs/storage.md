@@ -120,7 +120,7 @@ PostgreSQL and Redis manage their own directory permissions.
 
 ### Moving Compose data
 
-1. Drain jobs, [export PostgreSQL](../README.md#backup-upgrade-and-rollback) and stop
+1. Drain jobs, [export PostgreSQL](operations.md#backup-upgrade-and-rollback) and stop
    the entire old stack with `docker compose stop`. Save the old configuration.
    Never copy live PostgreSQL or Redis files.
 2. For the same PostgreSQL major version, copy the entire stopped `DATA_DIR`,

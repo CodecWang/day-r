@@ -756,6 +756,7 @@ for (const [width, theme, material, reducedMotion] of [
   test(`morphs source dialogs from the shell at ${width}px with ${theme} ${material} ${reducedMotion}`, async ({
     page,
   }) => {
+    await installMotionClock(page);
     await page.setViewportSize({ width, height: 812 });
     await page.emulateMedia({ reducedMotion });
     await page.addInitScript(
@@ -775,8 +776,6 @@ for (const [width, theme, material, reducedMotion] of [
     const content = page.locator('[data-slot="shell-content"]');
     const source = page.locator('[data-slot="shell-surface"]');
     const selectors = {
-      // Directory responses resize the panel during the morph.
-      realtime: true,
       surfaceSelector: '[data-slot="shell-surface"]',
       panelSelector: '[data-shell-panel]',
       contentSelector: '[data-slot="shell-content"]',
@@ -791,7 +790,11 @@ for (const [width, theme, material, reducedMotion] of [
       const shellBox = await shell.boundingBox();
       if (label === '移除源') await trigger.click();
       const opener = label === '移除源' ? page.getByRole('menuitem', { name: label }) : trigger;
-      const opening = await sampleSurfaceMorph(page, () => opener.click(), selectors);
+      // The lazy picker and directory responses must mount before stepping its resize.
+      const opening = await sampleSurfaceMorph(page, () => opener.click(), {
+        ...selectors,
+        realtimeOpening: true,
+      });
       const dialog = page.getByRole('dialog', { name: label, exact: true });
       const panel = dialog.locator('[data-shell-panel]');
       await expect(dialog).toHaveAttribute('data-morph-origin', 'shell');

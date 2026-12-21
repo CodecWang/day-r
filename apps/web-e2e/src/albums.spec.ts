@@ -4,6 +4,7 @@ import { touchTest } from './support/fixtures';
 import {
   installMotionClock,
   loadAllPhotoPages,
+  sampleMotion,
   sampleSurfaceMorph,
   tabKey,
 } from './support/helpers';
@@ -12,6 +13,7 @@ import { albumDefaults, date, mockApi, photo } from './support/mock-api';
 test('first pin and last unpin move the year smoothly without resizing the cover', async ({
   page,
 }) => {
+  await installMotionClock(page);
   await mockApi(page);
   await page.goto('/albums');
   const year = page.getByRole('heading', { name: '2026', exact: true });
@@ -20,28 +22,30 @@ test('first pin and last unpin move the year smoothly without resizing the cover
   async function toggle(label: string) {
     await page.getByRole('heading', { name: 'Weekend' }).hover();
     await page.getByRole('button', { name: '更多操作', exact: true }).click();
-    const frames = year.evaluate(async (heading) => {
-      const samples = [];
-      const deadline = performance.now() + 2000;
-      while (performance.now() < deadline) {
-        await new Promise(requestAnimationFrame);
-        const row = document.querySelector('section[aria-label="已置顶"]');
-        if (!row) {
-          if (samples.length) break;
-          continue;
+    const sample = () =>
+      year.evaluate(async (heading) => {
+        const samples = [];
+        const deadline = performance.now() + 1000;
+        while (performance.now() < deadline) {
+          await new Promise(requestAnimationFrame);
+          const row = document.querySelector('section[aria-label="已置顶"]');
+          if (!row) {
+            if (samples.length) break;
+            continue;
+          }
+          const opacity = Number(getComputedStyle(row).opacity);
+          if (opacity > 0 && opacity < 1) {
+            samples.push({
+              y: heading.getBoundingClientRect().y,
+              width: row.querySelector('a')!.getBoundingClientRect().width,
+            });
+          } else if (samples.length) break;
         }
-        const opacity = Number(getComputedStyle(row).opacity);
-        if (opacity > 0 && opacity < 1) {
-          samples.push({
-            y: heading.getBoundingClientRect().y,
-            width: row.querySelector('a')!.getBoundingClientRect().width,
-          });
-        } else if (samples.length) break;
-      }
-      return samples;
-    });
-    await page.getByRole('menuitem', { name: label, exact: true }).click();
-    return frames;
+        return samples;
+      });
+    return sampleMotion(page, sample, () =>
+      page.getByRole('menuitem', { name: label, exact: true }).click(),
+    );
   }
   const opening = await toggle('置顶');
   await expect(pinned).toHaveCSS('opacity', '1');

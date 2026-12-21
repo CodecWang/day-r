@@ -1,34 +1,27 @@
-import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { useAlbums } from '@/hooks/use-library';
+import type { useAlbums } from '@/hooks/use-library';
 import { mergeAlbumPages } from '@/lib/api';
 import type { AlbumDto, AlbumSummaryDto } from '@day-r/dto';
 
 import { EmptyText, ErrorNotice } from '../feedback';
 import { InfiniteScroll } from '../infinite-scroll';
 import { ActionButton, AlbumGridSkeleton } from '../loading';
-import { Button } from '../ui/button';
 import type { useAddToAlbum } from './album-dialogs';
 import { AlbumPreview } from './album-preview';
 
 export default function AlbumPicker({
   mutation,
-  hidden,
-  createButtonRef,
+  query,
   createdAlbum,
   createdButtonRef,
-  onCreate,
 }: {
   mutation: ReturnType<typeof useAddToAlbum>;
-  hidden: boolean;
-  createButtonRef: React.Ref<HTMLButtonElement>;
+  query: ReturnType<typeof useAlbums>;
   createdAlbum: AlbumDto | null;
   createdButtonRef: React.Ref<HTMLButtonElement>;
-  onCreate: () => void;
 }) {
   const t = useTranslations();
-  const query = useAlbums('none', 'pinned');
   const gridClassName = 'grid grid-cols-2 gap-3 p-1 @2xs:grid-cols-3';
   const albums: Omit<AlbumSummaryDto, 'createdAt'>[] = mergeAlbumPages(
     query.data?.pages.map((page) => page.groups) ?? [],
@@ -38,17 +31,7 @@ export default function AlbumPicker({
     albums.push({ ...createdAlbum, cover: null, photosCount: 0 });
   }
   return (
-    <div hidden={hidden} className="flex min-h-0 min-w-0 flex-col gap-3">
-      <Button
-        ref={createButtonRef}
-        variant="outline"
-        className="self-start rounded-full"
-        onClick={onCreate}
-        disabled={mutation.isPending}
-      >
-        <Plus data-icon="inline-start" />
-        {t('createAlbum')}
-      </Button>
+    <>
       <ErrorNotice
         error={query.isFetchNextPageError ? null : query.error}
         retry={() => void query.refetch()}
@@ -80,6 +63,6 @@ export default function AlbumPicker({
         )}
         <InfiniteScroll query={query} />
       </div>
-    </div>
+    </>
   );
 }

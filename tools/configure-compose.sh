@@ -44,7 +44,8 @@ main() {
   [[ $version == latest || $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
     fail '请使用 latest 或 vX.Y.Z 版本号。' 'Use latest or a vX.Y.Z tag.'
   printf '\nDayR · %s\n\n' "$(text '首次安装' 'New installation')"
-  local dir photos readonly_photos access port db root project compose_version
+  local dir photos readonly_photos access db root project compose_version
+  local web_url=http://localhost:1224
   dir=$(pwd -P)
   shopt -s nullglob dotglob
   local files=(*)
@@ -63,22 +64,19 @@ main() {
     PHOTOS_DIR PHOTOS_READ_ONLY DAYR_DB_PASSWORD POSTGRES_PASSWORD DAYR_IMAGE DATA_DIR \
     WEB_PORT LIBRARY_TIME_ZONE BETTER_AUTH_URL
   printf '  ✓ Docker Compose %s\n' "$compose_version"
-  ask '照片目录（已存在的绝对路径）：' 'Existing photos directory (absolute path):'
+  ask '存放照片的目录（绝对路径）：' 'Photos directory (absolute path):'
   [[ $answer == /* && -d $answer ]] || fail '目录不存在或不是绝对路径。' 'An existing absolute directory is required.'
   photos=$(cd -P -- "$answer" && pwd -P)
   [[ $photos != / && $photos != *"'"* && $photos != *$'\n'* && $photos != *$'\r'* && $photos != *\\* ]] ||
     fail '不能使用根目录或含单引号、换行、反斜线的路径。' 'Avoid root, single quotes, line breaks and backslashes.'
   [[ $dir/ != "$photos/"* && $photos/ != "$dir/"* ]] ||
     fail '部署目录和照片目录不能重叠。' 'Keep photos separate from the installation directory.'
-  ask '照片默认读写（允许上传），改为只读？[y/N]' 'Photos allow uploads by default. Mount read-only instead? [y/N]'
+  ask '默认允许读写和上传（推荐），是否保持？[Y/n]' 'Keep read/write access and uploads enabled (recommended)? [Y/n]'
   case $answer in
-    y|Y|yes|YES) readonly_photos=true; access=$(text '只读' 'read-only') ;;
-    n|N|no|NO|'') readonly_photos=false; access=$(text '读写' 'read/write') ;;
+    y|Y|yes|YES|'') readonly_photos=false; access=$(text '读写' 'read/write') ;;
+    n|N|no|NO) readonly_photos=true; access=$(text '只读' 'read-only') ;;
     *) fail '请输入 y 或 n。' 'Enter y or n.' ;;
   esac
-  ask '本机 Web 端口 [1224]：' 'Local web port [1224]:'
-  port=${answer:-1224}
-  [[ $port =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) || fail '端口范围为 1–65535。' 'Use a port from 1 to 65535.'
 
   tmp=$(mktemp -d ./.dayr-install.XXXXXXXX)
   trap cleanup EXIT
@@ -95,13 +93,12 @@ COMPOSE_PROJECT_NAME=dayr-$project
 DAYR_IMAGE=ghcr.io/codecwang/day-r:$version
 PHOTOS_DIR='$photos'
 PHOTOS_READ_ONLY=$readonly_photos
-WEB_PORT=$port
 DAYR_DB_PASSWORD=$db
 POSTGRES_PASSWORD=$root
 EOF
   docker compose --project-directory "$dir" --env-file "$tmp/.env" -f "$tmp/compose.yaml" config --quiet
-  printf '\n  DayR %s\n  %s: %s\n  %s: %s (%s)\n  Web: http://localhost:%s\n\n' \
-    "$version" "$(text '部署目录' 'Install in')" "$dir" "$(text '照片目录' 'Photos')" "$photos" "$access" "$port"
+  printf '\n  DayR %s\n  %s: %s\n  %s: %s (%s)\n  Web: %s\n\n' \
+    "$version" "$(text '部署目录' 'Install in')" "$dir" "$(text '照片目录' 'Photos')" "$photos" "$access" "$web_url"
   ask '保存配置、拉取镜像并启动？[y/N]' 'Save configuration, pull images and start DayR? [y/N]'
   case $answer in
     y|Y|yes|YES) ;;
@@ -115,12 +112,14 @@ EOF
     fail '请保留配置，检查 docker compose ps 和 logs，修复后重试 docker compose up -d --wait。' \
       'Keep the configuration. Check docker compose ps and logs, then retry docker compose up -d --wait.'
   fi
-  printf '\n  ✓ DayR · http://localhost:%s\n' "$port"
-  printf '  %s\n' "$(text '仅限本机访问。NAS 远程访问请配置 HTTPS 反向代理。' 'Local access only. Use an HTTPS reverse proxy for remote NAS access.')"
+  printf '\n  ✓ %s\n' "$(text 'DayR 已启动' 'DayR is running')"
   docker compose exec -T api node apps/api/dist/setup.js ||
     fail '服务已启动。请重试 docker compose exec api node apps/api/dist/setup.js' \
       'Services are running. Retry docker compose exec api node apps/api/dist/setup.js'
-  printf '  %s\n' "$(text '请在 15 分钟内设置管理员，登录后将照片目录添加为内容源。' 'Claim the administrator within 15 minutes, then add your photo folder as a content source.')"
+  printf '\n  %s\n' "$(text "使用上方设置码创建管理员账号：$web_url" "Enter the code above to create your admin account at $web_url")"
+  printf '  %s\n' "$(text '登录后，将照片目录添加为内容源。' 'After signing in, add your photo folder as a content source.')"
+  printf '  %s docker compose exec api node apps/api/dist/setup.js\n' "$(text '设置码过期？在部署目录运行：' 'Code expired? Run in the deployment directory:')"
+  printf '\n  %s\n' "$(text '仅限本机访问，如需远程访问请配置 HTTPS 反向代理。' 'Local access only. For remote access, configure an HTTPS reverse proxy.')"
 }
 
 main "$@"

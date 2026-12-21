@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import { usePathname, useRouter } from 'next/navigation';
@@ -26,16 +27,70 @@ import {
 } from '@/lib/api';
 import { resetPrivateState, selectAccountPreferences, useAppStore } from '@/lib/store';
 
+import { CopyButton } from './copy-button';
 import { DayRLogo, DayRWordmark } from './dayr-logo';
 import { ErrorNotice, ErrorState } from './feedback';
 import { ActionButton, InlineLoading } from './loading';
 import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from './ui/field';
 import { Input } from './ui/input';
 import { useNotify } from './ui/sonner';
 
 const signedOut = { setupRequired: false, user: null, expiresAt: null } satisfies Session;
+
+function SetupCodeHelp() {
+  const t = useTranslations('auth');
+  const [copyFailed, setCopyFailed] = useState(false);
+  return (
+    <Collapsible className="min-w-0 text-foreground">
+      <CollapsibleTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          className="group h-auto min-h-9 max-w-full rounded-full text-left whitespace-normal"
+        >
+          {t('codeHelp')}
+          <ChevronDown
+            aria-hidden="true"
+            data-icon="inline-end"
+            className="transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+          />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="flex flex-col gap-3 pt-2 text-sm">
+          <p className="text-muted-foreground">{t('codeRenew')}</p>
+          {[
+            {
+              label: t('dockerSetup'),
+              command: 'docker compose exec api node apps/api/dist/setup.js',
+            },
+            { label: t('sourceSetup'), command: 'pnpm auth:setup' },
+          ].map(({ label, command }) => (
+            <div key={command} className="flex flex-col gap-1">
+              <p className="font-medium">{label}</p>
+              <div className="flex items-start gap-2 rounded-lg bg-muted p-2">
+                <code className="min-w-0 flex-1 text-xs leading-6 wrap-anywhere select-all">
+                  {command}
+                </code>
+                <CopyButton
+                  text={command}
+                  label={t('copyCommand', { label })}
+                  copiedLabel={t('commandCopied')}
+                  onFailureChange={setCopyFailed}
+                />
+              </div>
+            </div>
+          ))}
+          {copyFailed && <FieldError>{t('commandCopyFailed')}</FieldError>}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 const SessionContext = createContext<{
   user: SessionUser;
   libraryChanged: () => void;
@@ -434,6 +489,7 @@ export function SignIn({
                   aria-describedby="code-hint"
                 />
                 {guidance('code')}
+                <SetupCodeHelp />
               </Field>
             )}
             <Field data-invalid={invalid?.field === 'username'}>

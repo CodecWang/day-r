@@ -55,8 +55,11 @@ streams them to `API_ORIGIN`, or `http://127.0.0.1:${API_PORT}` when it is unset
 into rewrites, so changing deployment ports requires restarting, not rebuilding.
 Requests, multipart uploads and thumbnail responses remain streamed; upstream
 statuses are preserved and connection failures return a logged 502.
-On first use, run `pnpm auth:setup` on the server, enter the one-time setup
-code and choose administrator credentials. After setup, sign in with a
+On first use, enter the one-time setup code and choose administrator credentials.
+If the code is missing or expired, expand the setup code help. On the server,
+run `docker compose exec api node apps/api/dist/setup.js` in the Compose directory
+or `pnpm auth:setup` in the source checkout. The new code replaces the old one
+and expires after 15 minutes. After setup, sign in with a
 username and password. Sign out in Settings or open **Settings → Account** to
 review your role and change your password. Choose a different password of
 12–128 characters. Changing it signs you out on all devices, including this one.
