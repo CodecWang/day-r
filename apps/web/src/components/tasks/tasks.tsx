@@ -11,25 +11,30 @@ import { cn } from '@/lib/utils';
 import type { TaskDto } from '@day-r/dto';
 
 import { DateTime, RelativeTime } from '../date-time';
+import { useSession } from '../session';
 import { Alert } from '../ui/alert';
 import { Progress } from '../ui/progress';
 import { useNotify } from '../ui/sonner';
 
 function useActivityQuery(cursor: { current: string | undefined }) {
+  const { demo } = useSession().user;
   const client = useQueryClient();
   const [connected, setConnected] = useState(false);
   useEffect(
     () =>
-      watchTasks(setConnected, () => {
-        const queryKey = ['tasks', 'activity'];
-        if (client.isFetching({ queryKey })) return false;
-        void client.invalidateQueries({ queryKey });
-        return true;
-      }),
-    [client],
+      demo
+        ? undefined
+        : watchTasks(setConnected, () => {
+            const queryKey = ['tasks', 'activity'];
+            if (client.isFetching({ queryKey })) return false;
+            void client.invalidateQueries({ queryKey });
+            return true;
+          }),
+    [client, demo],
   );
   return useQuery({
     queryKey: ['tasks', 'activity'],
+    enabled: !demo,
     queryFn: ({ signal }) => api.taskActivity(cursor.current, signal),
     refetchInterval: (query) =>
       connected && !query.state.error ? 30000 : query.state.data?.tasks.length ? 1500 : 5000,

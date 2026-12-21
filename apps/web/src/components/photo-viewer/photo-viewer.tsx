@@ -726,7 +726,7 @@ export function PhotoViewer({
                         alignToolbar={detailsDesktop}
                       />
                     )}
-                    {!selection && (
+                    {!selection && !user.demo && (
                       <IconButton
                         {...downloadShortcut}
                         label={t('downloads.original')}

@@ -17,6 +17,7 @@ import type { StorageConfig } from '@day-r/queue';
 import type { Database } from './database.ts';
 import { installRequestErrors } from './http-errors.ts';
 import { invitationDigest } from './libraries.ts';
+import { demoRoute } from './permissions.ts';
 import { createPrivateLibrary } from './services/private-library.ts';
 
 const credentials = z.strictObject({
@@ -61,8 +62,7 @@ function reject(reply: FastifyReply, status: number, code: string, message: stri
   return reply.code(status).send({ error: { code, message } });
 }
 
-function newIdentity(username: string, password: string) {
-  const id = randomUUID();
+function newIdentity(username: string, password: string, id: string = randomUUID()) {
   return {
     id,
     username: username.toLowerCase(),
@@ -80,6 +80,10 @@ export async function installAuth(
   db: PrismaClient,
   storage: StorageConfig,
 ): Promise<Database['membership']> {
+  const demo =
+    z.enum(['true', 'false']).default('false').parse(process.env.DAYR_DEMO_MODE) === 'true';
+  const guestPrefix = 'demo:';
+  const guestLifetimeSeconds = 3600;
   const port = process.env.WEB_PORT ?? '1224';
   const origins = process.env.BETTER_AUTH_URL
     ? [new URL(process.env.BETTER_AUTH_URL).origin]
@@ -98,11 +102,14 @@ export async function installAuth(
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
     plugins: [username({ maxUsernameLength: 32 })],
     session: {
-      expiresIn: 7 * 86400,
+      expiresIn: demo ? guestLifetimeSeconds : 7 * 86400,
       disableSessionRefresh: true,
       additionalFields: { activeLibraryId: { type: 'number', required: false, input: false } },
     },
-    advanced: { cookiePrefix: 'dayr', useSecureCookies: origin.protocol === 'https:' },
+    advanced: {
+      cookiePrefix: demo ? 'dayr-demo' : 'dayr',
+      useSecureCookies: origin.protocol === 'https:',
+    },
   });
 
   async function membership(id: string, libraryId?: number | null): Promise<MemberScope | null> {
@@ -118,11 +125,16 @@ export async function installAuth(
       },
     });
     if (!row) return null;
+    if (demo && (row.libraryId !== 1 || row.role !== 'VIEWER' || row.User.systemAdmin)) return null;
     const { User, Library, ...member } = row;
     return { ...member, systemAdmin: User.systemAdmin, managedPath: Library.managedPath };
   }
 
-  const session = (request: FastifyRequest) => auth.api.getSession({ headers: cookies(request) });
+  async function session(request: FastifyRequest) {
+    const current = await auth.api.getSession({ headers: cookies(request) });
+    if (!current || current.user.id.startsWith(guestPrefix) !== demo) return null;
+    return current;
+  }
   const unclaimed = async () =>
     !(await db.authUser.findUnique({
       where: { appUserId: 1 },
@@ -155,6 +167,7 @@ export async function installAuth(
     return reply.send({
       setupRequired: false,
       user: {
+        ...(demo && { demo: true }),
         username: name,
         userId: member.userId,
         libraryId: member.libraryId,
@@ -168,6 +181,8 @@ export async function installAuth(
 
   server.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
+    if (demo && !demoRoute(request.method, request.routeOptions.url))
+      return reject(reply, 403, 'FORBIDDEN', 'Unavailable in demo mode');
     if (request.method === 'GET' || request.method === 'HEAD') return;
     const { origin } = request.headers;
     if (
@@ -181,7 +196,13 @@ export async function installAuth(
   const limits = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, bodyLimit: 4096 };
   server.get('/api/v1/auth/session', async (request, reply) => {
     const current = await session(request);
-    if (!current) return { setupRequired: await unclaimed(), user: null, expiresAt: null };
+    if (!current)
+      return {
+        setupRequired: !demo && (await unclaimed()),
+        user: null,
+        expiresAt: null,
+        ...(demo && { demo: true }),
+      };
     return sendSession(
       reply,
       current.user.id,
@@ -212,6 +233,72 @@ export async function installAuth(
         return reject(reply, 401, 'INVALID_CREDENTIALS', 'Invalid username or password');
       throw error;
     }
+  }
+
+  if (demo) {
+    const searchLimit = server.createRateLimit({
+      max: 30,
+      timeWindow: '1 minute',
+      keyGenerator: () => 'demo-search',
+    });
+    server.addHook('preHandler', async (request, reply) => {
+      if (request.routeOptions.url?.replace(/\/$/, '') !== '/api/v1/photos') return;
+      const query = request.query;
+      if (!query || typeof query !== 'object' || !('mode' in query) || !query.mode) return;
+      const limit = await searchLimit(request);
+      if (!limit.isAllowed && limit.isExceeded) {
+        reply.header('Retry-After', limit.ttlInSeconds);
+        return reject(reply, 429, 'RATE_LIMITED', 'Demo search limit reached');
+      }
+    });
+    // Guest identities have a reserved ID prefix, never a user-chosen name.
+    const purgeGuests = () =>
+      db.user.deleteMany({
+        where: {
+          systemAdmin: false,
+          Identity: {
+            id: { startsWith: guestPrefix },
+            createdAt: { lt: new Date(Date.now() - guestLifetimeSeconds * 1000) },
+            sessions: { none: { expiresAt: { gt: new Date() } } },
+          },
+        },
+      });
+    await purgeGuests();
+    const timer = setInterval(() => {
+      void purgeGuests().catch((error: unknown) =>
+        server.log.error(error, 'Demo guest cleanup failed'),
+      );
+    }, 600_000).unref();
+    server.addHook('onClose', async () => {
+      clearInterval(timer);
+    });
+    server.post('/api/v1/auth/demo', limits, async (request, reply) => {
+      const current = await session(request);
+      if (current)
+        return sendSession(
+          reply,
+          current.user.id,
+          current.user.displayUsername,
+          current.session.expiresAt,
+          current.session.id,
+          current.session.activeLibraryId,
+        );
+      const username = `guest_${randomBytes(10).toString('hex')}`;
+      const password = randomBytes(32).toString('hex');
+      const identity = newIdentity(
+        username,
+        await hashPassword(password),
+        guestPrefix + randomUUID(),
+      );
+      await db.user.create({
+        data: {
+          name: 'Guest',
+          Identity: { create: { ...identity, displayUsername: 'Guest' } },
+          Memberships: { create: { libraryId: 1, role: 'VIEWER' } },
+        },
+      });
+      return login({ username, password }, reply);
+    });
   }
 
   server.post('/api/v1/auth/login', limits, async (request, reply) => {
@@ -438,7 +525,11 @@ export async function installAuth(
 
   server.post('/api/v1/auth/logout', async (request, reply) => {
     const current = await session(request);
-    if (current) await db.session.deleteMany({ where: { id: current.session.id } });
+    if (demo && current) {
+      await db.user.deleteMany({
+        where: { systemAdmin: false, Identity: { id: current.user.id } },
+      });
+    } else if (current) await db.session.deleteMany({ where: { id: current.session.id } });
     return signOut(request, reply);
   });
 

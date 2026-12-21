@@ -141,6 +141,27 @@ Complete [first sign-in](../README.md#first-sign-in) within 15 minutes at [http:
 
 Mounting folders does not add them to the library. In Content sources, select the photo and archive folders or their subdirectories by host folder name. Scan a small folder first and verify the photos appear and the read-only archive cannot receive uploads.
 
+## Public demo (demo branch only)
+
+**`DAYR_DEMO_MODE=true` makes the default library (ID 1) publicly browsable.**
+Use dedicated sample photos, storage, PostgreSQL and Redis. Check rights, paths,
+faces and GPS/EXIF data; visitors can still save previews.
+
+Build `docker build -t dayr:demo .` from this branch and use its Compose file
+with `DAYR_IMAGE=dayr:demo` and `PHOTOS_READ_ONLY=true`. Skip `docker compose pull`.
+Keep public access closed and demo mode off while setting up the administrator,
+scanning the sample source and generating previews and optional AI indexes.
+Then set `DAYR_DEMO_MODE=true` and `BETTER_AUTH_URL` to the public HTTPS origin.
+Run `docker compose up -d --wait` and verify **Try the demo** in a private window
+before opening the Web proxy. Close public access before disabling demo mode
+for maintenance. Never expose API or database ports.
+
+Guests get separate one-hour viewer sessions with personal favorites, ratings
+and album pins. Uploads, originals, regular login and management are unavailable.
+Logout removes the guest immediately. The demo API cleans up expired guests
+at startup and every ten minutes. Hybrid and semantic searches share a limit
+of 30 requests per minute per API instance. Add rate limits at the public proxy.
+
 ## Where data lives
 
 Docker creates the data subdirectories on first start. Use a local filesystem supporting Linux permissions and ownership. If you pre-create `appdata`, grant UID/GID 1000 write access.

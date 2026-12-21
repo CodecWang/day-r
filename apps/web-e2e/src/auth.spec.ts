@@ -4,6 +4,53 @@ import { mockApi } from './support/mock-api';
 
 test.use({ reducedMotion: 'reduce' });
 
+test('demo guests enter without credentials, keep favorites and exit without admin controls', async ({
+  page,
+}) => {
+  await mockApi(page);
+  let active = false;
+  const session = () =>
+    active
+      ? {
+          setupRequired: false,
+          user: {
+            demo: true,
+            username: 'Guest',
+            role: 'VIEWER',
+            systemAdmin: false,
+            userId: 7,
+            libraryId: 1,
+          },
+          expiresAt: new Date(Date.now() + 3600000).toISOString(),
+        }
+      : { setupRequired: false, demo: true, user: null, expiresAt: null };
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: session() }));
+  await page.route('**/api/v1/auth/demo', (route) => {
+    active = true;
+    return route.fulfill({ json: session() });
+  });
+  await page.route('**/api/v1/auth/logout', (route) => {
+    active = false;
+    return route.fulfill({ status: 204 });
+  });
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.goto('/photos');
+  const enter = page.getByRole('button', { name: '体验 Demo' });
+  await enter.click();
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await page.getByRole('button', { name: '添加到收藏' }).click();
+  await expect(page.getByRole('button', { name: '取消收藏' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '下载原图' })).toHaveCount(0);
+  await page.getByRole('button', { name: '返回', exact: true }).click();
+  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '上传照片' })).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/settings');
+  await expect(page.getByRole('link', { name: /账号|图库管理|任务中心/ })).toHaveCount(0);
+  await page.getByRole('button', { name: '退出登录' }).click();
+  await expect(enter).toBeVisible();
+});
+
 test('settings switch libraries in place with fresh permissions and source data', async ({
   page,
 }) => {

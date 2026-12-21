@@ -151,6 +151,28 @@ docker compose exec api node apps/api/dist/setup.js
 
 <a id="data"></a>
 
+## 公开演示（仅 demo 分支）
+
+**打开 `DAYR_DEMO_MODE=true` 会公开默认图库（ID 1）。不要用于私人图库。**
+请为演示站单独准备照片目录、数据库、Redis 和应用数据。使用有公开展示授权的素材，
+检查文件名、路径、EXIF、人物和 GPS 信息。访客仍能保存浏览器显示的预览图。
+
+1. 在 `demo` 分支仓库根目录执行 `docker build -t dayr:demo .`，使用同一分支的
+   `compose.yaml` 和本页第 2 步生成的配置，设置 `DAYR_IMAGE=dayr:demo`、
+   `PHOTOS_READ_ONLY=true`。不要使用 `latest` 或执行 `docker compose pull`。
+2. 先不开放公网，保持 `DAYR_DEMO_MODE=false`。按正常流程初始化管理员，
+   在默认图库添加示例照片源，完成扫描、预览生成及可选 AI 索引。
+3. 设置 `DAYR_DEMO_MODE=true` 和 `BETTER_AUTH_URL=https://demo.example.com`
+   （换成实际域名），执行 `docker compose up -d --wait`。仅通过 HTTPS 反向代理
+   Web 端口。用隐私窗口确认显示「体验 Demo」，验证后再对外开放。
+4. 维护前先停止公网访问，再把开关设为 `false` 并重新执行 `docker compose up -d --wait`。
+   演示模式不提供管理员登录或管理接口。
+
+点击体验会创建独立的临时访客。访客可以浏览、搜索、收藏、评分和置顶相册，
+不能上传、下载原图或修改图库。会话有效期 1 小时；退出立即删除临时账号，
+过期账号由演示 API 在启动时和每 10 分钟清理一次。语义及混合搜索合计每个
+API 实例每分钟最多 30 次。建议在反向代理处另设访问限流。
+
 ## 数据存放在哪里
 
 `DATA_DIR` 默认是 `compose.yaml` 旁的 `data`。Docker 首次启动时自动创建子目录。请选择支持 Linux 文件权限和属主的本地磁盘；如果提前创建 `appdata`，请确保 UID/GID 1000 可写。

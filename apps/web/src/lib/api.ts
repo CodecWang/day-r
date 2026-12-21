@@ -97,6 +97,7 @@ export class DeletionTaskError extends Error {
 export const sessionExpiredEvent = 'dayr:session-expired';
 
 const sessionUserSchema = z.object({
+  demo: z.boolean().optional(),
   username: z.string(),
   role: z.enum(['OWNER', 'EDITOR', 'VIEWER']),
   systemAdmin: z.boolean(),
@@ -105,7 +106,12 @@ const sessionUserSchema = z.object({
   libraryId: z.int().positive().optional(),
 });
 const sessionSchema = z.union([
-  z.object({ setupRequired: z.boolean(), user: z.null(), expiresAt: z.null() }),
+  z.object({
+    setupRequired: z.boolean(),
+    user: z.null(),
+    expiresAt: z.null(),
+    demo: z.boolean().optional(),
+  }),
   z.object({
     setupRequired: z.literal(false),
     user: sessionUserSchema,
@@ -279,6 +285,7 @@ export const api = {
     request('/downloads', preparedDownloadSchema, json('POST', input)),
   session: (signal?: AbortSignal) =>
     request('/auth/session', sessionSchema, { signal, cache: 'no-store' }),
+  enterDemo: () => request('/auth/demo', sessionSchema, { method: 'POST' }),
   invitation: (token: string) =>
     request(
       '/auth/invitation',

@@ -66,6 +66,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       ],
     },
   ] as const;
+  const visibleGroups = groups.filter(({ items }) => items.some(({ href }) => allowed(href)));
   const showLibrary = groups.some(
     ({ label, items }) =>
       label === 'settingsLibrary' &&
@@ -90,7 +91,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
           desktop && '-m-1 scroll-p-1 overflow-y-auto overscroll-contain p-1',
         )}
       >
-        {groups.map(({ label, items }) => (
+        {visibleGroups.map(({ label, items }) => (
           <section
             key={label}
             aria-labelledby={`${id}-${label}`}
@@ -145,10 +146,12 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
               })}
           </section>
         ))}
-        {!desktop && (
+        {(!desktop || user.demo) && (
           <div className="flex flex-col gap-1">
-            <span className="truncate px-3 text-sm text-muted-foreground">{user.username}</span>
-            <SignOutButton />
+            {!compact && (
+              <span className="truncate px-3 text-sm text-muted-foreground">{user.username}</span>
+            )}
+            <SignOutButton compact={compact} />
           </div>
         )}
       </nav>

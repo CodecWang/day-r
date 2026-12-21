@@ -9,6 +9,7 @@ import { maxDownloadBytes, maxDownloadPhotos } from '@day-r/dto';
 
 import { IconButton } from './icon-button';
 import { ActionIcon } from './loading';
+import { useSession } from './session';
 import { Button } from './ui/button';
 import {
   Dialog,
@@ -111,6 +112,7 @@ export function PhotoSelectionMenu({
   const t = useTranslations();
   const notify = useNotify();
   const download = usePhotoDownload();
+  const { user } = useSession();
   const { partial } = download;
   const start = () => download.start(photoIds, albumId, 'toast');
   return (
@@ -132,12 +134,14 @@ export function PhotoSelectionMenu({
             if (dialogOpen || partial) event.preventDefault();
           }}
         >
-          <DropdownMenuGroup>
-            <DropdownMenuItem disabled={!photoIds.length || download.isPending} onSelect={start}>
-              <Download />
-              {t('downloads.action')}
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
+          {!user.demo && (
+            <DropdownMenuGroup>
+              <DropdownMenuItem disabled={!photoIds.length || download.isPending} onSelect={start}>
+                <Download />
+                {t('downloads.action')}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          )}
           {children}
         </DropdownMenuContent>
       </DropdownMenu>

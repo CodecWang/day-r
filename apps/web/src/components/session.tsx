@@ -34,7 +34,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from './u
 import { Input } from './ui/input';
 import { useNotify } from './ui/sonner';
 
-const signedOut: Session = { setupRequired: false, user: null, expiresAt: null };
+const signedOut = { setupRequired: false, user: null, expiresAt: null } satisfies Session;
 const SessionContext = createContext<{
   user: SessionUser;
   libraryChanged: () => void;
@@ -112,9 +112,9 @@ function SessionBoundary({ children }: { children: ReactNode }) {
   }, [applySession, attempt]);
 
   const leave = useCallback(() => {
-    applySession(signedOut);
+    applySession(session?.user?.demo ? { ...signedOut, demo: true } : signedOut);
     router.replace('/photos');
-  }, [applySession, router]);
+  }, [applySession, router, session?.user?.demo]);
 
   useEffect(() => {
     if (!session?.expiresAt) return;
@@ -231,12 +231,42 @@ function SessionBoundary({ children }: { children: ReactNode }) {
         />
       ) : !session ? (
         <InlineLoading />
+      ) : 'demo' in session && session.demo ? (
+        <DemoEntry onSuccess={changed} />
       ) : 'unassigned' in session ? (
         <NoLibrary username={session.unassigned} onCreated={libraryChanged} logout={logout} />
       ) : (
         <SignIn setup={session.setupRequired} onSuccess={changed} />
       )}
     </main>
+  );
+}
+
+function DemoEntry({ onSuccess }: { onSuccess: (session: Session) => void }) {
+  const t = useTranslations('auth');
+  const enter = useMutation({ mutationFn: api.enterDemo, onSuccess });
+  return (
+    <Card className="w-full max-w-sm">
+      <CardHeader>
+        <CardTitle>
+          <h1>DayR</h1>
+        </CardTitle>
+        <CardDescription>{t('demoHint')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <p className="text-sm">{t('demoPrivacy')}</p>
+        <ErrorNotice error={enter.error} />
+      </CardContent>
+      <CardFooter>
+        <ActionButton
+          className="w-full rounded-full"
+          busy={enter.isPending}
+          onClick={() => enter.mutate()}
+        >
+          {t('demoEnter')}
+        </ActionButton>
+      </CardFooter>
+    </Card>
   );
 }
 

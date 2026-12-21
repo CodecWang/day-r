@@ -1,5 +1,42 @@
 import type { MemberScope } from '@day-r/db';
 
+// Fastify route templates, not client-supplied URLs. Viewer checks still apply.
+const demoReads = new Set([
+  '/health',
+  '/api/v1/auth/session',
+  '/api/v1/photos',
+  '/api/v1/photos/:photoId',
+  '/api/v1/photos/:photoId/thumbnails',
+  '/api/v1/photos/filter-options',
+  '/api/v1/photos/timeline',
+  '/api/v1/photos/search-suggestions',
+  '/api/v1/albums',
+  '/api/v1/albums/:albumId',
+  '/api/v1/albums/:albumId/photos',
+  '/api/v1/albums/:albumId/photos/filter-options',
+  '/api/v1/albums/:albumId/photos/timeline',
+  '/api/v1/shared',
+  '/api/v1/people',
+  '/api/v1/people/settings',
+  '/api/v1/people/:personId/faces',
+  '/api/v1/tags',
+  '/api/v1/semantic',
+  '/api/v1/semantic/parse',
+  '/api/v1/map/source',
+  '/api/v1/map/points',
+  '/api/v1/map/tiles/:sha256/:z/:x/:y',
+]);
+
+export function demoRoute(method: string, route?: string) {
+  const path = route?.replace(/\/$/, '');
+  if (!path) return false;
+  if (method === 'GET' || method === 'HEAD') return demoReads.has(path);
+  if (method === 'POST') return path === '/api/v1/auth/demo' || path === '/api/v1/auth/logout';
+  if (method === 'PATCH')
+    return path === '/api/v1/photos/:photoId/attributes' || path === '/api/v1/photos/attributes';
+  return method === 'PUT' && path === '/api/v1/albums/:albumId';
+}
+
 function hasOnly(body: unknown, ...fields: string[]): boolean {
   return (
     typeof body === 'object' &&

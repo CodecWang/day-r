@@ -17,7 +17,11 @@ import type { SessionUser } from '@/lib/api';
 
 import { changeLibrary, useLibraries } from './api';
 
-export function allowsSettings(path: string, user: Pick<SessionUser, 'role' | 'systemAdmin'>) {
+export function allowsSettings(
+  path: string,
+  user: Pick<SessionUser, 'role' | 'systemAdmin' | 'demo'>,
+) {
+  if (user.demo) return path === '/settings' || path === '/settings/appearance';
   if (path === '/settings/overview/duplicates') return user.systemAdmin && user.role === 'OWNER';
   if (path === '/settings/sources') return user.systemAdmin && user.role !== 'VIEWER';
   if (path === '/settings/people') return user.role === 'OWNER';
