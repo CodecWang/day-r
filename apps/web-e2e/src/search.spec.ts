@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
+import { installMotionClock, sampleMotion } from './support/helpers';
 import { mockApi, photo } from './support/mock-api';
 
 test('semantic search: enable, submit a place and description, restore relevance and disable', async ({
@@ -581,6 +582,7 @@ for (const appearance of [
   { width: 375, theme: 'dark', material: 'solid', reducedMotion: 'reduce' },
 ] as const) {
   test(`photo search: morphs one integrated surface at ${appearance.width}px`, async ({ page }) => {
+    await installMotionClock(page);
     await page.setViewportSize({ width: appearance.width, height: 800 });
     await page.emulateMedia({ reducedMotion: appearance.reducedMotion });
     await page.addInitScript(({ theme, material }) => {
@@ -604,22 +606,25 @@ for (const appearance of [
     await expect(page.getByRole('heading', { name: '探索', exact: true })).toBeVisible();
     await page.getByRole('link', { name: '照片', exact: true }).click();
     await expect(page.getByRole('heading', { name: '照片', exact: true })).toBeVisible();
-    const frames = await page.evaluate(async () => {
-      const bar = document.querySelector<HTMLElement>('[data-slot="shell-bar"]')!;
-      bar.querySelector<HTMLButtonElement>('[aria-label="DayR · AI 中心"]')!.click();
-      const frames: { height: number; bottom: number; inputHeight: number }[] = [];
-      for (let index = 0; index < 35; index++) {
-        await new Promise(requestAnimationFrame);
-        const bounds = bar.getBoundingClientRect();
-        const input = bar.querySelector('input');
-        frames.push({
-          height: bounds.height,
-          bottom: bounds.bottom,
-          inputHeight: input?.getBoundingClientRect().height ?? 0,
-        });
-      }
-      return frames;
-    });
+    const sampleBar = () =>
+      page.evaluate(async () => {
+        const element = document.querySelector<HTMLElement>('[data-slot="shell-bar"]')!;
+        const frames: { height: number; bottom: number; inputHeight: number }[] = [];
+        for (let index = 0; index < 35; index++) {
+          await new Promise(requestAnimationFrame);
+          const bounds = element.getBoundingClientRect();
+          frames.push({
+            height: bounds.height,
+            bottom: bounds.bottom,
+            inputHeight: element.querySelector('input')?.getBoundingClientRect().height ?? 0,
+          });
+        }
+        return frames;
+      });
+    // Queue the first measurement after Motion's frame callback, before advancing time.
+    const sample = (action: () => Promise<void>) =>
+      sampleMotion(page, sampleBar, action, 'after-action');
+    const frames = await sample(() => open.click());
     const input = page.getByRole('search').getByRole('textbox');
     await expect(input).toBeFocused();
     const panel = page.locator('[data-slot="photo-search-suggestions"]');
@@ -649,39 +654,13 @@ for (const appearance of [
         ),
       ).toBe(true);
     }
-    const blurFrames = await input.evaluate(async (element) => {
-      const bar = element.closest('[data-slot="shell-bar"]')!;
-      element.blur();
-      const frames: { height: number; bottom: number; inputHeight: number }[] = [];
-      for (let index = 0; index < 35; index++) {
-        await new Promise(requestAnimationFrame);
-        const bounds = bar.getBoundingClientRect();
-        frames.push({
-          height: bounds.height,
-          bottom: bounds.bottom,
-          inputHeight: element.getBoundingClientRect().height,
-        });
-      }
-      return frames;
-    });
+    const blurFrames = await sample(() => input.blur());
     await expect(panel).toHaveCount(0);
     await expect(surface).toHaveCSS('transform', 'none');
     expect((await bar.boundingBox())!.height).toBe(rest.height);
-    const refocusFrames = await input.evaluate(async (element) => {
-      const bar = element.closest('[data-slot="shell-bar"]')!;
-      element.focus({ preventScroll: true });
-      const frames: { height: number; bottom: number; inputHeight: number }[] = [];
-      for (let index = 0; index < 35; index++) {
-        await new Promise(requestAnimationFrame);
-        const bounds = bar.getBoundingClientRect();
-        frames.push({
-          height: bounds.height,
-          bottom: bounds.bottom,
-          inputHeight: element.getBoundingClientRect().height,
-        });
-      }
-      return frames;
-    });
+    const refocusFrames = await sample(() =>
+      input.evaluate((element) => element.focus({ preventScroll: true })),
+    );
     for (const [phase, frames] of [
       ['blur', blurFrames],
       ['refocus', refocusFrames],
