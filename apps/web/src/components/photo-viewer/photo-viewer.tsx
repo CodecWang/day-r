@@ -1,4 +1,4 @@
-import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Check,
@@ -15,7 +15,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import { AnimatePresence, usePresence, useReducedMotion } from 'motion/react';
+import { AnimatePresence, useMotionValue, usePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useFormatter, useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
@@ -41,6 +41,7 @@ import { IconButton } from '../icon-button';
 import type { PaginationQuery } from '../infinite-scroll';
 import { ActionIcon, SectionSkeleton } from '../loading';
 import { usePhotoDownload } from '../photo-download';
+import { prepareReturningPhoto } from '../photo-image';
 import { ResponsiveSidePanel } from '../responsive-side-panel';
 import { useSession } from '../session';
 import { ShortcutHelp } from '../shortcut-help';
@@ -135,6 +136,8 @@ export function PhotoViewer({
   const [zoom, setZoom] = useState<{ id: string; mode: 'actual' | 'pinch' } | null>(null);
   if (zoom && zoom.id !== id) setZoom(null);
   const zoomed = zoom?.id === id;
+  const backdrop = useMotionValue(1);
+  const [controlsHidden, setControlsHidden] = useState(false);
   const [idle, setIdle] = useState(false);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const scheduleHeaderHide = useCallback(() => {
@@ -142,6 +145,7 @@ export function PhotoViewer({
     idleTimerRef.current = setTimeout(() => setIdle(true), 3000);
   }, []);
   const wakeHeader = useCallback(() => {
+    setControlsHidden(false);
     setIdle(false);
     scheduleHeaderHide();
   }, [scheduleHeaderHide]);
@@ -160,6 +164,7 @@ export function PhotoViewer({
   const reduced = useReducedMotion();
   const client = useQueryClient();
   const requestedRef = useRef(id);
+  const navigatedRef = useRef(false);
   const [frame, setFrame] = useState<ViewerFrame | null>(() =>
     origin?.thumbnail ? { id, base: origin.thumbnail, direction: 0, origin } : null,
   );
@@ -269,6 +274,7 @@ export function PhotoViewer({
   };
   const goTo = useCallback(
     (target: string) => {
+      navigatedRef.current = true;
       pendingNextRef.current = false;
       clearTimeout(ratingTimerRef.current);
       requestedRef.current = target;
@@ -330,10 +336,13 @@ export function PhotoViewer({
     if (!present || !viewer) return;
     scheduleHeaderHide();
     const events = ['pointermove', 'pointerdown'] as const;
-    for (const event of events) viewer.addEventListener(event, wakeHeader);
+    const wakePointer = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch') wakeHeader();
+    };
+    for (const event of events) viewer.addEventListener(event, wakePointer);
     return () => {
       clearTimeout(idleTimerRef.current);
-      for (const event of events) viewer.removeEventListener(event, wakeHeader);
+      for (const event of events) viewer.removeEventListener(event, wakePointer);
     };
   }, [present, viewer, scheduleHeaderHide, wakeHeader]);
 
@@ -374,30 +383,72 @@ export function PhotoViewer({
     return () => observer.disconnect();
   }, [stage]);
 
+  const fetchNextPage = pagination?.fetchNextPage;
+  const nearEnd = requestedIndex >= 0 && ids.length - requestedIndex <= 4;
+  useEffect(() => {
+    if (!present || transitioning || frame?.id !== id || !navigatedRef.current) return;
+    const timer = window.setTimeout(() => {
+      getSource(id, true);
+      if (nearEnd && hasNextPage && !pagination?.isFetching && !pagination?.error) {
+        void fetchNextPage?.({ cancelRefetch: false });
+      }
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [
+    present,
+    transitioning,
+    frame?.id,
+    id,
+    ids.length,
+    getSource,
+    nearEnd,
+    hasNextPage,
+    pagination?.isFetching,
+    pagination?.error,
+    fetchNextPage,
+  ]);
+
+  const returningImage = frame?.large ?? frame?.base;
   useLayoutEffect(() => {
-    if (present) return;
-    const request = requestAnimationFrame(() => {
+    if (present || !returningImage) return;
+    let observer: ResizeObserver | undefined;
+    const measure = () => {
       const source = getSource(displayedId, true);
-      if (!source?.thumbnail || !source.tile.isConnected) {
+      if (!source?.tile.isConnected) {
+        onDisplayChange(null);
         setClosingOrigin(null);
         return;
       }
       const { x, y, width, height } = source.bounds;
       const centerX = x + width / 2;
       const centerY = y + height / 2;
-      setClosingOrigin(
-        width > 0 &&
-          height > 0 &&
-          centerX >= 0 &&
-          centerX < window.innerWidth &&
-          centerY >= 0 &&
-          centerY < window.innerHeight
-          ? source
-          : null,
-      );
-    });
-    return () => cancelAnimationFrame(request);
-  }, [present, displayedId, getSource]);
+      if (
+        width <= 0 ||
+        height <= 0 ||
+        centerX < 0 ||
+        centerX >= window.innerWidth ||
+        centerY < 0 ||
+        centerY >= window.innerHeight
+      ) {
+        onDisplayChange(null);
+        setClosingOrigin(null);
+        return;
+      }
+      if (!source.thumbnail) prepareReturningPhoto(source.tile, returningImage.src);
+      setClosingOrigin(source);
+      // A page already in flight can replace the destination tile during the morph.
+      const gallery = source.tile.closest('[data-slot="photo-gallery"], [data-photo-scroll] > div');
+      if (gallery && !observer) {
+        observer = new ResizeObserver(measure);
+        observer.observe(gallery);
+      }
+    };
+    const request = requestAnimationFrame(measure);
+    return () => {
+      cancelAnimationFrame(request);
+      observer?.disconnect();
+    };
+  }, [present, displayedId, getSource, returningImage, onDisplayChange]);
 
   useLayoutEffect(() => {
     onDisplayChange(frame?.id ?? null);
@@ -421,26 +472,48 @@ export function PhotoViewer({
     };
     void client.cancelQueries(obsolete);
     client.removeQueries(obsolete);
-    for (const neighbor of [previous, next]) {
-      if (!neighbor) continue;
-      const neighborPhoto = photos.find((photo) => photo.photoId === neighbor);
-      if (neighborPhoto && viewport.width > 0 && viewport.height > 0) {
-        void client.prefetchQuery(
-          viewerImageOptions(
-            neighbor,
-            selectPreview(neighborPhoto.thumbnails, viewport, 'contain'),
-            trash,
-          ),
-        );
-      }
-      if (trash) continue;
-      void client.prefetchQuery({
-        queryKey: ['photo', neighbor],
-        queryFn: ({ signal }) => api.photo(neighbor, signal),
-        staleTime: 30_000,
-      });
+  }, [id, previous, next, frame?.id, present, client]);
+
+  const neighbors = present ? [previous, next].filter((item) => item !== undefined) : [];
+  const details = useQueries({
+    queries: trash
+      ? []
+      : neighbors.map((neighbor) => ({
+          queryKey: ['photo', neighbor],
+          queryFn: ({ signal }) => api.photo(neighbor, signal),
+          staleTime: 30_000,
+        })),
+  });
+  const previews = useQueries({
+    queries: neighbors.map((neighbor, index) => {
+      const photo = photos.find((item) => item.photoId === neighbor) ?? details[index]?.data;
+      const thumbnail =
+        photo && viewport.width && viewport.height
+          ? selectPreview(photo.thumbnails, viewport, 'contain')
+          : undefined;
+      return { ...viewerImageOptions(neighbor, thumbnail, trash), enabled: !!thumbnail };
+    }),
+  });
+  const neighborImage = (direction: number) =>
+    previews.find(({ data }) => data?.id === (direction < 0 ? previous : next))?.data;
+  const swipe = (direction: number, offset: number) => {
+    const target = neighborImage(direction);
+    if (!target || !bounds || reduced || !offset) {
+      navigate(direction);
+      return false;
     }
-  }, [id, previous, next, frame?.id, present, client, photos, viewport, trash]);
+    goTo(target.id);
+    setTransitioning(true);
+    setFrame({
+      id: target.id,
+      base: target,
+      large: target,
+      origin: null,
+      direction,
+      slide: { offset, width: bounds.width },
+    });
+    return true;
+  };
 
   const photo = query.data;
   // Fullscreen the portal root so nested dialogs stay visible and unmount releases fullscreen.
@@ -557,9 +630,15 @@ export function PhotoViewer({
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             if (selection) {
-              const target = selection.trigger.isConnected
-                ? selection.trigger
-                : origin?.tile.querySelector<HTMLButtonElement>('[data-photo-action]');
+              const current =
+                getSource(displayedId)?.tile.querySelector<HTMLButtonElement>(
+                  '[data-photo-preview]',
+                );
+              const target =
+                current ??
+                (selection.trigger.isConnected
+                  ? selection.trigger
+                  : origin?.tile.querySelector<HTMLButtonElement>('[data-photo-action]'));
               target?.focus({ preventScroll: true });
               return;
             }
@@ -628,6 +707,7 @@ export function PhotoViewer({
           <m.div
             data-viewer-backdrop=""
             className="absolute inset-0 bg-background"
+            style={{ opacity: backdrop }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -637,16 +717,17 @@ export function PhotoViewer({
             <div
               data-slot="viewer-canvas"
               data-zoomed={zoomed}
+              data-controls-hidden={controlsHidden}
               className={`${styles.canvas} relative min-w-0 flex-1`}
             >
               <div
                 ref={setStage}
                 data-slot="viewer-stage"
-                className="@container-size absolute inset-0"
+                className="@container-size absolute inset-0 overflow-clip"
               >
                 <AnimatePresence
                   initial={!!origin}
-                  custom={frame?.direction ?? 0}
+                  custom={frame}
                   onExitComplete={() => setTransitioning(false)}
                 >
                   {frame && bounds && (
@@ -665,6 +746,13 @@ export function PhotoViewer({
                           : 'fit'
                       }
                       onPinch={(active) => setZoom(active ? { id, mode: 'pinch' } : null)}
+                      onSwipe={swipe}
+                      neighborImage={neighborImage}
+                      onTap={() => setControlsHidden((hidden) => !hidden)}
+                      onClose={close}
+                      backdrop={backdrop}
+                      canPrevious={!!previous}
+                      canNext={!!next || (canLoadNext && !isFetchingNextPage)}
                       interactive={present && frame.id === id && !transitioning}
                       closingOrigin={closingOrigin}
                       onFitted={() => setOpening(false)}
@@ -872,6 +960,7 @@ export function PhotoViewer({
                 {previous && (
                   <div
                     data-slot="viewer-navigation"
+                    inert={controlsHidden}
                     className={`${styles.navigation} absolute inset-y-0 left-0 z-10 flex items-center pl-[max(.75rem,env(safe-area-inset-left))] sm:pl-[max(1rem,env(safe-area-inset-left))]`}
                   >
                     <IconButton
@@ -890,6 +979,7 @@ export function PhotoViewer({
                 {(next || canLoadNext) && (
                   <div
                     data-slot="viewer-navigation"
+                    inert={controlsHidden}
                     className={`${styles.navigation} absolute inset-y-0 right-0 z-10 flex items-center justify-end pr-[max(.75rem,env(safe-area-inset-right))] sm:pr-[max(1rem,env(safe-area-inset-right))]`}
                   >
                     <IconButton

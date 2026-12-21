@@ -12,6 +12,30 @@ function scrimStrength(page: Page) {
     );
 }
 
+touchTest(
+  'Shell stays bottom anchored while mobile browser controls change height',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 744 });
+    await mockApi(page, 40);
+    await page.goto('/photos');
+    const dock = page.locator('[data-slot="shell-dock"]');
+    const gap = () => dock.evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom);
+    const rest = await gap();
+    const gaps = [];
+    for (const height of [808, 744]) {
+      // Emulate the interval when the viewport moves before the fixed layer is resized.
+      await dock.evaluate((el) => {
+        el.parentElement!.style.height = `${window.innerHeight}px`;
+      });
+      await page.setViewportSize({ width: 390, height });
+      gaps.push(await gap());
+      await dock.evaluate((el) => el.parentElement!.style.removeProperty('height'));
+      gaps.push(await gap());
+    }
+    expect(gaps).toEqual([rest, rest, rest, rest]);
+  },
+);
+
 test('immersive browsing uses scroll thresholds and independent edge reveals', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 480 });
   await mockApi(page, 40);
@@ -422,6 +446,40 @@ test('thumbnail keys move focus without opening or changing selection', async ({
   await expect(page.getByRole('status').filter({ hasText: '已选择：1' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+touchTest(
+  'Back closes selection preview at the displayed album photo without losing selection',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 740 });
+    await mockApi(page, 40);
+    await page.goto('/albums');
+    await page.getByRole('link', { name: /Weekend/ }).click();
+    const select = page.getByRole('button', { name: '选择 p0000006', exact: true });
+    await select.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await select.tap();
+    const trigger = page.getByRole('button', { name: '预览照片 p0000006' });
+    const before = await page.evaluate(() => scrollY);
+    expect(before).toBeGreaterThan(0);
+    const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+    await trigger.tap();
+    await viewer.getByRole('button', { name: '下一张' }).tap();
+    await expect(viewer.locator('[data-viewer-image="p0000007"]')).toBeVisible();
+    await page.goBack();
+    await expect(viewer).toHaveCount(0);
+    await expect(page).toHaveURL(/\/albums\/album001$/);
+    await expect(select).toHaveAttribute('aria-pressed', 'true');
+    const current = page.getByRole('button', { name: '预览照片 p0000007' });
+    await expect(current).toBeInViewport({ ratio: 1 });
+    await expect(current).toBeFocused();
+    const returned = await page.evaluate(() => scrollY);
+    await current.tap();
+    await viewer.getByRole('button', { name: '返回', exact: true }).tap();
+    await expect(viewer).toHaveCount(0);
+    expect(await page.evaluate(() => scrollY)).toBe(returned);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/albums$/);
+  },
+);
 
 test('selection preview keeps browsing after deselecting the last photo and blocks edits', async ({
   page,

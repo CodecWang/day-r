@@ -5,7 +5,16 @@ import { AnimatePresence } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { ErrorNotice } from '@/components/feedback';
 import { PhotoFilterPanel, usePhotoFilterControls } from '@/components/gallery/photo-filter-panel';
@@ -365,18 +374,24 @@ function MapContent({
   const listRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<number | null>(null);
   const ids = useMemo(() => area.points.map(({ photoId }) => photoId), [area.points]);
-  function getSource(id: string) {
-    const list = listRef.current;
-    if (!list || (desktop ? collapsed : panel === 0)) return null;
-    const tile = list.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
-    if (!tile?.offsetWidth) return null;
-    // A marker can open a photo outside the independently scrolled results.
-    const clip = list.getBoundingClientRect();
-    const rect = tile.getBoundingClientRect();
-    const centerY = rect.top + rect.height / 2;
-    if (centerY < clip.top || centerY >= clip.bottom) return null;
-    return readImageOrigin(tile, id, false);
+  const listOpen = desktop ? !collapsed : panel !== 0;
+  function showPhoto(id: string) {
+    if (listOpen) {
+      const index = ids.indexOf(id);
+      if (index >= limit) setLimit((Math.floor(index / 60) + 1) * 60);
+    }
+    setViewer(id);
   }
+  const getSource = useCallback(
+    (id: string, scroll = false) => {
+      const list = listRef.current;
+      if (!list || !listOpen) return null;
+      const tile = list.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
+      if (!tile?.offsetWidth) return null;
+      return readImageOrigin(tile, id, scroll);
+    },
+    [listOpen],
+  );
   return (
     <>
       <div
@@ -402,7 +417,7 @@ function MapContent({
           }}
           onOpen={(id) => {
             setOrigin(null);
-            setViewer(id);
+            showPhoto(id);
           }}
           onArea={(visible, cluster) => {
             onAreaChange({ points: visible, cluster });
@@ -454,6 +469,7 @@ function MapContent({
         </h2>
         <div
           ref={listRef}
+          data-photo-scroll=""
           className={cn(
             // Match the gallery's 62px header and 1px previous-page sentinel.
             'min-h-0 flex-1 scroll-pb-(--shell-clearance) overflow-y-auto overscroll-contain lg:scroll-pt-(--grid-top) lg:px-1 lg:pt-(--grid-top) lg:[--grid-top:calc(3.875rem+1px+env(safe-area-inset-top))]',
@@ -474,6 +490,7 @@ function MapContent({
               >
                 <button
                   type="button"
+                  data-photo-action=""
                   className="absolute inset-0 cursor-pointer outline-none max-lg:focus-visible:outline-2 max-lg:focus-visible:-outline-offset-2 max-lg:focus-visible:outline-ring"
                   onClick={() => {
                     setOrigin(getSource(id));
@@ -508,7 +525,7 @@ function MapContent({
               origin={origin?.thumbnail?.id === viewer ? origin : null}
               getSource={getSource}
               onDisplayChange={setHidden}
-              onNavigate={setViewer}
+              onNavigate={showPhoto}
               onClose={() => setViewer(null)}
             />
           )}

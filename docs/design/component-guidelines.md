@@ -79,6 +79,9 @@ Anchor the bar's relative layout to the dock's bottom edge so nested resize
 animations cannot pull it down while suggestions collapse.
 The fixed viewport root also needs `layoutScroll` so route-driven document
 scroll resets do not replay as a bottom-entry animation.
+Anchor that root with `bottom: 0` and leave `top` auto so Chrome can move it
+with the mobile address bar. Use `100lvh` to keep the transparent search
+overlay covering the viewport without resizing the layer during the gesture.
 Keep the resting navigation's 36px controls, 4px padding, and 1px border.
 Follow [immersive browsing](../product-specs/gallery.md#immersive-browsing)
 on Photos home. Keep the sticky header and dock mounted; animate opacity and
@@ -373,6 +376,9 @@ for document scrolling with manually calculated toolbar transforms.
   albums by newest creation first, with
   square covers, names and photo counts. Use two or three columns depending
   on panel space, up to a 480px panel. Selecting a tile adds photos directly.
+  On cold opens reserve 60dvh for the album choices during the opening morph.
+  Let the frame shrink to the loaded content only after expansion and grid
+  readiness. Skip this hold for cached data and reduced motion.
   Resolve the toolbar offset before mounting the morph frame, so the first
   opening uses the same layout measurements as subsequent openings.
   The viewer enables this for desktop sidebars; narrow-screen modal details
@@ -451,6 +457,13 @@ for document scrolling with manually calculated toolbar transforms.
 
 - Use a back arrow to return to the originating photo collection, preserving
   the existing exit transition, URL behavior, and thumbnail focus restoration.
+- Resolve the return target by displayed photo ID, including selection previews.
+  Measure the tile and its crop independently of image readiness. If the grid
+  thumbnail is still decoding, show the viewer's decoded still until it is ready.
+  Pause automatic gallery pagination behind the viewer and remeasure the
+  target if an in-flight page changes the layout during exit. Follow the
+  photo inside the picker or expanded map list without scrolling ancestors,
+  moving the map or expanding a collapsed panel.
 - Fade the gallery header controls, scrim and Shell dock out over 120ms on
   viewer entry. Keep them hidden until the photo has returned to its tile,
   then fade them in over 150ms without moving the grid. Skip fades with
@@ -461,6 +474,8 @@ for document scrolling with manually calculated toolbar transforms.
 - While browsing, fit the image directly to the preview area as the details
   sidebar animates. Reserve the image's geometric transition for the
   thumbnail-to-viewer and viewer-to-thumbnail motions.
+  Limit the unscaled transition layer to 1000 CSS pixels on its longest edge
+  and compensate in the transform. Do not limit the fitted or zoomed preview.
   Remove the underlying thumbnail after the higher-resolution image finishes
   fading in; keeping both layers painted can leak thumbnail colors through
   fractional image edges during sidebar resizing.
@@ -469,12 +484,25 @@ for document scrolling with manually calculated toolbar transforms.
 - On fine-pointer, hover-capable devices, use the outer 18% of the preview
   on each side (at most 280px per side). Hover reveals the arrow without
   navigating; clicking anywhere in the zone navigates once. When zoomed or
-  on touchscreens, limit navigation to the arrow buttons to preserve panning.
+  on touchscreens, disable the edge hit zones but keep the arrow buttons.
+  At fit, a single horizontal touch swipe of at least 36px navigates one photo.
+  Move the current and preloaded neighboring photo together under the finger.
+  Complete the slide from the release position without a fade or a return to
+  center first. Resist at either end and return on cancellation.
+  A downward pull at fit moves the image and fades the backdrop. Dismiss only
+  when vertical travel exceeds twice the horizontal travel and reaches 20% of
+  preview height (capped at 120px). Otherwise return to fit. Skip drag motion
+  with reduced motion. Upward drags do not open the side panel.
   Keep these pointer controls out of the Tab order; Left/Right keys provide
   keyboard navigation without revealing them.
   Omit previous on the first photo and next on the last; never wrap navigation.
   Keep these boundaries relative to the resized preview when details are open.
-- Fade the header in over 120ms and out over 350ms, after three seconds without
+- On touch, a single tap on the preview toggles the header, arrows and counter.
+  Keep loading and error feedback visible. A double tap zooms to 2× fit at the
+  tap point or restores fit without toggling controls. Pinch around the moving
+  midpoint from 1× to 5× fit. Once zoomed, one finger pans without changing
+  photos or dismissing the viewer. Keep page gestures outside the preview intact.
+- With a fine pointer, fade the header in over 120ms and out over 350ms, after three seconds without
   pointer activity or an explicit action shortcut. Photo navigation
   and other key presses must not reveal it or reset that timer.
   Restore it on pointer activity and retain it while hovered, keyboard-focused,
@@ -981,15 +1009,18 @@ Keep the ungrouped grid free of year controls.
   light mode. Year ticks use a translucent backing without blur or elevation;
   keep the thumb and active date more prominent.
 - Overlay the rail without reserving gallery space or changing photo sizes.
-  Hide it at rest; reveal on right-edge hover, keyboard focus, touch interaction,
-  or fast page scrolling (at least 75px at 0.7px/ms), fading out one second
-  after fast scrolling stops. Keep the rail at the content's right edge and
-  extend its activation area 64px inward so it remains reachable next to a
-  native overlay scrollbar. Do not resize this area during reveal or fade-out.
+  Hide it at rest. For a mouse, reveal on right-edge hover, keyboard focus
+  or fast scrolling (at least 75px at 0.7px/ms), fading out one second
+  after fast scrolling stops. Extend the mouse activation area 64px inward.
+  On touchscreens, reveal on scroll and hide 1.5 seconds after scrolling
+  stops unless dragging or keyboard-focused. Only the visible thumb's
+  40px target captures touch. The hidden rail and year ticks pass touches
+  through to the gallery. Keep pointer capture until release or cancellation.
 - Use one dynamic date label for hover/drag previews and the current scroll
   position, distinct from fixed year ticks. Anchor it at a constant small gap
   to the left of the track, not to the activation area's left edge. Reveal and
-  hide with opacity only, without shifting the track or label horizontally.
+  hide with opacity only. During a touch drag, move the label above and to
+  the left of the finger without moving the track.
 - Hover and drag preview the continuous position; click, release, or keyboard
   navigation commits the jump. Fetch the destination and its neighboring pages,
   not the intervening library. Continue ordinary scrolling in both directions,

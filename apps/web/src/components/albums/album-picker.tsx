@@ -1,7 +1,9 @@
 import { useTranslations } from 'next-intl';
+import { useLayoutEffect } from 'react';
 
 import type { useAlbums } from '@/hooks/use-library';
 import { mergeAlbumPages } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import type { AlbumDto, AlbumSummaryDto } from '@day-r/dto';
 
 import { EmptyText, ErrorNotice } from '../feedback';
@@ -13,15 +15,23 @@ import { AlbumPreview } from './album-preview';
 export default function AlbumPicker({
   mutation,
   query,
+  reserveHeight,
+  onReady,
   createdAlbum,
   createdButtonRef,
 }: {
   mutation: ReturnType<typeof useAddToAlbum>;
   query: ReturnType<typeof useAlbums>;
+  reserveHeight: boolean;
+  onReady?: (ready: boolean) => void;
   createdAlbum: AlbumDto | null;
   createdButtonRef: React.Ref<HTMLButtonElement>;
 }) {
   const t = useTranslations();
+  // Release the reserved height from the dialog so Motion measures both layouts.
+  useLayoutEffect(() => {
+    if (reserveHeight && !query.isPending) onReady?.(true);
+  }, [reserveHeight, query.isPending, onReady]);
   const gridClassName = 'grid grid-cols-2 gap-3 p-1 @2xs:grid-cols-3';
   const albums: Omit<AlbumSummaryDto, 'createdAt'>[] = mergeAlbumPages(
     query.data?.pages.map((page) => page.groups) ?? [],
@@ -37,7 +47,12 @@ export default function AlbumPicker({
         retry={() => void query.refetch()}
       />
       <ErrorNotice error={mutation.error} />
-      <div className="@container max-h-[60dvh] overflow-y-auto overscroll-contain">
+      <div
+        className={cn(
+          '@container max-h-[60dvh] overflow-y-auto overscroll-contain',
+          (reserveHeight || query.isPending) && 'h-[60dvh]',
+        )}
+      >
         {query.isPending && <AlbumGridSkeleton grouped={false} gridClassName={gridClassName} />}
         {!!albums.length && (
           <div className={gridClassName}>

@@ -144,6 +144,7 @@ export default function AlbumPhotoPicker({
           <div
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2"
             data-slot="photo-picker-scroll"
+            data-photo-scroll=""
           >
             <AlbumPhotoGrid
               query={query}

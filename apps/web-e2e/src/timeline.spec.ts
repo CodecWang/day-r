@@ -120,6 +120,62 @@ async function mockTimeline(page: Page) {
 }
 
 touchTest(
+  'touch timeline only captures the visible thumb and keeps the date clear of the finger',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await mockTimeline(page);
+    await page.goto('/photos');
+    const rail = page.locator('[data-slot="photo-timeline"]');
+    const thumb = rail.getByRole('slider');
+    const label = rail.locator('[data-slot="photo-timeline-label"]');
+    await expect(rail).toHaveAttribute('data-visible', 'false');
+    const hit = (x: number, y: number) =>
+      page.evaluate(
+        ([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-slot="photo-timeline"]'),
+        [x, y],
+      );
+    const initial = (await thumb.boundingBox())!;
+    expect(await hit(380, initial.y + 5)).toBe(false);
+    await page.evaluate(() => scrollBy(0, 40));
+    await expect(rail).toHaveAttribute('data-visible', 'true');
+    const rect = (await thumb.boundingBox())!;
+    const y = rect.y + rect.height / 2;
+    expect(await hit(355, y)).toBe(true);
+    expect(await hit(378, y + 60)).toBe(false);
+    expect(await hit(355, y + 60)).toBe(false);
+    await page.touchscreen.tap(355, y);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(rail).toHaveAttribute('data-visible', 'false');
+    expect(await hit(355, y)).toBe(false);
+    await page.touchscreen.tap(355, 170);
+    await expect(page.getByRole('dialog', { name: '照片信息' })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.evaluate(() => scrollBy(0, 40));
+    await expect(rail).toHaveAttribute('data-visible', 'true');
+    const center = (await thumb.boundingBox())!;
+    const position = await label.evaluateHandle((el) => {
+      const sample = { right: Infinity, bottom: Infinity };
+      window.addEventListener(
+        'pointerup',
+        () => {
+          const rect = el.getBoundingClientRect();
+          sample.right = rect.right;
+          sample.bottom = rect.bottom;
+        },
+        { once: true, capture: true },
+      );
+      return sample;
+    });
+    await page.touchscreen.tap(370, center.y + center.height / 2);
+    const bubble = await position.jsonValue();
+    expect(bubble.right).toBeLessThanOrEqual(326);
+    expect(bubble.bottom).toBeLessThanOrEqual(center.y + center.height / 2 + 1);
+  },
+);
+
+touchTest(
   'rightmost selection preview takes priority over the timeline hit area',
   async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
@@ -257,7 +313,7 @@ touchTest(
       .evaluate((tile) => tile.scrollIntoView({ block: 'start' }));
     await expect(slider).toHaveAttribute('aria-valuetext', '2024年6月');
 
-    await page.touchscreen.tap(x, bounds.y);
+    await page.mouse.click(x, bounds.y);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(slider).toHaveAttribute('aria-valuetext', '2026年1月');
     await expect(page.getByRole('button', { name: '照片 p0000001' })).toBeInViewport();

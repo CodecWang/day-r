@@ -298,7 +298,12 @@ function ShellDock({
   };
 
   return (
-    <m.div layout layoutRoot layoutScroll className="pointer-events-none fixed inset-0 z-40">
+    <m.div
+      layout
+      layoutRoot
+      layoutScroll
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-lvh"
+    >
       <ShortcutHelp />
       {modalSearch && (
         <div

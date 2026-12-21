@@ -7,6 +7,11 @@ pagination and grouping. Most recently pinned comes first. Editing an album
 or repeating a pin does not move it; unpinning and pinning again does.
 Pins without a recorded time follow timed pins in their previous date order.
 
+Pinning keeps the current browsing position. If the shortcut row is visible,
+scroll it horizontally to the newest pin. Otherwise **View** in the success
+notice scrolls to and focuses the pinned shortcut. Pinning in album details
+and unpinning anywhere show a confirmation without navigating.
+
 Albums collect library photos without copying or moving the originals. One photo can belong to several albums. Open **Albums** to browse the collection, or open an album from [search](search.md). The [gallery](gallery.md) shows its photos.
 
 ## Create and edit

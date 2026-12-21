@@ -897,6 +897,48 @@ test('wide list toggles independently of the compact panel without resetting the
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1200);
 });
 
+test('map viewer follows the displayed photo across batches without moving the map', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const points = Array.from({ length: 72 }, (_, index) => ({
+    photoId: photo(index + 1).photoId,
+    lat: 31.2,
+    lng: 121.5,
+    rating: null,
+  }));
+  await mockApi(page, points.length);
+  await page.route('**/api/v1/map/points', (route) =>
+    route.fulfill({ json: { total: points.length, points } }),
+  );
+  await page.goto('/explore/map');
+  const list = page.locator('aside [data-photo-scroll]');
+  await expect(list.locator('[data-photo]')).toHaveCount(60);
+  const canvas = page.locator('.maplibregl-canvas');
+  await expect(canvas).toBeVisible();
+  const before = await canvas.boundingBox();
+  await list.locator('[data-photo]').last().locator('button').click();
+  const viewer = page.getByRole('dialog', { name: '照片信息' });
+  await expect(viewer).toBeFocused();
+  const start = await list.evaluate((el) => el.scrollTop);
+  for (let n = 61; n <= 68; n++) {
+    await page.keyboard.press('ArrowRight');
+    await expect(viewer.locator(`[data-viewer-image="${photo(n).photoId}"]`)).toBeVisible();
+  }
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  const current = list.locator('[data-photo="p0000068"] button');
+  await expect(current).toBeFocused();
+  const bounds = (await current.boundingBox())!;
+  const panel = (await list.boundingBox())!;
+  expect(bounds.y).toBeGreaterThanOrEqual(panel.y);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(panel.y + panel.height);
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(start);
+  expect(await canvas.boundingBox()).toEqual(before);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
 test('compact map keeps load more above the dock but lets the final row reach the edge', async ({
   page,
 }) => {

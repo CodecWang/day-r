@@ -12,9 +12,11 @@ import {
   StarOff,
   Trash2,
 } from 'lucide-react';
+import { useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
+import { findOrigin } from '@/hooks/use-browse-history';
 import { useLibraryMutation } from '@/hooks/use-library';
 import { api } from '@/lib/api';
 import type { AlbumDto } from '@day-r/dto';
@@ -62,6 +64,43 @@ export function AlbumActions({
     triggerRef.current?.focus();
   };
   const pin = useLibraryMutation((pinned: boolean) => api.updateAlbum(album.albumId, { pinned }));
+  const reduced = useReducedMotion();
+  const showPinResult = useEffectEvent((saved: AlbumDto) => {
+    if (!saved.pinned) {
+      notify.success(pinId, t('albumUnpinned', { title: saved.title }));
+      return;
+    }
+    const message = t('albumPinned', { title: saved.title });
+    const link = findOrigin(`featured:${saved.albumId}`);
+    if (!link) {
+      notify.success(pinId, message);
+      return;
+    }
+    const behavior = reduced ? 'instant' : 'smooth';
+    const bounds = link.getBoundingClientRect();
+    const headerBottom =
+      link.closest('main')?.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+    if (bounds.bottom > headerBottom && bounds.top < window.innerHeight) {
+      link.closest('[data-return-scroll]')?.scrollTo({ left: 0, behavior });
+      notify.dismiss(pinId);
+      return;
+    }
+    notify.success(pinId, message, 5000, {
+      label: t('viewPinned'),
+      onClick: () => {
+        // Let Sonner restore the previous focus on blur before focusing the shortcut.
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active.closest('[data-sonner-toast]')) active.blur();
+        link.focus({ preventScroll: true });
+        link.scrollIntoView({ block: 'center', inline: 'start', behavior });
+      },
+    });
+    return () => {
+      notify.dismiss(pinId);
+    };
+  });
+  // Wait for the refreshed pinned row to commit before measuring its shortcut.
+  useEffect(() => (pin.data ? showPinResult(pin.data) : undefined), [pin.data]);
   const feature = useLibraryMutation((featured: boolean) =>
     api.updateAlbum(album.albumId, { featured }),
   );
@@ -89,7 +128,6 @@ export function AlbumActions({
               onSelect={() =>
                 pin.mutate(!album.pinned, {
                   onError: (error) => notify.error(pinId, t('errors.pin'), error),
-                  onSuccess: () => notify.dismiss(pinId),
                 })
               }
             >

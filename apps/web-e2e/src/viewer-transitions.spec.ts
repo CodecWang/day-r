@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { singleDensityTest } from './support/fixtures';
+import { singleDensityTest, touchTest } from './support/fixtures';
 import { installMotionClock, loadAllPhotoPages, sampleMotion } from './support/helpers';
-import { mockApi } from './support/mock-api';
+import { mockApi, photo } from './support/mock-api';
 
 async function sampleViewer(page: Page, action: () => Promise<unknown>) {
   const sample = () =>
@@ -13,6 +13,7 @@ async function sampleViewer(page: Page, action: () => Promise<unknown>) {
         y: number;
         width: number;
         height: number;
+        layerWidth: number;
         clip: string;
         opacity: number;
         layers: number;
@@ -30,6 +31,7 @@ async function sampleViewer(page: Page, action: () => Promise<unknown>) {
             y: bounds.y,
             width: bounds.width,
             height: bounds.height,
+            layerWidth: layer.clientWidth,
             clip: getComputedStyle(layer).clipPath,
             opacity: Number(getComputedStyle(layer).opacity),
             layers: layers.length,
@@ -41,6 +43,164 @@ async function sampleViewer(page: Page, action: () => Promise<unknown>) {
     });
   return sampleMotion(page, sample, action);
 }
+
+touchTest(
+  'selection preview returns to the displayed tile rather than the opening tile',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await installMotionClock(page);
+    await mockApi(page, 4);
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { arrangement: 'square' }, version: 0 }),
+      ),
+    );
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '选择 p0000001' }).tap();
+    await page.getByRole('button', { name: '预览照片 p0000001' }).tap();
+    await page.getByRole('button', { name: '下一张' }).tap();
+    await expect(page.locator('[data-viewer-image="p0000002"]')).toBeVisible();
+    await expect(page.locator('[data-viewer-image]')).toHaveCount(1);
+    const target = page.locator('[data-photo-id="p0000002"]');
+    const tile = (await target.boundingBox())!;
+    const frames = await sampleViewer(page, () => page.goBack());
+    const last = frames.at(-1)!;
+    expect(last.opacity).toBe(1);
+    expect(Math.abs(last.x + last.width / 2 - tile.x - tile.width / 2)).toBeLessThan(3);
+    expect(Math.abs(last.y + last.height / 2 - tile.y - tile.height / 2)).toBeLessThan(3);
+    await expect(target).toHaveCSS('opacity', '1');
+  },
+);
+
+singleDensityTest(
+  'prepositions the next page and returns to a cold thumbnail without waiting for it',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await installMotionClock(page);
+    await mockApi(page, 30);
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { arrangement: 'square' }, version: 0 }),
+      ),
+    );
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/photos/p0000014/thumbnails?type=md*', async (route) => {
+      await gate;
+      await route.fallback();
+    });
+    try {
+      await page.goto('/photos');
+      await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeFocused();
+      for (let index = 2; index <= 14; index++) {
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator(`[data-viewer-image="${photo(index).photoId}"]`)).toBeAttached();
+        if (index === 7) await expect(page.locator('[data-photo-id="p0000011"]')).toBeAttached();
+      }
+      const target = page.locator('[data-photo-id="p0000014"]');
+      await expect(target).toBeInViewport({ ratio: 1 });
+      await expect(target.locator('img')).toHaveCount(0);
+      const frames = await sampleViewer(page, () => page.keyboard.press('Escape'));
+      await expect(dialog).toHaveCount(0);
+      const tile = (await target.boundingBox())!;
+      const last = frames.at(-1)!;
+      expect(last.opacity).toBe(1);
+      expect(Math.abs(last.y + last.height / 2 - tile.y - tile.height / 2)).toBeLessThan(3);
+      await expect(target.locator('img')).toHaveAttribute('src', /type=lg/);
+      await expect(target.locator('img')).toHaveCSS('opacity', '1');
+      release();
+      await expect(target.locator('img')).toHaveAttribute('src', /type=md/);
+    } finally {
+      release();
+    }
+  },
+);
+
+for (const timing of ['during', 'after']) {
+  test(`a page finishing ${timing} exit cannot move the returning photo out of view`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { arrangement: 'columns' }, version: 0 }),
+      ),
+    );
+    await mockApi(page, 45, [0.65, 1.4, 0.8, 1.65, 2.2, 0.6, 1.3, 1.8, 0.65, 0.75]);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const requests: number[] = [];
+    await page.route('**/api/v1/photos?**', async (route) => {
+      const skip = Number(new URL(route.request().url()).searchParams.get('skip'));
+      if (skip > 0) requests.push(skip);
+      if (skip === 20) await gate;
+      await route.fallback();
+    });
+    try {
+      await page.goto('/photos?photo=p0000010');
+      await expect(page.locator('[data-viewer-image="p0000010"]')).toBeVisible();
+      for (let index = 11; index <= 20; index++) {
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator(`[data-viewer-image="${photo(index).photoId}"]`)).toBeAttached();
+      }
+      const tile = page.locator('[data-photo-id="p0000020"]');
+      await expect(tile).toBeInViewport({ ratio: 0.95 });
+      await expect.poll(() => requests).toEqual([10, 20]);
+      const image = page.locator('[data-viewer-image="p0000020"]');
+      await page.keyboard.press('Escape');
+      await expect(image).toHaveAttribute('data-fitted', 'false');
+      if (timing === 'after') await expect(image).toHaveCount(0);
+      release();
+      await expect(page.locator('[data-photo-id="p0000030"]')).toBeAttached();
+      await expect(image).toHaveCount(0);
+      await expect(tile).toBeInViewport({ ratio: 0.95 });
+      await expect(tile).toHaveCSS('opacity', '1');
+      await expect(tile.locator('img')).toHaveCSS('opacity', '1');
+      expect(requests).toEqual([10, 20]);
+    } finally {
+      release();
+    }
+  });
+}
+
+test.describe('panorama transitions', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true });
+
+  test('bounds the animation layer without changing the fitted photo or return target', async ({
+    page,
+  }) => {
+    await installMotionClock(page);
+    await mockApi(page, 3, [0.5, 2, 5]);
+    await page.goto('/photos');
+    const tile = page.locator('[data-photo-id="p0000003"]');
+    await tile.locator('img').evaluate((image: HTMLImageElement) => image.decode());
+    const origin = (await tile.boundingBox())!;
+    const opening = await sampleViewer(page, () =>
+      tile.getByRole('button', { name: /^照片 p/ }).tap(),
+    );
+    const fitted = page.locator('[data-viewer-image][data-fitted="true"]');
+    await expect(fitted).toHaveCSS('width', '390px');
+    await expect(fitted).toHaveCSS('height', '78px');
+    const closing = await sampleViewer(page, () =>
+      page.getByRole('button', { name: '返回', exact: true }).tap(),
+    );
+    for (const frames of [opening, closing]) {
+      expect(frames.length).toBeGreaterThan(5);
+      expect(Math.max(...frames.map((frame) => frame.layerWidth))).toBeLessThanOrEqual(1000);
+      expect(frames.every((frame) => Math.abs(frame.width / frame.height - 5) < 0.01)).toBe(true);
+    }
+    expect(Math.abs(closing.at(-1)!.y - origin.y)).toBeLessThan(3);
+  });
+});
 
 for (const width of [1200, 390]) {
   test(`map viewer fades in place with a collapsed photo list at ${width}px`, async ({ page }) => {
