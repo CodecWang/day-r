@@ -538,6 +538,9 @@ for document scrolling with manually calculated toolbar transforms.
 
 ## Adding Existing Photos to an Album
 
+- Start both album picker morphs on activation. Keep the dialog, title and
+  actions available while loading the grid code and its first page in parallel.
+  Do not fetch picker data before the user opens the dialog.
 - Keep the entry named "Add photos" in the album toolbar and empty state, with
   local upload inside the picker rather than a separate album-page action.
   The toolbar entry uses an icon and the short label "Add" at `sm` and above,

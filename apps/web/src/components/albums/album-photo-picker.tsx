@@ -1,18 +1,16 @@
 'use client';
 
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { ImagePlus, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-import { invalidateLibraryQueries, useLibraryMutation, usePhotoGroups } from '@/hooks/use-library';
+import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
 import { api, nextPhotoPage, type PhotoPage } from '@/lib/api';
-import { ALBUM_PICKER_PHOTO_SIZE } from '@/lib/store';
 
-import { EmptyState, ErrorNotice } from '../feedback';
-import { PhotoList } from '../gallery/photo-list';
-import { InfiniteScroll } from '../infinite-scroll';
+import { ErrorNotice } from '../feedback';
 import { ActionButton, PhotoGridSkeleton } from '../loading';
 import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
@@ -27,6 +25,28 @@ import {
 import type { MorphOrigin } from '../ui/morph-origin';
 import { UploadButton } from '../upload';
 
+const AlbumPhotoGrid = dynamic(() => import('./album-photo-grid'), {
+  ssr: false,
+  loading: () => <PhotoGridSkeleton picker />,
+});
+
+export function useAlbumPickerPhotos(albumId: string, open: boolean) {
+  const sessionId = useId();
+  const initialPageParam: PhotoPage = { skip: 0, cursor: 'start' };
+  return useInfiniteQuery({
+    queryKey: ['photos', 'album-picker', albumId, sessionId],
+    initialPageParam,
+    queryFn: ({ pageParam, signal }) => api.albumPhotoPicker(albumId, pageParam, signal),
+    getNextPageParam: nextPhotoPage,
+    // Keep the membership baseline stable for this editing session.
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    enabled: open,
+  });
+}
+
 export default function AlbumPhotoPicker({
   albumId,
   albumTitle,
@@ -40,8 +60,8 @@ export default function AlbumPhotoPicker({
 }) {
   const t = useTranslations();
   const client = useQueryClient();
-  const sessionId = useId();
   const [open, setOpen] = useState(true);
+  const query = useAlbumPickerPhotos(albumId, open);
   const [changes, setChanges] = useState<Map<string, boolean>>(() => new Map());
   const [confirmation, setConfirmation] = useState<'remove' | 'discard' | null>(null);
   const confirmationTriggerRef = useRef<HTMLElement | null>(null);
@@ -59,27 +79,6 @@ export default function AlbumPhotoPicker({
     closingRef.current = true;
     setOpen(false);
   };
-  const initialPageParam: PhotoPage = { skip: 0, cursor: 'start' };
-  const query = useInfiniteQuery({
-    queryKey: ['photos', 'album-picker', albumId, sessionId],
-    initialPageParam,
-    queryFn: ({ pageParam, signal }) => api.albumPhotoPicker(albumId, pageParam, signal),
-    getNextPageParam: nextPhotoPage,
-    // Keep the membership baseline stable for this editing session.
-    staleTime: Infinity,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    enabled: open,
-  });
-  const pages = query.data?.pages;
-  const groups = usePhotoGroups(pages);
-  const members = useMemo(() => new Set(pages?.flatMap((page) => page.memberPhotoIds)), [pages]);
-  const selected = groups.flatMap((group) =>
-    group.photos
-      .filter((photo) => changes.get(photo.photoId) ?? members.has(photo.photoId))
-      .map((photo) => photo.photoId),
-  );
   const addPhotoIds = [...changes].filter(([, checked]) => checked).map(([id]) => id);
   const removePhotoIds = [...changes].filter(([, checked]) => !checked).map(([id]) => id);
   const overLimit = changes.size > 1000;
@@ -108,17 +107,6 @@ export default function AlbumPhotoPicker({
   const save = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (removePhotoIds.length) showConfirmation('remove', event.currentTarget);
     else mutation.mutate(undefined);
-  };
-  const setPhotoSelection = (photoIds: string[], checked: boolean) => {
-    mutation.reset();
-    setChanges((previous) => {
-      const next = new Map(previous);
-      for (const id of photoIds) {
-        if (checked === members.has(id)) next.delete(id);
-        else next.set(id, checked);
-      }
-      return next;
-    });
   };
 
   return (
@@ -157,40 +145,15 @@ export default function AlbumPhotoPicker({
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2"
             data-slot="photo-picker-scroll"
           >
-            {query.isPending && <PhotoGridSkeleton picker />}
-            <ErrorNotice
-              error={query.isFetchNextPageError ? null : query.error}
-              retry={() => void query.refetch()}
-            />
-            {!query.isPending && !query.isError && !groups.length && (
-              <EmptyState
-                icon={ImagePlus}
-                title={t('emptyPhotos')}
-                description={t('emptyPhotosHint')}
-              />
-            )}
-            <PhotoList
-              groups={groups}
-              photoSize={ALBUM_PICKER_PHOTO_SIZE}
-              pagination={query}
-              total={query.data?.pages[0].total}
-              selected={selected}
-              selecting
+            <AlbumPhotoGrid
+              query={query}
+              changes={changes}
               disabled={mutation.isPending}
-              onSelect={(photo) => {
-                setPhotoSelection(
-                  [photo.photoId],
-                  !(changes.get(photo.photoId) ?? members.has(photo.photoId)),
-                );
+              onChange={(update) => {
+                mutation.reset();
+                setChanges(update);
               }}
-              onSelectGroup={(photos, allSelected) =>
-                setPhotoSelection(
-                  photos.map((photo) => photo.photoId),
-                  !allSelected,
-                )
-              }
             />
-            <InfiniteScroll query={query} />
           </div>
           <div className="flex shrink-0 flex-col gap-3 border-t p-4">
             {!confirmation && <ErrorNotice error={mutation.error} />}
