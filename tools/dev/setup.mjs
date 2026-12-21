@@ -299,18 +299,21 @@ async function check(name, action, optional = false) {
 
 async function main() {
   const { packageManager } = JSON.parse(readFileSync('package.json', 'utf8'));
-  if (
-    !process.version.startsWith('v26.') ||
-    !globalThis.Temporal ||
-    !process.env.npm_config_user_agent?.startsWith(`${packageManager.replace('@', '/')} `)
-  )
-    throw new Error(`Use Node 26 and ${packageManager}`);
+  if (!process.version.startsWith('v26.') || !globalThis.Temporal)
+    throw new Error('Use Node 26 with native Temporal.');
+  const recommended = packageManager.split('@')[1];
+  const major = recommended.split('.')[0];
+  const version = process.env.npm_config_user_agent?.match(/^pnpm\/(\d+\.\d+\.\d+)(?:\s|$)/)?.[1];
+  if (!version?.startsWith(`${major}.`))
+    throw new Error(`Use pnpm ${major}.x (recommended: ${packageManager}).`);
+  if (version !== recommended)
+    result('pnpm', `Using ${version}. Recommended: ${packageManager}.`, 'warn');
   if (!['darwin', 'linux', 'win32'].includes(process.platform))
     throw new Error('Use Windows, macOS or Linux.');
   console.log(
     styleText(
       'dim',
-      `  ${process.platform}/${process.arch} · Node ${process.version} · ${packageManager}`,
+      `  ${process.platform}/${process.arch} · Node ${process.version} · pnpm@${version}`,
     ),
   );
   const existing = existsSync(file);

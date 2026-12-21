@@ -1,121 +1,90 @@
-# DayR
+<p align="center">
+  <img src="apps/web/public/apple-touch-icon.png" width="88" height="88" alt="DayR Orbit logo">
+</p>
 
-English · [简体中文](README.cn.md)
+<h1 align="center">Dayℝ</h1>
 
-DayR is a self-hosted photo library. Browse your existing photos by date, organize albums, rate photos and optionally [recognize people offline](docs/product-specs/people.md).
+<p align="center">English · <a href="README.cn.md">简体中文</a></p>
+
+Dayℝ is a modern, privacy-focused photo manager you can host yourself, with AI-powered features and smooth animations. Every day, right here!
 
 | Who it's for     | I want to…                                                     | Start here                                                                                                                     |
 | ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | First-time users | Run DayR on a computer or NAS with my existing photos          | [One-command Docker Compose installation](#docker-compose)                                                                     |
+| Developers       | Contribute or test changes                                     | [Developer setup](#developer-setup) · [Development and CI](docs/development.md)                                                |
 | Library users    | Search photo content offline                                   | [Semantic search](docs/product-specs/semantic-search.md)                                                                       |
 | Administrators   | Sign in for the first time, recover an account or troubleshoot | [First sign-in](#first-sign-in) · [Account recovery](#password-changes-and-administrator-recovery) · [Operations](#operations) |
-| Administrators   | Mount multiple photo folders or set permissions per folder     | [Manual Docker Compose installation](docs/docker-config.md)                                                                    |
-| Administrators   | Use my own PostgreSQL, Redis and process manager               | [Run without Docker](#run-without-docker)                                                                                      |
-| Developers       | Contribute or test changes                                     | [Developer setup](#developer-setup) · [Development and CI](docs/development.md)                                                |
+| Administrators   | Set folder permissions or use my own PostgreSQL and Redis      | [Manual Docker Compose installation](docs/docker-config.md) · [Run without Docker](#run-without-docker)                         |
 
-## Docker Compose
+<a id="docker-compose"></a>
+
+## One-command Docker Compose installation
 
 - Prerequisite: Docker Desktop (Linux containers on Windows) or Docker Engine with Compose v2.20 or newer.
 
-### One-command installation
+For a new installation, create an **empty directory** for DayR's application data, separate from your photos. Run the command for your platform from that directory.
 
-Enter an **empty directory** for DayR's configuration, separate from your photos. Choose the command for your platform.
-
-**Windows · PowerShell** (no WSL terminal required, [review script](tools/configure-compose.ps1)):
-
-```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.ps1'))) -Language en
-```
-
-**macOS / Linux / NAS · Bash** ([review script](tools/configure-compose.sh)):
+**macOS / Linux / NAS · Bash**:
 
 ```bash
 script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.sh) && DAYR_LANG=en bash -c "$script" dayr
 ```
 
-1. Enter an existing photo folder, e.g. `D:\Photos` or `/volume1/photos`. Access defaults to **read/write**. Enter `y` for read-only access. Uploads require write permission.
-2. Choose a local port (default `1224`) and confirm the folder, permissions and version. The installer validates Compose, generates separate passwords, saves the configuration, pulls images and starts DayR.
-3. Use the setup code within 15 minutes at [http://localhost:1224](http://localhost:1224) for [first sign-in](#first-sign-in). Add your photo folder as a content source. Adjust the port if needed. On a NAS, `localhost` means the NAS itself; use [HTTPS](#remote-access) for remote access.
+**Windows · PowerShell**:
 
-- [Run a specific DayR version](docs/docker-config.md#1-download-compose)
-- **Need multiple folders, custom permissions or a different data location?** See [Manual Docker Compose installation](docs/docker-config.md). If configuration already exists, [resume at startup](docs/docker-config.md#start) instead of rerunning the installer.
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.ps1'))) -Language en
+```
 
-## First sign-in
+- Enter the absolute path to your photo folder, such as `/volume1/photos` or `D:\Photos`.
+- Press Enter to keep read/write access and uploads enabled (recommended), or enter `n` for read-only access.
 
-1. If you don't already have a setup code, run `docker compose exec api node apps/api/dist/setup.js` on the server, or `pnpm auth:setup` from a source checkout.
-2. Enter the code within **15 minutes** and choose an administrator username and password (12–128 characters). A new code invalidates any unused one. Keep it private. There's no public registration or email requirement.
-3. Add a [content source](docs/product-specs/content-sources.md). In Docker select the mounted photo folder or a subfolder. Mounting alone does not index photos. Check task progress and confirm a preview appears.
-4. Optional: install [local recognition models](docs/product-specs/people.md). See [worker processing behavior](apps/worker/README.md#processing-behavior) for image format limitations.
+Check the folder and permissions, then enter `y` to save the configuration, pull the images and start DayR. Open [http://localhost:1224](http://localhost:1224) and enter the setup code within **15 minutes** to [create your administrator account](#first-sign-in).
 
-Open **Explore → Places** to browse GPS photos. Choose a [map source](docs/product-specs/places.md#map-source-and-consent) in **Settings → Map**. Maps stay offline until you confirm an online provider. See [GPS backfill](apps/worker/README.md#one-off-gps-backfill) for photos scanned before upgrading.
-In **Settings → Map**, administrator owners can choose [built-in offline maps and administrative boundaries](docs/product-specs/places.md#built-in-downloads) or import local files. Only catalog metadata ships with DayR. Optional server-wide packages never download automatically. An administrator catalog replaces the defaults.
-
-### Family and private libraries
-
-In **Settings → My libraries**, create a private library or switch libraries.
-Owners can send single-use invitation links to editors and viewers. Links last
-seven days; no mail server is required. For read-only access to one album,
-use **Share album** instead. See [libraries and identity](docs/product-specs/libraries.md).
-
-Upgrading from a single-library installation requires the
-[multi-user database upgrade](libs/db/README.md#multi-user-upgrade).
-Existing multi-user deployments also need the
-[shared media schema](libs/db/README.md#shared-media-assets). The historical
-preview backfill is optional; new imports share derived files automatically.
-Managed originals live in `.dayr-private` under a writable photo root.
-Include hidden folders in backups. Administrators can select the default
-in **Settings → Libraries → Default storage location for new libraries**.
-Use **Manage content sources** on the current library for its sources. See [storage](docs/storage.md) or
-the [中文图库、存储与权限指南](docs/libraries.cn.md).
+> Already configured DayR? Don't rerun the installer. [Resume at the startup instructions](docs/docker-config.md#start) to manage the services.
 
 ## Developer setup
 
-See [Development and CI](docs/development.md) for dependency boundaries, formatting, tests, local builds and releases.
+### Set up your environment
 
-### Prerequisites
-
-- Windows, macOS or Linux, Node.js 26 (native Temporal) and the [pinned pnpm version](package.json). Only managed development services require Docker Compose.
+- Prerequisites: Node.js 26 and pnpm 12.x.
 
 ```sh
 git clone https://github.com/CodecWang/day-r.git
 cd day-r
-npm install -g pnpm@12.25.1
 pnpm dev:setup
-pnpm dev:doctor
-pnpm dev
 ```
 
-Without `.env`, press Enter for dedicated Docker services, choose `2` to connect to existing PostgreSQL and Redis, or `3` to create a template, edit it and rerun `pnpm dev:setup`. Existing configuration is reused without scanning ports or containers.
+If the repository has no `.env` file, the script prompts you to `Choose 1, 2 or 3`. Pick one of the options below. If `.env` already exists, the script reuses it and skips this prompt.
 
-Open http://localhost:1224 and use the setup code within 15 minutes. `pnpm dev` runs Web, API and worker together. The first two options use `data/dev/photos` for test photos. Never use production services. See [development commands](docs/development.md#development-commands) for HEIC, troubleshooting and stopping containers.
+#### Option 1 (recommended): Start dedicated Docker services
 
-### Existing services or manual setup
+Make sure Docker is running and press Enter to accept the default. The script creates `.env` and starts dedicated PostgreSQL and Redis instances with Docker Compose. Confirm when prompted to initialize the empty database.
 
-For existing services, provision a PostgreSQL 17 database with pgvector and a dedicated Redis (`noeviction`) first. Use host-reachable addresses and published ports for containers. Setup skips Docker and asks before initializing an empty database. Alternatively, to do everything manually with the PostgreSQL client:
+#### Option 2: Connect to existing PostgreSQL and Redis services
 
-```sh
-pnpm install --frozen-lockfile
-node -e "const fs = require('node:fs'); fs.copyFileSync('.env.example', '.env', fs.constants.COPYFILE_EXCL)"
-```
+Prepare a development database with PostgreSQL 17 or newer and pgvector 0.8 or newer. Enter `2` and provide the PostgreSQL and Redis connection details. The script saves them in `.env`.
 
-1. Create an empty `dayr` database, enable pgvector with `CREATE EXTENSION vector` as an administrator in that database, grant `dayr` usage and create privileges on the public schema, and start Redis. Never share production data or queues with development. The queue prefix is fixed to `day-r`.
-2. Edit `.env`: set `DATABASE_URL`, `REDIS_URL` and `LIBRARY_TIME_ZONE`. Create a writable `APP_DATA_ROOT` separate from the photo directories. Set `STORAGE_DIRS` to e.g. `'[{"path":"/srv/photos"}]'`. API and worker must see identical absolute paths.
-3. Run the first command below **only for a new, empty database**. The PostgreSQL client doesn't read `DATABASE_URL`; match its host, port, user and database. Generating Prisma Client does not create tables.
+- If the database is empty, the script asks for confirmation before initializing it.
+- Use a dedicated Redis instance with `maxmemory-policy` set to `noeviction`. Never share a database or queue with production.
 
-```sh
-psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U dayr -d dayr -f libs/db/prisma/schema.sql
-pnpm --filter @day-r/db exec prisma generate
-pnpm nx build db
-pnpm auth:setup
-```
+#### Option 3: Edit `.env` manually
 
-Run each command in a separate terminal from the repository root. Nx loads `.env`; shell variables take precedence.
+For more control, enter `3`. The script copies `.env.example` to `.env` and exits.
 
-```sh
-pnpm nx serve api     # http://127.0.0.1:1225/health
-pnpm nx serve worker  # background jobs
-pnpm nx dev web       # http://localhost:1224
-```
+1. Set `DATABASE_URL`, `REDIS_URL` and `LIBRARY_TIME_ZONE`.
+2. Point `APP_DATA_ROOT` to a writable directory for application data. List your existing photo directories in `STORAGE_DIRS`, for example `'[{"path":"/srv/photos"}]'`. Keep application data separate from your photos. See [.env.example](.env.example) for optional settings.
+3. Save `.env`, rerun `pnpm dev:setup` and follow the prompts to finish setup.
+
+<a id="start-dev"></a>
+
+### Start the development environment
+
+Run `pnpm dev` to start Web, API and Worker together. Open http://localhost:1224 and enter the setup code within 15 minutes. Options 1 and 2 use `data/dev/photos` for test photos. Option 3 uses the directories you configured.
+
+See [development commands](docs/development.md#development-commands) for HEIC dependencies, troubleshooting and stopping containers.
+
+See [Development and CI](docs/development.md) for dependency boundaries, formatting, test scope, local image builds and releases.
 
 ### Code navigation and verification
 
@@ -124,8 +93,8 @@ pnpm nx dev web       # http://localhost:1224
 - [Worker](apps/worker/README.md): media jobs via the [queue](libs/queue/README.md). See [product specifications](docs/product-specs/README.md).
 
 ```sh
-pnpm nx show project api
-pnpm nx test dto
+pnpm nx show project api           # List available tasks
+pnpm nx test dto                   # Run tests for one project
 pnpm nx run-many -t lint typecheck
 pnpm nx run-many -t build -p api worker web
 ```
@@ -149,6 +118,25 @@ node --env-file=.env apps/web/scripts/next.mjs start --hostname 127.0.0.1
 ```
 
 API listens on `127.0.0.1:1225` by default. Web uses `WEB_PORT` (default `1224`) and reads `API_PORT` at runtime without a rebuild. For a separate API host set server-only `API_ORIGIN` and keep the API private. Check `curl -fsS http://127.0.0.1:1225/health`, then sign in and scan a photo. The health endpoint tests HTTP liveness, not database connectivity or job processing.
+
+## First sign-in
+
+1. If you already have a valid setup code, skip this step. Otherwise, run `docker compose exec api node apps/api/dist/setup.js` in the deployment directory on the server, or `pnpm auth:setup` from a source checkout.
+2. Enter the code within **15 minutes** and choose an administrator username and password (12–128 characters). Generating a new code immediately invalidates the old one. There's no public registration. Keep the code private.
+3. Add the mounted photo folder or a subfolder as a [content source](docs/product-specs/content-sources.md). Mounting alone does not index photos. Check task progress and confirm that previews appear.
+4. Optional: install the models for [offline face recognition](docs/product-specs/people.md). See [worker processing behavior](apps/worker/README.md#processing-behavior) for image format limitations.
+
+Open **Explore → Places** to browse photos by location. Maps are offline by default. All members can choose a built-in, offline or online map in **Settings → Map → Map source**. Online options include OpenStreetMap, OpenTopoMap and custom HTTPS services. Once you confirm a provider, Explore, photo details and the full map request tiles from that provider, revealing the areas you browse. Your choice is stored only in the current browser and cleared on sign-out. See [map sources and privacy](docs/product-specs/places.md#map-source-and-consent) and [one-time GPS backfill](apps/worker/README.md#one-off-gps-backfill) for photos scanned before upgrading.
+
+Library owners who are also system administrators can download [offline maps and administrative boundaries](docs/product-specs/places.md#built-in-downloads) in **Settings → Map**, or [import `.pmtiles` and WGS84 GeoJSON files](docs/product-specs/places.md#installation). Basemaps provide map detail, while boundaries identify places. The image includes only the catalog. Downloads and updates require confirmation and take effect without a restart. All libraries share packages stored in `DATA_DIR/appdata/maps/`. Replace the default catalog with [catalog.json](docs/product-specs/places.md#administrator-download-catalog), or use `[]` to disable downloads.
+
+## Libraries, storage and family members
+
+Use **Settings → My libraries** to create or switch libraries, invite members or transfer ownership. System administrators can select **Manage content sources** for the current library and set the default storage location for new libraries. Managed originals live in `.dayr-private` under the photo directory. **Include this hidden directory in your backups.**
+
+See [libraries and permissions](docs/product-specs/libraries.md) and [storage](docs/storage.md) for single-disk, multi-disk and read-only setups, member roles and what happens to originals when you delete a library.
+
+Before upgrading, back up your data. Single-library installations require the [multi-user database upgrade](libs/db/README.md#multi-user-upgrade). Existing multi-user installations need the [shared media schema](libs/db/README.md#shared-media-assets). New imports automatically reuse previews for identical files. You can optionally backfill existing libraries in batches during downtime without reimporting originals.
 
 ## Password changes and administrator recovery
 

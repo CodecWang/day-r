@@ -744,6 +744,24 @@ test('claims once, restores the session, signs out and signs in without exposing
 
   await page.goto('/settings');
   await page.getByRole('button', { name: 'English' }).click();
+  const help = page.getByRole('button', { name: 'Missing or expired setup code?' });
+  await expect(help).toHaveAttribute('aria-expanded', 'false');
+  await help.click();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => sessionStorage.setItem('copied', text) },
+    });
+  });
+  for (const [label, command] of [
+    ['Docker', 'docker compose exec api node apps/api/dist/setup.js'],
+    ['Source', 'pnpm auth:setup'],
+  ]) {
+    await page.getByRole('button', { name: `Copy command: ${label}` }).click();
+    expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toBe(command);
+  }
+  await expect(page.getByLabel('Setup code')).toHaveAttribute('aria-invalid', 'false');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await help.click();
   await page.getByRole('button', { name: 'Create administrator' }).click();
   await expect(page.getByLabel('Setup code')).toBeFocused();
   await expect(page.getByLabel('Setup code')).toHaveAccessibleDescription(
@@ -766,6 +784,7 @@ test('claims once, restores the session, signs out and signs in without exposing
   await logout.click();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByLabel('Setup code')).toHaveCount(0);
+  await expect(help).toHaveCount(0);
   await expect(page.locator('[data-slot="shell-bar"]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByLabel('Username')).toHaveAccessibleDescription(

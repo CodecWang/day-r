@@ -57,19 +57,16 @@ if ($composeVersion -notmatch '^v?(\d+\.\d+)' -or [version]$Matches[1] -lt [vers
 if ((Invoke-Docker info --format '{{.OSType}}') -ne 'linux') {
   throw (Text 'Switch Docker Desktop to Linux containers.' '请将 Docker Desktop 切换到 Linux 容器。')
 }
-$photos = Get-Directory (Read-Host (Text 'Existing photo folder (e.g. D:\Photos)' '已有照片目录（例如 D:\Photos）'))
+$webUrl = 'http://localhost:1224'
+Write-Host "  ✓ Docker Compose $composeVersion"
+$photos = Get-Directory (Read-Host (Text 'Photos directory (absolute path)' '存放照片的目录（绝对路径）'))
 if ("$dir\".StartsWith("$photos\", [StringComparison]::OrdinalIgnoreCase) -or
     "$photos\".StartsWith("$dir\", [StringComparison]::OrdinalIgnoreCase)) {
   throw (Text 'Keep photos separate from the installation folder.' '照片目录和部署目录不能重叠。')
 }
-$answer = Read-Host (Text 'Photos allow uploads by default. Mount read-only instead? [y/N]' '默认允许上传，是否改为只读？[y/N]')
+$answer = Read-Host (Text 'Keep read/write access and uploads enabled (recommended)? [Y/n]' '默认允许读写和上传（推荐），是否保持？[Y/n]')
 if ($answer -notmatch '^(y(es)?|n(o)?)?$') { throw (Text 'Enter y or n.' '请输入 y 或 n。') }
-$readOnly = ($answer -match '^y').ToString().ToLowerInvariant()
-$port = Read-Host (Text 'Local web port [1224]' '本机 Web 端口 [1224]')
-if (!$port) { $port = '1224' }
-if ($port -notmatch '^[1-9][0-9]{0,4}$' -or [int]$port -gt 65535) {
-  throw (Text 'Use a port from 1 to 65535.' '端口范围为 1–65535。')
-}
+$readOnly = ($answer -match '^n').ToString().ToLowerInvariant()
 
 $url = if ($Version -eq 'latest') {
   'https://github.com/CodecWang/day-r/releases/latest/download/compose.yaml'
@@ -82,6 +79,7 @@ try {
   $yaml = Join-Path $temp 'compose.yaml'
   $override = Join-Path $temp 'compose.override.yaml'
   $config = Join-Path $temp '.env'
+  Write-Host (Text '› Downloading Compose configuration' '› 下载 Compose 配置')
   Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $yaml
   if (!(Select-String -LiteralPath $yaml -SimpleMatch 'DAYR_DB_PASSWORD' -Quiet)) {
     throw (Text 'A PostgreSQL release is required.' '请使用 PostgreSQL 版部署文件。')
@@ -115,15 +113,14 @@ volumes:
     "DAYR_IMAGE=ghcr.io/codecwang/day-r:$Version"
     "PHOTOS_DIR='$($photos.Replace('\', '/'))'"
     "PHOTOS_READ_ONLY=$readOnly"
-    "WEB_PORT=$port"
     "DAYR_DB_PASSWORD=$(New-Hex 32)"
     "POSTGRES_PASSWORD=$(New-Hex 32)"
   ))
   Invoke-Docker compose --project-directory $dir --env-file $config -f $yaml -f $override config --quiet
   $access = if ($readOnly -eq 'true') { Text 'read-only' '只读' } else { Text 'read/write' '读写' }
-  Write-Host "`nDayR $Version · $dir`n$photos ($access)`nhttp://localhost:$port"
+  Write-Host "`n  DayR $Version`n  $(Text 'Install in' '部署目录'): $dir`n  $(Text 'Photos' '照片目录'): $photos ($access)`n  Web: $webUrl"
   Write-Host (Text 'Application data, PostgreSQL and Redis use Docker volumes.' '应用数据、PostgreSQL 和 Redis 将保存在 Docker 卷中。')
-  $confirm = Read-Host (Text 'Save configuration, pull images and start? [y/N]' '保存配置、拉取镜像并启动？[y/N]')
+  $confirm = Read-Host (Text 'Save configuration, pull images and start DayR? [y/N]' '保存配置、拉取镜像并启动？[y/N]')
   if ($confirm -notmatch '^y(es)?$') {
     Write-Host (Text 'Cancelled. Nothing installed.' '已取消，未安装。')
     return
@@ -137,8 +134,21 @@ volumes:
   }
   [IO.Directory]::Delete($temp)
 }
-Write-Host (Text 'Keep .env private. If startup fails, check docker compose ps -a and logs.' '请妥善保管 .env。启动失败时检查 docker compose ps -a 和日志。')
-Invoke-Docker compose pull
-Invoke-Docker compose up -d --wait
-Invoke-Docker compose exec -T api node apps/api/dist/setup.js
-Write-Host (Text "Open http://localhost:$port within 15 minutes and add your photo folder." "请在 15 分钟内打开 http://localhost:$port 设置管理员并添加照片目录。")
+Write-Host (Text '✓ Configuration saved. Keep .env private.' '✓ 配置已保存，请妥善保管 .env。')
+Write-Host (Text '› Pulling images and waiting for services' '› 拉取镜像并等待服务就绪')
+try {
+  Invoke-Docker compose pull
+  Invoke-Docker compose up -d --wait
+} catch {
+  throw (Text 'Keep the configuration. Check docker compose ps and logs, then retry docker compose up -d --wait.' '请保留配置，检查 docker compose ps 和 logs，修复后重试 docker compose up -d --wait。')
+}
+Write-Host (Text '✓ DayR is running' '✓ DayR 已启动')
+try {
+  Invoke-Docker compose exec -T api node apps/api/dist/setup.js
+} catch {
+  throw (Text 'Services are running. Retry docker compose exec api node apps/api/dist/setup.js' '服务已启动。请重试 docker compose exec api node apps/api/dist/setup.js')
+}
+Write-Host (Text "Enter the code above to create your admin account at $webUrl" "使用上方设置码创建管理员账号：$webUrl")
+Write-Host (Text 'After signing in, add your photo folder as a content source.' '登录后，将照片目录添加为内容源。')
+Write-Host (Text 'Code expired? Run in the deployment directory: docker compose exec api node apps/api/dist/setup.js' '设置码过期？在部署目录运行：docker compose exec api node apps/api/dist/setup.js')
+Write-Host (Text 'Local access only. For remote access, configure an HTTPS reverse proxy.' '仅限本机访问，如需远程访问请配置 HTTPS 反向代理。')

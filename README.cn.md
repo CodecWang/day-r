@@ -1,97 +1,92 @@
-# DayR
+<p align="center">
+  <img src="apps/web/public/apple-touch-icon.png" width="88" height="88" alt="DayR 星轨标志">
+</p>
 
-[English](README.md) · 简体中文
+<h1 align="center">Dayℝ</h1>
 
-DayR 是自托管的照片管理应用。把已有的照片目录接入图库，按时间浏览、整理相册、评分或开启本地人脸识别。
+<p align="center"><a href="README.md">English</a> · 简体中文</p>
 
-| 适合谁         | 我想…                                   | 从这里开始                                                                                                        |
-| -------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 首次安装的用户 | 在电脑或 NAS 上运行 DayR，接入已有照片  | [Docker Compose 一键安装](#docker-compose)                                                                        |
-| 图库用户       | 在本地按画面内容搜索照片                | [智能搜索](docs/product-specs/semantic-search.md)                                                                 |
-| 管理员         | 首次登录、恢复账号或排查故障            | [首次登录](#first-sign-in) · [账号恢复](#password-changes-and-administrator-recovery) · [运维与排错](#operations) |
-| 管理员         | 挂载多个照片目录或分别设置读写权限      | [Docker Compose 手动部署](docs/docker-config.cn.md)                                                               |
-| 管理员         | 使用已有的 PostgreSQL、Redis 和系统服务 | [非 Docker 部署](#native)                                                                                         |
-| 开发者         | 修改代码、运行测试                      | [开发者上手](#development) · [开发与 CI](docs/development.md)                                                     |
+Dayℝ 一款现代、注重隐私、支持自部署的 AI 照片管理应用，拥有流畅的动画交互。Every day, right here!
+
+| 适合谁         | 我想…                                  | 从这里开始                                                                                                        |
+| -------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 首次安装的用户 | 在电脑或 NAS 上运行 DayR，接入已有照片 | [Docker Compose 一键部署](#docker-compose)                                                                        |
+| 开发者         | 修改代码、运行测试                     | [开发者上手](#development) · [开发与 CI](docs/development.md)                                                     |
+| 图库用户       | 在本地按画面内容搜索照片               | [智能搜索](docs/product-specs/semantic-search.md)                                                                 |
+| 管理员         | 首次登录、恢复账号或排查故障           | [首次登录](#first-sign-in) · [账号恢复](#password-changes-and-administrator-recovery) · [运维与排错](#operations) |
+| 管理员         | 配置多目录权限或使用已有数据库和 Redis | [Docker 手动部署](docs/docker-config.cn.md) · [非 Docker 部署](#native)                                           |
 
 <a id="docker-compose"></a>
 
-## Docker Compose 部署
+## Docker Compose 一键部署
 
-- 前提：Docker Desktop（Windows 使用 Linux 容器）或 Docker Engine + Compose v2.20 以上。
+- 前提：Docker Desktop 或 Docker Engine + Compose v2.20 以上
 
-### 一键安装
+首次部署时，创建一个用于保存 DayR 应用数据的**空目录**（不要用照片目录），在该目录执行：
 
-进入一个用于保存 DayR 配置的**空目录**（不要用照片目录），按平台选择命令。
-
-**Windows · PowerShell**（无需 WSL 终端，[查看脚本](tools/configure-compose.ps1)）：
-
-```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.ps1'))) -Language zh
-```
-
-**macOS / Linux / NAS · Bash**（[查看脚本](tools/configure-compose.sh)）：
+**macOS / Linux / NAS · Bash**：
 
 ```bash
 script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.sh) && DAYR_LANG=zh bash -c "$script" dayr
 ```
 
-1. 输入已有照片目录的绝对路径，例如 `D:\Photos` 或 `/volume1/photos`。**默认读写**，只需浏览原片时输入 `y` 改为只读。上传前请确保容器有写权限。
-2. 选择 Web 端口（默认 `1224`）。核对目录、权限和版本，输入 `y` 确认安装。脚本下载并校验 Compose 配置，生成独立随机密码，保存 `.env` 和 `compose.yaml`，拉取镜像并等待服务启动。
-3. 使用终端显示的设置码，在 15 分钟内打开 [http://localhost:1224](http://localhost:1224) 完成[首次登录](#first-sign-in)，再将照片目录添加为内容源。改过端口时请替换地址中的端口。**NAS 上的 localhost 指 NAS 自己**，远程访问请配置 [HTTPS 反向代理](#https)。
+**Windows · PowerShell**：
 
-- [运行指定版本的 DayR](docs/docker-version.cn.md)
-- **需要挂载多个照片目录、自定义权限或更改数据位置？** 参阅 [Docker Compose 手动部署与配置指南](docs/docker-config.cn.md)。已有配置请勿重跑安装脚本，启动中断可[从启动步骤继续](docs/docker-config.cn.md#start)。
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.ps1'))) -Language zh
+```
+
+- 输入存放照片目录的绝对路径，如 `/volume1/photos` 或 `D:\Photos`
+- 推荐保持目录读写权限，如需只读，输入 `n`
+
+核对目录和权限后，输入 `y` 保存配置、拉取镜像并启动 DayR。打开[http://localhost:1224](http://localhost:1224)，在 **15 分钟内**输入设置码[创建管理员账号](#first-sign-in)即可完成部署工作。
+
+> 已有配置勿重跑安装脚本，日常服务启停参考[从启动步骤继续](docs/docker-config.cn.md#start)
 
 <a id="development"></a>
 
 ## 开发者上手
 
-项目依赖边界、格式化、测试范围、本地镜像构建和版本发布见[开发与 CI 指南](docs/development.md)。
+### 初始化环境
 
-### 前提
-
-- Windows、macOS 或 Linux，Node.js 26（原生 Temporal）和[项目指定的 pnpm](package.json)。仅自动创建容器时需要 Docker Compose。
+- 前提：Node.js 26 和 pnpm 12.x
 
 ```sh
 git clone https://github.com/CodecWang/day-r.git
 cd day-r
-npm install -g pnpm@12.25.1
 pnpm dev:setup
-pnpm dev:doctor
-pnpm dev
 ```
 
-首次运行没有 `.env` 时，按回车创建独立 Docker 服务，输入 `2` 连接已有 PostgreSQL 和 Redis，或输入 `3` 生成配置模板，编辑后重新运行 `pnpm dev:setup`。已有配置会直接沿用，不扫描端口或容器。
+首次运行时，仓库通常没有 `.env`，脚本会提示 `Choose 1, 2 or 3`，按需选择一种方式即可。已有 `.env` 时，脚本会沿用配置，跳过选择。
 
-`pnpm dev` 同时启动 Web、API 和 Worker。打开 http://localhost:1224，在 15 分钟内使用初始化码。前两种模式的测试照片目录为 `data/dev/photos`。切勿连接生产服务。HEIC 依赖、故障诊断和停止容器见[开发命令](docs/development.md#development-commands)。
+#### 方式1（推荐）：自动启动并配置 Docker 服务
 
-### 使用已有服务或手动配置
+确保 Docker 已启动，然后选择默认的第一种方式，脚本会生成 `.env`，通过 Docker Compose 启动独立的 PostgreSQL 和 Redis。按提示确认初始化空数据库。
 
-选择已有服务时，需要提前创建开发数据库并准备 pgvector 和独立 Redis（策略 `noeviction`）。容器服务请填写开发机可访问的地址和映射端口。脚本会跳过 Docker，初始化空库前会请求确认。也可使用 PostgreSQL 客户端按以下步骤手动配置：
+### 方式2：连接已有 PostgreSQL 和 Redis
 
-```sh
-pnpm install --frozen-lockfile
-node -e "const fs = require('node:fs'); fs.copyFileSync('.env.example', '.env', fs.constants.COPYFILE_EXCL)"
-```
+假设你已经部署了开发数据库（使用 PostgreSQL 17+，安装 pgvector 0.8+），输入 `2`，按提示填写数据库和 Redis 的连接信息，脚本会生成 `.env`。
 
-1. 创建空数据库 `dayr`，由管理员在该库中执行 `CREATE EXTENSION vector`，授予用户 `dayr` 对 public schema 的 USAGE 和 CREATE 权限，启动 Redis。不要与生产共用数据库或队列（队列前缀固定为 `day-r`）。
-2. 编辑 `.env`：填写 `DATABASE_URL`、`REDIS_URL`、`LIBRARY_TIME_ZONE`。创建可写的 `APP_DATA_ROOT`，在 `STORAGE_DIRS` 填写已有照片目录，例如 `'[{"path":"/srv/photos"}]'`。两类目录应分开，API 和 Worker 必须看到相同的绝对路径。
-3. 仅对**新建空库**执行第一条命令。PostgreSQL 客户端不读取 `DATABASE_URL`，请使用户名、主机、端口和库名与配置一致。生成 Prisma Client 本身不会创建表。
+- 若数据库为空，脚本会在初始化前请求确认。
+- 使用独立的 Redis，设置 `maxmemory-policy` 为 `noeviction`。切勿与生产环境共用数据库或队列。
 
-```sh
-psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U dayr -d dayr -f libs/db/prisma/schema.sql
-pnpm --filter @day-r/db exec prisma generate
-pnpm nx build db
-pnpm auth:setup
-```
+#### 方式3：手动编辑 `.env`
 
-另开三个终端，分别从仓库根目录运行。Nx 自动加载根目录 `.env`，已有的 shell 环境变量优先。
+如果你需要更细致的配置，输入 `3`，脚本会将 `.env.example` 复制为 `.env` 后退出：
 
-```sh
-pnpm nx serve api     # http://127.0.0.1:1225/health
-pnpm nx serve worker  # 后台任务
-pnpm nx dev web       # http://localhost:1224
-```
+1. 填写 `DATABASE_URL`、`REDIS_URL` 和 `LIBRARY_TIME_ZONE`。
+2. 将 `APP_DATA_ROOT` 指向可写的应用数据目录，在 `STORAGE_DIRS` 中填写已有照片目录，例如 `'[{"path":"/srv/photos"}]'`，两类目录需分开。更多可选配置项参考 [.env.example](.env.example)。
+3. 保存后重新运行 `pnpm dev:setup`，按提示完成初始化。
+
+<a id="start-dev"></a>
+
+### 启动开发环境
+
+初始化成功后，运行 `pnpm dev` 同时启动 Web、API 和 Worker。打开 http://localhost:1224，在 15 分钟内使用初始化码。方式 1 和 2 的测试照片目录为 `data/dev/photos`，方式 3 使用你配置的目录。
+
+HEIC 依赖、故障诊断和停止容器见[开发命令](docs/development.md#development-commands)。
+
+项目依赖边界、格式化、测试范围、本地镜像构建和版本发布见[开发与 CI 指南](docs/development.md)。
 
 ### 代码导航和验证
 
@@ -100,7 +95,7 @@ pnpm nx dev web       # http://localhost:1224
 - [Worker](apps/worker/README.md) 通过[队列](libs/queue/README.md)处理媒体任务。产品行为见[产品规格](docs/product-specs/README.md)。
 
 ```sh
-pnpm nx show project api           # 查看可用任务；Nx 名称不含 @day-r/ 前缀
+pnpm nx show project api           # 查看可用任务
 pnpm nx test dto                   # 示例：运行单个项目的测试
 pnpm nx run-many -t lint typecheck
 pnpm nx run-many -t build -p api worker web
