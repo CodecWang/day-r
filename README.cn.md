@@ -40,9 +40,7 @@ Windows · PowerShell，在部署目录下执行：
 - 输入存放照片目录的绝对路径，如 `/volume1/photos` 或 `D:\Photos`
 - 推荐保持目录读写权限，如需只读，输入 `n`
 
-核对目录和权限后，输入 `y` 保存配置、拉取镜像并启动 DayR。安装脚本会在终端显示设置码。打开 [http://localhost:1224](http://localhost:1224)，在 **15 分钟内**输入设置码[创建管理员账号](#first-sign-in)。
-
-设置码丢失或过期时，在部署目录运行 `docker compose exec api node apps/api/dist/setup.js` 重新生成。
+核对目录和权限后，输入 `y` 保存配置、拉取镜像并启动 DayR。安装脚本会在终端显示设置码。打开 [http://localhost:1224](http://localhost:1224)，在 **15 分钟内**输入设置码创建管理员账号。设置码丢失或过期时，在部署目录运行 `docker compose exec api node apps/api/dist/setup.js` 重新生成。
 
 ### 停止、重启与重建
 
@@ -71,30 +69,30 @@ pnpm dev:setup
 
 首次运行时，仓库通常没有 `.env`，脚本会提示 `Choose 1, 2 or 3`，按需选择一种方式即可。已有 `.env` 时，脚本会沿用配置，跳过选择。
 
-- 方式1（推荐）：自动启动并配置 Docker 服务
+#### 方式1（推荐）：自动启动并配置 Docker 服务
 
-确保 Docker 已启动，然后选择默认的第一种方式，脚本会生成 `.env`，通过 Docker Compose 启动独立的 PostgreSQL 和 Redis 并配置空数据库。最后会自动生成并显示设置码。
+确保 Docker 已启动，然后选择默认的第一种方式，脚本会生成 `.env`，通过 Docker Compose 启动独立的 PostgreSQL 和 Redis 并配置空数据库，最后会自动生成并显示设置码。
 
-- 方式2：连接已有 PostgreSQL 和 Redis
+#### 方式2：连接已有 PostgreSQL 和 Redis
 
-假如你已经部署了数据库（PostgreSQL 17+，安装 pgvector 0.8+）和 Redis，输入 `2`，按提示填写相关连接信息，脚本会生成 `.env` 和设置码。
+假如你已经部署了数据库（PostgreSQL 17+/pgvector 0.8+）和 Redis，输入 `2`，按提示填写相关连接信息，脚本会生成 `.env` 和设置码。
 
-- 若数据库为空，脚本会在初始化前请求确认。
-- 使用独立的 Redis，设置 `maxmemory-policy` 为 `noeviction`。请勿与生产环境共用数据库或队列。
+- 若数据库为空，脚本会在初始化前请求确认
+- 使用独立的 Redis，设置 `maxmemory-policy` 为 `noeviction`。请勿与生产环境共用数据库或队列
 
-- 方式3：手动编辑 `.env`
+#### 方式3：手动编辑 `.env`
 
 如果你需要更细致的配置，输入 `3`，脚本会将 `.env.example` 复制为 `.env` 后退出：
 
-1. 填写 `DATABASE_URL`、`REDIS_URL` 和 `LIBRARY_TIME_ZONE`。
-2. 将 `APP_DATA_ROOT` 指向可写的应用数据目录，在 `STORAGE_DIRS` 中填写已有照片目录，例如 `'[{"path":"/srv/photos"}]'`，两类目录需分开。更多可选配置项参考 [.env.example](.env.example)。
-3. 保存后重新运行 `pnpm dev:setup`，按提示生成设置码完成初始化。
+1. 填写 `DATABASE_URL`、`REDIS_URL` 和 `LIBRARY_TIME_ZONE`
+2. 将 `APP_DATA_ROOT` 指向可写的应用数据目录，在 `STORAGE_DIRS` 中填写已有照片目录，例如 `'[{"path":"/srv/photos"}]'`，两类目录需分开。更多可选配置项参考 [.env.example](.env.example)
+3. 保存后重新运行 `pnpm dev:setup`，按提示生成设置码完成初始化
 
 <a id="start-dev"></a>
 
 ### 启动开发环境
 
-运行 `pnpm dev` 同时启动 Web、API 和 Worker。打开 [http://localhost:1224](http://localhost:1224)，在设置码生成后 **15 分钟内**[创建管理员账号](#first-sign-in)。
+运行 `pnpm dev` 同时启动 Web、API 和 Worker。打开 [http://localhost:1224](http://localhost:1224)，在设置码生成后 **15 分钟内**创建管理员账号。
 
 - 方式 1 和 2 的照片目录为 `data/dev/photos`，方式 3 使用你配置的目录
 - 如果设置码遗失或过期，在仓库根目录运行 `pnpm auth:setup` 生成新码

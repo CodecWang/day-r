@@ -6,12 +6,12 @@
 
 <p align="center">English · <a href="README.cn.md">简体中文</a></p>
 
-Dayℝ is a modern, privacy-focused AI photo manager you can host yourself. Share photos with family, manage multiple users and browse your library with smooth animations. Every day, right here!
+Dayℝ is a modern, self-hosted, privacy-first AI photo management app with family sharing, multi-user support, and fluid animations. Every day, right here!
 
-| I want to… | Start here |
-| --- | --- |
-| Run DayR on a computer or NAS with my existing photos | [One-command Docker Compose installation](#docker-compose) |
-| Change the code or run tests | [Developer setup](#developer-setup) |
+| I want to…                                                           | Start here                                                                          |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Run DayR on a computer or NAS with my existing photos                | [One-command Docker Compose installation](#docker-compose)                          |
+| Change the code or run tests                                         | [Developer setup](#developer-setup)                                                 |
 | Use multiple photo folders or existing PostgreSQL and Redis services | [Manual Docker setup](docs/docker-config.md) · [Run without Docker](docs/native.md) |
 
 <a id="docker-compose"></a>
@@ -40,19 +40,17 @@ script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools
 - Enter the absolute path to your photo folder, such as `/volume1/photos` or `D:\Photos`.
 - Press Enter to keep read/write access and uploads enabled (recommended), or enter `n` for read-only access.
 
-Check the folder and permissions, then enter `y` to save the configuration, pull the images and start DayR. The installer prints a setup code in the terminal. Open [http://localhost:1224](http://localhost:1224) and enter the code within **15 minutes** to [create your administrator account](docs/operations.md#first-sign-in).
-
-If the code expires or you lose it, run `docker compose exec api node apps/api/dist/setup.js` in the deployment directory to generate a new one.
+Check the folder and permissions, then enter `y` to save the configuration, pull the images and start DayR. The installer prints a setup code in the terminal. Open [http://localhost:1224](http://localhost:1224) and enter the code within **15 minutes** to create your administrator account. If the code expires or you lose it, run `docker compose exec api node apps/api/dist/setup.js` in the deployment directory to generate a new one.
 
 ### Stop, restart or recreate services
 
 Run these commands in the deployment directory. You don't need to rerun the installer.
 
-| Task | Command |
-| --- | --- |
-| Stop services without removing containers | `docker compose stop` |
-| Start stopped services or apply configuration changes | `docker compose up -d --wait` |
-| Restart services without applying configuration changes | `docker compose restart` |
+| Task                                                        | Command                                                                                      |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Stop services without removing containers                   | `docker compose stop`                                                                        |
+| Start stopped services or apply configuration changes       | `docker compose up -d --wait`                                                                |
+| Restart services without applying configuration changes     | `docker compose restart`                                                                     |
 | Recreate containers and networks while keeping data volumes | Run `docker compose down`, then `docker compose up -d --wait` if the first command succeeds. |
 
 See the [administration guide](docs/operations.md) for library management, account recovery, backups and troubleshooting.
@@ -94,7 +92,7 @@ For more control, enter `3`. The script copies `.env.example` to `.env` and exit
 
 ### Start the development environment
 
-Run `pnpm dev` to start Web, API and Worker together. Open [http://localhost:1224](http://localhost:1224) and [create your administrator account](docs/operations.md#first-sign-in) within **15 minutes** of generating the setup code.
+Run `pnpm dev` to start Web, API and Worker together. Open [http://localhost:1224](http://localhost:1224) and create your administrator account within **15 minutes** of generating the setup code.
 
 - Options 1 and 2 use `data/dev/photos` for photos. Option 3 uses the directories you configured.
 - If the code expires or you lose it, run `pnpm auth:setup` from the repository root to generate a new one.
