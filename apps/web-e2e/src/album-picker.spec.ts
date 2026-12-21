@@ -4,6 +4,42 @@ import { touchTest } from './support/fixtures';
 import { installMotionClock, sampleSurfaceMorph } from './support/helpers';
 import { mockApi, photo, smallAvif } from './support/mock-api';
 
+test('opens the album dialog and fetches photos while the grid script is pending', async ({
+  page,
+}) => {
+  await mockApi(page);
+  const pickerRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/album001/photo-picker?')) pickerRequests.push(request.url());
+  });
+  await page.goto('/albums/album001');
+  const trigger = page.getByRole('button', { name: '添加照片', exact: true });
+  await expect(trigger).toBeVisible();
+  expect(pickerRequests).toHaveLength(0);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/_next/static/chunks/*.js*', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const picker = page.getByRole('dialog', { name: '添加照片到「Weekend」' });
+  try {
+    const chunk = page.waitForRequest('**/_next/static/chunks/*.js*');
+    await trigger.click();
+    await chunk;
+    await expect(picker).toBeVisible();
+    await expect.poll(() => pickerRequests.length).toBeGreaterThan(0);
+    await expect(picker.locator('[data-photo-id]')).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(picker.locator('[data-photo-id]').first()).toBeVisible();
+  await picker.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(trigger).toBeFocused();
+});
+
 test('album picker animates selection changes but not opening or resizing existing members', async ({
   page,
 }) => {

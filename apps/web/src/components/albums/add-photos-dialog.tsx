@@ -2,14 +2,12 @@
 
 import { ImagePlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import dynamic from 'next/dynamic';
 import { useRef, useState } from 'react';
 
 import { IconButton } from '../icon-button';
 import { Button } from '../ui/button';
 import type { MorphOrigin } from '../ui/morph-origin';
-
-const AlbumPhotoPicker = dynamic(() => import('./album-photo-picker'), { ssr: false });
+import AlbumPhotoPicker from './album-photo-picker';
 
 export function AddPhotosDialog({
   albumId,

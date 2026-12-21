@@ -16,6 +16,12 @@ function docker {
   $calls.Add($command)
   if ($command -eq 'compose version --short') { return '2.30.0' }
   if ($args[0] -eq 'info') { return 'linux' }
+  if ($command -like '*config --quiet') {
+    $envFile = $args[[array]::IndexOf($args, '--env-file') + 1]
+    if ([IO.File]::ReadAllLines($envFile) -notcontains "PHOTOS_READ_ONLY=$expectedReadOnly") {
+      throw 'Unexpected photo permissions'
+    }
+  }
 }
 function Read-Host {
   return $answers.Dequeue()
@@ -24,14 +30,18 @@ function Read-Host {
 $calls = [Collections.Generic.List[string]]::new()
 Push-Location $install.FullName
 try {
-  $answers = [Collections.Queue]::new(@($photos.FullName, 'y', '', 'n'))
-  & $installer
-  if ((Get-ChildItem -Force) -or $calls.Contains('compose pull')) { throw 'Cancellation left state' }
-  $answers = [Collections.Queue]::new(@($photos.FullName, 'y', '2124', 'y'))
+  $expectedReadOnly = 'false'
+  foreach ($choice in '', 'y') {
+    $answers = [Collections.Queue]::new(@($photos.FullName, $choice, 'n'))
+    & $installer
+    if ((Get-ChildItem -Force) -or $calls.Contains('compose pull')) { throw 'Cancellation left state' }
+  }
+  $expectedReadOnly = 'true'
+  $answers = [Collections.Queue]::new(@($photos.FullName, 'n', 'y'))
   & $installer -Language zh -Version v1.2.3
   $config = [IO.File]::ReadAllLines((Join-Path $install.FullName '.env'))
   if ($config -notcontains "PHOTOS_DIR='$($photos.FullName.Replace('\','/'))'" -or
-      $config -notcontains 'PHOTOS_READ_ONLY=true' -or $config -notcontains 'WEB_PORT=2124' -or
+      $config -notcontains 'PHOTOS_READ_ONLY=true' -or ($config -match '^WEB_PORT=') -or
       $config -notcontains 'DAYR_IMAGE=ghcr.io/codecwang/day-r:v1.2.3' -or
       !(Test-Path compose.override.yaml) -or !(Get-Acl .env).AreAccessRulesProtected -or
       !$calls.Contains('compose up -d --wait') -or !$calls.Contains('compose exec -T api node apps/api/dist/setup.js')) {
