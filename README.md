@@ -59,9 +59,13 @@ use **Share album** instead. See [libraries and identity](docs/product-specs/lib
 
 Upgrading from a single-library installation requires the
 [multi-user database upgrade](libs/db/README.md#multi-user-upgrade).
+Existing multi-user deployments also need the
+[shared media schema](libs/db/README.md#shared-media-assets). The historical
+preview backfill is optional; new imports share derived files automatically.
 Managed originals live in `.dayr-private` under a writable photo root.
 Include hidden folders in backups. Administrators can select the default
-in **Settings → Storage locations**. See [storage](docs/storage.md) or
+in **Settings → Libraries → Default storage location for new libraries**.
+Use **Manage content sources** on the current library for its sources. See [storage](docs/storage.md) or
 the [中文图库、存储与权限指南](docs/libraries.cn.md).
 
 ## Developer setup

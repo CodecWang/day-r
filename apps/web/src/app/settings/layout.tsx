@@ -4,7 +4,6 @@ import {
   BrainCircuit,
   ChevronRight,
   FolderOpen,
-  HardDrive,
   LayoutDashboard,
   Library,
   Palette,
@@ -29,7 +28,7 @@ import { Button } from '@/components/ui/button';
 import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { cn } from '@/lib/utils';
 
-import { CurrentLibrary } from './libraries/current-library';
+import { allowsSettings, CurrentLibrary } from './libraries/current-library';
 import { SignOutButton } from './sign-out-button';
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
@@ -41,12 +40,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const { user } = useSession();
 
   function allowed(path: string) {
-    if (path === '/settings/overview/duplicates') return user.systemAdmin && user.role === 'OWNER';
-    if (path === '/settings/storage') return user.systemAdmin;
-    if (path === '/settings/sources') return user.systemAdmin && user.role !== 'VIEWER';
-    if (path === '/settings/people') return user.role === 'OWNER';
-    if (path === '/settings/tags') return user.role !== 'VIEWER';
-    return true;
+    return allowsSettings(path, user);
   }
 
   const isIndex = pathname === '/settings';
@@ -64,7 +58,6 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       label: 'settingsLibrary',
       items: [
         { title: 'contentSources', href: '/settings/sources', icon: FolderOpen },
-        { title: 'storageSettings.title', href: '/settings/storage', icon: HardDrive },
         { title: 'tasks', href: '/settings/tasks', icon: ListTodo },
         { title: 'aiModels', href: '/settings/people', icon: BrainCircuit },
         { title: 'places.map', href: '/settings/map', icon: MapPinned },
@@ -73,6 +66,11 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       ],
     },
   ] as const;
+  const showLibrary = groups.some(
+    ({ label, items }) =>
+      label === 'settingsLibrary' &&
+      items.some(({ href }) => pathname === href || pathname.startsWith(`${href}/`)),
+  );
   const category = groups.flatMap(({ items }) => [...items]).find(({ href }) => href === pathname);
   const section = isTaskDetail
     ? 'taskDetails'
@@ -191,9 +189,9 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
           {navigation(collapsed, true)}
         </aside>
         <div className="flex min-w-0 flex-1 flex-col gap-6">
-          {!['/settings/libraries', '/settings/account', '/settings/sources'].includes(
-            pathname,
-          ) && <CurrentLibrary />}
+          {showLibrary && pathname !== '/settings/sources' && allowed(pathname) && (
+            <CurrentLibrary />
+          )}
           {isIndex && <div className="sm:hidden">{navigation(false, false)}</div>}
           <div className={cn('min-w-0', isIndex && 'hidden sm:block')}>
             {allowed(pathname) ? children : <Alert>{t('errors.denied')}</Alert>}

@@ -17,6 +17,7 @@ import {
 
 type SourceInput = Pick<SourceRecord, 'path' | 'enabled' | 'exclusions'> & Partial<SourceVersion>;
 export class SourceChangedError extends Error {}
+export class SourceInUseError extends SourceChangedError {}
 
 function childPrefix(parent: string, path: string) {
   const child = relative(parent, path);
@@ -53,7 +54,7 @@ async function replaceSources(tx: Prisma.TransactionClient, inputs: SourceInput[
         return childPrefix(other.path, path) || childPrefix(path, other.path);
       })
     )
-      throw new SourceChangedError('Directory overlaps an existing content source');
+      throw new SourceInUseError('Directory overlaps an existing content source');
   }
   for (const { path, enabled, exclusions, id, revision } of inputs) {
     const current = previous.find((source) => source.path === path);
@@ -158,6 +159,10 @@ export function createLibrary(client: PrismaClient) {
 
   async function exclusive<T>(work: () => Promise<T>): Promise<T> {
     if (ownership.getStore()) return work();
+    return coordinate('day-r:library', () => ownership.run(true, work));
+  }
+
+  async function coordinate<T>(key: string, work: () => Promise<T>): Promise<T> {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error('DATABASE_URL is required for library mutation locking');
     // Keep one session across the index commit and subsequent filesystem cleanup.
@@ -174,8 +179,8 @@ export function createLibrary(client: PrismaClient) {
     let result: { value: T } | undefined;
     try {
       await connection.query("SET lock_timeout = '30s'");
-      await connection.query("SELECT pg_advisory_lock(hashtextextended('day-r:library', 0))");
-      result = { value: await ownership.run(true, work) };
+      await connection.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [key]);
+      result = { value: await work() };
     } catch (error) {
       errors.push(error);
     }
@@ -205,6 +210,11 @@ export function createLibrary(client: PrismaClient) {
 
   return {
     exclusive,
+    // Acquire before exclusive(), never inside it: unrelated encoders must run concurrently.
+    withAssetLock<T>(id: string, work: () => Promise<T>) {
+      if (ownership.getStore()) throw new Error('Invalid media lock order');
+      return coordinate(`day-r:asset:${id}`, work);
+    },
     assertSources,
     sources: () => readSources(client),
     async configureSources(sources: SourceInput[]) {

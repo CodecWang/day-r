@@ -48,6 +48,7 @@ export default function InvitePage() {
 
 function Invitation({ token }: { token: string }) {
   const t = useTranslations('auth');
+  const libraries = useTranslations('libraries');
   const valid = /^[a-f0-9]{64}$/.test(token);
   const preview = useQuery({
     queryKey: ['invitation', token],
@@ -64,7 +65,11 @@ function Invitation({ token }: { token: string }) {
   const invalid = !valid || (error instanceof ApiError && error.status === 404);
   const data = preview.data;
   const label =
-    data && t('invitation', { name: data.invite.name, role: t(`roles.${data.invite.role}`) });
+    data &&
+    t('invitation', {
+      name: data.invite.primary ? libraries('primary') : data.invite.name,
+      role: t(`roles.${data.invite.role}`),
+    });
   if (valid && preview.isPending) return <InlineLoading />;
   if (data && label && !data.session.expiresAt) {
     return (

@@ -1,7 +1,7 @@
 'use client';
 
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, History, ScanLine, Wrench } from 'lucide-react';
+import { ChevronDown, ChevronRight, History, Wrench } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
@@ -172,7 +172,6 @@ function RetryFaces() {
 }
 
 const actions = {
-  scan: { type: 'scan', label: 'startScan', run: () => api.scan() },
   deep: {
     type: 'scan',
     label: 'deepScan',
@@ -232,9 +231,8 @@ export default function TasksPage() {
     return (
       <ActionButton
         key={name}
-        variant={name === 'scan' ? 'outline' : 'ghost'}
+        variant="ghost"
         className="rounded-full"
-        icon={name === 'scan' ? ScanLine : undefined}
         busy={submit.isPending && submit.variables === name}
         disabled={disabled}
         onClick={() => submit.mutate(name)}
@@ -246,17 +244,13 @@ export default function TasksPage() {
   return (
     <section aria-labelledby="tasks-title" className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="tasks-title" className="text-xl font-medium">
-            {t('tasks')}
-          </h2>
-          {owner && action('scan')}
-        </div>
+        <h2 id="tasks-title" className="text-xl font-medium">
+          {t('tasks')}
+        </h2>
         <p className="text-sm text-muted-foreground">{t('taskCenterHint')}</p>
       </header>
       <ErrorNotice error={activity.error} retry={() => void activity.refetch()} />
       {owner && <ErrorNotice error={sources.error} retry={() => void sources.refetch()} />}
-      {submit.variables === 'scan' && <ErrorNotice error={submit.error} />}
       <div className="flex flex-wrap items-start gap-4">
         {taskColumns.map((column) => (
           <div key={column[0]} className="flex min-w-0 grow basis-80 flex-col gap-4">

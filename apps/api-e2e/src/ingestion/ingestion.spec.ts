@@ -11,6 +11,7 @@ import {
   realpath,
   rename,
   rm,
+  utimes,
   writeFile,
 } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -982,7 +983,7 @@ it('keeps trash across source changes and purges only the selected writable copy
       storageSummarySchema.parse(await (await request('/storage/summary')).json());
     const duplicates = async () =>
       duplicatesPageSchema.parse(await (await request('/storage/duplicates?take=1')).json());
-    expect(await summary()).toEqual({
+    expect(await summary()).toMatchObject({
       files: 2,
       bytes: 2 * bytes.length,
       duplicateFiles: 1,
@@ -1300,5 +1301,121 @@ it('clears orphaned records across batches but retains offline files and rejects
   } finally {
     await prisma.photo.deleteMany({ where });
     await prisma.contentSource.deleteMany({ where: { path } });
+  }
+});
+
+it('shares cached previews across libraries but keeps photo URLs and file dates private', async () => {
+  const bytes = await sharp({
+    create: { width: 800, height: 450, channels: 3, background: '#4b7281' },
+  })
+    .png()
+    .toBuffer();
+  const assetId = createHash('sha256').update(bytes).digest('hex');
+  const hash = createHash('md5').update(bytes).digest('hex');
+  const switchTo = async (libraryId: number) => {
+    const response = await request('/libraries/switch', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ libraryId }),
+    });
+    expect(response.status).toBe(200);
+  };
+  const load = (libraryId: number) =>
+    prisma.photo.findUniqueOrThrow({
+      where: { libraryId_hash: { libraryId, hash } },
+      include: { PhotoFile: true, Thumbnail: { orderBy: { type: 'asc' } } },
+    });
+  const scan = async (libraryId: number, modifiedTime: Date) => {
+    const path = join(scanRoot, `shared-${libraryId}`);
+    const filePath = join(path, 'copy.png');
+    await mkdir(path);
+    await writeFile(filePath, bytes);
+    await utimes(filePath, modifiedTime, modifiedTime);
+    await replaceSources([{ path, enabled: true, exclusions: [] }]);
+    expect(await finish('scan', await request('/photos/scan', { method: 'POST' }))).toMatchObject({
+      status: 'completed',
+      success: 1,
+    });
+    const photo = await load(libraryId);
+    expect(photo).toMatchObject({
+      assetId,
+      modifiedTime,
+      timelineAt: modifiedTime,
+      PhotoFile: [{ filePath }],
+    });
+    return photo;
+  };
+  const preview = (photoId: string) => request(`/photos/${photoId}/thumbnails?type=lg`);
+  const summary = async () =>
+    storageSummarySchema.parse(await (await request('/storage/summary')).json());
+  const { id: other } = await prisma.library.create({
+    data: { name: 'Shared bytes', Members: { create: { userId: 1, role: 'OWNER' } } },
+  });
+  try {
+    const baseline = (await summary()).previews;
+    await scan(1, new Date('2022-01-01T12:00:00Z'));
+    expect(
+      await finish('preview', await request('/photos/preview', { method: 'POST' })),
+    ).toMatchObject({ status: 'completed', success: 1 });
+    const first = await load(1);
+    expect(first.timelineLocal).toEqual(new Date('2022-01-01T07:00:00Z'));
+    expect(first.Thumbnail.map((t) => t.type)).toEqual(['lg', 'md', 'sm']);
+    const previewBytes = first.Thumbnail.reduce((sum, t) => sum + t.size, 0);
+    expect((await preview(first.photoId)).status).toBe(200);
+    const files = first.Thumbnail.map((t) => join(mediaRoot, 'thumbnails', t.filePath));
+    const stamps = () =>
+      Promise.all(
+        files.map(async (file) => {
+          const { ino, mtimeNs } = await lstat(file, { bigint: true });
+          return { ino, mtimeNs };
+        }),
+      );
+    // Backdate the cache so even a same-tick in-place rewrite is observable.
+    for (const file of files) await utimes(file, 1_600_000_000, 1_600_000_000);
+    const before = await stamps();
+
+    await switchTo(other);
+    const second = await scan(other, new Date('2024-07-01T12:00:00Z'));
+    expect(second.timelineLocal).toEqual(new Date('2024-07-01T08:00:00Z'));
+    expect(second.photoId).not.toBe(first.photoId);
+    expect(second.PhotoFile[0].id).not.toBe(first.PhotoFile[0].id);
+    expect(second.Thumbnail).toMatchObject(
+      first.Thumbnail.map(({ type, filePath }) => ({ type, filePath })),
+    );
+    expect(await stamps()).toEqual(before);
+    expect(await summary()).toMatchObject({
+      bytes: bytes.length,
+      previews: {
+        libraryLogicalBytes: previewBytes,
+        installationLogicalBytes: baseline.installationLogicalBytes + 2 * previewBytes,
+        installationIndexedBytes: baseline.installationIndexedBytes + previewBytes,
+        installationSavedBytes: baseline.installationSavedBytes + previewBytes,
+      },
+    });
+    expect((await preview(first.photoId)).status).toBe(404);
+    expect((await preview(second.photoId)).status).toBe(200);
+
+    await switchTo(1);
+    expect((await preview(second.photoId)).status).toBe(404);
+    await replaceSources([]);
+    expect(await prisma.photo.count({ where: { assetId } })).toBe(1);
+    expect(await prisma.mediaAsset.count({ where: { id: assetId } })).toBe(1);
+    expect(await stamps()).toEqual(before);
+
+    await switchTo(other);
+    expect((await preview(second.photoId)).status).toBe(200);
+    await replaceSources([]);
+    expect(await prisma.photo.count({ where: { assetId } })).toBe(0);
+    expect(await prisma.mediaAsset.count({ where: { id: assetId } })).toBe(0);
+    for (const file of files) await expect(lstat(file)).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    await switchTo(1);
+    await replaceSources([]);
+    await prisma.photo.deleteMany({ where: { libraryId: other } });
+    await prisma.queueTask.deleteMany({ where: { libraryId: other } });
+    await prisma.contentSource.deleteMany({ where: { libraryId: other } });
+    await prisma.library.delete({ where: { id: other } });
+    for (const id of [1, other])
+      await rm(join(scanRoot, `shared-${id}`), { recursive: true, force: true });
   }
 });

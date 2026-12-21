@@ -20,6 +20,8 @@ export const directoryNameSchema = z
   .refine((name) => new TextEncoder().encode(name).length <= 255);
 export const createDirectorySchema = storageBrowseQuerySchema.extend({ name: directoryNameSchema });
 export const storageBrowseDtoSchema = z.strictObject({
+  sourceInUse: z.boolean().optional(),
+  sourceConflict: z.enum(['exact', 'inside', 'contains']).optional(),
   path: z.string(),
   displayPath: z.string().min(1).optional(),
   parent: z.string().nullable(),

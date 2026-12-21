@@ -13,7 +13,6 @@ const root = z.object({
 const locations = z.object({
   defaultRoot: z.string().nullable(),
   roots: z.array(root),
-  retained: z.array(z.object({ id: z.number(), name: z.string(), path: z.string() })),
 });
 const endpoint = '/storage/locations';
 
@@ -27,13 +26,9 @@ export function canWrite(location: z.infer<typeof root>) {
   return location.available && location.writable && location.freeBytes !== 0;
 }
 
-export async function updateStorage(input: { path: string } | { id: number }) {
-  const body = JSON.stringify(input);
-  if ('path' in input) {
-    return request(endpoint, z.object({ ok: z.literal(true) }), { method: 'PUT', body });
-  }
-  return request(`${endpoint}/restore`, z.object({ libraryId: z.number() }), {
-    method: 'POST',
-    body,
+export function updateStorage(path: string) {
+  return request(endpoint, z.object({ ok: z.literal(true) }), {
+    method: 'PUT',
+    body: JSON.stringify({ path }),
   });
 }

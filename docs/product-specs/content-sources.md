@@ -5,9 +5,12 @@ source is permanently assigned at creation and cannot be removed or replaced
 through this screen. Normal sources skip `.dayr-private` even when the entire
 storage root is selected. See [storage](../storage.md) and [permissions](../libraries.cn.md).
 
-Settings → Content sources lists each configured root, its enabled switch,
+Settings → Sources (also available on the current library card)
+lists each configured root, its enabled switch,
 last successful scan and actions to add an ignored subdirectory, scan or remove
-the source. Ignored subdirectories appear as removable chips with struck-through
+the source. Folders overlapping another library's external sources are
+browsable but cannot be added. Disabled sources still reserve their paths.
+Ignored subdirectories appear as removable chips with struck-through
 paths and no separate heading or count. Long paths wrap within the chips and directory picker, keeping actions
 reachable. New roots are enabled and picked up by the worker unless automatic scanning is disabled.
 Saving any configuration change refreshes affected views without queuing work.
@@ -23,7 +26,8 @@ absent, show “No successful scan yet” rather than “Never scanned”.
 ## Storage locations and names
 
 - A **storage location** (存储位置) is a deployment-allowed root. A **content
-  source** (内容源) is a folder added to the library. Use **folder** (文件夹)
+  source** is a folder added to the library. Label it **source** (源, or 照片源
+  where context is unclear). Use **folder** (文件夹)
   for filesystem navigation, **save location** (保存位置) for uploads and
   **scan location** (扫描位置) for scans. Reserve technical terms for diagnostics.
 - Use the last folder name in normal text. For namesakes add just enough

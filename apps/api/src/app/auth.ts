@@ -17,7 +17,6 @@ import type { StorageConfig } from '@day-r/queue';
 import type { Database } from './database.ts';
 import { installRequestErrors } from './http-errors.ts';
 import { invitationDigest } from './libraries.ts';
-import { restoreLibrary } from './services/library-lifecycle.ts';
 import { createPrivateLibrary } from './services/private-library.ts';
 
 const credentials = z.strictObject({
@@ -257,10 +256,14 @@ export async function installAuth(
     if (!parsed.success) return reject(reply, 400, 'INVALID_INVITATION', 'Invalid invitation');
     const row = await db.libraryInvitation.findUnique({
       where: { digest: invitationDigest(parsed.data.token), expiresAt: { gt: new Date() } },
-      select: { Library: { select: { name: true } }, role: true },
+      select: { Library: { select: { id: true, name: true } }, role: true },
     });
     if (!row) return reject(reply, 404, 'INVALID_INVITATION', 'Invitation unavailable');
-    return { name: row.Library.name, role: row.role };
+    return {
+      name: row.Library.name,
+      role: row.role,
+      primary: row.Library.id === 1 && row.Library.name === 'Default',
+    };
   });
 
   server.post('/api/v1/auth/join', limits, async (request, reply) => {
@@ -344,19 +347,6 @@ export async function installAuth(
         data: { activeLibraryId: libraryId },
       });
       return { libraryId };
-    });
-    libraries.post('/api/v1/storage/locations/restore', limits, async (request, reply) => {
-      const current = await session(request);
-      if (!current) return reject(reply, 401, 'UNAUTHORIZED', 'Sign in required');
-      const { appUser } = await db.authUser.findUniqueOrThrow({
-        where: { id: current.user.id },
-        select: { appUser: { select: { id: true, systemAdmin: true } } },
-      });
-      if (!appUser.systemAdmin) return reject(reply, 403, 'FORBIDDEN', 'Administrator required');
-      const parsed = z.strictObject({ id: z.int().positive() }).safeParse(request.body);
-      if (!parsed.success)
-        return reject(reply, 400, 'VALIDATION_ERROR', 'Invalid retained library');
-      return restoreLibrary(db, storage, parsed.data.id, appUser.id, current.session.id);
     });
   });
 

@@ -5,7 +5,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import LibrariesPage from '../src/app/settings/libraries/page';
 import SourcesPage from '../src/app/settings/sources/page';
-import StoragePage from '../src/app/settings/storage/page';
 import { TooltipProvider } from '../src/components/ui/tooltip';
 import { messages } from '../src/i18n/config';
 import { api } from '../src/lib/api';
@@ -14,7 +13,8 @@ const libraryChanged = vi.fn<() => void>();
 vi.mock('@/components/session', () => ({
   useSession: () => ({ libraryChanged, user: { systemAdmin: true, role: 'EDITOR' } }),
 }));
-vi.mock('@/components/tasks/tasks', () => ({
+vi.mock('@/components/tasks/tasks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/components/tasks/tasks')>()),
   useScanAvailability: () => ({
     activity: {},
     canScan: true,
@@ -52,14 +52,15 @@ function open(page: React.ReactNode) {
       return Response.json({
         defaultRoot,
         roots,
-        retained: [{ id: 9, name: 'Trips', path: '/disk/trips' }],
       });
     }
     if (url === '/api/v1/storage/roots')
-      return Response.json({ roots: [{ path: '/one' }, { path: '/two' }] });
+      return Response.json({ roots: [{ path: '/one' }, { path: '/two' }, { path: '/occupied' }] });
     if (url.startsWith('/api/v1/storage/directories?')) {
       return Response.json({
         path: new URL(url, 'https://example.org').searchParams.get('path'),
+        sourceInUse: url.includes('occupied'),
+        sourceConflict: url.includes('occupied') ? 'inside' : undefined,
         parent: null,
         directories: [],
       });
@@ -103,8 +104,9 @@ function open(page: React.ReactNode) {
   return fetch;
 }
 
-it('only allows writable online locations, persists the API path and switches after recovery', async () => {
-  const fetch = open(<StoragePage />);
+it('selects the default storage location in Libraries using only writable online locations', async () => {
+  const fetch = open(<LibrariesPage />);
+  await screen.findByRole('heading', { name: 'Default storage location for new libraries' });
   await screen.findByText(/Writable · 12 MB free/);
   expect(
     screen.getByRole('button', { name: 'Set /archive as default' }).hasAttribute('disabled'),
@@ -113,7 +115,9 @@ it('only allows writable online locations, persists the API path and switches af
     screen.getByRole('button', { name: 'Set /backup as default' }).hasAttribute('disabled'),
   ).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Set /photos as default' }));
-  await screen.findByText('Default');
+  await within(
+    screen.getByRole('region', { name: 'Default storage location for new libraries' }),
+  ).findByText('Default');
   expect(fetch).toHaveBeenCalledWith(
     '/api/v1/storage/locations',
     expect.objectContaining({
@@ -122,42 +126,40 @@ it('only allows writable online locations, persists the API path and switches af
     }),
   );
   expect(libraryChanged).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Restore “Trips” and switch' }));
-  await waitFor(() => expect(libraryChanged).toHaveBeenCalledOnce());
-  expect(fetch).toHaveBeenCalledWith(
-    '/api/v1/storage/locations/restore',
-    expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ id: 9 }),
-    }),
-  );
 });
 
-it('allows administrators to override the managed root with a writable location only', async ({
-  onTestFinished,
-}) => {
-  HTMLElement.prototype.scrollIntoView = vi.fn<HTMLElement['scrollIntoView']>();
-  onTestFinished(() => {
-    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
-  });
+it('creates dedicated folders at the server default without a second location choice', async () => {
   const fetch = open(<LibrariesPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'New library' }));
   const input = await screen.findByLabelText('New library name');
   fireEvent.change(input, { target: { value: 'Trips' } });
-  const select = screen.getByRole('combobox', { name: 'Storage location' });
-  await waitFor(() => expect(select.hasAttribute('disabled')).toBe(false));
-  fireEvent.keyDown(select, { key: 'Enter' });
-  const menu = within(await screen.findByRole('listbox'));
-  expect(menu.queryByText('/archive')).toBeNull();
-  expect(menu.queryByText('/backup')).toBeNull();
-  fireEvent.keyDown(menu.getByRole('option', { name: '/photos' }), { key: 'Enter' });
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.getByRole('radio', { name: 'Default source' }).getAttribute('aria-checked')).toBe(
+    'true',
+  );
   fireEvent.click(await screen.findByRole('button', { name: 'Create and switch' }));
   await waitFor(() => expect(libraryChanged).toHaveBeenCalledOnce());
   expect(fetch).toHaveBeenCalledWith(
     '/api/v1/libraries',
     expect.objectContaining({
       method: 'POST',
-      body: JSON.stringify({ name: 'Trips', root: '/disk' }),
+      body: JSON.stringify({ name: 'Trips' }),
     }),
+  );
+});
+
+it.each(['new', 'existing'])('blocks an occupied folder in the %s library picker', async (mode) => {
+  open(mode === 'new' ? <LibrariesPage /> : <SourcesPage />);
+  if (mode === 'new') {
+    fireEvent.click(await screen.findByRole('button', { name: 'New library' }));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Choose sources' }));
+  }
+  fireEvent.click(await screen.findByRole('button', { name: 'Add source' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Add source' }));
+  fireEvent.click(await dialog.findByRole('button', { name: 'occupied' }));
+  await dialog.findByText(/A parent folder is already a source/);
+  expect(dialog.getByRole('button', { name: 'Add this folder' }).hasAttribute('disabled')).toBe(
+    true,
   );
 });
 
@@ -166,21 +168,28 @@ it('submits selected existing folders instead of the managed root', async () => 
   await screen.findByText(/Editor · 2 members/);
   expect(screen.getByText('Home')).toBeTruthy();
   expect(screen.getByText('Disabled')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'New library' }));
   fireEvent.change(screen.getByLabelText('New library name'), { target: { value: 'Trips' } });
-  fireEvent.click(screen.getByRole('radio', { name: 'Existing folders' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Choose sources' }));
   const submit = screen.getByRole('button', { name: 'Create and switch' });
   expect(submit.hasAttribute('disabled')).toBe(true);
   for (const folder of ['one', 'two']) {
     const trigger = screen.getByRole('button', { name: 'Add source' });
     fireEvent.click(trigger);
-    const dialog = within(await screen.findByRole('dialog'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add source' }));
     fireEvent.click(await dialog.findByRole('button', { name: folder }));
     const add = dialog.getByRole('button', { name: 'Add this folder' });
     await waitFor(() => expect(add.hasAttribute('disabled')).toBe(false));
     fireEvent.click(add);
-    await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add source' })),
+    );
+    expect(screen.getByRole('textbox', { name: 'New library name' })).toHaveProperty(
+      'value',
+      'Trips',
+    );
   }
-  fireEvent.click(submit);
+  fireEvent.click(screen.getByRole('button', { name: 'Create and switch' }));
   await waitFor(() => expect(libraryChanged).toHaveBeenCalledOnce());
   expect(fetch).toHaveBeenCalledWith(
     '/api/v1/libraries',
@@ -195,9 +204,7 @@ it('identifies the active library and protects the managed source from removal',
   open(<SourcesPage />);
   await screen.findByText('Family');
   expect(screen.queryByRole('button', { name: 'Scan all' })).toBeNull();
-  expect(screen.getByRole('link', { name: 'Switch' }).getAttribute('href')).toBe(
-    '/settings/libraries',
-  );
+  expect(screen.queryByRole('button', { name: /Switch library/ })).toBeNull();
   fireEvent.keyDown(await screen.findByRole('button', { name: 'More actions for “Home”' }), {
     key: 'Enter',
   });

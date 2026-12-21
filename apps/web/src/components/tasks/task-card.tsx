@@ -7,14 +7,12 @@ import {
   ScanSearch,
   Upload,
 } from 'lucide-react';
-import { AnimatePresence, useReducedMotion } from 'motion/react';
-import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
 import { useId, type ReactNode } from 'react';
 
 import { TaskStatus, TaskUpdatedAt } from '@/components/tasks/tasks';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { morphTransition } from '@/components/ui/morph-origin';
+import { CardDisclosure } from '@/components/ui/card-disclosure';
 import { isTaskActive, taskHints, taskLabels, taskPercentage } from '@/lib/task-state';
 import { cn } from '@/lib/utils';
 import type { TaskDto } from '@day-r/dto';
@@ -37,36 +35,6 @@ export function WaterLevel({ value }: { value: number }) {
       className={styles.water}
       style={{ transform: `translateY(${100 - value}%)` }}
     />
-  );
-}
-
-export function TaskHistoryPanel({
-  id,
-  open,
-  children,
-}: {
-  id: string;
-  open: boolean;
-  children: ReactNode;
-}) {
-  const reduced = useReducedMotion();
-  return (
-    <AnimatePresence initial={false}>
-      {open && (
-        <m.div
-          id={id}
-          className="overflow-clip"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={
-            reduced ? { duration: 0 } : { height: morphTransition, opacity: { duration: 0.18 } }
-          }
-        >
-          <div className="border-t pt-4">{children}</div>
-        </m.div>
-      )}
-    </AnimatePresence>
   );
 }
 
@@ -195,9 +163,9 @@ export function TaskCard({
         )}
       </CardHeader>
       {error}
-      <TaskHistoryPanel id={id} open={open}>
+      <CardDisclosure id={id} open={open}>
         {children}
-      </TaskHistoryPanel>
+      </CardDisclosure>
     </Card>
   );
 }

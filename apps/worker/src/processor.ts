@@ -19,14 +19,14 @@ import {
 
 import { eligible } from './files.ts';
 import {
-  createImageProcessor,
   hashOriginal,
   storeUpload,
   ImageInputError,
   readImageMetadata,
   type WorkerLogger,
 } from './image.ts';
-import type { WorkerRepository } from './repository.ts';
+import { prepareAsset } from './media-asset.ts';
+import type { ImportedImage, WorkerRepository } from './repository.ts';
 import { fileStamp, scanFiles, verifyStamp } from './scan.ts';
 import { TaskFailure, taskErrorCode, taskIssue } from './task-error.ts';
 
@@ -41,9 +41,6 @@ export function createProcessor(
   logger: WorkerLogger,
 ) {
   const paths = getAppDataPaths(config.appDataRoot);
-  const prepareImage = createImageProcessor(paths.root, logger, (thumbnail, temporary) =>
-    repository.library.rememberPreviews(thumbnail, temporary),
-  );
 
   return (data: IngestionJob, context: JobContext) =>
     withLibrary(data.libraryId, () => processJob(data, context));
@@ -120,23 +117,28 @@ export function createProcessor(
                   const directory = await resolveStorageDirectory(storageConfig, dirname(filePath));
                   const file = join(directory, basename(filePath));
                   const stamp = await fileStamp(file);
-                  const publish: Array<() => Promise<void>> = [];
                   if (data.type === 'preview') {
-                    const hash = await hashOriginal(file);
-                    if (hash !== photo.hash) throw new ImageInputError('Original hash changed');
-                    const image = await prepareImage(file, undefined, {
-                      hash: photo.hash,
-                      defer: (fn) => publish.push(fn),
-                    });
-                    return await repository.library.exclusive(async () => {
-                      await assertSources();
-                      await resolveStorageDirectory(storageConfig, directory);
-                      await verifyStamp(file, stamp);
-                      for (const write of publish) await write();
-                      const saved = await repository.savePreviews(photo.photoId, image);
-                      if (saved && image.animationLimited) limitedPhoto ??= photo.photoId;
-                      return saved;
-                    });
+                    const identity = await hashOriginal(file);
+                    if (identity.hash !== photo.hash)
+                      throw new ImageInputError('Original hash changed');
+                    return await prepareAsset(
+                      repository,
+                      file,
+                      paths.root,
+                      logger,
+                      identity,
+                      data.force ? 'force' : 'full',
+                      (image, publish) =>
+                        repository.library.exclusive(async () => {
+                          await assertSources();
+                          await resolveStorageDirectory(storageConfig, directory);
+                          await verifyStamp(file, stamp);
+                          await publish();
+                          const saved = await repository.savePreviews(photo.photoId, image);
+                          if (saved && image.animationLimited) limitedPhoto ??= photo.photoId;
+                          return saved;
+                        }),
+                    );
                   }
                   const metadata = await readImageMetadata(file, photo.hash, logger);
                   return await repository.library.exclusive(async () => {
@@ -244,39 +246,39 @@ export function createProcessor(
         for (const [index, file] of files.entries()) {
           try {
             const stamp = await fileStamp(file);
-            const hash = await hashOriginal(file);
-            const publish: Array<() => Promise<void>> = [];
+            const identity = await hashOriginal(file);
+            const { hash } = identity;
             const state = await repository.photoState(hash);
             if (state === 'trashed') throw blockedUpload();
-            const prepared =
-              state === 'active'
-                ? { hash }
-                : await prepareImage(file, undefined, {
-                    hash,
-                    basic: true,
-                    defer: (fn) => publish.push(fn),
-                  });
-            const result = await repository.library.exclusive(async () => {
-              await assertSources();
-              const source = sources.find((source) => eligible(source, targetDirectory));
-              if (!source) throw new SourceChangedError('File is no longer eligible');
-              await source.checkIdentity();
-              await resolveStorageDirectory(storageConfig, targetDirectory, true);
-              await verifyStamp(file, stamp);
-              return repository.saveImage(prepared, data.albumIds, async () => {
-                const filePath = await storeUpload(file, targetDirectory, hash);
-                await verifyStamp(file, stamp);
+            const save = (
+              prepared: ImportedImage | { hash: string },
+              publish?: () => Promise<void>,
+            ) =>
+              repository.library.exclusive(async () => {
                 await assertSources();
+                const source = sources.find((source) => eligible(source, targetDirectory));
+                if (!source) throw new SourceChangedError('File is no longer eligible');
                 await source.checkIdentity();
-                for (const write of publish) await write();
-                return {
-                  filePath,
-                  fingerprint: await fileStamp(filePath),
-                  sourceId: source.id,
-                  relativePath: relative(source.path, filePath).split(sep).join('/'),
-                };
+                await resolveStorageDirectory(storageConfig, targetDirectory, true);
+                await verifyStamp(file, stamp);
+                return repository.saveImage(prepared, data.albumIds, async () => {
+                  const filePath = await storeUpload(file, targetDirectory, hash);
+                  await verifyStamp(file, stamp);
+                  await assertSources();
+                  await source.checkIdentity();
+                  await publish?.();
+                  return {
+                    filePath,
+                    fingerprint: await fileStamp(filePath),
+                    sourceId: source.id,
+                    relativePath: relative(source.path, filePath).split(sep).join('/'),
+                  };
+                });
               });
-            });
+            const result =
+              state === 'active'
+                ? await save({ hash })
+                : await prepareAsset(repository, file, paths.root, logger, identity, 'basic', save);
             if (!result) throw blockedUpload();
             if (result.created) counts.success++;
             else counts.skipped++;

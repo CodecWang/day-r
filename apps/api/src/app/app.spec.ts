@@ -130,6 +130,7 @@ function createTestDatabase() {
       findByHash: vi.fn<ApiDaos['photo']['findByHash']>(),
       findByPhotoId: vi.fn<ApiDaos['photo']['findByPhotoId']>().mockResolvedValue({
         ...photo,
+        assetId: null,
         trashedAt: null,
         trashedById: null,
         libraryId: 1,
@@ -241,6 +242,7 @@ function createTestDatabase() {
     },
     daos,
     library: {
+      withAssetLock: async (_id, work) => work(),
       exclusive: async (work) => work(),
       sources: vi.fn<Library['sources']>().mockResolvedValue([]),
       assertSources: vi.fn<Library['assertSources']>().mockResolvedValue([]),
@@ -313,6 +315,34 @@ describe('API', () => {
     const counts = { faces: 5, people: 2 };
     vi.mocked(database.people.clearPreview).mockResolvedValue(counts);
     expect((await server.inject(path)).json()).toEqual(counts);
+  });
+
+  it('only returns aggregate preview storage to administrator owners', async () => {
+    const path = '/api/v1/storage/summary';
+    const membership = vi.spyOn(database, 'membership');
+    for (const member of [
+      { role: 'OWNER', systemAdmin: false },
+      { role: 'EDITOR', systemAdmin: true },
+    ] as const) {
+      membership.mockResolvedValueOnce({ userId: 1, libraryId: 1, ...member });
+      expect((await server.inject(path)).statusCode).toBe(403);
+    }
+    expect(database.deletion.storageSummary).not.toHaveBeenCalled();
+    const summary = {
+      files: 1,
+      bytes: 100,
+      duplicateFiles: 0,
+      duplicateBytes: 0,
+      movableBytes: 0,
+      previews: {
+        libraryLogicalBytes: 10,
+        installationLogicalBytes: 40,
+        installationIndexedBytes: 30,
+        installationSavedBytes: 10,
+      },
+    };
+    vi.mocked(database.deletion.storageSummary).mockResolvedValue(summary);
+    expect((await server.inject(path)).json()).toEqual(summary);
   });
 
   it('counts actual shared model bytes without counting missing files or staging downloads', async () => {

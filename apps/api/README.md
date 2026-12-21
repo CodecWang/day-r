@@ -102,11 +102,11 @@ All paths below are relative to `/api/v1`; writes still require `X-DayR-Request:
 - `PATCH /libraries/current {name}` renames. `POST /libraries/leave` removes
   the requesting non-owner. `POST /libraries/transfer {userId}` promotes a member
   and demotes the owner to editor. `GET /libraries/deletion-preview` precedes
-  `DELETE /libraries/current {name, deleteManaged}`. The default library
-  cannot be deleted or transferred.
+  `DELETE /libraries/current {name}`. Deletion is irreversible. The entire
+  dedicated folder moves to `.dayr-trash`; external originals stay in place.
+  The default library cannot be deleted or transferred.
 - Administrators read `GET /storage/locations`, choose the default via
-  `PUT /storage/locations {path}` and attach retained managed originals to a
-  new library with `POST /storage/locations/restore {id}`. Rescan to index them.
+  `PUT /storage/locations {path}`. There is no library recovery endpoint.
 - Owners use `GET /libraries/members`, `PATCH /libraries/members/:userId {role}`,
   `DELETE /libraries/members/:userId`, `POST /libraries/invitations {role}` and
   `DELETE /libraries/invitations/:id`. Only `EDITOR` and `VIEWER` can be assigned.

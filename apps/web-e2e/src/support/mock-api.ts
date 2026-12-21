@@ -152,8 +152,9 @@ export async function mockApi(
             name: 'Default',
             role: 'OWNER',
             memberCount: 1,
+            memberInitials: ['OW'],
             sources: contentSources.sources.map(({ path, enabled }) => ({
-              label: path,
+              label: path.split('/').at(-1) || '/',
               enabled,
               managed: false,
             })),
@@ -180,7 +181,6 @@ export async function mockApi(
             freeBytes: 123456789,
           },
         ],
-        retained: [],
       });
     }
     if (path === '/auth/session') {
@@ -500,6 +500,12 @@ export async function mockApi(
         duplicateFiles: 2,
         duplicateBytes: 2000000,
         movableBytes: 1000000,
+        previews: {
+          libraryLogicalBytes: 4000000,
+          installationLogicalBytes: 11000000,
+          installationIndexedBytes: 6000000,
+          installationSavedBytes: 5000000,
+        },
       });
     }
     if (path === '/storage/roots') {
@@ -519,6 +525,7 @@ export async function mockApi(
         return respond({ error: { code: 'NOT_FOUND', message: 'Directory not found' } }, 404);
       return respond({
         path: directory,
+        writable: true,
         parent: ['/photos', '/family & friends'].includes(directory)
           ? null
           : directory.slice(0, directory.lastIndexOf('/')),

@@ -6,10 +6,11 @@ import * as m from 'motion/react-m';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useMemo, useState } from 'react';
 
-import { TaskHistoryPanel, WaterLevel } from '@/components/tasks/task-card';
+import { WaterLevel } from '@/components/tasks/task-card';
 import { TaskStatus } from '@/components/tasks/tasks';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { CardDisclosure } from '@/components/ui/card-disclosure';
 import {
   Dialog,
   DialogContent,
@@ -209,11 +210,11 @@ function ScanCard({ variant, value }: { variant: Variant; value: number }) {
           {issue === 'partial' ? copy.partialIssue : copy.failedIssue}
         </CardContent>
       )}
-      <TaskHistoryPanel id={id} open={open}>
+      <CardDisclosure id={id} open={open}>
         <CardContent className="pb-3">
           <ScanHistory compact={compact} />
         </CardContent>
-      </TaskHistoryPanel>
+      </CardDisclosure>
     </Card>
   );
 }

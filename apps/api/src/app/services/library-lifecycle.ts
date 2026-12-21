@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rename, rmdir } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, realpath, rename, rmdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 import type { FastifyBaseLogger } from 'fastify';
@@ -12,7 +12,7 @@ import {
 } from '@day-r/db';
 import { cleanupResources, TRASH_DIRECTORY, type StorageConfig } from '@day-r/queue';
 
-import { BadRequestError, NotFoundError, ManagedStorageError } from '../http-errors.ts';
+import { NotFoundError, ManagedStorageError } from '../http-errors.ts';
 import { validateManagedPath } from './private-library.ts';
 
 async function lockLibrary(tx: Prisma.TransactionClient) {
@@ -82,8 +82,10 @@ async function recycleManaged(storage: StorageConfig, path: string) {
   await mkdir(trash, { recursive: true, mode: 0o700 });
   if ((await realpath(trash)) !== trash) throw new ManagedStorageError('RESERVED_DIRECTORY');
   const destination = await mkdtemp(join(trash, 'library-'));
+  const moved = join(destination, basename(path));
   try {
-    await rename(path, join(destination, basename(path)));
+    await rename(path, moved);
+    return moved;
   } catch (error) {
     await rmdir(destination);
     throw error;
@@ -94,88 +96,62 @@ export async function deleteLibrary(
   db: PrismaClient,
   library: Library,
   storage: StorageConfig,
-  input: { name: string; deleteManaged: boolean },
+  input: { name: string },
   logger: FastifyBaseLogger,
 ) {
   return library.exclusive(async () => {
     const { libraryId, managedPath } = currentMember();
-    if (input.deleteManaged) {
-      if (!managedPath) throw new BadRequestError('No managed originals');
-      await validateManagedPath(storage, managedPath);
-    }
-    const previews = await db.$transaction(
-      async (tx) => {
-        await lockLibrary(tx);
-        const preview = await deletionPreview(tx);
-        if (preview.name !== input.name || preview.busy)
-          throw new SourceChangedError('Library changed or has active tasks');
-        // Keep a durable recovery entry until the requested disk move has succeeded.
-        if (managedPath)
-          await tx.retainedLibrary.create({
-            data: { id: libraryId, path: managedPath, name: preview.name },
+    let moved: string | undefined;
+    const previews = await db
+      .$transaction(
+        async (tx) => {
+          await lockLibrary(tx);
+          const preview = await deletionPreview(tx);
+          if (preview.name !== input.name || preview.busy)
+            throw new SourceChangedError('Library changed or has active tasks');
+          const files = await tx.thumbnail.findMany({
+            where: { Photo: { libraryId } },
+            select: { filePath: true },
           });
-        const files = await tx.thumbnail.findMany({
-          where: { Photo: { libraryId } },
-          select: { filePath: true },
-        });
-        await tx.album.deleteMany({ where: { libraryId } });
-        await tx.photo.deleteMany({ where: { libraryId } });
-        await tx.tag.deleteMany({ where: { libraryId } });
-        await tx.person.deleteMany({ where: { indexId: libraryId } });
-        await tx.faceIndex.deleteMany({ where: { id: libraryId } });
-        await tx.semanticIndex.deleteMany({ where: { id: libraryId } });
-        await tx.queueTask.deleteMany({ where: { libraryId } });
-        await tx.fileDeletion.deleteMany({ where: { libraryId } });
-        await tx.contentSource.deleteMany({ where: { libraryId } });
-        await tx.library.delete({
-          where: { id: libraryId, AND: { managedPath: managedPath ?? null } },
-        });
-        return files;
-      },
-      { timeout: 60_000 },
-    );
-
-    let cleanupPending = false;
-    if (input.deleteManaged && managedPath) {
-      try {
-        await recycleManaged(storage, managedPath);
-        await db.retainedLibrary.delete({ where: { id: libraryId } });
-      } catch (error) {
-        logger.error(
-          { err: error, libraryId },
-          'Library removed but managed storage cleanup failed',
-        );
-        cleanupPending = true;
-      }
-    }
+          await tx.album.deleteMany({ where: { libraryId } });
+          await tx.photo.deleteMany({ where: { libraryId } });
+          await tx.tag.deleteMany({ where: { libraryId } });
+          await tx.person.deleteMany({ where: { indexId: libraryId } });
+          await tx.faceIndex.deleteMany({ where: { id: libraryId } });
+          await tx.semanticIndex.deleteMany({ where: { id: libraryId } });
+          await tx.queueTask.deleteMany({ where: { libraryId } });
+          await tx.fileDeletion.deleteMany({ where: { libraryId } });
+          await tx.contentSource.deleteMany({ where: { libraryId } });
+          await tx.library.delete({
+            where: { id: libraryId, AND: { managedPath: managedPath ?? null } },
+          });
+          // Move last so a filesystem failure rolls back all library changes.
+          if (managedPath) moved = await recycleManaged(storage, managedPath);
+          return files;
+        },
+        { timeout: 60_000 },
+      )
+      .catch(async (error: unknown) => {
+        // A lost commit acknowledgement must not put deleted originals back.
+        if (
+          moved &&
+          managedPath &&
+          (await db.library.count({ where: { id: libraryId, managedPath } }))
+        ) {
+          const occupied = await lstat(managedPath).catch((cause: NodeJS.ErrnoException) => {
+            if (cause.code !== 'ENOENT') throw cause;
+          });
+          if (occupied)
+            throw new AggregateError([error], 'Rollback blocked by a new library directory');
+          await rename(moved, managedPath);
+          await rmdir(dirname(moved));
+        }
+        throw error;
+      });
     await library.rememberThumbnails(previews.map(({ filePath }) => filePath));
     const remaining = await cleanupResources(library, storage.appDataRoot, (error, message) =>
       logger.warn({ err: error }, message),
     );
-    return { ok: true, cleanupPending: cleanupPending || remaining > 0 };
-  });
-}
-
-export async function restoreLibrary(
-  db: PrismaClient,
-  storage: StorageConfig,
-  id: number,
-  userId: number,
-  sessionId: string,
-) {
-  return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('day-r:library', 0))`;
-    const row = await tx.retainedLibrary.delete({ where: { id } });
-    await validateManagedPath(storage, row.path);
-    const library = await tx.library.create({
-      data: {
-        name: row.name,
-        managedPath: row.path,
-        Members: { create: { userId, role: 'OWNER' } },
-        Sources: { create: { path: row.path } },
-      },
-    });
-    await tx.session.update({ where: { id: sessionId }, data: { activeLibraryId: library.id } });
-    return { libraryId: library.id };
+    return { ok: true, cleanupPending: remaining > 0 };
   });
 }

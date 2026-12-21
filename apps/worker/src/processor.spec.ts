@@ -91,6 +91,7 @@ describe('image ingestion', () => {
     const pending: { id: number; kind: string; filePath: string; createdAt: Date }[] = [];
     return {
       library: {
+        withAssetLock: async (_id, work) => work(),
         exclusive: async (work) => work(),
         assertSources: vi.fn<Library['assertSources']>().mockResolvedValue([root]),
         sources: vi.fn<Library['sources']>().mockResolvedValue([root]),
@@ -126,6 +127,7 @@ describe('image ingestion', () => {
       filesWithin: vi.fn<WorkerRepository['filesWithin']>().mockResolvedValue([]),
       lookupFiles: vi.fn<WorkerRepository['lookupFiles']>().mockResolvedValue([]),
       photoState: vi.fn<WorkerRepository['photoState']>().mockResolvedValue('new'),
+      findAsset: vi.fn<WorkerRepository['findAsset']>().mockResolvedValue(null),
       requestedPreviews: vi.fn<WorkerRepository['requestedPreviews']>().mockResolvedValue([]),
       invalidatePreviews: vi.fn<WorkerRepository['invalidatePreviews']>().mockResolvedValue(),
       deferMissing: vi.fn<WorkerRepository['deferMissing']>().mockResolvedValue([]),
@@ -218,14 +220,16 @@ describe('image ingestion', () => {
     );
   });
 
-  it('keeps previews separate for identical content in different libraries', async () => {
+  it('shares content-addressed previews but not photo IDs across libraries', async () => {
     const file = await image();
     const prepare = createImageProcessor(join(directory, 'media'), logger);
     const [first, second] = await Promise.all(
       [1, 2].map((id) => withLibrary(id, () => prepare(file))),
     );
     expect(first.hash).toBe(second.hash);
-    expect(first.thumbnails[0].filePath).not.toBe(second.thumbnails[0].filePath);
+    expect(first.photoId).not.toBe(second.photoId);
+    expect(first.assetId).toBe(second.assetId);
+    expect(first.thumbnails[0].filePath).toBe(second.thumbnails[0].filePath);
   });
 
   it('does not retry another library’s pending cleanup', async () => {
@@ -293,6 +297,7 @@ describe('image ingestion', () => {
       const filePath = await image('renamed.png');
       const upsert = vi.fn<PrismaClient['photoFile']['upsert']>();
       const tx = {
+        mediaAsset: { upsert: vi.fn<PrismaClient['mediaAsset']['upsert']>() },
         photo: {
           findUnique: async () =>
             state === 'new'
@@ -1559,6 +1564,7 @@ describe('image ingestion', () => {
       const tx = {
         $queryRaw: async () => [],
         photo: { findUnique: async () => (duplicate ? photo : null), create: async () => photo },
+        mediaAsset: { upsert: vi.fn<PrismaClient['mediaAsset']['upsert']>() },
         photoFile: { upsert: vi.fn<PrismaClient['photoFile']['upsert']>() },
         fileDeletion: { updateMany: vi.fn<PrismaClient['fileDeletion']['updateMany']>() },
       };

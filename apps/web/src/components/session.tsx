@@ -38,6 +38,7 @@ const signedOut: Session = { setupRequired: false, user: null, expiresAt: null }
 const SessionContext = createContext<{
   user: SessionUser;
   libraryChanged: () => void;
+  refreshLibrary: (libraryId: number) => void;
   logout: () => Promise<void>;
   changeUsername: (currentPassword: string, newUsername: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -158,6 +159,14 @@ function SessionBoundary({ children }: { children: ReactNode }) {
     window.location.replace('/photos');
   }
 
+  function refreshLibrary(libraryId: number) {
+    channelRef.current?.postMessage('changed');
+    setRequestLibrary(libraryId);
+    // Unmount the old library before refreshing permissions and scoped queries.
+    setSession(undefined);
+    setAttempt((value) => value + 1);
+  }
+
   async function logout() {
     try {
       await api.logout();
@@ -196,7 +205,14 @@ function SessionBoundary({ children }: { children: ReactNode }) {
   if (session?.user) {
     return (
       <SessionContext
-        value={{ user: session.user, libraryChanged, logout, changeUsername, changePassword }}
+        value={{
+          user: session.user,
+          libraryChanged,
+          refreshLibrary,
+          logout,
+          changeUsername,
+          changePassword,
+        }}
       >
         {children}
       </SessionContext>

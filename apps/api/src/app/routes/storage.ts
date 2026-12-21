@@ -1,4 +1,5 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
 
 import {
   createDirectorySchema,
@@ -39,11 +40,11 @@ export const storageRoutes: FastifyPluginAsyncZod<{
     '/directories',
     {
       schema: {
-        querystring: storageBrowseQuerySchema,
+        querystring: storageBrowseQuerySchema.extend({ newLibrary: z.literal('1').optional() }),
         response: { 200: storageBrowseDtoSchema, ...errorResponses },
       },
     },
-    (request) => service.browse(request.query.path),
+    (request) => service.browse(request.query.path, request.query.newLibrary === '1'),
   );
   api.post(
     '/directories',

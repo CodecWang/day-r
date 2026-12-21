@@ -229,7 +229,8 @@ it('allows an external root over managed storage, but rejects overlaps and unsaf
   }
   await expect(provision({ paths: [child, photos] })).rejects.toMatchObject({ code: 'CONFLICT' });
   sources.push({ path: child, Library: { managedPath: null } });
-  await expect(provision({ paths: [photos] })).rejects.toMatchObject({ code: 'CONFLICT' });
+  await expect(provision({ paths: [photos] })).rejects.toMatchObject({ code: 'SOURCE_IN_USE' });
+  await expect(provision({ paths: [child] })).rejects.toMatchObject({ code: 'SOURCE_IN_USE' });
 });
 
 it('rejects managed recovery with aliases, invalid layout, or a missing ownership marker', async () => {

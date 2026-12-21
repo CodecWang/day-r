@@ -162,7 +162,7 @@ test('dashboard groups duplicates across sources and confirms only chosen copies
     'href',
     '/settings/overview',
   );
-  await expect(page.getByRole('combobox', { name: '内容源' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: '源' })).toHaveCount(0);
   const choices = page.getByRole('checkbox');
   await expect(choices).toHaveCount(4);
   await expect(choices.first()).toHaveAccessibleName('camera › photos › 2026 › 1.jpg');
