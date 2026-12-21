@@ -331,7 +331,7 @@ test('people: offline activation, person details, suggestion links, viewer names
   await page.getByRole('menuitem', { name: '合并人物' }).click();
   await expect(page.locator('[data-toolbar-panel]')).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  await page.getByRole('button', { name: 'DayR · AI 中心', exact: true }).click();
   const search = page.getByRole('search', { name: '搜索照片' });
   await search.getByRole('textbox').fill('林');
   const suggestions = search.getByRole('button', { name: '林 人物' });

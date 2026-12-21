@@ -7,7 +7,8 @@ import { Shell } from '@/components/shell';
 import { defaultLocale } from '@/i18n/config';
 
 export const metadata: Metadata = {
-  description: 'Your everyday photo library',
+  description: 'Every day, right here.',
+  icons: { icon: '/favicon.ico', apple: '/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = { interactiveWidget: 'resizes-content' };

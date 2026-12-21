@@ -118,14 +118,14 @@ test('local album filters survive search exit but not a reload', async ({ page }
   await panel.getByRole('button', { name: '关闭', exact: true }).click();
   const tiles = page.locator('[data-photo-id]');
   await expect(tiles).toHaveCount(4);
-  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  await page.getByRole('button', { name: 'DayR · AI 中心', exact: true }).click();
   const input = page.getByRole('search').getByRole('textbox');
   await input.fill('img_1');
   await input.press('Enter');
   await page.getByRole('button', { name: '退出搜索', exact: true }).click();
   await expect(page).toHaveURL('/albums/album001');
   await expect(tiles).toHaveCount(4);
-  await expect(page.getByRole('button', { name: '搜索照片', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'DayR · AI 中心', exact: true })).toBeFocused();
   await page.reload();
   await expect(tiles).toHaveCount(8);
 });

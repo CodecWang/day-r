@@ -18,7 +18,7 @@ test('semantic search: enable, submit a place and description, restore relevance
   await page.getByRole('button', { name: '暂停索引' }).click();
   await expect(page.getByRole('button', { name: '继续索引' })).toBeVisible();
   await page.goto('/photos');
-  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  await page.getByRole('button', { name: 'DayR · AI 中心', exact: true }).click();
   const input = page.getByRole('search').getByRole('textbox');
   await input.fill('去年在合肥拍的狗狗照片');
   const request = page.waitForRequest(
@@ -98,7 +98,7 @@ test('hybrid search: groups results, offers explicit alternatives and skips infe
     });
   });
   await page.goto('/photos');
-  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  await page.getByRole('button', { name: 'DayR · AI 中心', exact: true }).click();
   const input = page.getByRole('search').getByRole('textbox');
   await input.fill('旅行');
   await expect(page.getByRole('button', { name: '旅行 标签' })).toBeVisible();
@@ -162,7 +162,7 @@ test('photo search: submits from Shell, shares filters and restores results from
   const fixtures = await mockApi(page, 3);
   fixtures.setPhotoTags('p0000002', ['tag00001']);
   await page.goto('/photos');
-  const open = page.getByRole('button', { name: '搜索照片', exact: true });
+  const open = page.getByRole('button', { name: 'DayR · AI 中心', exact: true });
   const search = page.getByRole('search', { name: '搜索照片' });
   const input = search.getByRole('textbox');
   const bar = page.locator('[data-slot="shell-bar"]');
@@ -227,7 +227,7 @@ test('photo search: submits from Shell, shares filters and restores results from
 test('photo search: keeps a tag distinct from the same text across reloads', async ({ page }) => {
   await mockApi(page);
   await page.goto('/photos');
-  const open = page.getByRole('button', { name: '搜索照片', exact: true });
+  const open = page.getByRole('button', { name: 'DayR · AI 中心', exact: true });
   const search = page.getByRole('search');
   const input = search.getByRole('textbox');
   await open.click();
@@ -298,7 +298,7 @@ test('photo search: resolves escaped tag names and never broadens invalid tag li
   fixtures.addTag('tag00003', 'Travel, Places \\ 2026');
   fixtures.setPhotoTags('p0000001', ['tag00003']);
   await page.goto('/photos');
-  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  await page.getByRole('button', { name: 'DayR · AI 中心', exact: true }).click();
   await page.getByRole('search').getByRole('textbox').fill('Travel');
   await page.getByRole('button', { name: 'Travel, Places \\ 2026 标签', exact: true }).click();
   await expect(page).toHaveURL('/tags/tag00003');
@@ -321,7 +321,7 @@ test('photo search: slash opens or refocuses search without intercepting typing'
   await mockApi(page);
   await page.goto('/photos');
   const input = page.getByRole('search').getByRole('textbox');
-  await expect(page.getByRole('button', { name: '搜索照片', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'DayR · AI 中心', exact: true })).toBeVisible();
   await page.keyboard.press('Control+/');
   await expect(input).toHaveCount(0);
   await page.keyboard.press('/');
@@ -347,7 +347,7 @@ test('photo search: slash opens or refocuses search without intercepting typing'
 test('photo search: cancels outside the Shell only away from search results', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
-  const open = page.getByRole('button', { name: '搜索照片', exact: true });
+  const open = page.getByRole('button', { name: 'DayR · AI 中心', exact: true });
   const search = page.getByRole('search');
   const input = search.getByRole('textbox');
   const panel = page.locator('[data-slot="photo-search-suggestions"]');
@@ -401,7 +401,7 @@ touchTest(
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
     await mockApi(page);
     await page.goto('/photos');
-    const open = page.getByRole('button', { name: '搜索照片', exact: true });
+    const open = page.getByRole('button', { name: 'DayR · AI 中心', exact: true });
     const input = page.getByRole('search').getByRole('textbox');
     await open.tap();
     await input.fill('img_1');
@@ -442,7 +442,7 @@ test('photo search: album back skips viewer entries and preserves the search ori
 }) => {
   await mockApi(page);
   await page.goto('/photos');
-  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  await page.getByRole('button', { name: 'DayR · AI 中心', exact: true }).click();
   const input = page.getByRole('search').getByRole('textbox');
   await input.fill('img_1');
   await input.press('Enter');
@@ -513,7 +513,7 @@ test('photo search: exits the entire search session back to the original album',
   await filters.getByRole('button', { name: '旅行', exact: true }).click();
   await filters.getByRole('button', { name: '关闭', exact: true }).click();
   const origin = page.url();
-  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  await page.getByRole('button', { name: 'DayR · AI 中心', exact: true }).click();
   const input = page.getByRole('search').getByRole('textbox');
   await input.fill('img_1');
   await input.press('Enter');
@@ -531,7 +531,7 @@ test('photo search: exits the entire search session back to the original album',
   await page.getByRole('button', { name: '退出搜索', exact: true }).click();
   await expect(page).toHaveURL(origin);
   await expect(page.getByRole('heading', { name: 'Weekend' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '搜索照片', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'DayR · AI 中心', exact: true })).toBeVisible();
   await expect(page.getByRole('search')).toHaveCount(0);
   await page.goForward();
   await expect(page).toHaveURL(/\/search\?q=img_1$/);
@@ -560,7 +560,7 @@ for (const width of [1280, 375]) {
     await expect(input).toHaveValue('img_1');
     await expect(input).not.toBeFocused();
     await search.getByRole('button', { name: '收起搜索' }).click();
-    const open = page.getByRole('button', { name: '搜索照片', exact: true });
+    const open = page.getByRole('button', { name: 'DayR · AI 中心', exact: true });
     await expect(open).toBeFocused();
     await page.getByRole('link', { name: '照片', exact: true }).click();
     await expect(page).toHaveURL(/\/photos$/);
@@ -594,7 +594,7 @@ for (const appearance of [
     await page.goto('/photos');
     const bar = page.locator('[data-slot="shell-bar"]');
     const surface = bar.locator('[data-slot="shell-surface"]');
-    const open = page.getByRole('button', { name: '搜索照片', exact: true });
+    const open = page.getByRole('button', { name: 'DayR · AI 中心', exact: true });
     await expect(open).toBeVisible();
     const rest = (await bar.boundingBox())!;
     const restSurface = (await surface.boundingBox())!;
@@ -606,7 +606,7 @@ for (const appearance of [
     await expect(page.getByRole('heading', { name: '照片', exact: true })).toBeVisible();
     const frames = await page.evaluate(async () => {
       const bar = document.querySelector<HTMLElement>('[data-slot="shell-bar"]')!;
-      bar.querySelector<HTMLButtonElement>('[aria-label="搜索照片"]')!.click();
+      bar.querySelector<HTMLButtonElement>('[aria-label="DayR · AI 中心"]')!.click();
       const frames: { height: number; bottom: number; inputHeight: number }[] = [];
       for (let index = 0; index < 35; index++) {
         await new Promise(requestAnimationFrame);
@@ -720,7 +720,7 @@ test('photo search: keeps the dock anchored when submitting from a scrolled gall
   await expect(page.locator('[data-photo-id="p0000011"]')).toBeAttached();
   await page.evaluate(() => window.scrollTo(0, 500));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
-  await page.getByRole('button', { name: '搜索照片', exact: true }).click();
+  await page.getByRole('button', { name: 'DayR · AI 中心', exact: true }).click();
   const input = page.getByRole('search').getByRole('textbox');
   await input.fill('does-not-exist');
   const surface = page.locator('[data-slot="shell-surface"]');
