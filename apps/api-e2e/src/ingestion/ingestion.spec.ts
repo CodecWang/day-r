@@ -818,7 +818,7 @@ it('scans, uploads, deduplicates, associates albums, serves thumbnails and recon
   await configure(false);
   const hidden = await request(url, { headers });
   expect(hidden.status).toBe(404);
-  expect(hidden.headers.get('cache-control')).toBe('no-store');
+  expect(hidden.headers.get('cache-control')).toBe('private, no-store');
   expect(hidden.headers.has('etag')).toBe(false);
   expect((await request(`/photos/${first.photoId}`)).status).toBe(404);
   expect((await request(`/photos/${first.photoId}/thumbnails?type=sm`)).status).toBe(404);

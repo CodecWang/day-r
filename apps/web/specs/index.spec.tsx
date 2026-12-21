@@ -1019,26 +1019,50 @@ describe('deployment ports and runtime API proxy', () => {
     expect(response.headers.has('content-encoding')).toBe(false);
   });
 
-  it('forwards preview validators and empty 304 responses without caching in Next', async () => {
+  it.each([
+    ['photos/photo001/thumbnails?type=sm&v=0123456789abcdef', 200],
+    ['photos/photo001/thumbnails?type=sm&v=0123456789abcdef', 304],
+    [`map/tiles/${'a'.repeat(64)}/0/0/0`, 200],
+    [`map/tiles/${'a'.repeat(64)}/0/0/0`, 304],
+  ])('allows private revalidation of %s for %i without caching in Next', async (path, status) => {
     const etag = '"0123456789abcdef"';
-    const cache = 'private, max-age=86400, immutable';
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValue(
-        new Response(null, { status: 304, headers: { etag, 'cache-control': cache } }),
-      );
+    const cache = 'private, no-cache';
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(status === 304 ? null : 'preview', {
+        status,
+        headers: { etag, 'cache-control': cache },
+      }),
+    );
     vi.stubGlobal('fetch', fetch);
     const response = await proxyGet(
-      new Request('http://web.local/api/v1/photos/photo001/thumbnails?type=sm&v=0123456789abcdef', {
+      new Request(`http://web.local/api/v1/${path}`, {
         headers: { 'if-none-match': etag },
       }),
     );
     const options = fetch.mock.calls[0][1];
     expect(new Headers(options?.headers).get('if-none-match')).toBe(etag);
     expect(options?.cache).toBe('no-store');
-    expect(response.status).toBe(304);
-    expect(response.body).toBeNull();
+    expect(response.status).toBe(status);
+    expect(await response.text()).toBe(status === 304 ? '' : 'preview');
     expect(response.headers.get('etag')).toBe(etag);
+    expect(response.headers.get('cache-control')).toBe(cache);
+  });
+
+  it.each([
+    [200, 'private, no-cache', false],
+    [200, 'public, max-age=3600', true],
+    [403, 'private, no-cache', true],
+    [304, 'private, max-age=86400, immutable', true],
+  ])('prevents unsafe reuse for %i, %s, validator: %s', async (status, cache, validator) => {
+    const headers = new Headers({ 'cache-control': cache });
+    if (validator) headers.set('etag', '"preview"');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(null, { status, headers })),
+    );
+    const response = await proxyGet(
+      new Request('http://web.local/api/v1/photos/photo001/thumbnails'),
+    );
     expect(response.headers.get('cache-control')).toBe('private, no-store');
   });
 

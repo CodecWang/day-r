@@ -25,9 +25,6 @@ export const peopleRoutes: FastifyPluginAsyncZod<{
   dataRoot: string;
   publish?: () => Promise<void>;
 }> = async (api, { service, dataRoot, publish }) => {
-  api.addHook('onRequest', async (_, reply) => {
-    reply.header('Cache-Control', 'no-store');
-  });
   api.get('/settings', { schema: { response } }, () => service.settings());
   api.get(
     '/settings/clear-preview',

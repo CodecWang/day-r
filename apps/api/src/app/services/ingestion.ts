@@ -16,6 +16,7 @@ import {
 } from '@day-r/queue';
 
 import type { Database } from '../database.ts';
+import { matchesIfNoneMatch } from '../http-cache.ts';
 import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../http-errors.ts';
 import { previewVersion } from './photo-preview.ts';
 import type { StorageService } from './storage.ts';
@@ -240,11 +241,7 @@ export function createIngestionService(
         }
         const etag = immutable ? tag : `W/${tag}`;
         const cache = { etag, contentType: `image/${format}` };
-        if (
-          ifNoneMatch?.trim() === '*' ||
-          ifNoneMatch?.split(',').some((candidate) => candidate.trim().replace(/^W\//, '') === tag)
-        )
-          return cache;
+        if (matchesIfNoneMatch(ifNoneMatch, etag)) return cache;
         const handle = await open(file, 'r');
         return { ...cache, stream: handle.createReadStream() };
       } catch (error) {

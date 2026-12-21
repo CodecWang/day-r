@@ -66,7 +66,10 @@ review your role and change your password. Choose a different password of
 The browser restores sessions using an HTTP-only cookie, not a token
 stored in JavaScript. Use HTTPS in production. Forward `Origin`, cookies,
 `Set-Cookie` and `X-DayR-Request` through any additional reverse proxy, and
-never cache `/api/v1` responses. Production also needs a running API/worker,
+never cache `/api/v1` responses in a shared cache. The Web proxy does not
+cache upstream requests. It forwards `private, no-cache` only for GET responses
+with an ETag and status 200 or 304. Other responses default to `private, no-store`.
+Production also needs a running API/worker,
 and reverse-proxy body-size/time limits appropriate for uploads (up to 10 files,
 50 MiB each).
 

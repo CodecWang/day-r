@@ -43,7 +43,15 @@ async function proxy(request: Request) {
     };
     const upstream = await fetch(`${getApiOrigin()}${url.pathname}${url.search}`, options);
     const responseHeaders = proxyHeaders(upstream.headers);
-    responseHeaders.set('cache-control', 'private, no-store');
+    const policy = responseHeaders.get('cache-control');
+    const canRevalidate =
+      request.method === 'GET' &&
+      (upstream.status === 200 || upstream.status === 304) &&
+      policy === 'private, no-cache' &&
+      responseHeaders.has('etag');
+    if (!canRevalidate && policy !== 'private, no-store, no-transform') {
+      responseHeaders.set('cache-control', 'private, no-store');
+    }
     // Only unencoded attachments retain their wire length after fetch.
     const length = upstream.headers.get('content-length');
     if (

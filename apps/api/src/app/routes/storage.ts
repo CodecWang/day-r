@@ -20,8 +20,7 @@ export const storageRoutes: FastifyPluginAsyncZod<{
   api.get(
     '/resources',
     { schema: { response: { 200: resourceStorageSchema, ...errorResponses } } },
-    async (_, reply) => {
-      reply.header('Cache-Control', 'no-store');
+    async () => {
       const [models, packages] = await Promise.all([
         service.modelStorage(),
         maps.packages.storage(),
