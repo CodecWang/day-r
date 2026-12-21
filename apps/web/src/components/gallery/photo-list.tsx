@@ -2,7 +2,7 @@ import { Check, ImageOff, Maximize2, Minus } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
-import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import PhotoAlbum from 'react-photo-album';
 
 import 'react-photo-album/styles.css';
@@ -17,7 +17,11 @@ import { IconButton } from '../icon-button';
 import type { PaginationQuery } from '../infinite-scroll';
 import { PhotoImage } from '../photo-image';
 import { PhotoViewer } from '../photo-viewer/photo-viewer';
-import { readImageOrigin, type ImageOrigin } from '../photo-viewer/photo-viewer-image';
+import {
+  galleryImageOrigin,
+  readImageOrigin,
+  type ImageOrigin,
+} from '../photo-viewer/photo-viewer-image';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 
@@ -42,6 +46,7 @@ function PhotoPreviewButton({
   return (
     <IconButton
       label={t('previewPhoto')}
+      data-photo-preview=""
       aria-label={t('previewPhotoLabel', { id })}
       size="icon-sm"
       disabled={disabled}
@@ -231,12 +236,44 @@ type PhotoListProps = {
 };
 
 export function PhotoList({ selected, pagination, total, ...list }: PhotoListProps) {
+  const sectionsRef = useRef<HTMLDivElement>(null);
+  const getSource = useCallback(
+    (id: string, scroll = false) => galleryImageOrigin(sectionsRef.current, id, scroll),
+    [],
+  );
   const [preview, setPreview] = useState<{
     id: string;
     origin: ImageOrigin;
     trigger: HTMLButtonElement;
   } | null>(null);
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
+  const hiddenPhoto = previewPhoto ?? list.hiddenPhoto;
+  const pageCount = pagination?.data?.pages.length ?? 0;
+  const returnRef = useRef<{ id: string; pageCount: number; scrollY?: number } | null>(null);
+  useLayoutEffect(() => {
+    if (hiddenPhoto) {
+      returnRef.current = pageCount ? { id: hiddenPhoto, pageCount } : null;
+      return;
+    }
+    const anchor = returnRef.current;
+    if (!anchor) return;
+    const scrollY =
+      sectionsRef.current?.closest('[data-photo-scroll]')?.scrollTop ?? window.scrollY;
+    if (anchor.scrollY === undefined) {
+      anchor.scrollY = scrollY;
+      return;
+    }
+    // The first append after resuming infinite scroll may rebalance columns.
+    returnRef.current = null;
+    if (pageCount > anchor.pageCount && scrollY === anchor.scrollY) getSource(anchor.id, true);
+  }, [hiddenPhoto, pageCount, getSource]);
+  const previewOpen = preview !== null;
+  useLayoutEffect(() => {
+    if (!previewOpen) return;
+    const close = () => setPreview(null);
+    window.addEventListener('popstate', close);
+    return () => window.removeEventListener('popstate', close);
+  }, [previewOpen]);
   const selectedIds = new Set(selected);
   const photos = preview
     ? list.groups
@@ -247,11 +284,14 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
     <>
       <PhotoSections
         {...list}
+        sectionsRef={sectionsRef}
         pagination={pagination}
         selectedIds={selectedIds}
-        hiddenPhoto={previewPhoto ?? list.hiddenPhoto}
+        hiddenPhoto={hiddenPhoto}
         onPreview={(id, trigger) => {
           const tile = trigger.closest<HTMLElement>('[data-photo-id]')!;
+          // Keep one same-URL history entry for the entire selection preview.
+          window.history.pushState({ ...window.history.state, selectionPreview: true }, '');
           setPreview({ id, origin: readImageOrigin(tile, id, false), trigger });
         }}
       />
@@ -269,14 +309,13 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
               trigger: preview.trigger,
             }}
             origin={preview.origin}
-            getSource={(id) =>
-              preview.origin.tile.dataset.photoId === id
-                ? readImageOrigin(preview.origin.tile, id, false)
-                : null
-            }
+            getSource={getSource}
             onDisplayChange={setPreviewPhoto}
             onNavigate={(id) => setPreview({ ...preview, id })}
-            onClose={() => setPreview(null)}
+            onClose={() => {
+              if (window.history.state?.selectionPreview) window.history.back();
+              else setPreview(null);
+            }}
             offsets={list.offsets}
             total={list.trash ? photos.length : total}
             pagination={pagination}
@@ -289,6 +328,7 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
 
 function PhotoSections({
   groups,
+  sectionsRef,
   pagination,
   trash,
   selectedIds,
@@ -302,6 +342,7 @@ function PhotoSections({
   offsets,
   photoSize: sizeOverride,
 }: Omit<PhotoListProps, 'selected' | 'total'> & {
+  sectionsRef: React.RefObject<HTMLDivElement | null>;
   selectedIds: ReadonlySet<string>;
   onPreview: (id: string, trigger: HTMLButtonElement) => void;
 }) {
@@ -314,7 +355,6 @@ function PhotoSections({
   const insets = photoInsets(photoRadius);
   const arrangement = trash ? 'square' : preferredLayout;
   const photoSize = sizeOverride ?? preferredSize;
-  const sectionsRef = useRef<HTMLDivElement>(null);
 
   function moveFocus(photo: PhotoDto, key: string) {
     // Masonry columns can put the DOM in a different order from the viewer.
@@ -419,7 +459,7 @@ function PhotoSections({
       visibility.disconnect();
       resize.disconnect();
     };
-  }, [grouped, groupKeys, photoSpacing]);
+  }, [grouped, groupKeys, photoSpacing, sectionsRef]);
   const sections = groups.map((group, index) => {
     const partial =
       (index === 0 && pagination?.hasPreviousPage) ||

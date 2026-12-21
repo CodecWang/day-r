@@ -1,13 +1,13 @@
 'use client';
 
-import type { UseInfiniteQueryResult } from '@tanstack/react-query';
+import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
 import { ErrorNotice } from './feedback';
 import { InlineLoading } from './loading';
 
 export type PaginationQuery = Pick<
-  UseInfiniteQueryResult,
+  UseInfiniteQueryResult<InfiniteData<unknown>>,
   | 'data'
   | 'hasNextPage'
   | 'hasPreviousPage'
@@ -18,7 +18,13 @@ export type PaginationQuery = Pick<
   | 'fetchNextPage'
 >;
 
-export function InfiniteScroll({ query }: { query: PaginationQuery }) {
+export function InfiniteScroll({
+  query,
+  paused = false,
+}: {
+  query: PaginationQuery;
+  paused?: boolean;
+}) {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const {
     data,
@@ -33,7 +39,7 @@ export function InfiniteScroll({ query }: { query: PaginationQuery }) {
   // Fast responses can batch away fetching transitions, so new data must re-arm the observer.
   useEffect(() => {
     const element = sentinelRef.current;
-    if (!element || !hasNextPage || isFetching || error) return;
+    if (paused || !element || !hasNextPage || isFetching || error) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -45,7 +51,7 @@ export function InfiniteScroll({ query }: { query: PaginationQuery }) {
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [data, hasNextPage, isFetching, error, fetchNextPage]);
+  }, [data, hasNextPage, isFetching, error, fetchNextPage, paused]);
 
   if (!hasNextPage && !isFetchNextPageError) return null;
 

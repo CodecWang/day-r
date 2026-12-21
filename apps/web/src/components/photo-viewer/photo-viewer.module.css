@@ -76,6 +76,15 @@
     pointer-events: none;
   }
 
+  .canvas[data-controls-hidden='true']:not(:has(.header :focus-visible)) {
+    --viewer-chrome-opacity: 0;
+    --viewer-chrome-pointer-events: none;
+
+    .navigation button {
+      opacity: 0;
+    }
+  }
+
   @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
     .canvas:has(.header[data-idle='true']):not(:has(.header:hover)):not(
         :has(.header :focus-visible)

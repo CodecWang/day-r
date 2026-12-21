@@ -571,6 +571,177 @@ test('viewer controls stay visible for toolbar dialogs and return to the photo',
   await expect(page.getByRole('button', { name: '照片 p0000003', exact: true })).toBeFocused();
 });
 
+touchTest(
+  'album viewer follows one finger, resists at the ends and leaves zoomed panning alone',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockApi(page);
+    await page.goto('/albums/album001');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).tap();
+    const image = page.locator('[data-viewer-image][data-fitted="true"]');
+    await expect(image).toBeVisible();
+    const pointer = (type: string, x: number, y = 400, isPrimary = true) =>
+      image.dispatchEvent(type, { pointerType: 'touch', isPrimary, clientX: x, clientY: y });
+    const left = async () => (await image.boundingBox())!.x;
+    const rest = await left();
+    await pointer('pointerdown', 180);
+    await pointer('pointermove', 280);
+    await expect.poll(left).toBeGreaterThan(rest);
+    expect(await left()).toBeLessThan(rest + 100);
+    await pointer('pointerup', 280);
+    await expect.poll(left).toBeCloseTo(rest, 0);
+    await pointer('pointerdown', 180);
+    await pointer('pointerup', 100, 550);
+    await pointer('pointerdown', 180);
+    await pointer('pointerdown', 220, 400, false);
+    await pointer('pointerup', 80);
+    await expect(page).toHaveURL(/photo=p0000001/);
+    await pointer('pointerdown', 180);
+    await pointer('pointermove', 100);
+    await expect.poll(left).toBeCloseTo(rest - 80, 0);
+    const neighbor = page.locator('[data-viewer-neighbor="p0000002"]');
+    await expect(neighbor).toBeInViewport();
+    await neighbor.locator('img').evaluate((element: HTMLImageElement) => element.decode());
+    expect((await neighbor.boundingBox())!.x).toBeCloseTo(310, 0);
+    await expect(page).toHaveURL(/photo=p0000001/);
+    await pointer('pointercancel', 100);
+    await expect.poll(left).toBeCloseTo(rest, 0);
+    await expect(neighbor).toHaveCount(0);
+    await pointer('pointerdown', 180);
+    await pointer('pointermove', 100);
+    await expect(neighbor).toBeInViewport();
+    const slide = image.evaluate(async (element) => {
+      const positions = [];
+      while (element.isConnected && positions.length < 45) {
+        const incoming = document.querySelector('[data-viewer-image="p0000002"]');
+        if (incoming) {
+          positions.push({
+            right: element.getBoundingClientRect().right,
+            left: incoming.getBoundingClientRect().left,
+          });
+        }
+        await new Promise(requestAnimationFrame);
+      }
+      return positions;
+    });
+    await pointer('pointerup', 100);
+    await expect(page).toHaveURL(/photo=p0000002/);
+    await expect(page.locator('[data-viewer-image="p0000001"]')).toHaveCount(0);
+    const positions = await slide;
+    expect(positions.some(({ left }) => left > 80 && left < 310)).toBe(true);
+    expect(
+      positions.every(({ left, right }) => Math.abs(left - right) < 2 && right <= 311),
+      JSON.stringify(positions),
+    ).toBe(true);
+    await page.keyboard.press('z');
+    await expect(page.locator('[data-slot="viewer-canvas"]')).toHaveAttribute(
+      'data-zoomed',
+      'true',
+    );
+    await pointer('pointerdown', 100);
+    await pointer('pointerup', 200);
+    await expect(page).toHaveURL(/photo=p0000002/);
+    await page.keyboard.press('z');
+    await pointer('pointerdown', 100);
+    await pointer('pointermove', 200);
+    await expect(page.locator('[data-viewer-neighbor="p0000001"]')).toBeInViewport();
+    await pointer('pointerup', 200);
+    await expect(page).toHaveURL(/photo=p0000001/);
+  },
+);
+
+touchTest(
+  'tapping toggles controls and double tapping zooms at the touched point',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 480 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await mockApi(page);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).tap();
+    const image = page.locator('[data-viewer-image][data-fitted="true"]');
+    const header = page.locator('[data-slot="viewer-header"]');
+    const counter = page.locator('[data-slot="viewer-counter"]');
+    const tap = () => page.touchscreen.tap(100, 240);
+    await expect(image).toBeVisible();
+    await tap();
+    await expect(header).toHaveCSS('opacity', '0');
+    await expect(counter).toHaveCSS('opacity', '0');
+    await expect(page.locator('[data-slot="viewer-navigation"] button')).toHaveCSS('opacity', '0');
+    await page.touchscreen.tap(290, 240);
+    await expect(page).toHaveURL(/photo=p0000001/);
+    await expect(header).toHaveCSS('opacity', '1');
+    await tap();
+    await tap();
+    await expect.poll(async () => (await image.boundingBox())?.width).toBe(640);
+    expect((await image.boundingBox())!.x).toBeCloseTo(-100, 0);
+    await tap();
+    await tap();
+    await expect.poll(async () => (await image.boundingBox())?.width).toBe(320);
+    await expect(header).toHaveCSS('opacity', '1');
+  },
+);
+
+touchTest(
+  'pinching and panning never navigate; pulling down fades the backdrop and closes',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 480 });
+    await mockApi(page);
+    await page.goto('/photos');
+    const first = page.getByRole('button', { name: '照片 p0000001', exact: true });
+    await first.tap();
+    const image = page.locator('[data-viewer-image][data-fitted="true"]');
+    const backdrop = page.locator('[data-viewer-backdrop]');
+    const pointer = (type: string, x: number, y: number, pointerId = 1) =>
+      image.dispatchEvent(type, {
+        pointerType: 'touch',
+        pointerId,
+        isPrimary: pointerId === 1,
+        clientX: x,
+        clientY: y,
+      });
+    await expect(image).toBeVisible();
+    await pointer('pointerdown', 100, 240);
+    await pointer('pointerdown', 200, 240, 2);
+    await pointer('pointermove', 300, 240, 2);
+    await expect.poll(async () => (await image.boundingBox())?.width).toBe(640);
+    expect((await image.boundingBox())!.x).toBeCloseTo(-100, 0);
+    await pointer('pointerup', 300, 240, 2);
+    await pointer('pointermove', 40, 240);
+    await pointer('pointerup', 40, 240);
+    await expect.poll(async () => (await image.boundingBox())?.x).toBeCloseTo(-160, 0);
+    await pointer('pointerdown', 100, 200);
+    await pointer('pointermove', 100, 370);
+    await pointer('pointerup', 100, 370);
+    await expect(page).toHaveURL(/photo=p0000001/);
+    await pointer('pointerdown', 40, 240);
+    await pointer('pointerdown', 280, 240, 2);
+    await pointer('pointermove', 120, 240, 2);
+    await pointer('pointerup', 120, 240, 2);
+    await pointer('pointerup', 40, 240);
+    await expect.poll(async () => (await image.boundingBox())?.width).toBe(320);
+    await pointer('pointerdown', 150, 240);
+    await pointer('pointermove', 150, 100);
+    await pointer('pointerup', 150, 100);
+    await expect(page.getByRole('button', { name: '隐藏信息' })).toHaveCount(0);
+    await pointer('pointerdown', 150, 200);
+    await pointer('pointermove', 150, 260);
+    await expect
+      .poll(() => backdrop.evaluate((el) => Number(getComputedStyle(el).opacity)))
+      .toBeLessThan(1);
+    await pointer('pointerup', 150, 260);
+    await expect(backdrop).toHaveCSS('opacity', '1');
+    await pointer('pointerdown', 150, 200);
+    await pointer('pointermove', 150, 360);
+    await pointer('pointercancel', 150, 360);
+    await expect(backdrop).toHaveCSS('opacity', '1');
+    await pointer('pointerdown', 150, 200);
+    await pointer('pointermove', 150, 360);
+    await pointer('pointerup', 150, 360);
+    await expect(backdrop).toHaveCount(0);
+    await expect(first).toBeFocused();
+  },
+);
+
 touchTest('viewer controls remain visible on touch with reduced motion', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });

@@ -3,7 +3,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import { usePhotoGroups } from '@/hooks/use-library';
-import { ALBUM_PICKER_PHOTO_SIZE } from '@/lib/store';
+import { ALBUM_PICKER_PHOTO_SIZE, useAppStore } from '@/lib/store';
 
 import { EmptyState, ErrorNotice } from '../feedback';
 import { PhotoList } from '../gallery/photo-list';
@@ -25,6 +25,7 @@ export default function AlbumPhotoGrid({
   onChange: (update: (previous: Changes) => Changes) => void;
 }) {
   const t = useTranslations();
+  const viewerActive = useAppStore((state) => state.viewerActive);
   const pages = query.data?.pages;
   const groups = usePhotoGroups(pages);
   const members = useMemo(() => new Set(pages?.flatMap((page) => page.memberPhotoIds)), [pages]);
@@ -69,7 +70,7 @@ export default function AlbumPhotoGrid({
           )
         }
       />
-      <InfiniteScroll query={query} />
+      <InfiniteScroll query={query} paused={viewerActive} />
     </>
   );
 }

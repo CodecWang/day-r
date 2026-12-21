@@ -49,9 +49,11 @@ test('first pin and last unpin move the year smoothly without resizing the cover
   }
   const opening = await toggle('置顶');
   await expect(pinned).toHaveCSS('opacity', '1');
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
   const expanded = (await year.boundingBox())!.y;
   const width = (await pinned.getByRole('link').boundingBox())!.width;
   const closing = await toggle('取消置顶');
+  await expect(page.getByText('已取消置顶「Weekend」')).toBeVisible();
   await expect(pinned).toHaveCount(0);
   await expect.poll(async () => (await year.boundingBox())!.y).toBe(top);
   for (const frames of [opening, closing]) {
@@ -59,6 +61,69 @@ test('first pin and last unpin move the year smoothly without resizing the cover
     expect(frames.every((frame) => frame.width === width)).toBe(true);
   }
 });
+
+touchTest(
+  'pinning leaves the grid in place until View and reveals new pins in a scrolled row',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 720 });
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+    await mockApi(page);
+    const albums = Array.from({ length: 24 }, (_, index) => ({
+      ...albumDefaults,
+      albumId: `album${String(index + 1).padStart(3, '0')}`,
+      title: `Trip ${index + 1}`,
+      coverId: null,
+      pinned: index < 3,
+      createdAt: date,
+      photosCount: 0,
+      cover: null,
+    }));
+    const pins = albums.slice(0, 3);
+    await page.route('**/api/v1/albums?**', (route) => {
+      const pinned = new URL(route.request().url()).searchParams.get('scope') === 'pinned';
+      const items = pinned ? pins : albums;
+      return route.fulfill({
+        json: {
+          total: items.length,
+          skip: 0,
+          take: 100,
+          groups: [{ title: pinned ? '' : '2026', albums: items }],
+        },
+      });
+    });
+    for (const album of [albums[23], albums[3]]) {
+      await page.route(`**/api/v1/albums/${album.albumId}`, (route) => {
+        album.pinned = true;
+        pins.unshift(album);
+        const { albumId, title, coverId, pinned } = album;
+        return route.fulfill({ json: { ...albumDefaults, albumId, title, coverId, pinned } });
+      });
+    }
+    await page.goto('/albums');
+    const row = page.getByRole('region', { name: '已置顶' });
+    const more = page.getByRole('button', { name: '更多操作', exact: true });
+    const pin = page.getByRole('menuitem', { name: '置顶', exact: true });
+    await more.last().scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => scrollY);
+    expect(before).toBeGreaterThan(500);
+    await more.last().tap();
+    await pin.tap();
+    const notice = page.locator('[data-sonner-toast]');
+    await expect(notice).toContainText('已置顶「Trip 24」');
+    expect(await page.evaluate(() => scrollY)).toBe(before);
+    await notice.getByRole('button', { name: '查看' }).tap();
+    await expect(row.getByRole('link').first()).toBeFocused();
+    await expect(row.getByRole('link').first()).toBeInViewport({ ratio: 1 });
+    await expect(notice).toHaveCount(0);
+    await row.getByRole('link').last().scrollIntoViewIfNeeded();
+    await expect(row.getByRole('link').first()).not.toBeInViewport();
+    await more.nth(3).tap();
+    await pin.tap();
+    await expect(row.getByRole('link').first()).toHaveAccessibleName(/^Trip 4 /);
+    await expect(row.getByRole('link').first()).toBeInViewport({ ratio: 1 });
+    await expect(notice).toHaveCount(0);
+  },
+);
 
 test('pinned album shortcuts remain visible when individual album years collapse', async ({
   page,
@@ -791,6 +856,8 @@ test('creates an album and manages membership and covers', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Journey', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '更多操作', exact: true }).click();
   await page.getByRole('menuitem', { name: '置顶', exact: true }).click();
+  await expect(page.getByText('已置顶「Journey」')).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
   await expect(page.getByRole('menu')).toHaveCount(0);
   await page.getByRole('button', { name: '更多操作', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: '取消置顶', exact: true })).toBeVisible();
@@ -799,6 +866,72 @@ test('creates an album and manages membership and covers', async ({ page }) => {
   await expect(page).toHaveURL(/\/albums$/);
   await expect(page.getByRole('heading', { name: 'Journey', exact: true })).toHaveCount(0);
 });
+
+for (const entry of ['selection', 'viewer']) {
+  touchTest(
+    `add to album from ${entry} settles before shrinking on first open`,
+    async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await installMotionClock(page);
+      await mockApi(page);
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route('**/api/v1/albums?**', async (route) => {
+        await pending;
+        await route.fallback();
+      });
+      await page.goto('/photos');
+      await page
+        .getByRole('button', {
+          name: entry === 'selection' ? '选择 p0000001' : '照片 p0000001',
+          exact: true,
+        })
+        .tap();
+      const add = page.getByRole('button', { name: '加入相册', exact: true });
+      if (entry === 'viewer')
+        await expect(page.locator('[data-viewer-image]')).toHaveAttribute('data-fitted', 'true');
+      const picker = page.getByRole('dialog', { name: '加入相册' });
+      const panel = picker.locator('[data-toolbar-panel]');
+      const height = () => panel.evaluate((el) => el.getBoundingClientRect().height);
+      await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)));
+      try {
+        await add.tap();
+        await page.clock.runFor(entry === 'selection' ? 120 : 800);
+        const reserved = await panel.evaluate((el) => el.clientHeight);
+        const response = page.waitForResponse('**/api/v1/albums?**');
+        release();
+        await (await response).finished();
+        await expect
+          .poll(async () => {
+            await page.clock.runFor(16);
+            return picker.getByRole('button', { name: /Weekend/ }).count();
+          })
+          .toBe(1);
+        await page.clock.runFor(80);
+        if (entry === 'selection') {
+          await page.clock.runFor(300);
+          expect(await height()).toBeGreaterThan(reserved - 5);
+          await page.clock.runFor(240);
+        }
+        const shrinking = await height();
+        await page.clock.runFor(800);
+        const compact = await height();
+        expect(shrinking).toBeGreaterThan(compact + 10);
+        expect(shrinking).toBeLessThan(reserved - 5);
+        await page.keyboard.press('Escape');
+        await page.clock.runFor(850);
+        await add.tap();
+        await page.clock.runFor(150);
+        expect(await panel.evaluate((el: HTMLElement) => el.offsetHeight)).toBeCloseTo(compact, 0);
+      } finally {
+        release();
+        await page.clock.resume();
+      }
+    },
+  );
+}
 
 test('adding to an album blocks dismissal until failure and allows retry', async ({ page }) => {
   await mockApi(page);
