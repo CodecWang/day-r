@@ -105,6 +105,7 @@ For `apps/` and `libs/` changes, `pnpm nx show projects --affected` selects proj
 - CI verifies Node 26's native Temporal and ONNX Runtime's bundled CPU bindings, not the optional GPU installer. Install with `pnpm install --frozen-lockfile`, then validate and generate Prisma Client before checking and building.
 - [PostgreSQL integration tests](../libs/db/README.md) load the snapshot into five isolated databases and check Prisma drift. These databases and Redis cover photo attributes, API and worker recognition state, and [ingestion E2E](../apps/api-e2e/README.md#ingestion-e2e). The latter starts its own API and worker and checks HTTP health. Never use a production library, database or queue for tests. No external model weights are required.
 - Separate Chromium, Firefox and WebKit jobs exercise the production Web app. Failed browser jobs retain Playwright diagnostics for seven days.
+  On Linux, run Firefox under a virtual display for MapLibre WebGL support: `xvfb-run -a pnpm nx run web-e2e:e2e -- --project=firefox --headed`.
 
 ## Build a local image
 

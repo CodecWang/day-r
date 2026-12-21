@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { tabKey } from './support/helpers';
+import { tabIntoScroller } from './support/helpers';
 import { albumDefaults, date, mockApi, photo } from './support/mock-api';
 
 test.use({ reducedMotion: 'reduce' });
@@ -15,7 +15,7 @@ test('settings sidebar stays in place while long pages scroll on short desktops'
   const sidebar = page.getByRole('navigation', { name: '设置分类' });
   await expect(sidebar).toBeVisible();
   await page.locator('[aria-controls="settings-sidebar"]').focus();
-  await page.keyboard.press(tabKey(browserName));
+  await tabIntoScroller(sidebar, browserName);
   const firstLink = sidebar.getByRole('link').first();
   await expect(firstLink).toBeFocused();
   expect(

@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 
-import { tabKey } from './support/helpers';
+import { tabIntoScroller } from './support/helpers';
 import { date, mockApi, photo } from './support/mock-api';
 
 async function openSelect(trigger: Locator) {
@@ -656,7 +656,7 @@ test('wide map scrolls only photos and returns to the originating viewer', async
   const canvas = page.locator('.maplibregl-canvas');
   await expect(canvas).toBeVisible();
   await map.getByRole('button', { name: '缩小地图' }).focus();
-  await page.keyboard.press(tabKey(browserName));
+  await tabIntoScroller(map.locator('aside .overflow-y-auto'), browserName);
   const first = map.locator('aside [data-photo]').first();
   await expect(first.locator('button')).toBeFocused();
   await expect(first).not.toHaveCSS('box-shadow', 'none');
@@ -987,11 +987,16 @@ test('compact map can expand and collapse the list without overflow', async ({ p
       const top = () => button.getBoundingClientRect().top;
       const frames = [top()];
       button.click();
-      const start = performance.now();
-      do {
-        await new Promise(requestAnimationFrame);
+      // Sample the actual CSS transitions even when the runner drops frames.
+      await Promise.resolve();
+      const transitions = button.closest('aside')!.getAnimations();
+      for (const transition of transitions) transition.pause();
+      for (let time = 0; time < 300; time += 30) {
+        for (const transition of transitions) transition.currentTime = time;
         frames.push(top());
-      } while (performance.now() - start < 400);
+      }
+      for (const transition of transitions) transition.finish();
+      frames.push(top());
       return frames;
     });
     const start = positions[0];
