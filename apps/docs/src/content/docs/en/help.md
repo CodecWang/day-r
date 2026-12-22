@@ -1,0 +1,40 @@
+---
+title: Troubleshooting
+description: Resolve expired setup codes, missing photos, upload problems and accidental deletions.
+---
+
+<a id="setup"></a>
+
+## My administrator setup code expired
+
+For first-time setup, run this in the deployment folder on the server. The previous code stops working immediately. Use the new one within 15 minutes.
+
+```sh
+docker compose exec api node apps/api/dist/setup.js
+```
+
+Already created an administrator but forgot the password? Use [administrator recovery](https://github.com/CodecWang/day-r/blob/main/docs/operations.md#password-changes-and-administrator-recovery). Don’t erase the database.
+
+## My folder has photos but the library is empty
+
+Check the current library and reset filters. Ask the administrator to check **Settings → Sources** for an enabled folder and ignored subfolders. [Start a scan](/en/import/) and check the task center for failures. Previews may still be processing after a scan.
+
+<a id="upload"></a>
+
+## I can’t upload or select a destination
+
+Viewers can’t upload. Editors and owners need an enabled, writable source. Ask the administrator to check the drive’s free space and whether it was mounted read-only. A name conflict alone doesn’t mean an upload failed.
+
+## My invitation expired
+
+Each invitation works once and expires after seven days. If you already accepted, sign in and switch libraries. Otherwise, ask the owner for a new link. Album links have their own expiration dates and don’t grant membership.
+
+<a id="trash"></a>
+
+## Can I recover a photo?
+
+Trash doesn’t empty automatically. Ask an editor or owner to open **Trash** in the original library, select the photo and restore it. If it was only removed from an album, find it in Photos and add it back.
+
+:::caution
+Emptying trash can also delete original files on disk. Check the files and copies listed before confirming. Permanently deleted photos require a [backup](/en/backup/).
+:::

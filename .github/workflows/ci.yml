@@ -49,7 +49,8 @@ jobs:
         run: |
           if [[ "$FULL" == true || -z "$NX_BASE" || -z "$NX_HEAD" ]]; then
             mode=all
-          elif git diff --quiet "$NX_BASE" "$NX_HEAD" -- . ':(exclude)docs/**' ':(glob,exclude)**/*.md'; then
+          elif git diff --quiet "$NX_BASE" "$NX_HEAD" -- . ':(exclude)docs/**' ':(glob,exclude)**/*.md' &&
+               git diff --quiet "$NX_BASE" "$NX_HEAD" -- apps/docs docs/images; then
             mode=docs
           elif git diff --quiet "$NX_BASE" "$NX_HEAD" -- . ':(exclude)apps/**' ':(exclude)libs/**' ':(exclude)docs/**' ':(glob,exclude)**/*.md'; then
             mode=affected

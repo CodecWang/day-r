@@ -1,12 +1,16 @@
 <p align="center">
-  <img src="apps/web/public/apple-touch-icon.png" width="88" height="88" alt="DayR Orbit logo">
+  <img src="docs/images/orbit.svg" width="88" height="88" alt="DayR Orbit logo">
 </p>
 
 <h1 align="center">Dayℝ</h1>
 
 <p align="center">English · <a href="README.cn.md">简体中文</a></p>
 
-Dayℝ is a modern, self-hosted, privacy-first AI photo management app with family sharing, multi-user support, and fluid animations. Every day, right here!
+Dayℝ is a fast, self-hosted AI photo management app with fluid animations and a privacy-first design. Families can manage multiple user accounts and share photos.
+
+![Dayℝ Product Screenshots](docs/images/dayr-3.webp)
+
+[User guide](https://dayr.codec.wang/en/) · [Preview the guide locally](docs/development.md#user-guide)
 
 | I want to…                                                           | Start here                                                                          |
 | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -44,14 +48,22 @@ Check the folder and permissions, then enter `y` to save the configuration, pull
 
 ### Stop, restart or recreate services
 
-Run these commands in the deployment directory. You don't need to rerun the installer.
+Run the command you need in the deployment directory. You don't need to rerun the installer.
 
-| Task                                                        | Command                                                                                      |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Stop services without removing containers                   | `docker compose stop`                                                                        |
-| Start stopped services or apply configuration changes       | `docker compose up -d --wait`                                                                |
-| Restart services without applying configuration changes     | `docker compose restart`                                                                     |
-| Recreate containers and networks while keeping data volumes | Run `docker compose down`, then `docker compose up -d --wait` if the first command succeeds. |
+```sh
+# Stop services without removing containers
+docker compose stop
+
+# Start stopped services or apply configuration changes
+docker compose up -d --wait
+
+# Restart services without applying configuration changes
+docker compose restart
+
+# Recreate containers and networks, keeping data volumes
+docker compose down
+docker compose up -d --wait  # Only if the previous command succeeded
+```
 
 ## Developer setup
 

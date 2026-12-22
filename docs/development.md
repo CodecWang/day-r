@@ -2,6 +2,25 @@
 
 Start with [developer setup](../README.md#developer-setup) or [开发者上手](../README.cn.md#development). For self-hosting without a checkout, use [Docker Compose](../README.md#docker-compose).
 
+## User guide
+
+The [Starlight site](../apps/docs/) is independent of the photo server. After
+`pnpm install --frozen-lockfile`, run `pnpm nx dev docs` for live editing.
+Edit [Chinese pages](../apps/docs/src/content/docs/) and the corresponding
+[English pages](../apps/docs/src/content/docs/en/) together. Add new page
+slugs to the sidebar in [astro.config.mjs](../apps/docs/astro.config.mjs).
+Everything in [docs/images](images/) is published, so use public assets only.
+
+Run `pnpm nx build docs` followed by `pnpm nx preview docs` to test the static
+site and Pagefind search. No application services or environment files are needed.
+
+[Deploy user guide](../.github/workflows/pages.yml) publishes `apps/docs/dist/`
+to GitHub Pages on pushes to `main` that change the guide, public images or
+build configuration. To republish, run that workflow manually on `main`.
+In **Settings → Pages**, use **GitHub Actions** as the source and set the
+custom domain to `dayr.codec.wang`. Point the `dayr` DNS CNAME at
+`codecwang.github.io` and enforce HTTPS once the certificate is ready.
+
 ## Development commands
 
 Run from the repository root. Use a dedicated development database and queue;
@@ -96,7 +115,7 @@ pnpm exec oxlint --fix apps/web/src/path/to/component.tsx
 
 The [PR quality gate](architecture/quality-gate.md) compares production bundles, page loads and dependencies against `main` and checks critical side effects. See the guide for budgets, approvals and branch protection.
 
-[Daily CI](../.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatch. New runs supersede older runs on the same ref. The baseline is the PR base or last successful `main` push, so cancellations and failures don't lose coverage. With a baseline, docs-only changes skip installation and testing. Without one, or when workspace-wide files change, CI selects all projects.
+[Daily CI](../.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatch. New runs supersede older runs on the same ref. The baseline is the PR base or last successful `main` push, so cancellations and failures don't lose coverage. With a baseline, docs-only changes skip installation and testing unless they affect the user guide or its public images. Without one, or when workspace-wide files change, CI selects all projects.
 
 For `apps/` and `libs/` changes, `pnpm nx show projects --affected` selects projects and dependents. Only `api-e2e` starts PostgreSQL and Redis; only `web-e2e` starts Chromium. Shared DTO changes typically affect both. The checks job summarizes the selection.
 

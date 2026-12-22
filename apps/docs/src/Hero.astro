@@ -1,0 +1,181 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+
+const { entry, lang, siteTitleHref } = Astro.locals.starlightRoute;
+const en = lang === 'en';
+const starts = [
+  {
+    icon: 'desktop',
+    slug: 'install',
+    title: en ? 'Set up Dayℝ' : '第一次安装',
+    detail: en ? 'Install on a computer or NAS and create your account.' : '在电脑或 NAS 上安装，创建管理员账号。',
+  },
+  {
+    icon: 'database',
+    slug: 'import',
+    title: en ? 'Bring in photos' : '我已经有照片了',
+    detail: en ? 'Scan a folder in place or upload from your phone.' : '扫描已有文件夹，或从手机上传新照片。',
+  },
+  {
+    icon: 'heart',
+    slug: 'family',
+    title: en ? 'Join a family library' : '家人邀请了我',
+    detail: en ? 'Accept an invitation or share just one album.' : '通过邀请加入图库，或只分享一本相册。',
+  },
+] as const;
+const topics = [
+  ['browse', '浏览、收藏与评分', 'Browse, favorite and rate'],
+  ['albums', '整理和分享相册', 'Organize and share albums'],
+  ['search', '按人物或画面搜索', 'Find people and scenes'],
+  ['places', '在地图上重温旅行', 'Explore trips on a map'],
+  ['storage', '管理图库与存储', 'Libraries and storage'],
+  ['backup', '备份与升级', 'Back up and update'],
+  ['help', '常见问题', 'Troubleshooting'],
+];
+---
+
+<section class="intro">
+  <div>
+    <p class="eyebrow">{entry.data.title}</p>
+    <h1 id="_top" data-page-title>{entry.data.hero?.title}</h1>
+    <p class="tagline">{entry.data.hero?.tagline}</p>
+    <a class="primary" href={`${siteTitleHref}install/`}>
+      {en ? 'Get started' : '快速开始'} <Icon name="right-arrow" size="1.25rem" />
+    </a>
+  </div>
+  <a class="preview" href="/dayr-3.webp">
+    <img
+      src="/dayr-3.webp"
+      width="2400"
+      height="1050"
+      fetchpriority="high"
+      alt={en ? 'Enlarge the Dayℝ photo grid and album views' : '放大查看 Dayℝ 照片墙、相册和添加照片界面'}
+    />
+  </a>
+</section>
+<nav aria-label={en ? 'Getting started' : '入门指南'}>
+  {starts.map(({ icon, slug, title, detail }) => (
+    <a href={`${siteTitleHref}${slug}/`}>
+      <Icon name={icon} size="1.5rem" />
+      <strong>{title}</strong>
+      <span>{detail}</span>
+    </a>
+  ))}
+</nav>
+<h2>{en ? 'Explore the guide' : '按主题查找'}</h2>
+<ul>
+  {topics.map(([slug, zh, english]) => (
+    <li>
+      <a href={`${siteTitleHref}${slug}/`}>
+        {en ? english : zh} <Icon name="right-arrow" size="1.15rem" />
+      </a>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .intro {
+    display: grid;
+    gap: 2rem;
+    align-items: center;
+    padding-block: clamp(1rem, 5vw, 4rem);
+  }
+  .eyebrow {
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+  h1 {
+    margin-block: 0.6rem 1rem;
+    color: var(--sl-color-white);
+    line-height: 1.15;
+    font-size: clamp(2rem, 4.1vw, 3.35rem);
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+  }
+  .tagline {
+    text-wrap: pretty;
+    line-height: 1.8;
+  }
+  a {
+    color: var(--sl-color-white);
+    text-decoration: none;
+    border-radius: 1rem;
+  }
+  .primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+    padding: 0.75rem 1.4rem;
+    border-radius: 999px;
+    font-weight: 600;
+    background: var(--sl-color-white);
+    color: var(--sl-color-black);
+  }
+  .primary:hover {
+    background: var(--sl-color-gray-1);
+  }
+  .preview {
+    position: relative;
+    cursor: zoom-in;
+  }
+  .preview::before {
+    content: '';
+    position: absolute;
+    inset: -12% 0;
+    z-index: -1;
+    background: url('/dayr-3.webp') center / cover;
+    opacity: 0.22;
+    filter: blur(3rem);
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  nav, ul {
+    display: grid;
+    gap: 1rem;
+  }
+  nav a {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 0.5rem;
+    padding: 1.4rem;
+    border: 1px solid var(--sl-color-hairline-light);
+    background: var(--sl-color-bg);
+  }
+  strong {
+    margin-top: 0.5rem;
+    font-size: 1.15rem;
+  }
+  span {
+    color: var(--sl-color-text);
+    font-size: 0.95rem;
+  }
+  h2 {
+    margin-top: 3rem;
+    font-size: 1.4rem;
+  }
+  ul {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    list-style: none;
+    padding: 0;
+    gap: 0.5rem 1rem;
+  }
+  li a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.8rem 1rem;
+  }
+  nav a:hover, li a:hover {
+    background: var(--sl-color-gray-6);
+  }
+  @media (min-width: 46rem) {
+    nav { grid-template-columns: repeat(3, 1fr); }
+    .intro { grid-template-columns: 2fr 3fr; }
+    h1:lang(zh) { font-size: min(3.7vw, 2.9rem); }
+  }
+</style>

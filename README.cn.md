@@ -1,12 +1,16 @@
 <p align="center">
-  <img src="apps/web/public/apple-touch-icon.png" width="88" height="88" alt="DayR 星轨标志">
+  <img src="docs/images/orbit.svg" width="88" height="88" alt="DayR 星轨标志">
 </p>
 
 <h1 align="center">Dayℝ</h1>
 
 <p align="center"><a href="README.md">English</a> · 简体中文</p>
 
-Dayℝ 一款现代、注重隐私、支持自部署的 AI 照片管理应用，提供家庭共享、多用户管理和流畅的动画交互。Every day, right here!
+Dayℝ 是一款高性能、自部署的 AI 照片管理应用，兼具流畅的交互动效与隐私优先的设计。支持家庭多用户管理与照片共享。
+
+![Dayℝ 展示图](docs/images/dayr-3.webp)
+
+[使用指南](https://dayr.codec.wang/) · [在本地预览文档站](docs/development.md#user-guide)
 
 | 我想…                                  | 从这里开始                                                                        |
 | -------------------------------------- | --------------------------------------------------------------------------------- |
@@ -46,12 +50,20 @@ Windows · PowerShell，在部署目录下执行：
 
 在部署目录按需执行，无需重新运行安装脚本：
 
-| 操作                             | 命令                                                                   |
-| -------------------------------- | ---------------------------------------------------------------------- |
-| 停止服务，保留容器               | `docker compose stop`                                                  |
-| 启动已停止的服务或应用配置变更   | `docker compose up -d --wait`                                          |
-| 重启服务，不加载新配置           | `docker compose restart`                                               |
-| 删除容器和网络后重建，保留数据卷 | 先执行 `docker compose down`，成功后执行 `docker compose up -d --wait` |
+```sh
+# 停止服务，保留容器
+docker compose stop
+
+# 启动已停止的服务或应用配置变更
+docker compose up -d --wait
+
+# 重启服务，不加载新配置
+docker compose restart
+
+# 重建容器和网络，保留数据卷
+docker compose down
+docker compose up -d --wait  # 仅在上一条命令成功后执行
+```
 
 <a id="development"></a>
 
