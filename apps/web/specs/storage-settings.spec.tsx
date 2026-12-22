@@ -106,8 +106,9 @@ function open(page: React.ReactNode) {
 
 it('selects the default storage location in Libraries using only writable online locations', async () => {
   const fetch = open(<LibrariesPage />);
-  await screen.findByRole('heading', { name: 'Default storage location for new libraries' });
-  await screen.findByText(/Writable · 12 MB free/);
+  // Locations load after the library list. Wait for the data before querying accessible names.
+  await screen.findByText(/Writable · 12 MB free/, {}, { timeout: 3000 });
+  screen.getByRole('heading', { name: 'Default storage location for new libraries' });
   expect(
     screen.getByRole('button', { name: 'Set /archive as default' }).hasAttribute('disabled'),
   ).toBe(true);
