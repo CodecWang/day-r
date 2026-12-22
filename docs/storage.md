@@ -27,8 +27,8 @@ can instead create a library from one or more existing external directories.
 The only writable root is used automatically unless a default was set.
 With multiple writable roots, select a default in **Settings → Libraries →
 Default storage location for new libraries**. The creation form uses this
-default without asking again. The section is hidden when a single healthy
-writable root needs no action.
+default without asking again. If the only configured root is writable and no
+default was set, the section shows it as the default automatically.
 An explicit choice applies only to new libraries. A missing, read-only or full
 default never causes a silent switch to another mount or application data.
 On a read-only installation use existing sources, or add a writable photo

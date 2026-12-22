@@ -125,10 +125,13 @@ test('viewer click zones shrink with the preview and stop growing on wide screen
   await expect(page).toHaveURL(/photo=p0000002/);
   await page.setViewportSize({ width: 1920, height: 800 });
   const previous = page.getByRole('button', { name: '上一张', exact: true });
-  await page.mouse.move(281, 300);
-  await expect(previous).toHaveCSS('opacity', '0');
-  await page.mouse.move(279, 300);
-  await expect(previous).toHaveCSS('opacity', '1');
+  await expect
+    .poll(() =>
+      previous.evaluate((button) =>
+        [279, 281].map((x) => document.elementFromPoint(x, 300)?.closest('button') === button),
+      ),
+    )
+    .toEqual([true, false]);
   await page.mouse.click(279, 300);
   await expect(page).toHaveURL(/photo=p0000001/);
 });
@@ -252,6 +255,10 @@ for (const [theme, material] of [
     await expect(next).toHaveCSS('opacity', '0');
     await page.keyboard.press('ArrowRight');
     await expect(page).toHaveURL(/photo=p0000002/);
+    await expect(viewer.locator('[data-viewer-image="p0000002"]')).toHaveAttribute(
+      'data-fitted',
+      'true',
+    );
     await expect(next).toHaveCSS('opacity', '0');
     await expect(previous).toHaveCSS('opacity', '0');
     await page.mouse.move(127, 400);

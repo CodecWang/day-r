@@ -132,7 +132,9 @@ test('library controls protect the bootstrap library and show the active storage
   await expect(page.getByText('photos', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('1 位成员')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await expect(page.getByRole('heading', { name: '新图库默认存储位置' })).toHaveCount(0);
+  const location = page.getByRole('region', { name: '新图库默认存储位置' });
+  await expect(location.getByText('默认', { exact: true })).toBeVisible();
+  await expect(location.getByRole('button', { name: /设为默认/ })).toHaveCount(0);
   await page.getByRole('link', { name: '管理源' }).click();
   await expect(page).toHaveURL(/\/settings\/sources$/);
   await expect(page.getByText('主图库').first()).toBeVisible();
