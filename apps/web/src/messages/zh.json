@@ -477,7 +477,7 @@
   "collapseSettingsSidebar": "收起设置侧栏",
   "settingsApp": "应用",
   "about": "关于",
-  "aboutDescription": "Dayℝ 是一款高性能、自部署的 AI 照片管理应用，兼具流畅的交互动效与隐私优先的设计。支持家庭多用户管理与照片共享。",
+  "aboutDescription": "Dayℝ 是一款高性能、自部署的 AI 照片管理应用，兼具流畅的交互动效与隐私优先的设计。支持多用户，可灵活配置权限。",
   "userGuide": "用户文档",
   "settingsLibrary": "图库",
   "settingsPersonal": "个人",

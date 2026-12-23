@@ -6,7 +6,7 @@
 <p align="center"><strong>你的每一天，都在这。</strong></p>
 <p align="center"><a href="README.md">English</a> · 简体中文 · <a href="https://dayr.codec.wang/">使用指南</a></p>
 
-Dayℝ 是一款高性能、自部署的 AI 照片管理应用，兼具流畅的交互动效与隐私优先的设计。支持家庭多用户管理与照片共享。
+Dayℝ 是一款高性能、自部署的 AI 照片管理应用，兼具流畅的交互动效与隐私优先的设计。支持多用户，可灵活配置权限。
 
 ![Dayℝ 照片墙、相册和添加照片界面](apps/docs/public/dayr-3.webp)
 
@@ -14,11 +14,7 @@ Dayℝ 是一款高性能、自部署的 AI 照片管理应用，兼具流畅的
 
 ## 开始使用
 
-准备好 Docker Compose 2.20+、照片目录和一个单独的空目录，按[安装指南](https://dayr.codec.wang/install/)选择适合你系统的命令。[仓库内查看](apps/docs/src/content/docs/install.md)
-
-<a id="first-sign-in"></a>
-
-安装后，在 **15 分钟内**用终端显示的设置码创建管理员账号。接下来可以[导入照片](https://dayr.codec.wang/import/)、[邀请家人](https://dayr.codec.wang/family/)或[查看常见问题](https://dayr.codec.wang/help/)。
+推荐使用 Docker Compose 部署 Dayℝ，详见[安装指南](https://dayr.codec.wang/install/)。
 
 <a id="https"></a>
 <a id="operations"></a>
