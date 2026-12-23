@@ -267,6 +267,9 @@ importers:
       jsdom:
         specifier: ^27.1.0
         version: 27.4.0(@noble/hashes@2.5.0)(supports-color@8.1.1)
+      mkcert:
+        specifier: 3.2.0
+        version: 3.2.0
       nx:
         specifier: 24.1.0
         version: 24.1.0(@swc-node/register@1.11.1(@swc/core@1.15.47(@swc/helpers@0.5.23))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.15.47(@swc/helpers@0.5.23))(typescript@6.0.3)
@@ -7480,6 +7483,11 @@ packages:
     resolution: {integrity: sha1-eTibTrG7LQA6m7qH1JLyvTe9xls=}
     engines: {node: '>=16 || 14 >=14.17'}
 
+  mkcert@3.2.0:
+    resolution: {integrity: sha1-bE1Yu7Mdv3bv0k8ZfUVHArFAIPQ=}
+    engines: {node: '>=16'}
+    hasBin: true
+
   motion-dom@14.14.0:
     resolution: {integrity: sha512-IAxcKhYkuQA2W0Tlx1AvVgImfqEoF3/t3IovbPQJlYkefmGsmrXjn967lMII5VmFmLpQEab4+ZkHo/ijJ4Esig==}
 
@@ -7616,6 +7624,10 @@ packages:
 
   node-fetch-native@1.6.7:
     resolution: {integrity: sha1-nQnKYwZsxIQjIR7UyvXXAHXXanE=}
+
+  node-forge@1.4.5:
+    resolution: {integrity: sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA==}
+    engines: {node: '>= 6.13.0'}
 
   node-gyp-build-optional-packages@5.2.2:
     resolution: {integrity: sha1-Ui9QwtUxNNfzp2zXJV3kq2yWo6Q=}
@@ -17076,6 +17088,11 @@ snapshots:
 
   minipass@7.1.3: {}
 
+  mkcert@3.2.0:
+    dependencies:
+      commander: 11.1.0
+      node-forge: 1.4.5
+
   motion-dom@14.14.0:
     dependencies:
       motion-utils: 14.7.0
@@ -17211,6 +17228,8 @@ snapshots:
   node-addon-api@7.1.1: {}
 
   node-fetch-native@1.6.7: {}
+
+  node-forge@1.4.5: {}
 
   node-gyp-build-optional-packages@5.2.2:
     dependencies:

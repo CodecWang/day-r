@@ -38,6 +38,7 @@ never point the worker at production. Shell variables take precedence over `.env
 - `pnpm dev:doctor` checks the local setup without installing, starting services
   or writing to the database. Required failures return a nonzero status.
 - `pnpm dev` runs all three application processes. Ctrl+C stops them, not Docker.
+- `pnpm dev:https` runs the same services with [HTTPS on a trusted LAN](dev-https.md).
 
 Without `.env`, interactive setup asks how to configure the two services.
 It does not discover containers or probe default ports.
