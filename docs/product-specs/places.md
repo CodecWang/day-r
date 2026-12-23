@@ -50,6 +50,10 @@ coordinates in URLs. An unavailable ID falls back to the library extent.
 
 ### Map source and consent
 
+Demo guests start with OpenStreetMap after entering the demo and can switch
+to offline in Settings → Map. Standard sign-in and manual provider changes
+keep the confirmation flow below.
+
 All members can choose a personal source in **Settings → Map**:
 
 - Built-in overview always uses bundled outlines, even when a server package is active.

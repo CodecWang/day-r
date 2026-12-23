@@ -104,7 +104,7 @@
     "demoFeatures": "AI search · Face recognition · Maps",
     "guest": "Temporary guest",
     "remaining": "Time left: {time}",
-    "demoPrivacy": "Your albums, tags, favorites and ratings are private and cleared when the session ends. Uploads are simulated. Original downloads are disabled.",
+    "demoPrivacy": "Try editing sample albums. Your changes, tags, favorites and ratings are private and cleared when the session ends. Uploads are simulated. Original downloads are disabled.",
     "invitation": "You’re invited to join “{name}” as {role}.",
     "invitationInvalid": "This invitation is invalid, expired or already used. Ask the library owner for a new link.",
     "registerJoin": "Register and join",

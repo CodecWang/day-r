@@ -6,6 +6,7 @@ import Fastify from 'fastify';
 import { expect, it, vi } from 'vitest';
 
 import { createPrismaClient } from '@day-r/db';
+import { albumListDtoSchema } from '@day-r/dto';
 
 import { app } from './app.ts';
 import { installAuth } from './auth.ts';
@@ -81,10 +82,52 @@ it.skipIf(!url)(
         });
         return result.cookies.map(({ name, value }) => `${name}=${value}`).join('; ');
       };
+      const sample = 'sample01';
+      await db.album.create({
+        data: {
+          albumId: sample,
+          title: 'Sample',
+          createdDay: now,
+          coverId: photoId,
+          featured: true,
+          AlbumPhoto: { create: { photoId } },
+        },
+      });
       const a = await enter();
       const b = await enter();
-      const sample = 'sample01';
-      await db.album.create({ data: { albumId: sample, title: 'Sample', createdDay: now } });
+      const sampleCopy = async (cookie: string) => {
+        const list = albumListDtoSchema.parse((await call(cookie, 'GET', '/albums')).json());
+        expect(list).toMatchObject({
+          total: 1,
+          groups: [
+            {
+              albums: [
+                {
+                  title: 'Sample',
+                  coverId: photoId,
+                  featured: true,
+                  temporary: true,
+                  photosCount: 1,
+                },
+              ],
+            },
+          ],
+        });
+        return list.groups[0].albums[0].albumId;
+      };
+      const copyA = await sampleCopy(a);
+      const copyB = await sampleCopy(b);
+      expect(new Set([sample, copyA, copyB]).size).toBe(3);
+      expect((await call(a, 'GET', `/albums/${sample}`)).statusCode).toBe(404);
+      expect((await call(a, 'PUT', `/albums/${copyA}`, { title: 'My sample' })).statusCode).toBe(
+        200,
+      );
+      expect(
+        (await call(a, 'DELETE', `/albums/${copyA}/photos`, { photoIds: [photoId] })).json(),
+      ).toEqual({ count: 1 });
+      expect(
+        (await call(a, 'POST', `/albums/${copyA}/photos`, { photoIds: [photoId] })).json(),
+      ).toEqual({ count: 1 });
       const create = async (cookie: string) => {
         const response = await call(cookie, 'POST', '/albums', { title: 'My trip' });
         expect(response.statusCode).toBe(201);
@@ -119,10 +162,15 @@ it.skipIf(!url)(
         albums: [],
       });
       expect((await call(b, 'PUT', path, { pinned: true })).statusCode).toBe(404);
-      expect((await call(a, 'PUT', `/albums/${sample}`, { pinned: true })).statusCode).toBe(200);
+      expect((await call(a, 'PUT', `/albums/${sample}`, { pinned: true })).statusCode).toBe(404);
+      expect((await call(a, 'PUT', `/albums/${copyA}`, { pinned: true })).statusCode).toBe(200);
+      expect((await call(a, 'DELETE', '/albums', { albumIds: [copyA] })).json()).toEqual({
+        count: 1,
+      });
       expect((await call(b, 'DELETE', '/albums', { albumIds: [other] })).json()).toEqual({
         count: 1,
       });
+      expect(await sampleCopy(b)).toBe(copyB);
       expect((await call(a, 'GET', '/auth/session')).json()).toMatchObject({
         user: { demo: true },
       });
@@ -207,6 +255,8 @@ it.skipIf(!url)(
       expect(await db.photoFavorite.count({ where: { photoId } })).toBe(0);
       expect(await db.photoRating.count({ where: { photoId } })).toBe(0);
       await call(b, 'POST', '/auth/logout');
+      expect(await db.album.count({ where: { demoOwnerId: { not: null } } })).toBe(0);
+      expect(await db.albumPhoto.count({ where: { albumId: sample, photoId } })).toBe(1);
     } finally {
       await server.close();
       await db.$disconnect();

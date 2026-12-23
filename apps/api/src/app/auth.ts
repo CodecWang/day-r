@@ -301,12 +301,38 @@ export async function installAuth(
         await hashPassword(password),
         guestPrefix + randomUUID(),
       );
-      await db.user.create({
-        data: {
-          name: 'Guest',
-          Identity: { create: { ...identity, displayUsername: 'Guest' } },
-          Memberships: { create: { libraryId: 1, role: 'VIEWER' } },
-        },
+      await db.$transaction(async (tx) => {
+        const guest = await tx.user.create({
+          data: {
+            name: 'Guest',
+            Identity: { create: { ...identity, displayUsername: 'Guest' } },
+            Memberships: { create: { libraryId: 1, role: 'VIEWER' } },
+          },
+          select: { id: true },
+        });
+        // Snapshot only album metadata and membership; photos and previews stay shared.
+        const samples = await tx.album.findMany({
+          where: { libraryId: 1, demoOwnerId: null },
+          select: {
+            title: true,
+            coverId: true,
+            featured: true,
+            startDate: true,
+            endDate: true,
+            createdDay: true,
+            createdAt: true,
+            AlbumPhoto: { select: { photoId: true, createdAt: true } },
+          },
+        });
+        if (!samples.length) return;
+        const links: Prisma.AlbumPhotoCreateManyInput[] = [];
+        const copies = samples.map(({ AlbumPhoto, ...album }) => {
+          const albumId = randomBytes(6).toString('base64url');
+          for (const link of AlbumPhoto) links.push({ albumId, ...link });
+          return { albumId, libraryId: 1, demoOwnerId: guest.id, ...album };
+        });
+        await tx.album.createMany({ data: copies });
+        if (links.length) await tx.albumPhoto.createMany({ data: links });
       });
       return login({ username, password }, reply);
     });

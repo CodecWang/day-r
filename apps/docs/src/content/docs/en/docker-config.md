@@ -165,7 +165,10 @@ Guests get one-hour viewer sessions with a countdown, private albums, tags,
 favorites, ratings and pins. They can organize existing photos, see the
 library name, task history and live progress, model status, map preferences,
 dashboard and About. Task filenames, member details and source locations are
-omitted from demo settings. Sample albums and tags are read-only. Simulated
+omitted from demo settings. New guests get editable private copies of sample
+albums and their photo links, not copies of the files. Sample tags remain read-only.
+OpenStreetMap is enabled on demo entry. Switch to offline in Settings → Map. When enabled,
+opening maps discloses the visitor's IP address and viewed area to OpenStreetMap. Simulated
 uploads preview files, detect duplicate names within the selection and show
 progress locally without sending files or filenames or creating jobs. Real
 uploads, original downloads, regular login and management are unavailable.

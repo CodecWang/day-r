@@ -1,12 +1,6 @@
 import { Prisma } from '../../../generated/prisma/client.js';
 import { libraryTimeZone } from '../db.js';
-import {
-  demoOwnerId,
-  libraryId,
-  userId,
-  visibleLibraryItems,
-  writableLibraryItems,
-} from '../scope.js';
+import { demoOwnerId, libraryId, userId, writableLibraryItems } from '../scope.js';
 import { visiblePhotos } from '../visibility.js';
 import { createAlbumPhotoDao } from './album-photo.js';
 import type { DaoClient } from './client.js';
@@ -22,7 +16,7 @@ export type AlbumListOptions = Pick<Prisma.AlbumFindManyArgs, 'skip' | 'take'> &
 function scope({ pinned, ...where }: AlbumWhere = {}): Prisma.AlbumWhereInput {
   return {
     ...where,
-    ...visibleLibraryItems(),
+    ...writableLibraryItems(),
     ...(pinned !== undefined && {
       Pins: pinned ? { some: { userId: userId() } } : { none: { userId: userId() } },
     }),
@@ -133,7 +127,7 @@ export function createAlbumDao(
 
     async findByAlbumId(albumId: string) {
       const album = await client.album.findUnique({
-        where: { albumId, ...visibleLibraryItems() },
+        where: { albumId, ...writableLibraryItems() },
         select: await summarySelect(),
       });
       if (!album) return null;
@@ -149,7 +143,7 @@ export function createAlbumDao(
         SELECT a."albumId" FROM "Album" a
         ${pinned ? Prisma.sql`JOIN "AlbumPin" p ON p."albumId" = a."albumId" AND p."userId" = ${userId()}` : Prisma.empty}
         WHERE a."libraryId" = ${libraryId()}
-          AND (a."demoOwnerId" IS NULL OR a."demoOwnerId" = ${demoOwnerId()}::int)
+          AND a."demoOwnerId" IS NOT DISTINCT FROM ${demoOwnerId()}::int
         ${scope === 'featured' ? Prisma.sql`AND featured = TRUE` : Prisma.empty}
         ORDER BY ${pinned ? Prisma.sql`p."pinnedAt" DESC,` : Prisma.empty}
                  COALESCE("startDate", "createdDay") DESC,
@@ -165,7 +159,7 @@ export function createAlbumDao(
     async captureRange(albumId: string) {
       return client.photo.aggregate({
         where: {
-          AlbumPhoto: { some: { albumId, Album: visibleLibraryItems() } },
+          AlbumPhoto: { some: { albumId, Album: writableLibraryItems() } },
           AND: await visiblePhotos(client),
           Exif: { shotTime: { not: null } },
         },
@@ -202,12 +196,7 @@ export function createAlbumDao(
       },
     ) {
       const { Photo, ...fields } = await client.album.update({
-        where: {
-          albumId,
-          ...(pinned !== undefined && !Object.keys(data).length
-            ? visibleLibraryItems()
-            : writableLibraryItems()),
-        },
+        where: { albumId, ...writableLibraryItems() },
         data: {
           ...data,
           ...(pinned !== undefined && {

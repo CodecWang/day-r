@@ -1,5 +1,5 @@
 import { Prisma } from '../../../generated/prisma/client.js';
-import { libraryId, userId, visibleLibraryItems, writableLibraryItems } from '../scope.js';
+import { libraryId, userId, writableLibraryItems } from '../scope.js';
 import { visibleFiles, visiblePhotos, visiblePhotoSql } from '../visibility.js';
 import type { DaoClient } from './client.js';
 import { photoDetailsInclude, photoSelect } from './select-fields.js';
@@ -260,7 +260,7 @@ export function createPhotoDao(
       return client.photo.findMany({
         ...options,
         where: {
-          AlbumPhoto: { some: { albumId, Album: visibleLibraryItems() } },
+          AlbumPhoto: { some: { albumId, Album: writableLibraryItems() } },
           AND: await scope(options.where),
         },
         select: photoListSelect(),

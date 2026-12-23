@@ -58,7 +58,7 @@ export function createTagDao(client: Pick<DaoClient, 'tag' | 'contentSource' | '
                 where: {
                   Photo: {
                     AND: visible,
-                    AlbumPhoto: { some: { albumId, Album: visibleLibraryItems() } },
+                    AlbumPhoto: { some: { albumId, Album: writableLibraryItems() } },
                   },
                 },
               },

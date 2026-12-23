@@ -1,4 +1,4 @@
-import { visibleLibraryItems, writableLibraryItems } from '../scope.js';
+import { writableLibraryItems } from '../scope.js';
 import { visiblePhotos } from '../visibility.js';
 import type { DaoClient } from './client.js';
 
@@ -6,7 +6,7 @@ export function createAlbumPhotoDao(
   client: Pick<DaoClient, 'album' | 'photo' | 'albumPhoto' | 'contentSource'>,
 ) {
   async function scope() {
-    return { Album: visibleLibraryItems(), Photo: await visiblePhotos(client) };
+    return { Album: writableLibraryItems(), Photo: await visiblePhotos(client) };
   }
 
   return {

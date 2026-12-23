@@ -89,8 +89,14 @@ test('demo guests enter without credentials, keep favorites and exit without adm
     'href',
     'https://dayr.codec.wang/',
   );
+  await expect(page.getByText(/OpenStreetMap/)).toHaveCount(0);
+  const source = () =>
+    page.evaluate(
+      () => JSON.parse(localStorage.getItem('day-r-preferences') ?? '{}').state?.mapSource,
+    );
   await enter.click();
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  expect(await source()).toMatchObject({ url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png' });
   await page.getByRole('button', { name: '添加到收藏' }).click();
   await expect(page.getByRole('button', { name: '取消收藏' })).toBeVisible();
   await expect(page.getByRole('button', { name: '下载原图' })).toHaveCount(0);
@@ -118,14 +124,11 @@ test('demo guests enter without credentials, keep favorites and exit without adm
   await expect(simulation.getByText(/模拟完成/)).toBeVisible();
   await simulation.getByRole('button', { name: '关闭', exact: true }).last().click();
   expect(requests).toEqual([]);
-  await page.goto('/albums/album001');
-  await expect(page.getByRole('heading', { name: 'Weekend' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '添加照片', exact: true })).toHaveCount(0);
-  await page.route('**/api/v1/albums/album002', (route) =>
+  await page.route('**/api/v1/albums/album001', (route) =>
     route.fulfill({
       json: {
-        albumId: 'album002',
-        title: 'Trip',
+        albumId: 'album001',
+        title: 'Weekend',
         temporary: true,
         coverId: null,
         pinned: false,
@@ -135,9 +138,9 @@ test('demo guests enter without credentials, keep favorites and exit without adm
       },
     }),
   );
-  await page.goto('/albums/album002');
+  await page.goto('/albums/album001');
   await page.getByRole('button', { name: '添加照片', exact: true }).first().click();
-  const picker = page.getByRole('dialog', { name: '添加照片到「Trip」' });
+  const picker = page.getByRole('dialog', { name: '添加照片到「Weekend」' });
   await expect(picker.locator('[data-photo-id]').first()).toBeVisible();
   await expect(picker.getByRole('button', { name: /上传/ })).toHaveCount(0);
   await picker.getByRole('button', { name: '取消', exact: true }).click();
@@ -166,6 +169,13 @@ test('demo guests enter without credentials, keep favorites and exit without adm
       await expect(page.getByRole('button', { name: /启用语义搜索|停用语义搜索/ })).toHaveCount(0);
     }
   }
+  await page.getByRole('button', { name: '退出登录' }).click();
+  await expect(enter).toBeVisible();
+  expect(await source()).toBe('offline');
+  await enter.click();
+  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+  expect(await source()).toMatchObject({ url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png' });
+  await page.goto('/settings');
   await page.getByRole('button', { name: '退出登录' }).click();
   await expect(enter).toBeVisible();
   await page.getByRole('button', { name: 'English', exact: true }).click();

@@ -25,6 +25,7 @@ import {
   type Session,
   type SessionUser,
 } from '@/lib/api';
+import { streets } from '@/lib/map-source';
 import { resetPrivateState, selectAccountPreferences, useAppStore } from '@/lib/store';
 
 import { CopyButton } from './copy-button';
@@ -323,7 +324,13 @@ function LanguageSwitch() {
 function DemoEntry({ onSuccess }: { onSuccess: (session: Session) => void }) {
   const t = useTranslations('auth');
   const common = useTranslations();
-  const enter = useMutation({ mutationFn: api.enterDemo, onSuccess });
+  const enter = useMutation({
+    mutationFn: api.enterDemo,
+    onSuccess: (session) => {
+      onSuccess(session);
+      if (session.user?.demo) useAppStore.getState().setPreferences({ mapSource: streets });
+    },
+  });
   return (
     <Card className="w-full max-w-sm text-center">
       <CardHeader className="justify-items-center">
