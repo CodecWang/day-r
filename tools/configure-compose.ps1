@@ -47,7 +47,7 @@ if (Get-ChildItem -LiteralPath $dir -Force | Select-Object -First 1) {
 }
 foreach ($key in 'COMPOSE_FILE','COMPOSE_PROJECT_NAME','COMPOSE_ENV_FILES','COMPOSE_DISABLE_ENV_FILE',
   'PHOTOS_DIR','PHOTOS_READ_ONLY','DAYR_DB_PASSWORD','POSTGRES_PASSWORD','DAYR_IMAGE','DATA_DIR',
-  'WEB_PORT','LIBRARY_TIME_ZONE','BETTER_AUTH_URL') {
+  'WEB_PORT','LIBRARY_TIME_ZONE','BETTER_AUTH_URL','DAYR_LANG') {
   if (Test-Path "Env:$key") { throw (Text "Unset $key before installing." "请先清除环境变量 $key。") }
 }
 $composeVersion = Invoke-Docker compose version --short
@@ -111,6 +111,7 @@ volumes:
   [IO.File]::WriteAllLines($config, [string[]]@(
     "COMPOSE_PROJECT_NAME=dayr-$(New-Hex 6)"
     "DAYR_IMAGE=ghcr.io/codecwang/day-r:$Version"
+    "DAYR_LANG=$Language"
     "PHOTOS_DIR='$($photos.Replace('\', '/'))'"
     "PHOTOS_READ_ONLY=$readOnly"
     "DAYR_DB_PASSWORD=$(New-Hex 32)"
@@ -150,5 +151,4 @@ try {
 }
 Write-Host (Text "Enter the code above to create your admin account at $webUrl" "使用上方设置码创建管理员账号：$webUrl")
 Write-Host (Text 'After signing in, add your photo folder as a content source.' '登录后，将照片目录添加为内容源。')
-Write-Host (Text 'Code expired? Run in the deployment directory: docker compose exec api node apps/api/dist/setup.js' '设置码过期？在部署目录运行：docker compose exec api node apps/api/dist/setup.js')
-Write-Host (Text 'Local access only. For remote access, configure an HTTPS reverse proxy.' '仅限本机访问，如需远程访问请配置 HTTPS 反向代理。')
+Write-Host (Text 'For more information, visit https://dayr.codec.wang/en/' '更多使用说明请参考 https://dayr.codec.wang')

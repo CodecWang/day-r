@@ -28,6 +28,8 @@ script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.ps1'))) -Language zh
 ```
 
+<a id="first-sign-in"></a>
+
 ## 创建管理员账号
 
 1. 输入照片目录的完整路径。想用手机上传就按回车保留读写权限；只想浏览原有照片可输入 `n` 选择只读。
@@ -38,5 +40,7 @@ script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools
 不要把设置码发给家人。登录后先[导入照片](/import/)，再[创建邀请链接](/family/)。
 
 :::caution[需要外网访问？]
-在同一台设备上将 HTTPS 反向代理指向 `127.0.0.1:1224`。将 `BETTER_AUTH_URL` 设为浏览器访问的完整源地址（例如 `https://photos.example.org`），然后在部署目录运行 `docker compose up -d --wait`。不要直接开放数据库、API 或缓存端口。详见[远程访问说明](https://github.com/CodecWang/day-r/blob/main/docs/operations.md#remote-access)。
+先按[远程访问说明](/operations/#remote-access)配置 HTTPS 反向代理，不要直接开放内部服务端口。
 :::
+
+其他部署方式：[手动配置 Docker](/docker-config/) · [指定版本](/docker-version/) · [非 Docker 部署](/native/)

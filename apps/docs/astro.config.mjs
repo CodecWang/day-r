@@ -4,11 +4,10 @@ import { defineConfig } from 'astro/config';
 export default defineConfig({
   site: 'https://dayr.codec.wang',
   trailingSlash: 'always',
-  publicDir: '../../docs/images',
   integrations: [
     starlight({
       title: 'Dayℝ',
-      logo: { src: '../../docs/images/orbit.svg' },
+      logo: { src: './public/orbit.svg' },
       favicon: '/orbit.svg',
       locales: {
         root: { label: '简体中文', lang: 'zh-CN' },
@@ -31,7 +30,12 @@ export default defineConfig({
         {
           label: '管理与帮助',
           translations: { en: 'Manage & troubleshoot' },
-          items: ['storage', 'backup', 'help'],
+          items: ['storage', 'help'],
+        },
+        {
+          label: '部署与运维',
+          translations: { en: 'Deployment and operations' },
+          items: ['docker-config', 'docker-version', 'native', 'operations', 'backup'],
         },
       ],
     }),

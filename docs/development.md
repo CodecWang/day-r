@@ -4,12 +4,17 @@ Start with [developer setup](../README.md#developer-setup) or [开发者上手](
 
 ## User guide
 
-The [Starlight site](../apps/docs/) is independent of the photo server. After
+Keep user workflows, installation, deployment and operations in the
+[Starlight site](../apps/docs/). Reserve this directory for development,
+design, architecture and technical specifications. Link to the canonical
+page rather than duplicating its instructions.
+
+The site is independent of the photo server. After
 `pnpm install --frozen-lockfile`, run `pnpm nx dev docs` for live editing.
 Edit [Chinese pages](../apps/docs/src/content/docs/) and the corresponding
 [English pages](../apps/docs/src/content/docs/en/) together. Add new page
 slugs to the sidebar in [astro.config.mjs](../apps/docs/astro.config.mjs).
-Everything in [docs/images](images/) is published, so use public assets only.
+Everything in [apps/docs/public](../apps/docs/public/) is published, so use public assets only.
 
 Run `pnpm nx build docs` followed by `pnpm nx preview docs` to test the static
 site and Pagefind search. No application services or environment files are needed.
@@ -137,7 +142,7 @@ cp compose.yaml ../dayr-local/
 cd ../dayr-local
 ```
 
-Follow [the Compose configuration steps](docker-config.md#env). Before starting, set `DAYR_IMAGE=dayr:local` in `.env`. Skip `docker compose pull` and run `docker compose up -d --wait`. PostgreSQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
+Follow [the Compose configuration steps](https://dayr.codec.wang/en/docker-config/#env). Before starting, set `DAYR_IMAGE=dayr:local` in `.env`. Skip `docker compose pull` and run `docker compose up -d --wait`. PostgreSQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
 
 For a trusted npm mirror, add `--build-arg npm_config_registry=https://registry.example.org/` to `docker build`, substituting a credential-free URL. Never pass tokens in build arguments.
 

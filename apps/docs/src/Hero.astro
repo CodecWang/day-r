@@ -3,6 +3,12 @@ import { Icon } from '@astrojs/starlight/components';
 
 const { entry, lang, siteTitleHref } = Astro.locals.starlightRoute;
 const en = lang === 'en';
+// Photo bounds (x, y, width, height) in the 2400 × 1050 product screenshot.
+const rows = [
+  [[35, 435, 455, 300], [35, 750, 414, 248], [1285, 40, 295, 380]],
+  [[919, 435, 197, 300], [662, 28, 609, 393], [1130, 435, 452, 300]],
+  [[1170, 750, 398, 243], [505, 435, 400, 300]],
+];
 const starts = [
   {
     icon: 'desktop',
@@ -29,29 +35,40 @@ const topics = [
   ['search', '按人物或画面搜索', 'Find people and scenes'],
   ['places', '在地图上重温旅行', 'Explore trips on a map'],
   ['storage', '管理图库与存储', 'Libraries and storage'],
+  ['docker-config', '高级部署', 'Advanced deployment'],
+  ['operations', '远程访问与运维', 'Remote access and operations'],
   ['backup', '备份与升级', 'Back up and update'],
   ['help', '常见问题', 'Troubleshooting'],
 ];
 ---
 
 <section class="intro">
-  <div>
+  <div class="wall" aria-hidden="true">
+    {rows.map((row) => (
+      <div class="strip">
+        {row.map(([x, y, w, h]) => (
+          <div class="photo" style={{
+            aspectRatio: `${w}/${h}`,
+            backgroundSize: `${2400 / w * 100}% auto`,
+            backgroundPosition: `${x / (2400 - w) * 100}% ${y / (1050 - h) * 100}%`,
+          }} />
+        ))}
+      </div>
+    ))}
+  </div>
+  <div class="copy">
     <p class="eyebrow">{entry.data.title}</p>
     <h1 id="_top" data-page-title>{entry.data.hero?.title}</h1>
     <p class="tagline">{entry.data.hero?.tagline}</p>
-    <a class="primary" href={`${siteTitleHref}install/`}>
-      {en ? 'Get started' : '快速开始'} <Icon name="right-arrow" size="1.25rem" />
-    </a>
+    <div class="actions">
+      <a class="primary" href={`${siteTitleHref}install/`}>
+        {en ? 'Get started' : '快速开始'} <Icon name="right-arrow" size="1.25rem" />
+      </a>
+      <a class="demo" href="https://dayr-demo.codec.wang" target="_blank" rel="noopener noreferrer">
+        {en ? 'Try demo' : '在线演示'} <Icon name="external" size="1rem" />
+      </a>
+    </div>
   </div>
-  <a class="preview" href="/dayr-3.webp">
-    <img
-      src="/dayr-3.webp"
-      width="2400"
-      height="1050"
-      fetchpriority="high"
-      alt={en ? 'Enlarge the Dayℝ photo grid and album views' : '放大查看 Dayℝ 照片墙、相册和添加照片界面'}
-    />
-  </a>
 </section>
 <nav aria-label={en ? 'Getting started' : '入门指南'}>
   {starts.map(({ icon, slug, title, detail }) => (
@@ -74,25 +91,70 @@ const topics = [
 </ul>
 
 <style>
+  :global(.content-panel):has(.intro) {
+    container-type: inline-size;
+  }
   .intro {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     display: grid;
-    gap: 2rem;
-    align-items: center;
-    padding-block: clamp(1rem, 5vw, 4rem);
+    align-items: end;
+    min-height: clamp(32rem, 74svh, 44rem);
+    margin-top: -1.5rem;
+    margin-inline: calc(50% - 50cqw - var(--sl-content-pad-x));
+    padding-block: clamp(14rem, 38svh, 22rem) 2rem;
+    padding-inline: max(1.5rem, (100cqw - var(--sl-content-width)) / 2 + var(--sl-content-pad-x));
+    color: var(--sl-color-white);
+  }
+  .wall {
+    position: absolute;
+    top: 20%;
+    left: 50%;
+    translate: -50% -50%;
+    rotate: -12deg;
+    font-size: clamp(8rem, 33vw, 14rem);
+    z-index: -2;
+  }
+  .strip {
+    display: flex;
+    justify-content: center;
+    gap: 0.06em;
+    margin-block: 0.06em;
+  }
+  .photo {
+    flex: none;
+    height: 1em;
+    border-radius: 0.07em;
+    background-image: url('/dayr-3.webp');
+  }
+  .intro::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(transparent 12%, var(--sl-color-bg) 49%);
+  }
+  .copy {
+    min-width: 0;
+    max-width: 33rem;
   }
   .eyebrow {
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.08em;
+    font-size: 0.875rem;
   }
   h1 {
-    margin-block: 0.6rem 1rem;
-    color: var(--sl-color-white);
-    line-height: 1.15;
-    font-size: clamp(2rem, 4.1vw, 3.35rem);
+    margin-block: 0.85rem 1rem;
+    color: inherit;
+    line-height: 1.18;
+    font-size: clamp(2.5rem, 6vw, 4.75rem);
     letter-spacing: -0.045em;
     text-wrap: balance;
   }
   .tagline {
+    max-width: 27rem;
+    color: var(--sl-color-text);
     text-wrap: pretty;
     line-height: 1.8;
   }
@@ -101,37 +163,35 @@ const topics = [
     text-decoration: none;
     border-radius: 1rem;
   }
-  .primary {
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.75rem;
+  }
+  .actions a {
     display: inline-flex;
     align-items: center;
-    gap: 0.75rem;
-    margin-top: 1.5rem;
-    padding: 0.75rem 1.4rem;
+    gap: 0.5rem;
+    padding: 0.7rem clamp(0.6rem, 10vw - 1.4rem, 1.15rem);
     border-radius: 999px;
     font-weight: 600;
+    font-size: 0.95rem;
+    outline-offset: 4px;
+  }
+  .primary {
     background: var(--sl-color-white);
     color: var(--sl-color-black);
+  }
+  .demo {
+    border: 1px solid var(--sl-color-hairline);
+    background: var(--sl-color-bg);
   }
   .primary:hover {
     background: var(--sl-color-gray-1);
   }
-  .preview {
-    position: relative;
-    cursor: zoom-in;
-  }
-  .preview::before {
-    content: '';
-    position: absolute;
-    inset: -12% 0;
-    z-index: -1;
-    background: url('/dayr-3.webp') center / cover;
-    opacity: 0.22;
-    filter: blur(3rem);
-  }
-  img {
-    display: block;
-    width: 100%;
-    height: auto;
+  .demo:hover {
+    background: var(--sl-color-gray-6);
   }
   nav, ul {
     display: grid;
@@ -175,7 +235,33 @@ const topics = [
   }
   @media (min-width: 46rem) {
     nav { grid-template-columns: repeat(3, 1fr); }
-    .intro { grid-template-columns: 2fr 3fr; }
-    h1:lang(zh) { font-size: min(3.7vw, 2.9rem); }
+    .intro {
+      align-items: center;
+      padding-block: 5rem;
+    }
+    .copy { max-width: min(42vw, 33rem); }
+    .wall {
+      top: 47%;
+      left: 76%;
+      font-size: clamp(12rem, 18vw, 19rem);
+    }
+    .intro::before {
+      background:
+        linear-gradient(to top, var(--sl-color-bg), transparent 26%),
+        linear-gradient(100deg, var(--sl-color-bg) 43%, transparent 74%);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .strip { animation: settle 1.8s ease-out; }
+    .strip:nth-child(even) { --offset: 0.35em; }
+    .copy { animation: reveal 550ms ease-out; }
+    .primary svg { transition: transform 180ms ease-out; }
+    .primary:hover svg { transform: translateX(0.2rem); }
+  }
+  @keyframes settle {
+    from { transform: translateX(var(--offset, -0.35em)); }
+  }
+  @keyframes reveal {
+    from { opacity: 0; transform: translateY(0.75rem); }
   }
 </style>

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-import { defaultLocale, type AppLocale } from '@/i18n/config';
+import { locales, type AppLocale } from '@/i18n/config';
 import type { AlbumListQuery, PhotoListQuery, TaskDto } from '@day-r/dto';
 
 import { restoreMapSource, type MapSource } from './map-source';
@@ -74,7 +74,7 @@ type Preferences = GalleryPreferences & {
   showPhotoDetails: boolean;
   showDateGrouping: boolean;
   previousArrangement: Exclude<GalleryPreferences['arrangement'], 'square'>;
-  language: AppLocale;
+  language: AppLocale | undefined;
   material: 'glass' | 'solid';
   albumGroupBy: AlbumListQuery['groupBy'];
   collapsedAlbumYears: string[];
@@ -123,7 +123,7 @@ export const useAppStore = create<State>()(
       showPhotoDetails: false,
       showDateGrouping: true,
       previousArrangement: 'rows',
-      language: defaultLocale,
+      language: undefined,
       material: 'glass',
       albumGroupBy: 'year',
       collapsedAlbumYears: [],
@@ -198,6 +198,10 @@ export const useAppStore = create<State>()(
         return {
           ...current,
           ...saved,
+          language:
+            'language' in saved
+              ? locales.find((locale) => locale === saved.language)
+              : current.language,
           mapView: 'mapView' in saved && validMapView(saved.mapView) ? saved.mapView : null,
           mapSource: restoreMapSource('mapSource' in saved ? saved.mapSource : undefined),
           ...('previousArrangement' in saved && saved.previousArrangement === 'square'

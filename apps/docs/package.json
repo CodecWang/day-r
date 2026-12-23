@@ -19,10 +19,6 @@
     "targets": {
       "build": {
         "cache": true,
-        "inputs": [
-          "default",
-          "{workspaceRoot}/docs/images/**/*"
-        ],
         "outputs": [
           "{projectRoot}/dist"
         ]

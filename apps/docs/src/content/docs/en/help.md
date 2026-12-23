@@ -13,7 +13,7 @@ For first-time setup, run this in the deployment folder on the server. The previ
 docker compose exec api node apps/api/dist/setup.js
 ```
 
-Already created an administrator but forgot the password? Use [administrator recovery](https://github.com/CodecWang/day-r/blob/main/docs/operations.md#password-changes-and-administrator-recovery). Don’t erase the database.
+For source installations run `pnpm auth:setup` from the repository root. Already created an administrator but forgot the password? Use [administrator recovery](/en/operations/#recovery). Don’t erase the database.
 
 ## My folder has photos but the library is empty
 
@@ -36,5 +36,5 @@ Each invitation works once and expires after seven days. If you already accepted
 Trash doesn’t empty automatically. Ask an editor or owner to open **Trash** in the original library, select the photo and restore it. If it was only removed from an album, find it in Photos and add it back.
 
 :::caution
-Emptying trash can also delete original files on disk. Check the files and copies listed before confirming. Permanently deleted photos require a [backup](/en/backup/).
+Before emptying trash, check the originals and copies listed. If files moved to disk trash, ask the administrator to show hidden files, find them by date in the source’s `.dayr-trash` folder, move them to a regular folder and rescan. Rescanning won’t restore albums. Disk trash never empties automatically. Permanently deleted photos require a [backup](/en/backup/).
 :::

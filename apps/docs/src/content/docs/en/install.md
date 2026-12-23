@@ -28,6 +28,8 @@ script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/CodecWang/day-r/main/tools/configure-compose.ps1'))) -Language en
 ```
 
+<a id="first-sign-in"></a>
+
 ## Create the administrator account
 
 1. Enter the full path to your photos. Press Enter to allow uploads, or type `n` for read-only access.
@@ -38,5 +40,7 @@ script=$(curl -fsSL https://raw.githubusercontent.com/CodecWang/day-r/main/tools
 Next, [import photos](/en/import/) and [invite your family](/en/family/). Never share your setup code.
 
 :::caution[Access from another device]
-By default only the host can reach Dayℝ. On the host, proxy HTTPS to `127.0.0.1:1224`, set `BETTER_AUTH_URL` to the exact web origin (such as `https://photos.example.org`) and run `docker compose up -d --wait` in the deployment folder. Keep the API, database and cache private. See [remote access](https://github.com/CodecWang/day-r/blob/main/docs/operations.md#remote-access).
+Configure an [HTTPS reverse proxy](/en/operations/#remote-access) first. Keep internal services private.
 :::
+
+Other options: [Manual Docker configuration](/en/docker-config/) · [Pin a version](/en/docker-version/) · [Run without Docker](/en/native/)

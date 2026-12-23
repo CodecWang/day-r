@@ -13,7 +13,7 @@ description: 处理设置码失效、照片缺失、上传失败、邀请过期�
 docker compose exec api node apps/api/dist/setup.js
 ```
 
-已创建管理员但忘记密码？请按[管理员账号恢复说明](https://github.com/CodecWang/day-r/blob/main/docs/operations.md#password-changes-and-administrator-recovery)操作，不要清空数据库。
+源码部署在仓库根目录执行 `pnpm auth:setup`。已创建管理员但忘记密码？请按[管理员账号恢复说明](/operations/#recovery)操作，不要清空数据库。
 
 ## 文件夹里有照片，为什么图库是空的？
 
@@ -36,5 +36,5 @@ docker compose exec api node apps/api/dist/setup.js
 回收站不会自动清空。请编辑者或所有者在原图库打开 **回收站**，选中照片并恢复。如果照片只是被移出相册，请在照片墙找到它，再添加到相册。
 
 :::caution
-清空回收站可能同时删除磁盘上的原始文件。确认前先查看涉及的文件和副本数量。已永久删除的内容需要从[备份](/backup/)恢复。
+清空回收站前先核对涉及的原图和副本数量。如果原图已移动到磁盘回收区，请管理员显示隐藏文件，在源目录的 `.dayr-trash` 中按日期查找，移回普通目录后重新扫描。重新扫描不会恢复相册等信息。磁盘回收区不会自动清空，已永久删除的内容需要从[备份](/backup/)恢复。
 :::

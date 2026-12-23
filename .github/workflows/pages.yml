@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - 'apps/docs/**'
-      - 'docs/images/**'
       - '.github/actions/setup/**'
       - '.github/workflows/pages.yml'
       - 'nx.json'

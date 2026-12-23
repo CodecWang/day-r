@@ -27,3 +27,20 @@ Choose **Copy and close** and send the link privately. Each link works once and 
 Revoke an unused invitation to cancel it. For someone who already joined, open their role menu to change permissions or remove them. Revoking an invitation won’t remove a member or recall downloaded files.
 
 [Create a separate personal library](/en/storage/) to keep your own photos private without creating another account.
+
+## Owners and administrators
+
+Roles apply per library. **System administrators don’t automatically belong to other libraries.** People with server access may still read files directly.
+
+| Action                                                                        | Required role                                      |
+| ----------------------------------------------------------------------------- | -------------------------------------------------- |
+| Upload, create subfolders, edit metadata, tags, people and albums             | Editor or owner                                    |
+| Scan, rebuild previews, configure library AI, share albums and manage members | Owner                                              |
+| Rename, transfer or delete a library, or purge managed originals              | Owner                                              |
+| Add or remove external sources                                                | Editor or owner who is also a system administrator |
+| Purge external originals, download shared AI models or manage offline maps    | Owner who is also a system administrator           |
+| Create libraries from existing folders or set default storage                 | System administrator                               |
+
+Filesystem permissions still apply. Favorites, ratings and pinned albums are personal.
+
+Leave from the current library’s **More actions** menu. Owners must first transfer ownership and become editors. The initial library can be renamed but not deleted or transferred. If you have no remaining libraries, create one or accept a new invitation. [Deleting a library](/en/storage/#delete-library) is different from leaving.

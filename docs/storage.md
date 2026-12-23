@@ -1,4 +1,9 @@
-# Deployment storage and content sources
+# Storage and content-source contracts
+
+This document covers runtime invariants, API behavior and worker processing.
+For deployment, see [Compose mounts](https://dayr.codec.wang/en/docker-config/#folders),
+[native storage](https://dayr.codec.wang/en/native/) and
+[data migration](https://dayr.codec.wang/en/backup/#move).
 
 ## Storage and library boundaries
 
@@ -16,6 +21,8 @@ itself reserves the ordinary tree: external sources cannot overlap across librar
 even when disabled or excluded. Do not remove and re-add a source to move
 it between libraries: orphan cleanup can discard indexed metadata.
 `APP_DATA_ROOT` stays installation-wide. See [libraries and identity](product-specs/libraries.md).
+`MEDIA_ROOT` is not a fallback for `APP_DATA_ROOT`. Changing source paths
+does not rewrite existing `PhotoFile` records.
 
 Every managed library starts with one protected, enabled content source at
 `<photo root>/.dayr-private/<safe name>-<short ID>`. The exact path is stored
@@ -25,14 +32,8 @@ create it by hand or reuse a conflicting user directory. An administrator
 can instead create a library from one or more existing external directories.
 
 The only writable root is used automatically unless a default was set.
-With multiple writable roots, select a default in **Settings → Libraries →
-Default storage location for new libraries**. The creation form uses this
-default without asking again. The section is hidden when a single healthy
-writable root needs no action.
 An explicit choice applies only to new libraries. A missing, read-only or full
 default never causes a silent switch to another mount or application data.
-On a read-only installation use existing sources, or add a writable photo
-root to both services. See the [Chinese user guide](libraries.cn.md).
 
 API and worker must use the same runtime paths and mounts. `path` remains the
 identifier for directory browsing, source updates, scans, uploads, authorization
@@ -63,12 +64,10 @@ Changing a display path does not move data or require a rescan.
 /volume1/family/         # available storage root; need not be selected
 ```
 
-**Include hidden `.dayr-private` directories in original photo backups.**
 Uploads are staged in `uploads` temporarily, then copied to
 the explicitly selected content-source directory. Do not clear staging while
 jobs are pending, failed or partial: it may contain files not yet persisted in
-the content source. Thumbnails can be regenerated. Back up the content sources;
-PostgreSQL and Redis persistence remain separate deployment concerns.
+the content source. Thumbnails can be regenerated.
 Scanning never writes into or deletes source photos.
 
 Moving a photo to trash also leaves originals alone. For optional
@@ -84,94 +83,13 @@ selecting any files works with read-only sources.
 DayR moves selected files into `<source>/.dayr-trash/<UTC date>/<task ID>/<job ID>/`
 with their original relative paths. This requires the same filesystem and
 write access to the source root and original parent. Scan and directory
-selection skip this reserved tree. Enable hidden files in the host file
-manager to recover an original: move it back to a regular directory and
-rescan. DayR never empties this tree. It still consumes space; only manual
-cleanup outside DayR can release it. This is not a backup.
+selection skip this reserved tree. DayR never empties this tree.
 
 Deleting a library is different from deleting individual photos. Its entire
 dedicated folder moves to `<photo root>/.dayr-trash/library-<random>/`,
 including unindexed files. External content sources stay in place. DayR
 does not provide a library recycle bin or a restore action. Older folders
 previously retained in place are not moved retroactively.
-
-## Manual deployment
-
-Set the following for **both API and worker**:
-
-```dotenv
-APP_DATA_ROOT=/volume1/.day-r
-STORAGE_DIRS='[{"path":"/volume1/photos"},{"path":"/volume1/family"}]'
-```
-
-The process account needs read/search permission on sources and write/search
-permission on application data. Mount remote SMB/NFS storage on the server
-first; these settings are filesystem paths, not network URLs.
-Uploading additionally requires write permission on the selected destination.
-
-## Docker Compose mounts
-
-The [bundled Compose stack](../compose.yaml) uses `PHOTOS_DIR` for originals and
-`DATA_DIR` (default `./data` beside the Compose file) for `postgres`, `redis` and
-`appdata`. Keep these roots disjoint. Use a dedicated local disk for databases,
-not an SMB share. The initialization service assigns a root-owned `appdata`
-directory to UID/GID 1000 without recursively changing existing files.
-PostgreSQL and Redis manage their own directory permissions.
-
-### Moving Compose data
-
-1. Drain jobs, [export PostgreSQL](operations.md#backup-upgrade-and-rollback) and stop
-   the entire old stack with `docker compose stop`. Save the old configuration.
-   Never copy live PostgreSQL or Redis files.
-2. For the same PostgreSQL major version, copy the entire stopped `DATA_DIR`,
-   preserving numeric owners, permissions and hidden files. Never reuse an
-   unrelated database or its queue. These steps
-   move an installation; they do not convert database engines.
-3. Set `DATA_DIR` to the new parent directory, keep the original passwords,
-   photo paths and database versions, and start with `docker compose up -d --wait`.
-   Verify the existing sign-in, albums, previews and queue before retiring the
-   old storage. If prompted to create a new administrator, stop and check the
-   mounts rather than initializing another account.
-
-### Custom storage example
-
-```dotenv
-APP_DATA_ROOT=/var/lib/day-r
-STORAGE_DIRS='[{"path":"/storage/photos"},{"path":"/storage/family"}]'
-```
-
-Apply this fragment to **both** API and worker services in a deployment Compose
-file. It specifies storage only, not a complete one-click stack or image build:
-
-```yaml
-environment:
-  APP_DATA_ROOT: /var/lib/day-r
-  STORAGE_DIRS: '[{"path":"/storage/photos","displayPath":"/volume1/photos"},{"path":"/storage/family","displayPath":"/volume1/family"}]'
-volumes:
-  - type: bind
-    source: /volume1/.day-r
-    target: /var/lib/day-r
-    bind:
-      create_host_path: false
-  - type: bind
-    source: /volume1/photos
-    target: /storage/photos
-    read_only: false
-    bind:
-      create_host_path: false
-  - type: bind
-    source: /volume1/family
-    target: /storage/family
-    read_only: true
-    bind:
-      create_host_path: false
-```
-
-Create these host directories beforehand. Each `STORAGE_DIRS.path` must match
-the target path visible inside both containers. Mount only intended source
-roots, not the entire NAS filesystem. The photos mount above allows uploads;
-the family mount is scan-only. Keep mounts read-only where uploads are not
-needed.
 
 ## API contract
 
@@ -527,15 +445,3 @@ For rationale and measurements, see
 [ADR 0001](./architecture/decisions/0001-use-avif-for-photo-previews.md),
 [ADR 0002](./architecture/decisions/0002-use-four-photo-preview-size-tiers.md), and
 the [compression benchmark](./architecture/benchmarks/2026-12-11-photo-preview-compression.md).
-
-## Migration from MEDIA_ROOT
-
-`MEDIA_ROOT` is replaced, not silently used as a fallback. Set `APP_DATA_ROOT`
-to the previous `MEDIA_ROOT` value; no data needs moving. For containers, this
-is the in-container application data path.
-
-Declare all intended source roots explicitly using the absolute paths visible
-to both API and worker. `APP_DATA_ROOT` must also use the path visible inside
-the container. Changing source paths still requires a separate data migration
-to keep existing `PhotoFile` records consistent; this change does not silently
-rewrite database records.

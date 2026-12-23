@@ -31,12 +31,13 @@ export default defineConfig({
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     baseURL,
+    locale: 'zh-CN',
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
   webServer: {
-    env: { PORT: port },
+    env: { PORT: port, DAYR_LANG: '' },
     command: `${isCI ? 'pnpm exec nx build web && ' : ''}pnpm exec next ${isCI ? 'start' : 'dev'} apps/web --hostname=127.0.0.1 --port=${port}`,
     url: webServerAddress,
     reuseExistingServer: false,

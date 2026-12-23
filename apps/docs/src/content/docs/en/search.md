@@ -22,6 +22,17 @@ Narrow results by date or camera. If nothing matches, clear filters and check th
 
 Downloading models requires a connection. Photo analysis and searches run on your own server. Enable each feature per library.
 
+<a id="offline"></a>
+
+## Install models offline
+
+Open **Offline setup** for the feature and download the listed files on a connected computer. Get the actual weights, not Git LFS pointers. Relative to the application data folder:
+
+- Face recognition: place the detector and selected recognizer in `models/`.
+- Semantic search: place `image.onnx`, `text.onnx` and `vocab.txt` from the same release in `models/chinese-clip-rn50/`.
+
+Ensure the worker can read them and verify in the app. If verification fails, check mounts, versions, permissions and disk space.
+
 ## Name people
 
 In **Settings → AI models → Face recognition**, select the standard or lightweight model and download or verify the files to enable it. Once processing finishes, open **Explore → People → View all**. Use a person’s menu to set their name. Dayℝ groups similar faces but doesn’t guess names.
