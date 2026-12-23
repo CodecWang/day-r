@@ -10,6 +10,7 @@
 !tools/docker/init-postgres.sql
 !apps/
 !apps/**
+apps/docs
 !libs/
 !libs/**
 **/node_modules

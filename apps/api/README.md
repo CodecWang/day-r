@@ -65,7 +65,7 @@ Use a shared stable secret across instances. Rotating it invalidates cookies.
 
 `GET /api/v1/auth/session` reports `setupRequired`, `user` and `expiresAt`.
 `POST /api/v1/auth/setup` accepts `{code, username, password}` from the
-[first sign-in flow](../../docs/operations.md#first-sign-in). `POST /api/v1/auth/login`
+[first sign-in flow](https://dayr.codec.wang/en/install/#first-sign-in). `POST /api/v1/auth/login`
 accepts `{username, password}`. Both set an HTTP-only cookie and return
 the session view, never a bearer token. `POST /api/v1/auth/logout` revokes
 the session and clears the cookie. No generic Better Auth handler is exposed.
@@ -81,7 +81,7 @@ Success returns the updated session without revoking existing sessions.
 (`INVALID_CURRENT_PASSWORD`); the new password must be different and
 12–128 characters long. Success returns 204, expires the browser cookie and
 revokes all sessions for that identity. Administrator recovery is available
-[only on the server](../../docs/operations.md#password-changes-and-administrator-recovery).
+[only on the server](https://dayr.codec.wang/en/operations/#recovery).
 
 All writes require `X-DayR-Request: 1` and, when present, a matching Origin.
 Private endpoints require a current session (401) and a permitted role
