@@ -310,7 +310,7 @@ export async function installAuth(
           },
           select: { id: true },
         });
-        // Snapshot only album metadata and membership; photos and previews stay shared.
+        // Seed the default administrator's pins on private copies, never on shared originals.
         const samples = await tx.album.findMany({
           where: { libraryId: 1, demoOwnerId: null },
           select: {
@@ -321,17 +321,21 @@ export async function installAuth(
             endDate: true,
             createdDay: true,
             createdAt: true,
+            Pins: { where: { userId: 1 }, select: { pinnedAt: true } },
             AlbumPhoto: { select: { photoId: true, createdAt: true } },
           },
         });
         if (!samples.length) return;
         const links: Prisma.AlbumPhotoCreateManyInput[] = [];
-        const copies = samples.map(({ AlbumPhoto, ...album }) => {
+        const pins: Prisma.AlbumPinCreateManyInput[] = [];
+        const copies = samples.map(({ AlbumPhoto, Pins, ...album }) => {
           const albumId = randomBytes(6).toString('base64url');
+          if (Pins[0]) pins.push({ userId: guest.id, albumId, pinnedAt: Pins[0].pinnedAt });
           for (const link of AlbumPhoto) links.push({ albumId, ...link });
           return { albumId, libraryId: 1, demoOwnerId: guest.id, ...album };
         });
         await tx.album.createMany({ data: copies });
+        if (pins.length) await tx.albumPin.createMany({ data: pins });
         if (links.length) await tx.albumPhoto.createMany({ data: links });
       });
       return login({ username, password }, reply);

@@ -167,6 +167,8 @@ library name, task history and live progress, model status, map preferences,
 dashboard and About. Task filenames, member details and source locations are
 omitted from demo settings. New guests get editable private copies of sample
 albums and their photo links, not copies of the files. Sample tags remain read-only.
+Each new session inherits the default administrator's album pins and pin times.
+Changes to these pins affect only the guest's copies.
 OpenStreetMap is enabled on demo entry. Switch to offline in Settings → Map. When enabled,
 opening maps discloses the visitor's IP address and viewed area to OpenStreetMap. Simulated
 uploads preview files, detect duplicate names within the selection and show

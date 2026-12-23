@@ -90,6 +90,7 @@ it.skipIf(!url)(
           createdDay: now,
           coverId: photoId,
           featured: true,
+          Pins: { create: { userId: 1, pinnedAt: new Date('2026-01-01') } },
           AlbumPhoto: { create: { photoId } },
         },
       });
@@ -104,6 +105,7 @@ it.skipIf(!url)(
               albums: [
                 {
                   title: 'Sample',
+                  pinned: true,
                   coverId: photoId,
                   featured: true,
                   temporary: true,
@@ -118,6 +120,14 @@ it.skipIf(!url)(
       const copyA = await sampleCopy(a);
       const copyB = await sampleCopy(b);
       expect(new Set([sample, copyA, copyB]).size).toBe(3);
+      const pinnedTitles = async (cookie: string) => {
+        const response = await call(cookie, 'GET', '/albums?scope=pinned');
+        const list = albumListDtoSchema.parse(response.json());
+        return list.groups.flatMap((group) => group.albums.map((album) => album.title));
+      };
+      expect((await call(a, 'PUT', `/albums/${copyA}`, { pinned: false })).statusCode).toBe(200);
+      expect(await pinnedTitles(a)).toEqual([]);
+      expect(await pinnedTitles(b)).toEqual(['Sample']);
       expect((await call(a, 'GET', `/albums/${sample}`)).statusCode).toBe(404);
       expect((await call(a, 'PUT', `/albums/${copyA}`, { title: 'My sample' })).statusCode).toBe(
         200,
@@ -255,6 +265,18 @@ it.skipIf(!url)(
       expect(await db.photoFavorite.count({ where: { photoId } })).toBe(0);
       expect(await db.photoRating.count({ where: { photoId } })).toBe(0);
       await call(b, 'POST', '/auth/logout');
+      await db.album.create({
+        data: {
+          albumId: 'sample03',
+          title: 'Latest pin',
+          createdDay: new Date('2020-01-01'),
+          Pins: { create: { userId: 1, pinnedAt: new Date('2026-02-01') } },
+        },
+      });
+      const fresh = await enter();
+      expect(await pinnedTitles(fresh)).toEqual(['Latest pin', 'Sample']);
+      await call(fresh, 'POST', '/auth/logout');
+      expect(await db.albumPin.count()).toBe(2);
       expect(await db.album.count({ where: { demoOwnerId: { not: null } } })).toBe(0);
       expect(await db.albumPhoto.count({ where: { albumId: sample, photoId } })).toBe(1);
     } finally {
