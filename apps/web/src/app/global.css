@@ -128,6 +128,18 @@
   color-scheme: dark;
 }
 
+/* Safari samples the page background. Keep the gallery light under the fading viewer. */
+:root[data-browser-theme='dark']:not(.dark) {
+  &,
+  body {
+    background-color: var(--background-dark);
+  }
+
+  .shell-main {
+    background-color: var(--background);
+  }
+}
+
 /* Material preferences apply to both page content and overlays portaled to body. */
 :root,
 [data-material='glass'] {

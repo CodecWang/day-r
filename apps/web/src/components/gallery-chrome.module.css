@@ -6,6 +6,25 @@
   --hidden-offset: -50% 16px;
 }
 
+/* Keep fixed and sticky boxes off Safari's status-bar sampling edge. */
+@supports (-webkit-touch-callout: none) {
+  @media (pointer: coarse) and (display-mode: browser) {
+    .dockRoot {
+      height: calc(100svh - 1rem);
+    }
+
+    .header {
+      --header-inset: calc(0.5rem + env(safe-area-inset-top));
+      --scrim-fade-in: 0.875rem;
+      --hidden-offset: 0 -2px;
+      top: var(--header-inset);
+      margin-bottom: var(--header-inset);
+      min-height: 3rem;
+      padding-top: 0;
+    }
+  }
+}
+
 /* Fading the header itself would isolate backdrop-filter from the photos during the transition. */
 .header::before,
 .header > *,

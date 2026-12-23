@@ -305,7 +305,7 @@ function ShellDock({
       layout
       layoutRoot
       layoutScroll
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-lvh"
+      className={cn('pointer-events-none fixed inset-x-0 bottom-0 z-40 h-lvh', chrome.dockRoot)}
     >
       <ShortcutHelp />
       {demo &&
@@ -322,7 +322,7 @@ function ShellDock({
       {modalSearch && (
         <div
           aria-hidden="true"
-          className="pointer-events-auto absolute inset-0"
+          className="pointer-events-auto absolute inset-x-0 bottom-0 h-lvh"
           onClick={closeSearch}
         />
       )}

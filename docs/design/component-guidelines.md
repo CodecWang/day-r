@@ -89,6 +89,10 @@ scroll resets do not replay as a bottom-entry animation.
 Anchor that root with `bottom: 0` and leave `top` auto so Chrome can move it
 with the mobile address bar. Use `100lvh` to keep the transparent search
 overlay covering the viewport without resizing the layer during the gesture.
+In iOS browser tabs, keep the resting dock root shorter than the small
+viewport and move the sticky header's top padding outside its box. Leave
+the top edge free for scrolling content behind Safari's status bar while
+keeping controls inside the safe area. Safari controls the final blur.
 Keep the resting navigation's 36px controls, 4px padding, and 1px border.
 Follow [immersive browsing](../product-specs/gallery.md#immersive-browsing)
 on Photos home. Keep the sticky header and dock mounted; animate opacity and
@@ -1227,7 +1231,9 @@ Keep the ungrouped grid free of year controls.
 - Use one backdrop scrim on every sticky page header, including Explore and
   Settings, regardless of material. Do not layer another scrim on section
   headings or the settings sidebar. Keep it strongest behind the title and back action, taper to a
-  faint tint on the right and fade out below the header. Ramp its strength over
+  faint tint on the right and fade out below the header. When the header
+  floats below the iOS status bar, fade in from a transparent top edge.
+  Ramp its strength over
   the first 36px of scroll; with reduced motion, show it immediately after
   scrolling. Leave it clear at the top and on short pages. Fade the scrim and
   controls in sync, not their parent, so blur can sample the content throughout.

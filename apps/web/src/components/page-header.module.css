@@ -17,7 +17,14 @@
       rgb(0 0 0 / calc(var(--strength) * 0.32)) calc(var(--reach) * 0.85),
       rgb(0 0 0 / calc(var(--strength) * 0.28)) var(--reach)
     ),
-    linear-gradient(to bottom, black, rgb(0 0 0 / 90%) 32%, rgb(0 0 0 / 40%) 62%, transparent);
+    linear-gradient(
+      to bottom,
+      transparent,
+      black var(--scrim-fade-in, 0px),
+      rgb(0 0 0 / 90%) 32%,
+      rgb(0 0 0 / 40%) 62%,
+      transparent
+    );
   mask-composite: intersect;
 }
 

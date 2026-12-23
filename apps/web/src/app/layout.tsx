@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   icons: { icon: '/favicon.ico', apple: '/apple-touch-icon.png' },
 };
 
-export const viewport: Viewport = { interactiveWidget: 'resizes-content' };
+export const viewport: Viewport = { interactiveWidget: 'resizes-content', viewportFit: 'cover' };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const request = await headers();

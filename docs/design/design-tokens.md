@@ -41,7 +41,7 @@ These are application behavior, not shadcn/ui default tokens:
 | `.bar-controls` | Resting bar hover, selection and press feedback via `--bar-hover`, `--bar-selected` and `--bar-pressed` |
 | `.material-surface` | Shared material appearance without prescribing shape |
 | `--background-light` / `--background-dark` | Browser chrome color hints when viewer and app themes differ |
-| `data-browser-theme` | Browser color-scheme override during viewer lifetime |
+| `data-browser-theme` | Browser color-scheme and page background during viewer lifetime; the Shell keeps the app background underneath the viewer |
 | `--success` / `--warning` | Theme-aware success and partial-failure icons, text, and task-pill rings; errors use `--destructive` |
 
 Use the existing material classes and `data-material` mechanism rather than

@@ -606,6 +606,9 @@ for (const [material, label] of [
       'background-color',
       darkBackground,
     );
+    await expect(page.locator('html')).toHaveCSS('background-color', darkBackground);
+    await expect(page.locator('body')).toHaveCSS('background-color', darkBackground);
+    await expect(page.locator('.shell-main')).toHaveCSS('background-color', lightBackground);
     const bars = viewer.locator('[data-slot="toolbar-surface"]');
     await expect(bars).toHaveCSS('background-color', darkSurface.background);
     await expect(bars).toHaveCSS('border-color', darkSurface.border);
@@ -689,12 +692,26 @@ test('keeps browser hints dark through viewer exit and restores the latest syste
     'lg',
   );
   const closing = page.evaluate(async () => {
-    const frames: { mounted: boolean; scheme: string; color: string | null }[] = [];
+    const frames: {
+      mounted: boolean;
+      scheme: string;
+      color: string | null;
+      backgroundsMatch: boolean;
+    }[] = [];
+    const main = document.querySelector('.shell-main')!;
+    const light = getComputedStyle(main).backgroundColor;
+    const dark = getComputedStyle(
+      document.querySelector('[data-viewer-backdrop]')!,
+    ).backgroundColor;
     const start = performance.now();
     while (performance.now() - start < 700) {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       frames.push({
         mounted: !!document.querySelector('[data-viewer-backdrop]'),
+        backgroundsMatch:
+          getComputedStyle(document.documentElement).backgroundColor === dark &&
+          getComputedStyle(document.body).backgroundColor === dark &&
+          getComputedStyle(main).backgroundColor === light,
         scheme: getComputedStyle(document.documentElement).colorScheme,
         color: document.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? null,
       });
@@ -707,7 +724,9 @@ test('keeps browser hints dark through viewer exit and restores the latest syste
   expect(
     frames
       .filter((frame) => frame.mounted)
-      .every((frame) => frame.scheme === 'dark' && frame.color === darkColor),
+      .every(
+        (frame) => frame.scheme === 'dark' && frame.color === darkColor && frame.backgroundsMatch,
+      ),
   ).toBe(true);
   await expect(viewer).toHaveCount(0);
   await expectBrowserTheme('light');
