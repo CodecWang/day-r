@@ -28,7 +28,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function open(page: React.ReactNode) {
+function open(page: React.ReactNode, singleRoot = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const root = {
     path: '/disk',
@@ -51,7 +51,7 @@ function open(page: React.ReactNode) {
       }
       return Response.json({
         defaultRoot,
-        roots,
+        roots: singleRoot ? [root] : roots,
       });
     }
     if (url === '/api/v1/storage/roots')
@@ -104,10 +104,21 @@ function open(page: React.ReactNode) {
   return fetch;
 }
 
+it('shows the only writable location as the implicit default without prompting to set it', async () => {
+  open(<LibrariesPage />, true);
+  const section = within(
+    await screen.findByRole('region', { name: 'Default storage location for new libraries' }),
+  );
+  expect(section.getByText('/photos')).toBeTruthy();
+  expect(section.getByText('Default')).toBeTruthy();
+  expect(section.queryByRole('button')).toBeNull();
+});
+
 it('selects the default storage location in Libraries using only writable online locations', async () => {
   const fetch = open(<LibrariesPage />);
-  await screen.findByRole('heading', { name: 'Default storage location for new libraries' });
-  await screen.findByText(/Writable · 12 MB free/);
+  // Locations load after the library list. Wait for the data before querying accessible names.
+  await screen.findByText(/Writable · 12 MB free/, {}, { timeout: 3000 });
+  screen.getByRole('heading', { name: 'Default storage location for new libraries' });
   expect(
     screen.getByRole('button', { name: 'Set /archive as default' }).hasAttribute('disabled'),
   ).toBe(true);
@@ -200,11 +211,12 @@ it('submits selected existing folders instead of the managed root', async () => 
   );
 });
 
-it('identifies the active library and protects the managed source from removal', async () => {
+it('identifies the active library and prevents disabling or removing the managed source', async () => {
   open(<SourcesPage />);
   await screen.findByText('Family');
   expect(screen.queryByRole('button', { name: 'Scan all' })).toBeNull();
   expect(screen.queryByRole('button', { name: /Switch library/ })).toBeNull();
+  expect(await screen.findByRole('switch', { checked: true })).toHaveProperty('disabled', true);
   fireEvent.keyDown(await screen.findByRole('button', { name: 'More actions for “Home”' }), {
     key: 'Enter',
   });

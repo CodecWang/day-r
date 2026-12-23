@@ -20,7 +20,7 @@ const labels = {
     symbols: '影像与记忆',
     initials: '字母与圆镜',
     background: '预览底色',
-    tagline: '每一天，都在这里。',
+    tagline: '你的每一天，都在这。',
     story: 'ℝ 代表所有实数。就像连续的时间，DayR 收藏的不只是特别的日子，还有每一个平凡的瞬间。',
     concepts: [
       ['山间星光', '山脊穿过 ℝ 的留白，AI 星光从画面右上角升起。'],
@@ -56,7 +56,7 @@ const labels = {
     symbols: 'Images & memories',
     initials: 'Letterforms & lenses',
     background: 'Preview background',
-    tagline: 'Every day, right here.',
+    tagline: 'Your days, all here.',
     story:
       'ℝ is the set of all real numbers. Like a continuous timeline, DayR holds the ordinary moments as well as the milestones.',
     concepts: [

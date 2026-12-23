@@ -91,6 +91,7 @@ main() {
   cat > "$tmp/.env" <<EOF
 COMPOSE_PROJECT_NAME=dayr-$project
 DAYR_IMAGE=ghcr.io/codecwang/day-r:$version
+DAYR_LANG=$(text zh en)
 PHOTOS_DIR='$photos'
 PHOTOS_READ_ONLY=$readonly_photos
 DAYR_DB_PASSWORD=$db
@@ -118,8 +119,7 @@ EOF
       'Services are running. Retry docker compose exec api node apps/api/dist/setup.js'
   printf '\n  %s\n' "$(text "使用上方设置码创建管理员账号：$web_url" "Enter the code above to create your admin account at $web_url")"
   printf '  %s\n' "$(text '登录后，将照片目录添加为内容源。' 'After signing in, add your photo folder as a content source.')"
-  printf '  %s docker compose exec api node apps/api/dist/setup.js\n' "$(text '设置码过期？在部署目录运行：' 'Code expired? Run in the deployment directory:')"
-  printf '\n  %s\n' "$(text '仅限本机访问，如需远程访问请配置 HTTPS 反向代理。' 'Local access only. For remote access, configure an HTTPS reverse proxy.')"
+  printf '\n  %s\n' "$(text '更多使用说明请参考 https://dayr.codec.wang' 'For more information, visit https://dayr.codec.wang/en/')"
 }
 
 main "$@"

@@ -49,7 +49,8 @@ jobs:
         run: |
           if [[ "$FULL" == true || -z "$NX_BASE" || -z "$NX_HEAD" ]]; then
             mode=all
-          elif git diff --quiet "$NX_BASE" "$NX_HEAD" -- . ':(exclude)docs/**' ':(glob,exclude)**/*.md'; then
+          elif git diff --quiet "$NX_BASE" "$NX_HEAD" -- . ':(exclude)docs/**' ':(glob,exclude)**/*.md' &&
+               git diff --quiet "$NX_BASE" "$NX_HEAD" -- apps/docs; then
             mode=docs
           elif git diff --quiet "$NX_BASE" "$NX_HEAD" -- . ':(exclude)apps/**' ':(exclude)libs/**' ':(exclude)docs/**' ':(glob,exclude)**/*.md'; then
             mode=affected
@@ -166,7 +167,8 @@ jobs:
         run: |
           if [ "${{ matrix.browser }}" = firefox ]; then
             # Headless Firefox on Linux cannot create MapLibre's WebGL context.
-            xvfb-run -a pnpm nx run web-e2e:e2e -- --project=firefox --headed
+            # A second window on the same display clears the first window's hover state.
+            xvfb-run -a pnpm nx run web-e2e:e2e -- --project=firefox --headed --workers=1
           else
             pnpm nx run web-e2e:e2e -- --project=${{ matrix.browser }}
           fi

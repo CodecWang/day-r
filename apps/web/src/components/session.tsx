@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -391,7 +391,7 @@ export function SignIn({
   invitation?: { token: string; label: string };
 }) {
   const t = useTranslations('auth');
-  const language = useAppStore((state) => state.language);
+  const language = useLocale();
   const alternate = language === 'en' ? 'zh' : 'en';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);

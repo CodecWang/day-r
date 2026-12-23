@@ -16,11 +16,11 @@ Before clearing face data, show the owner the current library's face and
 unmerged person counts, including hidden results. Require an exact `DELETE`
 confirmation. Disabling recognition and uninstalling weights do not require typing.
 
-## Deployment and offline installation
+## Model files and verification
 
 The [PostgreSQL snapshot](../../libs/db/README.md) includes the people tables even when recognition is disabled. Update API, worker and web together. Keep the same [shared paths](../storage.md) and persist `APP_DATA_ROOT/models/`.
 
-Only an explicit download contacts the pinned [OpenCV Zoo revision](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models). For an air-gapped deployment, obtain the actual ONNX files, not Git LFS pointers, on another machine. Copy the detector and chosen recognizer directly into the worker's `APP_DATA_ROOT/models/`, then verify locally.
+Only an explicit download contacts the pinned [OpenCV Zoo revision](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models). For [offline setup](https://dayr.codec.wang/en/search/#offline), the same model manifest applies.
 
 | Profile | Filename | Bytes | Upstream directory license |
 | --- | --- | ---: | --- |

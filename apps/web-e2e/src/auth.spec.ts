@@ -179,7 +179,9 @@ test('library controls protect the bootstrap library and show the active storage
   await expect(page.getByText('photos', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('1 位成员')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await expect(page.getByRole('heading', { name: '新图库默认存储位置' })).toHaveCount(0);
+  const location = page.getByRole('region', { name: '新图库默认存储位置' });
+  await expect(location.getByText('默认', { exact: true })).toBeVisible();
+  await expect(location.getByRole('button', { name: /设为默认/ })).toHaveCount(0);
   await page.getByRole('link', { name: '管理源' }).click();
   await expect(page).toHaveURL(/\/settings\/sources$/);
   await expect(page.getByText('主图库').first()).toBeVisible();
@@ -743,6 +745,23 @@ test('returns to sign-in at the session deadline without waiting for a private r
   await page.clock.fastForward(61_000);
   await expect(page.getByRole('button', { name: '登录' })).toBeVisible();
   await expect(page.getByRole('button', { name: '照片 p0000001' })).toHaveCount(0);
+});
+
+test.describe('English browser', () => {
+  test.use({ locale: 'en-US' });
+
+  test('setup follows the browser until a language is saved', async ({ page }) => {
+    await page.route('**/api/v1/auth/session', (route) =>
+      route.fulfill({ json: { setupRequired: true, user: null, expiresAt: null } }),
+    );
+    await page.goto('/');
+    await expect(page.getByLabel('Setup code')).toBeVisible();
+    await page.getByRole('button', { name: '简体中文' }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'English' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
+  });
 });
 
 test('claims once, restores the session, signs out and signs in without exposing private data', async ({

@@ -20,14 +20,8 @@ export function DefaultLocation() {
   });
   if (query.isPending) return null;
   const roots = query.data?.roots ?? [];
-  const defaultRoot = query.data?.defaultRoot;
-  if (
-    query.isSuccess &&
-    roots.length === 1 &&
-    canWrite(roots[0]) &&
-    (!defaultRoot || defaultRoot === roots[0].path)
-  )
-    return null;
+  const defaultRoot =
+    query.data?.defaultRoot ?? (roots.length === 1 && canWrite(roots[0]) ? roots[0].path : null);
 
   return (
     <section

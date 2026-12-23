@@ -226,6 +226,15 @@ test('settings use category and detail pages on 320px mobile screens', async ({ 
   await navigation.getByRole('link', { name: '关于', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/about$/);
   await expect(page.getByRole('heading', { name: 'DayR', exact: true })).toBeVisible();
+  await expect(page.getByText(/自部署的 AI 照片管理应用/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'GitHub · CodecWang' })).toHaveAttribute(
+    'href',
+    'https://github.com/CodecWang/day-r',
+  );
+  await expect(page.getByRole('link', { name: '用户文档' })).toHaveAttribute(
+    'href',
+    'https://dayr.codec.wang/',
+  );
   await page.getByRole('link', { name: '返回', exact: true }).click();
   await navigation.getByRole('link', { name: '源', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/sources$/);

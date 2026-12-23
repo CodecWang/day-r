@@ -418,10 +418,12 @@ async function main() {
         warnings ? '  Ready without HEIC.' : '  All checks passed.',
       ),
     );
-    if (!doctor)
+    if (!doctor) {
       console.log(
         `  Next: ${styleText('bold', 'pnpm dev')} → http://localhost:${env.WEB_PORT || 1224}`,
       );
+      console.log(`  HTTPS on a trusted LAN: ${styleText('bold', 'pnpm dev:https')}`);
+    }
   }
 }
 

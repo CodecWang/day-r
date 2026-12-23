@@ -2,6 +2,30 @@
 
 Start with [developer setup](../README.md#developer-setup) or [开发者上手](../README.cn.md#development). For self-hosting without a checkout, use [Docker Compose](../README.md#docker-compose).
 
+## User guide
+
+Keep user workflows, installation, deployment and operations in the
+[Starlight site](../apps/docs/). Reserve this directory for development,
+design, architecture and technical specifications. Link to the canonical
+page rather than duplicating its instructions.
+
+The site is independent of the photo server. After
+`pnpm install --frozen-lockfile`, run `pnpm nx dev docs` for live editing.
+Edit [Chinese pages](../apps/docs/src/content/docs/) and the corresponding
+[English pages](../apps/docs/src/content/docs/en/) together. Add new page
+slugs to the sidebar in [astro.config.mjs](../apps/docs/astro.config.mjs).
+Everything in [apps/docs/public](../apps/docs/public/) is published, so use public assets only.
+
+Run `pnpm nx build docs` followed by `pnpm nx preview docs` to test the static
+site and Pagefind search. No application services or environment files are needed.
+
+[Deploy user guide](../.github/workflows/pages.yml) publishes `apps/docs/dist/`
+to GitHub Pages on pushes to `main` that change the guide, public images or
+build configuration. To republish, run that workflow manually on `main`.
+In **Settings → Pages**, use **GitHub Actions** as the source and set the
+custom domain to `dayr.codec.wang`. Point the `dayr` DNS CNAME at
+`codecwang.github.io` and enforce HTTPS once the certificate is ready.
+
 ## Development commands
 
 Run from the repository root. Use a dedicated development database and queue;
@@ -14,6 +38,7 @@ never point the worker at production. Shell variables take precedence over `.env
 - `pnpm dev:doctor` checks the local setup without installing, starting services
   or writing to the database. Required failures return a nonzero status.
 - `pnpm dev` runs all three application processes. Ctrl+C stops them, not Docker.
+- `pnpm dev:https` runs the same services with [HTTPS on a trusted LAN](dev-https.md).
 
 Without `.env`, interactive setup asks how to configure the two services.
 It does not discover containers or probe default ports.
@@ -96,7 +121,7 @@ pnpm exec oxlint --fix apps/web/src/path/to/component.tsx
 
 The [PR quality gate](architecture/quality-gate.md) compares production bundles, page loads and dependencies against `main` and checks critical side effects. See the guide for budgets, approvals and branch protection.
 
-[Daily CI](../.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatch. New runs supersede older runs on the same ref. The baseline is the PR base or last successful `main` push, so cancellations and failures don't lose coverage. With a baseline, docs-only changes skip installation and testing. Without one, or when workspace-wide files change, CI selects all projects.
+[Daily CI](../.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatch. New runs supersede older runs on the same ref. The baseline is the PR base or last successful `main` push, so cancellations and failures don't lose coverage. With a baseline, docs-only changes skip installation and testing unless they affect the user guide or its public images. Without one, or when workspace-wide files change, CI selects all projects.
 
 For `apps/` and `libs/` changes, `pnpm nx show projects --affected` selects projects and dependents. Only `api-e2e` starts PostgreSQL and Redis; only `web-e2e` starts Chromium. Shared DTO changes typically affect both. The checks job summarizes the selection.
 
@@ -105,7 +130,7 @@ For `apps/` and `libs/` changes, `pnpm nx show projects --affected` selects proj
 - CI verifies Node 26's native Temporal and ONNX Runtime's bundled CPU bindings, not the optional GPU installer. Install with `pnpm install --frozen-lockfile`, then validate and generate Prisma Client before checking and building.
 - [PostgreSQL integration tests](../libs/db/README.md) load the snapshot into five isolated databases and check Prisma drift. These databases and Redis cover photo attributes, API and worker recognition state, and [ingestion E2E](../apps/api-e2e/README.md#ingestion-e2e). The latter starts its own API and worker and checks HTTP health. Never use a production library, database or queue for tests. No external model weights are required.
 - Separate Chromium, Firefox and WebKit jobs exercise the production Web app. Failed browser jobs retain Playwright diagnostics for seven days.
-  On Linux, run Firefox under a virtual display for MapLibre WebGL support: `xvfb-run -a pnpm nx run web-e2e:e2e -- --project=firefox --headed`.
+  On Linux, run Firefox under a virtual display for MapLibre WebGL support. Use one worker so browser windows do not interfere with hover and focus: `xvfb-run -a pnpm nx run web-e2e:e2e -- --project=firefox --headed --workers=1`.
 
 ## Build a local image
 
@@ -118,7 +143,7 @@ cp compose.yaml ../dayr-local/
 cd ../dayr-local
 ```
 
-Follow [the Compose configuration steps](docker-config.md#env). Before starting, set `DAYR_IMAGE=dayr:local` in `.env`. Skip `docker compose pull` and run `docker compose up -d --wait`. PostgreSQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
+Follow [the Compose configuration steps](https://dayr.codec.wang/en/docker-config/#env). Before starting, set `DAYR_IMAGE=dayr:local` in `.env`. Skip `docker compose pull` and run `docker compose up -d --wait`. PostgreSQL and Redis are pulled if missing. Rebuild after changing source and run `up` again.
 
 For a trusted npm mirror, add `--build-arg npm_config_registry=https://registry.example.org/` to `docker build`, substituting a credential-free URL. Never pass tokens in build arguments.
 

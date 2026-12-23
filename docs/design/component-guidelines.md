@@ -1059,11 +1059,11 @@ Keep the ungrouped grid free of year controls.
   transfer and removal in each member's role menu. Show a new link
   only in its creation dialog, with a copy action and selectable fallback.
 - In Libraries, show the default location for new libraries to system
-  administrators unless a single writable location needs no action. Keep
+  administrators even with a single writable location. Keep
   one responsive card per library, using the task card's rounded corners,
-  header padding and muted leading icon. Put a success check and the current
-  library label beside the title. Show up to four circular member initials,
-  then a remaining count. Place source folders above the member row so it
+  header padding and muted leading icon. Put a success badge beside the current
+  library title. Show up to four circular member initials,
+  then a remaining count. Separate source folders with a divider above the member row so it
   sits directly above its expanded content. On the current owner's card the avatars and
   Members and invitations expand the same inline disclosure used for task
   history. Let adjacent cards keep their own height. The New library dialog
@@ -1073,6 +1073,7 @@ Keep the ungrouped grid free of year controls.
   Keep the member count in text. Link to `/settings/sources` from the current
   card and directly from the sidebar; the latter owns the active state. Source
   configuration requires a system administrator with an editor or owner role.
+  Keep the default source switch checked and disabled.
 - Material preview cards are left-aligned and capped at 14.5rem each. Keep both
   cards in one row, shrinking them equally to fit narrower content areas. Keep
   the border neutral and use a muted fill and the radio indicator for selection.
