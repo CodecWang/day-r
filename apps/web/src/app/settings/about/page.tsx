@@ -1,13 +1,14 @@
 'use client';
 
 import { ArrowUpRight } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 
 import { DayRLogo, DayRWordmark } from '@/components/dayr-logo';
 import { Button } from '@/components/ui/button';
 
 export default function AboutPage() {
   const t = useTranslations();
+  const locale = useLocale();
   return (
     <section aria-labelledby="about-title" className="flex flex-col gap-6">
       <h2 id="about-title" className="text-lg font-medium">
@@ -23,17 +24,21 @@ export default function AboutPage() {
           </h3>
           <p className="text-muted-foreground">{t('tagline')}</p>
         </div>
+        <p className="max-w-lg text-sm leading-relaxed text-pretty">{t('aboutDescription')}</p>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button asChild variant="ghost" size="lg" className="rounded-full">
-            <a href="https://github.com/CodecWang" target="_blank" rel="noopener noreferrer">
-              <span className="text-muted-foreground">{t('author')}</span>
-              CodecWang
+          <Button asChild variant="outline" size="lg" className="rounded-full">
+            <a href="https://github.com/CodecWang/day-r" target="_blank" rel="noopener noreferrer">
+              GitHub · CodecWang
               <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
             </a>
           </Button>
           <Button asChild variant="outline" size="lg" className="rounded-full">
-            <a href="https://github.com/CodecWang/day-r" target="_blank" rel="noopener noreferrer">
-              GitHub
+            <a
+              href={locale === 'en' ? 'https://dayr.codec.wang/en/' : 'https://dayr.codec.wang/'}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t('userGuide')}
               <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
             </a>
           </Button>

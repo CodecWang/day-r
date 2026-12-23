@@ -28,6 +28,6 @@ permissions and later work.
 | [People](people.md) | Group faces locally, correct matches and find photos of specific people. |
 | [Places](places.md) | Browse geotagged photos on a private, offline-first map. |
 
-See [storage and content sources](../storage.md) for deployment and original file management.
+See [storage and content sources](../storage.md) for runtime paths and original file handling.
 The UI follows the [design principles](../design/design-principles.md),
 [component guidelines](../design/component-guidelines.md) and [design tokens](../design/design-tokens.md).

@@ -1,23 +1,26 @@
 import './global.css';
 import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 
 import { Providers } from '@/components/providers';
 import { SessionGate } from '@/components/session';
 import { Shell } from '@/components/shell';
-import { defaultLocale } from '@/i18n/config';
+import { resolveLocale } from '@/i18n/config';
 
 export const metadata: Metadata = {
-  description: 'Every day, right here.',
+  description: 'Dayℝ is a self-hosted photo library. Your days, all here.',
   icons: { icon: '/favicon.ico', apple: '/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = { interactiveWidget: 'resizes-content' };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const request = await headers();
+  const locale = resolveLocale(process.env.DAYR_LANG, request.get('accept-language'));
   return (
-    <html lang={defaultLocale} suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <body>
-        <Providers>
+        <Providers initialLocale={locale}>
           <SessionGate>
             <Shell>{children}</Shell>
           </SessionGate>

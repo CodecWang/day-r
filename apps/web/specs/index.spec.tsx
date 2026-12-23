@@ -21,7 +21,7 @@ import {
   usePhotoFilters,
 } from '../src/hooks/use-photo-filters';
 import { useSemanticAction, useSemanticStatus } from '../src/hooks/use-semantic';
-import { messages } from '../src/i18n/config';
+import { messages, resolveLocale } from '../src/i18n/config';
 import {
   ApiError,
   api,
@@ -42,6 +42,14 @@ import { useAppStore } from '../src/lib/store';
 import { parseTagNameList } from '../src/lib/tag-name-url';
 import { watchTasks } from '../src/lib/task-events';
 import { taskPercentage } from '../src/lib/task-state';
+
+it('prefers the deployment language over supported browser languages in priority order', () => {
+  expect(resolveLocale('en', 'zh-CN')).toBe('en');
+  expect(resolveLocale('zh', 'en-US')).toBe('zh');
+  expect(resolveLocale('', 'fr, zh-TW;q=0.4, en-US;q=0.8')).toBe('en');
+  expect(resolveLocale(undefined, 'fr, en;q=0')).toBe('zh');
+  expect(resolveLocale(undefined, null)).toBe('zh');
+});
 
 it('uses elapsed, not calendar, units up to exactly seven days', () => {
   expect(elapsedTime(-1)).toEqual({ unit: 'future' });

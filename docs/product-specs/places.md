@@ -144,31 +144,18 @@ The API can resolve GPS into administrative names. This feature does **not**
 add street tiles or street addresses. Without a dataset the map and filters
 still work; there is no fallback to a nearby city or external service.
 
-### Installation
+<a id="installation"></a>
 
-1. Obtain a boundary dataset you have permission to use. Prepare a UTF-8
-   GeoJSON `FeatureCollection` of valid, closed `Polygon` or `MultiPolygon`
-   features in WGS84 **[longitude, latitude]** order. Split features crossing
-   the antimeridian. Do not supply GCJ-02 coordinates. Each feature must
-   carry **both** `province` and `city` strings and may carry `country` and
-   `district`. For municipalities repeat the city name as the province.
-   Include city polygons for fallback where district coverage is incomplete.
-   Use the desired display language; DayR does not translate the source.
-2. For example, if a WGS84 district file already contains the full hierarchy
-   as `NAME_1`, `NAME_2`, `NAME_3`, inspect the fields for your region first,
-   then adapt it with the following command. Rename fields as appropriate;
-   DayR does not guess which administrative level corresponds to a city.
+### Boundary input contract
 
-   ```sh
-   jq '.features |= map(.properties |= {
-     province: .NAME_1, city: .NAME_2, district: .NAME_3
-   })' districts.geojson > places.geojson
-   ```
-
-3. In Settings → Map → Administrative boundaries, choose `places.geojson`, supply attribution and select
-   **Upload and install**. The API activates the package without a restart.
-4. Reload Explore and check a known photo in the covered region. No database
-   migration or new photo scan is needed for photos with GPS.
+The [offline import](https://dayr.codec.wang/en/operations/#maps) accepts a UTF-8
+GeoJSON `FeatureCollection` of valid, closed `Polygon` or `MultiPolygon`
+features in WGS84 **[longitude, latitude]** order. Split features crossing
+the antimeridian. Do not supply GCJ-02 coordinates. Each feature must
+carry **both** `province` and `city` strings and may carry `country` and
+`district`. For municipalities repeat the city name as the province.
+Include city polygons for fallback where district coverage is incomplete.
+Use the desired display language; DayR does not translate the source.
 
 The API builds a spatial index in memory on demand, then checks polygon
 containment including holes. Edges count as inside; district polygons take
@@ -216,12 +203,8 @@ Do not edit `installed.json` or the managed `package-*` files.
 
 ### Offline import
 
-Choose a local file, check its type and size, enter the provider's required
-credit, then explicitly upload and install. No catalog or external service
-is needed. A local import streams through Web to the API; allow sufficient
-request size and timeout on any reverse proxy. Keep the page open during
-upload. DayR calculates SHA-256, validates the format and checks available
-space. Verify the publisher's checksum independently before importing.
+Local imports stream through Web to the API without a catalog or external
+service. DayR calculates SHA-256, validates the format and checks available space.
 
 - `.geojson`: [administrative features](#installation). Multiple packs can
   coexist. District matches take priority, otherwise the first matching

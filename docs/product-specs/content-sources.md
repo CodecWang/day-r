@@ -3,7 +3,7 @@
 All operations apply to the current library, shown in Settings. A managed
 source is permanently assigned at creation and cannot be removed or replaced
 through this screen. Normal sources skip `.dayr-private` even when the entire
-storage root is selected. See [storage](../storage.md) and [permissions](../libraries.cn.md).
+storage root is selected. See [storage](../storage.md) and [permissions](libraries.md).
 
 Settings → Sources (also available on the current library card)
 lists each configured root, its enabled switch,

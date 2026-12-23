@@ -698,6 +698,23 @@ test('returns to sign-in at the session deadline without waiting for a private r
   await expect(page.getByRole('button', { name: '照片 p0000001' })).toHaveCount(0);
 });
 
+test.describe('English browser', () => {
+  test.use({ locale: 'en-US' });
+
+  test('setup follows the browser until a language is saved', async ({ page }) => {
+    await page.route('**/api/v1/auth/session', (route) =>
+      route.fulfill({ json: { setupRequired: true, user: null, expiresAt: null } }),
+    );
+    await page.goto('/');
+    await expect(page.getByLabel('Setup code')).toBeVisible();
+    await page.getByRole('button', { name: '简体中文' }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'English' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
+  });
+});
+
 test('claims once, restores the session, signs out and signs in without exposing private data', async ({
   page,
 }) => {

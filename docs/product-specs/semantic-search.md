@@ -9,13 +9,12 @@ search field. Keyword search, autocomplete, people and maps remain available.
 
 1. The [PostgreSQL snapshot](../../libs/db/README.md) includes the tables.
    pgvector is required.
-2. In Settings → AI models → Semantic understanding (`/settings/people`),
-   a library owner with system administrator rights selects **Download and
-   enable**. Only this explicit action contacts GitHub for
+2. Downloads require explicit approval by a library owner who is a system
+   administrator. Only this action contacts GitHub for
    RN50 v1 (up to 308 MB). Installation progress persists across navigation.
    Cancel prevents activation. On failure, repeat the download action.
-3. Alternatively any owner can open **Offline setup** for links to the three
-   [offline files](../../apps/worker/tools/README.md) and verify them locally.
+3. Any owner can verify the three [model files](../../apps/worker/tools/README.md)
+   locally. See [offline setup](https://dayr.codec.wang/en/search/#offline).
    Detected installations offer direct activation. The API checks the hashes
    before activation; invalid files do not change settings. Allow a few seconds
    for the worker to pick up changes. Progress counts visible photos, not

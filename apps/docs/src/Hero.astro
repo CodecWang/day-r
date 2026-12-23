@@ -1,0 +1,267 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+
+const { entry, lang, siteTitleHref } = Astro.locals.starlightRoute;
+const en = lang === 'en';
+// Photo bounds (x, y, width, height) in the 2400 × 1050 product screenshot.
+const rows = [
+  [[35, 435, 455, 300], [35, 750, 414, 248], [1285, 40, 295, 380]],
+  [[919, 435, 197, 300], [662, 28, 609, 393], [1130, 435, 452, 300]],
+  [[1170, 750, 398, 243], [505, 435, 400, 300]],
+];
+const starts = [
+  {
+    icon: 'desktop',
+    slug: 'install',
+    title: en ? 'Set up Dayℝ' : '第一次安装',
+    detail: en ? 'Install on a computer or NAS and create your account.' : '在电脑或 NAS 上安装，创建管理员账号。',
+  },
+  {
+    icon: 'database',
+    slug: 'import',
+    title: en ? 'Bring in photos' : '我已经有照片了',
+    detail: en ? 'Scan a folder in place or upload from your phone.' : '扫描已有文件夹，或从手机上传新照片。',
+  },
+  {
+    icon: 'heart',
+    slug: 'family',
+    title: en ? 'Join a family library' : '家人邀请了我',
+    detail: en ? 'Accept an invitation or share just one album.' : '通过邀请加入图库，或只分享一本相册。',
+  },
+] as const;
+const topics = [
+  ['browse', '浏览、收藏与评分', 'Browse, favorite and rate'],
+  ['albums', '整理和分享相册', 'Organize and share albums'],
+  ['search', '按人物或画面搜索', 'Find people and scenes'],
+  ['places', '在地图上重温旅行', 'Explore trips on a map'],
+  ['storage', '管理图库与存储', 'Libraries and storage'],
+  ['docker-config', '高级部署', 'Advanced deployment'],
+  ['operations', '远程访问与运维', 'Remote access and operations'],
+  ['backup', '备份与升级', 'Back up and update'],
+  ['help', '常见问题', 'Troubleshooting'],
+];
+---
+
+<section class="intro">
+  <div class="wall" aria-hidden="true">
+    {rows.map((row) => (
+      <div class="strip">
+        {row.map(([x, y, w, h]) => (
+          <div class="photo" style={{
+            aspectRatio: `${w}/${h}`,
+            backgroundSize: `${2400 / w * 100}% auto`,
+            backgroundPosition: `${x / (2400 - w) * 100}% ${y / (1050 - h) * 100}%`,
+          }} />
+        ))}
+      </div>
+    ))}
+  </div>
+  <div class="copy">
+    <p class="eyebrow">{entry.data.title}</p>
+    <h1 id="_top" data-page-title>{entry.data.hero?.title}</h1>
+    <p class="tagline">{entry.data.hero?.tagline}</p>
+    <div class="actions">
+      <a class="primary" href={`${siteTitleHref}install/`}>
+        {en ? 'Get started' : '快速开始'} <Icon name="right-arrow" size="1.25rem" />
+      </a>
+      <a class="demo" href="https://dayr-demo.codec.wang" target="_blank" rel="noopener noreferrer">
+        {en ? 'Try demo' : '在线演示'} <Icon name="external" size="1rem" />
+      </a>
+    </div>
+  </div>
+</section>
+<nav aria-label={en ? 'Getting started' : '入门指南'}>
+  {starts.map(({ icon, slug, title, detail }) => (
+    <a href={`${siteTitleHref}${slug}/`}>
+      <Icon name={icon} size="1.5rem" />
+      <strong>{title}</strong>
+      <span>{detail}</span>
+    </a>
+  ))}
+</nav>
+<h2>{en ? 'Explore the guide' : '按主题查找'}</h2>
+<ul>
+  {topics.map(([slug, zh, english]) => (
+    <li>
+      <a href={`${siteTitleHref}${slug}/`}>
+        {en ? english : zh} <Icon name="right-arrow" size="1.15rem" />
+      </a>
+    </li>
+  ))}
+</ul>
+
+<style>
+  :global(.content-panel):has(.intro) {
+    container-type: inline-size;
+  }
+  .intro {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    align-items: end;
+    min-height: clamp(32rem, 74svh, 44rem);
+    margin-top: -1.5rem;
+    margin-inline: calc(50% - 50cqw - var(--sl-content-pad-x));
+    padding-block: clamp(14rem, 38svh, 22rem) 2rem;
+    padding-inline: max(1.5rem, (100cqw - var(--sl-content-width)) / 2 + var(--sl-content-pad-x));
+    color: var(--sl-color-white);
+  }
+  .wall {
+    position: absolute;
+    top: 20%;
+    left: 50%;
+    translate: -50% -50%;
+    rotate: -12deg;
+    font-size: clamp(8rem, 33vw, 14rem);
+    z-index: -2;
+  }
+  .strip {
+    display: flex;
+    justify-content: center;
+    gap: 0.06em;
+    margin-block: 0.06em;
+  }
+  .photo {
+    flex: none;
+    height: 1em;
+    border-radius: 0.07em;
+    background-image: url('/dayr-3.webp');
+  }
+  .intro::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(transparent 12%, var(--sl-color-bg) 49%);
+  }
+  .copy {
+    min-width: 0;
+    max-width: 33rem;
+  }
+  .eyebrow {
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    font-size: 0.875rem;
+  }
+  h1 {
+    margin-block: 0.85rem 1rem;
+    color: inherit;
+    line-height: 1.18;
+    font-size: clamp(2.5rem, 6vw, 4.75rem);
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+  }
+  .tagline {
+    max-width: 27rem;
+    color: var(--sl-color-text);
+    text-wrap: pretty;
+    line-height: 1.8;
+  }
+  a {
+    color: var(--sl-color-white);
+    text-decoration: none;
+    border-radius: 1rem;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.75rem;
+  }
+  .actions a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.7rem clamp(0.6rem, 10vw - 1.4rem, 1.15rem);
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    outline-offset: 4px;
+  }
+  .primary {
+    background: var(--sl-color-white);
+    color: var(--sl-color-black);
+  }
+  .demo {
+    border: 1px solid var(--sl-color-hairline);
+    background: var(--sl-color-bg);
+  }
+  .primary:hover {
+    background: var(--sl-color-gray-1);
+  }
+  .demo:hover {
+    background: var(--sl-color-gray-6);
+  }
+  nav, ul {
+    display: grid;
+    gap: 1rem;
+  }
+  nav a {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 0.5rem;
+    padding: 1.4rem;
+    border: 1px solid var(--sl-color-hairline-light);
+    background: var(--sl-color-bg);
+  }
+  strong {
+    margin-top: 0.5rem;
+    font-size: 1.15rem;
+  }
+  span {
+    color: var(--sl-color-text);
+    font-size: 0.95rem;
+  }
+  h2 {
+    margin-top: 3rem;
+    font-size: 1.4rem;
+  }
+  ul {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    list-style: none;
+    padding: 0;
+    gap: 0.5rem 1rem;
+  }
+  li a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.8rem 1rem;
+  }
+  nav a:hover, li a:hover {
+    background: var(--sl-color-gray-6);
+  }
+  @media (min-width: 46rem) {
+    nav { grid-template-columns: repeat(3, 1fr); }
+    .intro {
+      align-items: center;
+      padding-block: 5rem;
+    }
+    .copy { max-width: min(42vw, 33rem); }
+    .wall {
+      top: 47%;
+      left: 76%;
+      font-size: clamp(12rem, 18vw, 19rem);
+    }
+    .intro::before {
+      background:
+        linear-gradient(to top, var(--sl-color-bg), transparent 26%),
+        linear-gradient(100deg, var(--sl-color-bg) 43%, transparent 74%);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .strip { animation: settle 1.8s ease-out; }
+    .strip:nth-child(even) { --offset: 0.35em; }
+    .copy { animation: reveal 550ms ease-out; }
+    .primary svg { transition: transform 180ms ease-out; }
+    .primary:hover svg { transform: translateX(0.2rem); }
+  }
+  @keyframes settle {
+    from { transform: translateX(var(--offset, -0.35em)); }
+  }
+  @keyframes reveal {
+    from { opacity: 0; transform: translateY(0.75rem); }
+  }
+</style>

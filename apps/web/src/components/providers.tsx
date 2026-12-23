@@ -6,7 +6,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { ThemeProvider, useTheme } from 'next-themes';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import { messages } from '@/i18n/config';
+import { messages, type AppLocale } from '@/i18n/config';
 import { ApiError } from '@/lib/api';
 import { restoreMapSource } from '@/lib/map-source';
 import { useAppStore } from '@/lib/store';
@@ -42,7 +42,13 @@ function BrowserTheme() {
   );
 }
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({
+  children,
+  initialLocale,
+}: {
+  children: React.ReactNode;
+  initialLocale: AppLocale;
+}) {
   const ready = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -101,7 +107,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const language = useAppStore((state) => state.language);
+  const language = useAppStore((state) => state.language) ?? initialLocale;
   const material = useAppStore((state) => state.material);
   useLayoutEffect(() => {
     document.documentElement.lang = language;
