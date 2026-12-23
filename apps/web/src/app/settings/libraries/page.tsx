@@ -1,14 +1,7 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import {
-  ChevronDown,
-  CircleCheck,
-  Folder,
-  Library as LibraryIcon,
-  ScanLine,
-  UserRound,
-} from 'lucide-react';
+import { ChevronDown, Folder, Library as LibraryIcon, ScanLine, UserRound } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Avatar } from 'radix-ui';
@@ -30,6 +23,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { CardDisclosure } from '@/components/ui/card-disclosure';
+import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 
 import { changeLibrary, useLibraries, type Library } from './api';
@@ -137,12 +131,7 @@ export default function LibrariesPage() {
                         className="size-4.5 shrink-0 text-muted-foreground"
                       />
                       <span className="min-w-0 wrap-anywhere">{name}</span>
-                      {active && (
-                        <Badge variant="secondary">
-                          <CircleCheck aria-hidden className="text-success" />
-                          {t('current')}
-                        </Badge>
-                      )}
+                      {active && <Badge variant="success">{t('current')}</Badge>}
                     </h3>
                   </CardTitle>
                   <CardDescription className="text-xs">
@@ -183,6 +172,7 @@ export default function LibrariesPage() {
                       )}
                     </span>
                   ))}
+                  <Separator />
                   {canManage ? (
                     <Button
                       variant="ghost"

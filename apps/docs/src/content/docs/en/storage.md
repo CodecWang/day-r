@@ -22,7 +22,7 @@ Select the library name above Sources or Task center to switch. With one library
 
 ## Use another drive for new libraries
 
-System administrators can select a writable directory in **Libraries → Default storage location for new libraries**. If only one directory is writable and no default was set, Dayℝ uses it automatically.
+System administrators can select a writable directory in **Libraries → Default storage location for new libraries**. If only one directory is writable and no default was set, Dayℝ uses it automatically. If it’s the only configured directory, **Libraries** marks it as **Default** without requiring any action.
 
 **Changing the default only affects future libraries created with a default source.** Existing files won’t move. Uploads to an existing library won’t automatically switch drives either. The “Default source” badge identifies a dedicated folder, not its disk.
 

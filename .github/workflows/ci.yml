@@ -167,7 +167,8 @@ jobs:
         run: |
           if [ "${{ matrix.browser }}" = firefox ]; then
             # Headless Firefox on Linux cannot create MapLibre's WebGL context.
-            xvfb-run -a pnpm nx run web-e2e:e2e -- --project=firefox --headed
+            # A second window on the same display clears the first window's hover state.
+            xvfb-run -a pnpm nx run web-e2e:e2e -- --project=firefox --headed --workers=1
           else
             pnpm nx run web-e2e:e2e -- --project=${{ matrix.browser }}
           fi

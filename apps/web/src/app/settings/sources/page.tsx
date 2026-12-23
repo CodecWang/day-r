@@ -309,7 +309,7 @@ function DirectorySettings({
                       className="mr-2"
                       aria-label={t('enableSource', { path: label })}
                       checked={enabled}
-                      disabled={busy}
+                      disabled={busy || source.managed}
                       onCheckedChange={(enabled) =>
                         void update(source, { enabled }).catch(setEditError)
                       }
