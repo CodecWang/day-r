@@ -102,11 +102,13 @@ export async function sampleMotion<T>(
   page: Page,
   sample: () => Promise<T>,
   action: () => Promise<unknown>,
+  start: 'before-action' | 'after-action' = 'before-action',
 ) {
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)));
   try {
+    if (start === 'after-action') await action();
     const result = sample();
-    await action();
+    if (start === 'before-action') await action();
     await page.clock.runFor(1100);
     return await result;
   } finally {
