@@ -1,7 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { singleDensityTest, touchTest } from './support/fixtures';
-import { installMotionClock, loadAllPhotoPages, sampleMotion } from './support/helpers';
+import {
+  enterTouchSelection,
+  installMotionClock,
+  loadAllPhotoPages,
+  sampleMotion,
+} from './support/helpers';
 import { mockApi, photo } from './support/mock-api';
 
 async function sampleViewer(page: Page, action: () => Promise<unknown>) {
@@ -57,6 +62,7 @@ touchTest(
       ),
     );
     await page.goto('/photos');
+    await enterTouchSelection(page);
     await page.getByRole('button', { name: '选择 p0000001' }).tap();
     await page.getByRole('button', { name: '预览照片 p0000001' }).tap();
     await page.getByRole('button', { name: '下一张' }).tap();
@@ -121,6 +127,30 @@ singleDensityTest(
     }
   },
 );
+
+test.describe('mobile viewer return', () => {
+  test.skip(({ browserName }) => browserName === 'firefox', 'Mobile emulation is not supported');
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 700 } });
+  test('keeps a newly loaded tile in view across late scroll restoration', async ({ page }) => {
+    await mockApi(page, 30);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).tap();
+    const dialog = page.getByRole('dialog');
+    for (let index = 2; index <= 14; index++) {
+      await dialog.getByRole('button', { name: '下一张', exact: true }).tap();
+      await expect(page.locator(`[data-viewer-image="${photo(index).photoId}"]`)).toBeVisible();
+    }
+    const tile = page.locator('[data-photo-id="p0000014"]');
+    await expect(tile).toBeInViewport({ ratio: 0.95 });
+    const image = page.locator('[data-viewer-image="p0000014"]');
+    await expect(image).toHaveAttribute('data-fitted', 'true');
+    await dialog.getByRole('button', { name: '返回', exact: true }).tap();
+    await expect(image).toHaveAttribute('data-fitted', 'false');
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(dialog).toHaveCount(0);
+    await expect(tile).toBeInViewport({ ratio: 0.95 });
+  });
+});
 
 for (const timing of ['during', 'after']) {
   test(`a page finishing ${timing} exit cannot move the returning photo out of view`, async ({

@@ -14,6 +14,8 @@ Installation gives Dayℝ access to a drive. You still decide which folders belo
 3. As the owner, return to **Libraries** and select **Start scan**. Follow indexing and preview generation in **Settings → Task center**.
 4. Open **Photos**, pick an image and check its file name and storage location in the details panel.
 
+<img src="/guide/library-en.webp" alt="Main Library marked as the current library, with Start scan and Manage sources at the bottom of its card" width="1280" height="426" loading="lazy" />
+
 :::tip[Keep personal photos separate]
 Don’t include a parent folder containing private photos in a shared library. [Learn about sources and libraries](/en/storage/).
 :::

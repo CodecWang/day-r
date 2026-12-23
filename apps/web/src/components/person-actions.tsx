@@ -326,12 +326,14 @@ function PersonEditor({
 
 export function PersonActions({
   face,
+  selectionItem,
   hidden = false,
   fromPhoto = false,
   onHidden,
   morphFrom,
 }: {
   face: FaceDto;
+  selectionItem?: React.ReactNode;
   hidden?: boolean;
   fromPhoto?: boolean;
   onHidden?: () => void;
@@ -369,6 +371,7 @@ export function PersonActions({
             if (mode) event.preventDefault();
           }}
         >
+          {selectionItem}
           <DropdownMenuGroup>
             {modes.map((option) => (
               <DropdownMenuItem

@@ -1,8 +1,9 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createPrivateKey, X509Certificate } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { parseEnv } from 'node:util';
 
 import { createCA, createCert } from 'mkcert';
@@ -46,12 +47,56 @@ const root = new X509Certificate(ca.cert);
 if (root.validToDate <= new Date() || !root.checkPrivateKey(createPrivateKey(ca.key))) {
   throw new Error(`Invalid development CA. Remove trust and regenerate the files in ${dir}.`);
 }
-const server = await createCert({ ca, domains: [host], validity: 30 });
+const server = await createCert({ ca, domains: [host, 'localhost'], validity: 30 });
 const prefix = join(dir, host);
 writeFileSync(`${prefix}.key`, server.key, { mode: 0o600 });
 writeFileSync(`${prefix}.crt`, server.cert);
 
-console.log(`Open ${origin} on the same trusted network. Available IPs: ${addresses.join(', ')}`);
+if (process.platform === 'darwin') {
+  const security = '/usr/bin/security';
+  const verify = ['verify-cert', '-L', '-p', 'ssl', '-n', 'localhost', '-c', `${prefix}.crt`];
+  const check = spawnSync(security, verify);
+  if (check.error) throw check.error;
+  if (check.status !== 0) {
+    // Verify the leaf against our own CA before offering a persistent trust change.
+    execFileSync(security, [...verify, '-r', caFile]);
+    let approved = false;
+    if (process.stdin.isTTY && !process.env.CI) {
+      console.log(`DayR CA: ${caFile}\nSHA-256: ${root.fingerprint256}`);
+      const prompt = createInterface({ input: process.stdin, output: process.stdout });
+      try {
+        const answer = await prompt.question(
+          'Trust certificates issued by this CA for SSL in your macOS login keychain? [y/N] ',
+        );
+        approved = /^y(es)?$/i.test(answer.trim());
+      } finally {
+        prompt.close();
+      }
+    }
+    if (approved) {
+      execFileSync(
+        security,
+        [
+          'add-trusted-cert',
+          '-r',
+          'trustRoot',
+          '-p',
+          'ssl',
+          '-k',
+          join(homedir(), 'Library', 'Keychains', 'login.keychain-db'),
+          caFile,
+        ],
+        { stdio: 'inherit' },
+      );
+      execFileSync(security, verify);
+      console.log('DayR development certificate verified by macOS.');
+    } else {
+      console.warn('macOS does not trust the DayR CA. Trust it before using HTTPS on this Mac.');
+    }
+  }
+}
+
+console.log(`Trusted LAN only. Available IPs: ${addresses.join(', ')}`);
 console.log(`Trust only ${caFile} on the test device. Never share .key files.`);
 const cli = process.env.npm_execpath;
 if (!cli) throw new Error('Run with pnpm dev:https.');

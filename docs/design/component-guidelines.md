@@ -376,9 +376,9 @@ for document scrolling with manually calculated toolbar transforms.
   albums by newest creation first, with
   square covers, names and photo counts. Use two or three columns depending
   on panel space, up to a 480px panel. Selecting a tile adds photos directly.
-  On cold opens reserve 60dvh for the album choices during the opening morph.
-  Let the frame shrink to the loaded content only after expansion and grid
-  readiness. Skip this hold for cached data and reduced motion.
+  While the grid code or first page loads, reserve one row matching the
+  responsive covers and captions. Use 60dvh only as the scrolling limit,
+  not as the initial height for short lists.
   Resolve the toolbar offset before mounting the morph frame, so the first
   opening uses the same layout measurements as subsequent openings.
   The viewer enables this for desktop sidebars; narrow-screen modal details
@@ -958,8 +958,9 @@ without increasing the gap to the grid. Label the
 region for assistive technology without a visible heading or tinted container.
 Keep them in their original year as well. Show existing pins without an
 entrance animation on load. Expand or collapse the row and its spacing on
-the first pin or last unpin. Fade individual shortcuts and slide neighbors
-into place without scaling covers. Skip transitions for reduced motion.
+the first pin or last unpin. Fade individual shortcuts in place while
+neighbors slide simultaneously without scaling covers. Keep a 12px gap
+between settled cards. Skip transitions for reduced motion.
 
 Year sections start expanded. Remember collapsed years locally across reloads.
 Use a compact ghost pill around the persistent
@@ -1046,6 +1047,8 @@ Keep the ungrouped grid free of year controls.
 - Below 640px, `/settings` is the category index, not a row above the
   settings form. Category links open second-level pages with a back link to
   `/settings`; hide category navigation on these detail pages.
+- Entering Settings from primary navigation starts at the top. Returning
+  from a category restores its link and the previous index scroll position.
 - Keep interface preferences at `/settings/appearance` and server directory
   settings at `/settings/sources`. Desktop `/settings` also shows interface
   preferences by default.

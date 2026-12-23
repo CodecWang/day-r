@@ -20,6 +20,10 @@ export function useCompactLayout() {
   return useLayoutQuery('(width < 40rem)');
 }
 
+export function useCoarsePointer() {
+  return useLayoutQuery('(pointer: coarse)');
+}
+
 export function useExpandedLayout() {
   return useLayoutQuery('(width >= 64rem)');
 }

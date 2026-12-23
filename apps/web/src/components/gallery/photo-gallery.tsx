@@ -1,6 +1,6 @@
 'use client';
 
-import { RotateCcw, Upload, X } from 'lucide-react';
+import { CircleCheck, Ellipsis, RotateCcw, Upload, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -12,7 +12,7 @@ import { useImmersiveBrowsing } from '@/hooks/use-immersive-browsing';
 import { usePhotoGroups, usePhotoTimeline, useSelectedTags } from '@/hooks/use-library';
 import { usePhotoFilters, type FilterDraft } from '@/hooks/use-photo-filters';
 import { usePhotoNavigation } from '@/hooks/use-photo-navigation';
-import { useExpandedLayout } from '@/hooks/use-responsive-layout';
+import { useCoarsePointer, useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useShortcut } from '@/hooks/use-shortcut';
 import {
   SearchFilterContext,
@@ -29,6 +29,7 @@ import { cn } from '@/lib/utils';
 
 import { AddPhotosDialog } from '../albums/add-photos-dialog';
 import { EmptyState, ErrorNotice, ErrorState } from '../feedback';
+import { IconButton } from '../icon-button';
 import { InfiniteScroll } from '../infinite-scroll';
 import { InlineLoading, PhotoGridSkeleton } from '../loading';
 import { PageHeader } from '../page-header';
@@ -39,6 +40,13 @@ import { SearchExitButton } from '../search-exit-button';
 import { useSession } from '../session';
 import { ActionToolbar } from '../ui/action-toolbar';
 import { Button } from '../ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
 import { useNotify } from '../ui/sonner';
 import { UploadButton, UploadProvider, useUploadController } from '../upload';
 import { PhotoLayoutDialog, PhotoSortDialog, TimelineToggle } from './photo-controls';
@@ -56,7 +64,7 @@ type GalleryProps = {
   collection?: { scopeTagId: string } | { scopePersonId: string } | { favorite: 'true' };
   title?: string;
   subtitle?: React.ReactNode;
-  actions?: React.ReactNode;
+  actions?: (selectionItem: React.ReactNode) => React.ReactNode;
   search?: GallerySearch;
 };
 
@@ -320,6 +328,19 @@ function PhotoGalleryContent({
     },
     () => !selecting && photos.length > 0,
   );
+  const coarsePointer = useCoarsePointer();
+  const selectionItem = coarsePointer && (
+    <DropdownMenuGroup>
+      <DropdownMenuItem
+        disabled={!photos.length}
+        onSelect={() => state.enterSelection(scope)}
+        {...enterSelectionShortcut}
+      >
+        <CircleCheck />
+        {t('select')}
+      </DropdownMenuItem>
+    </DropdownMenuGroup>
+  );
   useImmersiveBrowsing(
     state.immersiveBrowsing &&
       pathname === '/photos' &&
@@ -389,7 +410,18 @@ function PhotoGalleryContent({
                 <PhotoLayoutDialog disabled={!photos.length} />
                 {!semantic && <PhotoSortDialog disabled={!photos.length} />}
                 {filterButton}
-                {actions}
+                {actions
+                  ? actions(selectionItem)
+                  : coarsePointer && (
+                      <DropdownMenu modal={false}>
+                        <DropdownMenuTrigger asChild>
+                          <IconButton label={t('more')} disabled={!photos.length}>
+                            <Ellipsis />
+                          </IconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">{selectionItem}</DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
               </ActionToolbar>
             )}
           </PageHeader>

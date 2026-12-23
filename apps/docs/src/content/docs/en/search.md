@@ -12,7 +12,21 @@ Select the center search button in the bottom navigation or press `/` on a compu
 | The album “Weekend by the sea”          | Open the album suggestion directly. Album titles aren’t photo keywords.  |
 | A dog running on grass                  | Enable semantic search, enter a description and try visual matches only. |
 
-Narrow results by date or camera. If nothing matches, clear filters and check the current library.
+<a id="filters"></a>
+
+## Narrow the results with filters
+
+Choose **Filter photos** at the top right, or press `F` in the gallery. Filters stay within the current album or search results.
+
+For example, to find a travel photo for your desktop wallpaper:
+
+1. Under **Organization → Tags**, choose Travel. You’ll need to [tag the photos](/en/browse/#what-can-other-members-see) first.
+2. Open **Image → Orientation** and select **Landscape**. The list immediately shows only landscape photos tagged Travel.
+3. To include portraits again, choose **Reset** next to **Image**. The tag stays selected. Closing the panel keeps your filters. Use **Reset all filters** to see all results again.
+
+<img src="/guide/filters-en.webp" alt="Filter photos with Travel and Landscape selected, showing three matching photos" width="320" height="820" loading="lazy" />
+
+You can also filter by rating, camera, date or place. Date filters use the date taken even when you sort by date added.
 
 ## Search by description
 

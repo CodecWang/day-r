@@ -167,33 +167,36 @@ export function PhotoGridSkeleton({
   );
 }
 
+export const albumPickerGrid = 'grid grid-cols-2 gap-3 p-1 @2xs:grid-cols-3';
+
 export function AlbumGridSkeleton({
   grouped,
-  gridClassName,
+  picker = false,
 }: {
   grouped: boolean;
-  gridClassName?: string;
+  picker?: boolean;
 }) {
   return (
-    <Group>
+    <Group className={picker ? '@container max-h-[60dvh] overflow-hidden' : undefined}>
       {grouped && <Skeleton className="mt-3 mb-7 h-5 w-32" />}
       <div
         className={
-          gridClassName ??
-          'grid max-h-dvh grid-cols-[repeat(auto-fill,minmax(6.625rem,1fr))] gap-3 overflow-hidden sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]'
+          picker
+            ? albumPickerGrid
+            : 'grid max-h-dvh grid-cols-[repeat(auto-fill,minmax(6.625rem,1fr))] gap-3 overflow-hidden sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]'
         }
       >
-        {tiles.slice(0, 16).map((i) =>
-          !gridClassName && i === 0 ? (
+        {tiles.slice(0, picker ? 3 : 16).map((i) =>
+          !picker && i === 0 ? (
             <Skeleton
               key={i}
               className="col-span-2 row-span-2 min-h-44 rounded-2xl before:block before:aspect-2/1"
             />
           ) : (
-            <div key={i} className="flex flex-col gap-2">
+            <div key={i} className={cn('flex flex-col gap-2', picker && '@max-2xs:last:hidden')}>
               <Skeleton className="aspect-square rounded-2xl" />
-              <Skeleton className="h-4 w-2/3" />
-              <Skeleton className="h-3 w-1/3" />
+              <Skeleton className={cn('h-4 w-2/3', picker && 'mt-1')} />
+              <Skeleton className={cn('h-3 w-1/3', picker && 'mb-2')} />
             </div>
           ),
         )}

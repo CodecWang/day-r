@@ -50,26 +50,46 @@ site-search button,
   line-height: 1.85;
 }
 
+.sl-markdown-content table:has(img) td {
+  vertical-align: middle;
+}
+
+.sl-markdown-content td img {
+  min-width: clamp(7rem, 30vw, 12rem);
+}
+
 .starlight-aside {
   border-radius: 0.75rem;
 }
 
-/* Splash pages have no mobile sidebar to host these controls. */
 @media screen and (width < 50rem) {
-  [data-has-hero] .header {
+  .header {
     gap: 0.5rem;
   }
 
-  [data-has-hero] .title-wrapper {
+  .header .title-wrapper {
     margin-inline-end: auto;
   }
 
-  [data-has-hero] .right-group {
+  .header .right-group {
     display: flex;
     gap: 0;
   }
 
-  [data-has-hero] .right-group :is(.social-icons, .caret) {
+  .header .social-icons a {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin: 0;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.125rem;
+  }
+
+  /* Inner pages keep theme and language controls in the mobile menu. */
+  .header .social-icons::after,
+  .mobile-preferences .social-icons,
+  [data-has-sidebar] .right-group > :not(.social-icons),
+  [data-has-hero] .right-group .caret {
     display: none;
   }
 

@@ -1,4 +1,9 @@
 @layer components {
+  .action {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
   [data-selection-motion] > .preview[data-near-viewport] {
     transition-property: scale, clip-path;
     transition-duration: 200ms;
