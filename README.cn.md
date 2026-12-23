@@ -38,4 +38,6 @@ pnpm dev
 
 已有数据库和 Redis 可选方式 2，手动配置选方式 3。启动后打开 [localhost:1224](http://localhost:1224)。设置码过期时运行 `pnpm auth:setup`。
 
+如需 [HTTPS 开发或在可信局域网内跨设备访问](docs/dev-https.md#中文)，用 `pnpm dev:https` 代替 `pnpm dev`。
+
 [环境配置与测试](docs/development.md#development-commands) · [预览文档站](docs/development.md#user-guide) · [Web](apps/web/README.md) · [API](apps/api/README.md) · [Worker](apps/worker/README.md)

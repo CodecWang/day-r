@@ -35,4 +35,6 @@ pnpm dev
 
 Choose option 2 for existing services or 3 for manual configuration. Open [localhost:1224](http://localhost:1224) after startup. Run `pnpm auth:setup` if the code expires.
 
+For [HTTPS development or access from other devices on a trusted LAN](docs/dev-https.md), run `pnpm dev:https` instead of `pnpm dev`.
+
 [Environment and tests](docs/development.md#development-commands) · [Preview the guide](docs/development.md#user-guide) · [Web](apps/web/README.md) · [API](apps/api/README.md) · [Worker](apps/worker/README.md)

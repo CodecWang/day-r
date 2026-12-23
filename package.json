@@ -6,6 +6,7 @@
   "scripts": {
     "dev:setup": "node tools/dev/setup.mjs",
     "dev:doctor": "node tools/dev/setup.mjs --doctor",
+    "dev:https": "node tools/dev/https.mjs",
     "media:dedup": "pnpm nx build worker && node --env-file-if-exists=.env apps/worker/dist/dedup-media.js",
     "dev": "pnpm nx run-many -t dev serve -p web api worker --parallel=3 --output-style=stream",
     "auth:setup": "pnpm nx build db && node --env-file-if-exists=.env apps/api/src/setup.ts",
@@ -40,6 +41,7 @@
     "@vitest/coverage-v8": "~5.0.1",
     "@vitest/ui": "~5.0.1",
     "jsdom": "^27.1.0",
+    "mkcert": "3.2.0",
     "nx": "24.1.0",
     "oxfmt": "^0.72.0",
     "oxlint": "^1.75.0",
