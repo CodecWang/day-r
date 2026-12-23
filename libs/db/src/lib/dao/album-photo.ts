@@ -1,4 +1,4 @@
-import { libraryId } from '../scope.js';
+import { visibleLibraryItems, writableLibraryItems } from '../scope.js';
 import { visiblePhotos } from '../visibility.js';
 import type { DaoClient } from './client.js';
 
@@ -6,7 +6,7 @@ export function createAlbumPhotoDao(
   client: Pick<DaoClient, 'album' | 'photo' | 'albumPhoto' | 'contentSource'>,
 ) {
   async function scope() {
-    return { Album: { libraryId: libraryId() }, Photo: await visiblePhotos(client) };
+    return { Album: visibleLibraryItems(), Photo: await visiblePhotos(client) };
   }
 
   return {
@@ -25,7 +25,7 @@ export function createAlbumPhotoDao(
 
     async addPhotos(albumId: string, photoIds: string[]) {
       const album = await client.album.findUnique({
-        where: { albumId, libraryId: libraryId() },
+        where: { albumId, ...writableLibraryItems() },
         select: { albumId: true },
       });
       if (!album) return { count: 0 };
@@ -41,7 +41,12 @@ export function createAlbumPhotoDao(
 
     async removePhotos(albumId: string, photoIds: string[]) {
       return client.albumPhoto.deleteMany({
-        where: { albumId, photoId: { in: photoIds }, ...(await scope()) },
+        where: {
+          albumId,
+          photoId: { in: photoIds },
+          Album: writableLibraryItems(),
+          Photo: await visiblePhotos(client),
+        },
       });
     },
   };

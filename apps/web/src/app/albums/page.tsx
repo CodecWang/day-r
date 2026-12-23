@@ -160,7 +160,8 @@ function AlbumGrid({
 
 export default function AlbumsPage() {
   const createShortcut = useButtonShortcut('page', 'n');
-  const canEdit = useSession().user.role !== 'VIEWER';
+  const { user } = useSession();
+  const canEdit = user.demo || user.role !== 'VIEWER';
   const t = useTranslations();
   const groupBy = useAppStore((state) => state.albumGroupBy);
   const collapsedYears = useAppStore((state) => state.collapsedAlbumYears);

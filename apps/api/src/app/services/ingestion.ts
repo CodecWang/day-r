@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { lstat, open, realpath, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-import { libraryId, type createDaos, type SourceVersion } from '@day-r/db';
+import { demoOwnerId, libraryId, type createDaos, type SourceVersion } from '@day-r/db';
 import { taskDtoSchema, type TaskAccepted, type TaskDto, type TaskListQuery } from '@day-r/dto';
 import {
   containsPath,
@@ -45,7 +45,7 @@ export function createIngestionService(
       ...(task.scanTrigger && { scanTrigger: task.scanTrigger }),
       status: task.status,
       ...(task.errorCode && { errorCode: task.errorCode }),
-      ...(task.errorItem && { errorItem: task.errorItem }),
+      ...(demoOwnerId() === null && task.errorItem && { errorItem: task.errorItem }),
       total: task.total,
       processed: task.processed,
       success: task.success,

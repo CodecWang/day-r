@@ -371,7 +371,8 @@ export function createPhotoService(
 
       const labels = storageLabels(sources.map((source) => display(source.path)));
       if (photo.Exif) await refreshPlaces();
-      const scoped = storage && libraryStorage(storage, currentMember().managedPath);
+      const member = currentMember();
+      const scoped = storage && libraryStorage(storage, member.managedPath);
       const files = [...photo.PhotoFile]
         .filter(({ filePath, sourceId }) => {
           if (isTrashPath(filePath)) return false;
@@ -381,6 +382,14 @@ export function createPhotoService(
         })
         .sort((a, b) => a.id - b.id)
         .map(({ fileName, filePath, sourceId }) => {
+          if (member.demo)
+            return {
+              name: fileName || basename(filePath),
+              directory: null,
+              sourceNumber: null,
+              sourceLabel: null,
+              fullPath: null,
+            };
           const parent = dirname(filePath);
           const index = sources.findIndex(
             ({ id, path, enabled }) =>

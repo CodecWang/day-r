@@ -52,6 +52,7 @@ type GallerySearch = { draft: FilterDraft; query: SearchQuery };
 
 type GalleryProps = {
   albumId?: string;
+  temporaryAlbum?: boolean;
   coverId?: string | null;
   collection?: { scopeTagId: string } | { scopePersonId: string } | { favorite: 'true' };
   title?: string;
@@ -71,6 +72,7 @@ export function PhotoGallery(props: GalleryProps) {
 
 function PhotoGalleryContent({
   albumId,
+  temporaryAlbum,
   coverId,
   collection,
   title,
@@ -82,6 +84,8 @@ function PhotoGalleryContent({
   const upload = useUploadController();
   const { user } = useSession();
   const canEdit = user.role !== 'VIEWER';
+  const canEditAlbum = canEdit || !!(user.demo && temporaryAlbum);
+  const canUpload = canEdit || (!!user.demo && !albumId);
   const state = useAppStore(
     useShallow((store) => ({
       orderBy: store.orderBy,
@@ -270,7 +274,7 @@ function PhotoGalleryContent({
 
     event.preventDefault();
     const canDrop =
-      canEdit &&
+      canUpload &&
       !search &&
       !collection &&
       !viewerId &&
@@ -336,7 +340,8 @@ function PhotoGalleryContent({
       upload.openFilePicker(gallery.current);
       return true;
     },
-    () => canEdit && !selecting && !search && !collection && !query.isPending && !upload.isPending,
+    () =>
+      canUpload && !selecting && !search && !collection && !query.isPending && !upload.isPending,
   );
   const { filterButton, filterId, filterTriggerRef, resetShortcut } = usePhotoFilterControls({
     open: filterOpen,
@@ -377,11 +382,13 @@ function PhotoGalleryContent({
                 scope={scope}
                 albumId={albumId}
                 canEdit={canEdit}
+                canEditAlbum={canEditAlbum}
+                canAddToAlbum={canEdit || !!user.demo}
                 pending={query.isPending}
               />
             ) : (
               <ActionToolbar disabled={query.isPending}>
-                {!canEdit || search || collection ? null : albumId ? (
+                {!(albumId ? canEditAlbum : canUpload) || search || collection ? null : albumId ? (
                   <AddPhotosDialog albumId={albumId} albumTitle={title ?? t('albums')} compact />
                 ) : (
                   <UploadButton compact {...uploadShortcut} />
@@ -520,19 +527,23 @@ function PhotoGalleryContent({
                           : 'emptyPhotos',
                   )}
                   description={
-                    collection && !filter.count
-                      ? favorites
-                        ? t('favorites.hint')
-                        : undefined
-                      : t(
-                          filter.count
-                            ? 'photoFilters.emptyHint'
-                            : search
-                              ? 'photoSearch.emptyHint'
-                              : albumId
-                                ? 'emptyAlbumPhotosHint'
-                                : 'emptyPhotosHint',
-                        )
+                    user.demo && albumId && !temporaryAlbum && !filter.count
+                      ? undefined
+                      : collection && !filter.count
+                        ? favorites
+                          ? t('favorites.hint')
+                          : undefined
+                        : t(
+                            filter.count
+                              ? 'photoFilters.emptyHint'
+                              : search
+                                ? 'photoSearch.emptyHint'
+                                : albumId
+                                  ? temporaryAlbum
+                                    ? 'demoAlbumHint'
+                                    : 'emptyAlbumPhotosHint'
+                                  : 'emptyPhotosHint',
+                          )
                   }
                 >
                   {filter.count > 0 ? (
@@ -545,7 +556,7 @@ function PhotoGalleryContent({
                       <RotateCcw data-icon="inline-start" />
                       {t(search?.query.q ? 'photoSearch.resetFilters' : 'photoFilters.resetAll')}
                     </Button>
-                  ) : !canEdit || search || collection ? null : (
+                  ) : !(albumId ? canEditAlbum : canUpload) || search || collection ? null : (
                     <>
                       {albumId && (
                         <AddPhotosDialog
@@ -630,7 +641,7 @@ function PhotoGalleryContent({
         <output className="pointer-events-none fixed inset-0 z-50 grid bg-background/90 p-2 text-center text-lg font-medium text-primary">
           <span className="flex items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-primary p-4">
             <Upload aria-hidden="true" className="shrink-0" />
-            <span>{t('dropToUpload')}</span>
+            <span>{t(user.demo ? 'demoUpload.title' : 'dropToUpload')}</span>
           </span>
         </output>
       )}
@@ -639,6 +650,7 @@ function PhotoGalleryContent({
           <PhotoViewer
             key="photo-viewer"
             albumId={albumId}
+            temporaryAlbum={temporaryAlbum}
             coverId={coverId}
             id={viewerId}
             ids={photos.map((photo) => photo.photoId)}

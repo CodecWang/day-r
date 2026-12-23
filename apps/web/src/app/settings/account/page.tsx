@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ErrorNotice } from '@/components/feedback';
 import { ActionButton, InlineLoading } from '@/components/loading';
@@ -185,7 +185,40 @@ function AccountDialog({ kind }: { kind: keyof typeof fields }) {
   );
 }
 
+function GuestAccount() {
+  const { expiresAt } = useSession();
+  const t = useTranslations('auth');
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const remaining = Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 1000));
+  const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
+  return (
+    <section aria-labelledby="account-title" className="flex flex-col gap-6">
+      <h2 id="account-title" className="text-xl font-medium">
+        {t('account')}
+      </h2>
+      <div className="flex flex-col gap-3 rounded-2xl border p-4 sm:p-6">
+        <h3 className="font-medium">{t('guest')}</h3>
+        <p role="timer" className="tabular-nums">
+          {t('remaining', { time })}
+        </p>
+        <p className="text-sm text-muted-foreground">{t('demoPrivacy')}</p>
+        <div>
+          <SignOutButton />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function AccountPage() {
+  return useSession().user.demo ? <GuestAccount /> : <MemberAccount />;
+}
+
+function MemberAccount() {
   const t = useTranslations('auth');
   const libraries = useTranslations('libraries');
   const { user } = useSession();

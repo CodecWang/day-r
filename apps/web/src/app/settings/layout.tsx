@@ -197,7 +197,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
           {navigation(collapsed, true)}
         </aside>
         <div className="flex min-w-0 flex-1 flex-col gap-6">
-          {showLibrary && pathname !== '/settings/sources' && allowed(pathname) && (
+          {!user.demo && showLibrary && pathname !== '/settings/sources' && allowed(pathname) && (
             <CurrentLibrary />
           )}
           {isIndex && <div className="sm:hidden">{navigation(false, false)}</div>}

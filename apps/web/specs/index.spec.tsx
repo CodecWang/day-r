@@ -49,6 +49,8 @@ it('prefers the deployment language over supported browser languages in priority
   expect(resolveLocale('', 'fr, zh-TW;q=0.4, en-US;q=0.8')).toBe('en');
   expect(resolveLocale(undefined, 'fr, en;q=0')).toBe('zh');
   expect(resolveLocale(undefined, null)).toBe('zh');
+  expect(resolveLocale(undefined, 'ja-JP', 'en')).toBe('en');
+  expect(resolveLocale(undefined, 'ja-JP,zh-CN;q=0.8', 'en')).toBe('zh');
 });
 
 it('uses elapsed, not calendar, units up to exactly seven days', () => {

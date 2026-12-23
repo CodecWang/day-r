@@ -11,6 +11,7 @@ import { ErrorNotice } from '../feedback';
 import { IconButton } from '../icon-button';
 import { InfiniteScroll } from '../infinite-scroll';
 import { InlineLoading } from '../loading';
+import { useSession } from '../session';
 import { FieldDescription, FieldGroup } from '../ui/field';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 import { TagChip } from './tag-chip';
@@ -46,6 +47,7 @@ export function TagPicker({
   onSelectionReconciled?: (ids: string[]) => void;
 }) {
   const t = useTranslations('photoAttributes');
+  const personalOnly = useSession().user.demo && allowCreate;
   const [search, setSearch] = useState('');
   const [inputVisible, setInputVisible] = useState(!collapsible);
   const [open, setOpen] = useState(false);
@@ -68,7 +70,7 @@ export function TagPicker({
   const showOptions = !searchable || open;
   const suggestionsOnly = searchable && !search.trim();
   const options = useTags(search, albumId, showOptions, {
-    suggestionsOnly,
+    suggestionsOnly: suggestionsOnly && !personalOnly,
     excludeTagIds: suggestionsOnly && value.length > 0 ? value : undefined,
   });
   const selected = useSelectedTags(selectedTags || !searchable ? [] : value);
@@ -115,7 +117,7 @@ export function TagPicker({
     return tag ? [tag] : [];
   });
   const candidates = [...new Map(matches.map((tag) => [tag.tagId, tag])).values()].filter(
-    (tag) => !value.includes(tag.tagId),
+    (tag) => !value.includes(tag.tagId) && (!personalOnly || tag.temporary),
   );
   const results = (
     <>
@@ -145,17 +147,19 @@ export function TagPicker({
             <TagChip
               key={tag.tagId}
               href={linkSelectedTags ? `/tags/${tag.tagId}` : undefined}
-              actionCount={1}
+              actionCount={personalOnly && !tag.temporary ? 0 : 1}
               actions={
-                <IconButton
-                  label={t('removeTag', { name: tag.name })}
-                  size="icon-xs"
-                  disabled={busy}
-                  className="motion-reduce:transition-none"
-                  onClick={() => onChange(value.filter((tagId) => tagId !== tag.tagId))}
-                >
-                  <X />
-                </IconButton>
+                (!personalOnly || tag.temporary) && (
+                  <IconButton
+                    label={t('removeTag', { name: tag.name })}
+                    size="icon-xs"
+                    disabled={busy}
+                    className="motion-reduce:transition-none"
+                    onClick={() => onChange(value.filter((tagId) => tagId !== tag.tagId))}
+                  >
+                    <X />
+                  </IconButton>
+                )
               }
             >
               {tag.name}

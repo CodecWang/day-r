@@ -10,8 +10,15 @@ const demoReads = new Set([
   '/api/v1/photos/filter-options',
   '/api/v1/photos/timeline',
   '/api/v1/photos/search-suggestions',
+  '/api/v1/photos/tasks',
+  '/api/v1/photos/tasks/:taskId',
+  '/api/v1/photos/tasks/activity',
+  '/api/v1/photos/tasks/events',
+  '/api/v1/libraries',
   '/api/v1/albums',
   '/api/v1/albums/:albumId',
+  '/api/v1/albums/:albumId/photo-picker',
+  '/api/v1/albums/:albumId/capture-range',
   '/api/v1/albums/:albumId/photos',
   '/api/v1/albums/:albumId/photos/filter-options',
   '/api/v1/albums/:albumId/photos/timeline',
@@ -27,14 +34,28 @@ const demoReads = new Set([
   '/api/v1/map/tiles/:sha256/:z/:x/:y',
 ]);
 
+const demoPersonalWrites = new Set([
+  'POST /api/v1/tags',
+  'PATCH /api/v1/tags/:tagId',
+  'DELETE /api/v1/tags/:tagId',
+  'POST /api/v1/albums',
+  'DELETE /api/v1/albums',
+  'PUT /api/v1/albums/:albumId',
+  'PUT /api/v1/albums/:albumId/cover',
+  'POST /api/v1/albums/:albumId/photos',
+  'PATCH /api/v1/albums/:albumId/photos',
+  'DELETE /api/v1/albums/:albumId/photos',
+]);
+
 export function demoRoute(method: string, route?: string) {
   const path = route?.replace(/\/$/, '');
   if (!path) return false;
   if (method === 'GET' || method === 'HEAD') return demoReads.has(path);
+  if (demoPersonalWrites.has(`${method} ${path}`)) return true;
   if (method === 'POST') return path === '/api/v1/auth/demo' || path === '/api/v1/auth/logout';
   if (method === 'PATCH')
     return path === '/api/v1/photos/:photoId/attributes' || path === '/api/v1/photos/attributes';
-  return method === 'PUT' && path === '/api/v1/albums/:albumId';
+  return false;
 }
 
 function hasOnly(body: unknown, ...fields: string[]): boolean {
@@ -64,6 +85,8 @@ export function permitted(
   const canDeleteFiles = owner && (member.systemAdmin || !!member.managedPath);
   const editor = owner || member.role === 'EDITOR';
   const path = route.replace(/\/$/, '');
+  // Album and tag writes are scoped to the guest's own rows by the database layer.
+  if (member.demo && demoPersonalWrites.has(`${method} ${path}`)) return true;
   if (
     path === '/api/v1/map/packages' ||
     path === '/api/v1/map/packages/progress' ||
@@ -154,9 +177,9 @@ export function permitted(
           return false;
       }
     case 'PATCH /api/v1/photos/:photoId/attributes':
-      return editor || personalAttributes(body);
+      return editor || !!member.demo || personalAttributes(body);
     case 'PATCH /api/v1/photos/attributes':
-      return editor || personalAttributes(body, 'photoIds');
+      return editor || !!member.demo || personalAttributes(body, 'photoIds');
     case 'PUT /api/v1/albums/:albumId':
       return editor || hasOnly(body, 'pinned');
     case 'POST /api/v1/photos/upload':

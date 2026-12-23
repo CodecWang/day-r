@@ -5,11 +5,15 @@ export const locales = ['zh', 'en'] as const;
 export type AppLocale = (typeof locales)[number];
 export const defaultLocale: AppLocale = 'zh';
 
-export function resolveLocale(deployment: string | undefined, acceptLanguage: string | null) {
+export function resolveLocale(
+  deployment: string | undefined,
+  acceptLanguage: string | null,
+  fallback: AppLocale = defaultLocale,
+) {
   const configured = locales.find((locale) => locale === deployment?.toLowerCase());
   if (configured) return configured;
 
-  let best: AppLocale = defaultLocale;
+  let best = fallback;
   let weight = 0;
   for (const entry of acceptLanguage?.split(',') ?? []) {
     const [tag, quality = '1'] = entry

@@ -1,16 +1,20 @@
 import { Prisma } from '../../../generated/prisma/client.js';
-import { libraryId } from '../scope.js';
+import { demoOwnerId, libraryId, visibleLibraryItems, writableLibraryItems } from '../scope.js';
 import { visiblePhotos } from '../visibility.js';
 import type { DaoClient } from './client.js';
 
-export const tagSelect = { tagId: true, name: true } as const;
+export const tagSelect = { tagId: true, name: true, demoOwnerId: true } as const;
+
+export function tagFields<T extends { demoOwnerId: number | null }>({ demoOwnerId, ...fields }: T) {
+  return { ...fields, ...(demoOwnerId != null && { temporary: true }) };
+}
 
 function scope(where: Prisma.TagWhereInput, visible: Prisma.PhotoWhereInput) {
   const some = where.PhotoTag?.some;
-  if (!some) return { ...where, libraryId: libraryId() };
+  if (!some) return { ...where, ...visibleLibraryItems() };
   return {
     ...where,
-    libraryId: libraryId(),
+    ...visibleLibraryItems(),
     PhotoTag: { ...where.PhotoTag, some: { AND: [some, { Photo: visible }] } },
   };
 }
@@ -21,6 +25,7 @@ export function createTagDao(client: Pick<DaoClient, 'tag' | 'contentSource' | '
       if (!tagIds.length) return [];
       return client.$queryRaw<{ tagId: string }[]>(Prisma.sql`
         SELECT "tagId" FROM "Tag" WHERE "libraryId" = ${libraryId()} AND "tagId" IN (${Prisma.join(tagIds)})
+        AND "demoOwnerId" IS NOT DISTINCT FROM ${demoOwnerId()}::int
         ORDER BY "tagId" FOR SHARE
       `);
     },
@@ -40,10 +45,11 @@ export function createTagDao(client: Pick<DaoClient, 'tag' | 'contentSource' | '
       // Prisma orderBy cannot filter relation counts. Keep the database tie order.
       const page = tags
         .sort((a, b) => b._count.PhotoTag - a._count.PhotoTag)
-        .slice(skip, skip + take);
+        .slice(skip, skip + take)
+        .map(tagFields);
       if (!albumId || !page.length) return page;
       const counts = await client.tag.findMany({
-        where: { libraryId: libraryId(), tagId: { in: page.map(({ tagId }) => tagId) } },
+        where: { ...visibleLibraryItems(), tagId: { in: page.map(({ tagId }) => tagId) } },
         select: {
           tagId: true,
           _count: {
@@ -52,7 +58,7 @@ export function createTagDao(client: Pick<DaoClient, 'tag' | 'contentSource' | '
                 where: {
                   Photo: {
                     AND: visible,
-                    AlbumPhoto: { some: { albumId, Album: { libraryId: libraryId() } } },
+                    AlbumPhoto: { some: { albumId, Album: visibleLibraryItems() } },
                   },
                 },
               },
@@ -64,20 +70,26 @@ export function createTagDao(client: Pick<DaoClient, 'tag' | 'contentSource' | '
       return page.map((tag) => ({ ...tag, _count: byId.get(tag.tagId) ?? { PhotoTag: 0 } }));
     },
     create(tagId: string, name: string, normalizedName: string) {
-      return client.tag.create({
-        data: { libraryId: libraryId(), tagId, name, normalizedName },
-        select: tagSelect,
-      });
+      return client.tag
+        .create({
+          data: { ...writableLibraryItems(), tagId, name, normalizedName },
+          select: tagSelect,
+        })
+        .then(tagFields);
     },
     update(tagId: string, name: string, normalizedName: string) {
-      return client.tag.update({
-        where: { tagId, libraryId: libraryId() },
-        data: { name, normalizedName, updatedAt: new Date() },
-        select: tagSelect,
-      });
+      return client.tag
+        .update({
+          where: { tagId, ...writableLibraryItems() },
+          data: { name, normalizedName, updatedAt: new Date() },
+          select: tagSelect,
+        })
+        .then(tagFields);
     },
     delete(tagId: string) {
-      return client.tag.delete({ where: { tagId, libraryId: libraryId() }, select: tagSelect });
+      return client.tag
+        .delete({ where: { tagId, ...writableLibraryItems() }, select: tagSelect })
+        .then(tagFields);
     },
   };
 }

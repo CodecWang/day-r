@@ -47,7 +47,7 @@ const files = {
   ],
 };
 const visible = { libraryId: 1, trashedAt: null, PhotoFile: { some: files } };
-const Album = { libraryId: 1 };
+const Album = { libraryId: 1, demoOwnerId: null };
 const Pins = { where: { userId: 1 }, select: { userId: true } };
 const Ratings = { where: { userId: 1 }, select: { rating: true } };
 const Favorites = { where: { userId: 1 }, select: { userId: true } };
@@ -116,11 +116,11 @@ describe('DAO', () => {
       }),
     );
     expect(count).toHaveBeenCalledWith({
-      where: { libraryId: 3, featured: true, Pins: { some: { userId: 7 } } },
+      where: { libraryId: 3, demoOwnerId: null, featured: true, Pins: { some: { userId: 7 } } },
     });
     expect(findMany).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
-        where: { libraryId: 3, featured: true, Pins: { none: { userId: 7 } } },
+        where: { libraryId: 3, demoOwnerId: null, featured: true, Pins: { none: { userId: 7 } } },
         orderBy: [{ createdAt: 'desc' }],
         skip: 1,
         take: 5,
@@ -209,8 +209,8 @@ describe('DAO', () => {
         PhotoFile: { where: files },
         Ratings,
         PhotoTag: {
-          where: { Tag: { libraryId: 1 } },
-          select: { Tag: { select: { tagId: true, name: true } } },
+          where: { Tag: { libraryId: 1, demoOwnerId: null } },
+          select: { Tag: { select: { tagId: true, name: true, demoOwnerId: true } } },
           orderBy: [{ createdAt: 'asc' }, { tagId: 'asc' }],
         },
       }),
@@ -223,6 +223,7 @@ describe('DAO', () => {
       libraryId: 1,
       name,
       tagId: name,
+      demoOwnerId: null,
       normalizedName: name,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -237,16 +238,21 @@ describe('DAO', () => {
     const result = await createTagDao(client).list(where, 1, 1, 'album001');
     expect(result).toMatchObject([{ tagId: 'c', _count: { PhotoTag: 2 } }]);
     expect(findMany).toHaveBeenNthCalledWith(1, {
-      where: { libraryId: 1, PhotoTag: { some: { AND: [some, { Photo: visible }] } } },
+      where: {
+        libraryId: 1,
+        demoOwnerId: null,
+        PhotoTag: { some: { AND: [some, { Photo: visible }] } },
+      },
       orderBy: [{ normalizedName: 'asc' }, { tagId: 'asc' }],
       select: {
         tagId: true,
         name: true,
+        demoOwnerId: true,
         _count: { select: { PhotoTag: { where: { Photo: visible } } } },
       },
     });
     expect(findMany).toHaveBeenNthCalledWith(2, {
-      where: { libraryId: 1, tagId: { in: ['c'] } },
+      where: { libraryId: 1, demoOwnerId: null, tagId: { in: ['c'] } },
       select: {
         tagId: true,
         _count: {
@@ -322,10 +328,11 @@ describe('DAO', () => {
 
     expect(findMany).toHaveBeenCalledExactlyOnceWith({
       ...options,
-      where: { libraryId: 1, Pins: { some: { userId: 1 } } },
+      where: { ...Album, Pins: { some: { userId: 1 } } },
       orderBy: [options.orderBy],
       select: {
         albumId: true,
+        demoOwnerId: true,
         title: true,
         coverId: true,
         Pins,
@@ -341,6 +348,7 @@ describe('DAO', () => {
     expectTypeOf(result).toEqualTypeOf<
       {
         albumId: string;
+        temporary?: boolean;
         title: string;
         coverId: string | null;
         pinned: boolean;
@@ -375,7 +383,7 @@ describe('DAO', () => {
     ]);
     expect(client.album.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        where: { libraryId: 1, albumId: { in: [albumId] } },
+        where: { ...Album, albumId: { in: [albumId] } },
         select: expect.objectContaining({
           AlbumPhoto: expect.objectContaining({ where: { Photo: visible }, take: 1 }),
         }),
@@ -452,7 +460,7 @@ describe('DAO', () => {
       count: 2,
     });
     expect(transactionClient.album.findUnique).toHaveBeenCalledWith({
-      where: { libraryId: 1, albumId: 'album001' },
+      where: { ...Album, albumId: 'album001' },
       select: { albumId: true },
     });
     expect(transactionClient.photo.findMany).toHaveBeenCalledWith({
@@ -474,7 +482,7 @@ describe('DAO', () => {
       skipDuplicates: true,
     });
     expect(updateCover).toHaveBeenCalledExactlyOnceWith({
-      where: { albumId: 'album001', libraryId: 1 },
+      where: { ...Album, albumId: 'album001' },
       data: {
         Photo: {
           connect: {
@@ -485,6 +493,7 @@ describe('DAO', () => {
       },
       select: {
         albumId: true,
+        demoOwnerId: true,
         title: true,
         coverId: true,
         Pins,

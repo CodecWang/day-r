@@ -13,7 +13,7 @@ const digest = (token: string) => createHash('sha256').update(token).digest('hex
 function ownerAlbum(albumId: string) {
   const { libraryId, role } = currentMember();
   if (role !== 'OWNER') throw new NotFoundError('Album');
-  return { albumId, libraryId };
+  return { albumId, libraryId, demoOwnerId: null };
 }
 
 // A single snapshot checks the grant, album membership and source visibility,

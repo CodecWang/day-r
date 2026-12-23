@@ -61,6 +61,7 @@ export const albumCoverBodySchema = z.strictObject({
 });
 
 export const albumDtoSchema = z.strictObject({
+  temporary: z.boolean().optional(),
   albumId: idSchema,
   title: titleSchema,
   coverId: idSchema.nullable(),

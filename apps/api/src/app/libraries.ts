@@ -27,7 +27,14 @@ export function installLibraries(
 ) {
   const api = server.withTypeProvider<ZodTypeProvider>();
   api.get('/api/v1/libraries', async () => {
-    const { userId, libraryId } = currentMember();
+    const { userId, libraryId, demo, role } = currentMember();
+    if (demo) {
+      const library = await db.library.findUniqueOrThrow({
+        where: { id: libraryId },
+        select: { id: true, name: true },
+      });
+      return { currentId: libraryId, libraries: [{ ...library, role }] };
+    }
     const rows = await db.libraryMember.findMany({
       where: { userId },
       select: {

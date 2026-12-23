@@ -7,7 +7,13 @@ import { ErrorNotice } from './feedback';
 import { ActionButton } from './loading';
 import { Alert } from './ui/alert';
 
-export function FaceProgress({ settings }: { settings: FaceSettings }) {
+export function FaceProgress({
+  settings,
+  readOnly = false,
+}: {
+  settings: FaceSettings;
+  readOnly?: boolean;
+}) {
   const t = useTranslations('recognition');
   const common = useTranslations();
   const retry = useFaceAction();
@@ -30,7 +36,7 @@ export function FaceProgress({ settings }: { settings: FaceSettings }) {
       <p className="text-muted-foreground">{status}</p>
       {settings.error && !retry.error && <Alert>{common('errors.recognition')}</Alert>}
       <ErrorNotice error={retry.error} />
-      {settings.enabled && (settings.error || settings.failed > 0) && (
+      {!readOnly && settings.enabled && (settings.error || settings.failed > 0) && (
         <ActionButton
           busy={retry.isPending}
           variant="outline"

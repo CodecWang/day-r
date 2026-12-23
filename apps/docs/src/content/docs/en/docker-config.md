@@ -139,6 +139,10 @@ Mounting folders does not add them to the library. In Content sources, select th
 
 ## Public demo (demo branch only)
 
+The demo entry lets visitors switch languages and remembers their choice in
+the browser. With no saved choice or `DAYR_LANG`, the demo follows the browser
+language and falls back to English.
+
 **`DAYR_DEMO_MODE=true` makes the default library (ID 1) publicly browsable.**
 Use dedicated sample photos, storage, PostgreSQL and Redis. Check rights, paths,
 faces and GPS/EXIF data; visitors can still save previews.
@@ -152,9 +156,20 @@ Run `docker compose up -d --wait` and verify **Try the demo** in a private windo
 before opening the Web proxy. Close public access before disabling demo mode
 for maintenance. Never expose API or database ports.
 
-Guests get separate one-hour viewer sessions with personal favorites, ratings
-and album pins. Uploads, originals, regular login and management are unavailable.
-Logout removes the guest immediately. The demo API cleans up expired guests
+For an existing demo database, back up and stop old services, run
+`libs/db/prisma/changes/demo-albums.sql` and `libs/db/prisma/changes/demo-tags.sql`
+in order as the table owner (skip scripts already applied), then upgrade
+both the guest and admin services. Fresh databases need no migration.
+
+Guests get one-hour viewer sessions with a countdown, private albums, tags,
+favorites, ratings and pins. They can organize existing photos, see the
+library name, task history and live progress, model status, map preferences,
+dashboard and About. Task filenames, member details and source locations are
+omitted from demo settings. Sample albums and tags are read-only. Simulated
+uploads preview files, detect duplicate names within the selection and show
+progress locally without sending files or filenames or creating jobs. Real
+uploads, original downloads, regular login and management are unavailable.
+Logout deletes the guest, their albums, tags and links, never photos. The demo API cleans up expired guests
 at startup and every ten minutes. Hybrid and semantic searches share a limit
 of 30 requests per minute per API instance. Add rate limits at the public proxy.
 

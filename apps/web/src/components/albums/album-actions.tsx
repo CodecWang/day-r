@@ -52,8 +52,8 @@ export function AlbumActions({
   const t = useTranslations();
   const notify = useNotify();
   const client = useQueryClient();
-  const { role } = useSession().user;
-  const canEdit = role !== 'VIEWER';
+  const { role, demo } = useSession().user;
+  const canEdit = role !== 'VIEWER' || (demo && album.temporary);
   const pinId = `pin:${album.albumId}`;
   const featureId = `feature:${album.albumId}`;
   const coverId = `cover:${album.albumId}`;

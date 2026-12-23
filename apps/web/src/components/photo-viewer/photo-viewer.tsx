@@ -73,6 +73,7 @@ const PhotoDetails = dynamic(() => import('./photo-details'), {
 export function PhotoViewer({
   id,
   albumId,
+  temporaryAlbum,
   coverId,
   ids,
   photos,
@@ -88,6 +89,7 @@ export function PhotoViewer({
 }: {
   id: string;
   albumId?: string;
+  temporaryAlbum?: boolean;
   coverId?: string | null;
   ids: string[];
   photos: PhotoDto[];
@@ -560,7 +562,11 @@ export function PhotoViewer({
       return true;
     },
     () =>
-      canEdit && !actionsDisabled && !query.isError && !attributesPending && !tagTrigger?.disabled,
+      (canEdit || (!selection && !!user.demo)) &&
+      !actionsDisabled &&
+      !query.isError &&
+      !attributesPending &&
+      !tagTrigger?.disabled,
   );
   useEffect(() => {
     if (!showDetails || pendingTagsRef.current !== displayedId) pendingTagsRef.current = null;
@@ -819,7 +825,7 @@ export function PhotoViewer({
                         {t(checked ? 'photoSelected' : 'select')}
                       </Button>
                     )}
-                    {canEdit && (
+                    {(canEdit || (!selection && user.demo)) && (
                       <AddToAlbumDialog
                         triggerProps={albumShortcut}
                         photoIds={[displayedId]}
@@ -865,7 +871,7 @@ export function PhotoViewer({
                         <Info />
                       </IconButton>
                     )}
-                    {canEdit && albumId && (
+                    {(canEdit || (!selection && user.demo && temporaryAlbum)) && albumId && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <IconButton label={t('more')} aria-busy={cover.isPending}>

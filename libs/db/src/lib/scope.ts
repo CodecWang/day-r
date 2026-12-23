@@ -21,6 +21,7 @@ export async function resolveMembership(
 
 export type MemberScope = Omit<Awaited<ReturnType<typeof resolveMembership>>, 'managedPath'> & {
   managedPath?: string | null;
+  demo?: boolean;
 };
 const scope = new AsyncLocalStorage<MemberScope | { libraryId: number }>();
 
@@ -48,4 +49,23 @@ export function currentMember() {
 
 export function userId() {
   return currentMember().userId;
+}
+
+export function demoOwnerId() {
+  const current = scope.getStore();
+  return current && 'demo' in current && current.demo ? current.userId : null;
+}
+
+export function visibleLibraryItems() {
+  const owner = demoOwnerId();
+  return {
+    libraryId: libraryId(),
+    ...(owner === null
+      ? { demoOwnerId: null }
+      : { OR: [{ demoOwnerId: null }, { demoOwnerId: owner }] }),
+  };
+}
+
+export function writableLibraryItems() {
+  return { libraryId: libraryId(), demoOwnerId: demoOwnerId() };
 }

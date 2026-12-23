@@ -12,6 +12,7 @@ import { api, nextPhotoPage, type PhotoPage } from '@/lib/api';
 
 import { ErrorNotice } from '../feedback';
 import { ActionButton, PhotoGridSkeleton } from '../loading';
+import { useSession } from '../session';
 import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
 import {
@@ -59,6 +60,7 @@ export default function AlbumPhotoPicker({
   onClose: () => void;
 }) {
   const t = useTranslations();
+  const { demo } = useSession().user;
   const client = useQueryClient();
   const [open, setOpen] = useState(true);
   const query = useAlbumPickerPhotos(albumId, open);
@@ -182,16 +184,18 @@ export default function AlbumPhotoPicker({
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <UploadButton
-                variant="outline"
-                disabled={mutation.isPending}
-                onBeforeOpenFilePicker={() => {
-                  flushSync(() => setOpen(false));
-                }}
-                onFilePickerReturn={() => {
-                  setOpen(true);
-                }}
-              />
+              {!demo && (
+                <UploadButton
+                  variant="outline"
+                  disabled={mutation.isPending}
+                  onBeforeOpenFilePicker={() => {
+                    flushSync(() => setOpen(false));
+                  }}
+                  onFilePickerReturn={() => {
+                    setOpen(true);
+                  }}
+                />
+              )}
               <div className="ml-auto flex shrink-0 gap-2">
                 <Button
                   variant="outline"

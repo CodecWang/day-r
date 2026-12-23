@@ -38,7 +38,7 @@ const files = [
 export function SemanticSettings() {
   const t = useTranslations('semantic');
   const model = useTranslations('recognition');
-  const { systemAdmin } = useSession().user;
+  const { systemAdmin, demo } = useSession().user;
   const status = useSemanticStatus({ watchProgress: true });
   const mutation = useSemanticAction();
   const [dialog, setDialog] = useState<'manual' | 'disable' | 'reset'>();
@@ -171,6 +171,16 @@ export function SemanticSettings() {
     </FieldDescription>
   );
   const progress = t('progress', { indexed, total, failed });
+  if (demo)
+    return (
+      <div className="flex flex-col gap-3 text-sm">
+        <p className="font-medium">Chinese-CLIP RN50</p>
+        <output>{t(!enabled ? 'disabled' : paused ? 'paused' : 'enabled')}</output>
+        <p className="text-muted-foreground tabular-nums">{progress}</p>
+        {error && <Alert>{t(error === 'download' ? 'downloadError' : error)}</Alert>}
+        <ErrorNotice error={status.error} retry={status.refetch} />
+      </div>
+    );
   return (
     <>
       <ErrorNotice error={status.error} retry={status.refetch} busy={status.isFetching} />

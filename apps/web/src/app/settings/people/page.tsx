@@ -255,6 +255,7 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
 
 export default function AIModelsPage() {
   const settings = useFaceSettings();
+  const { demo } = useSession().user;
   const t = useTranslations();
   return (
     <section className="flex min-w-0 flex-col gap-6" aria-labelledby="ai-models-title">
@@ -262,7 +263,7 @@ export default function AIModelsPage() {
         <h2 id="ai-models-title" className="text-xl font-medium">
           {t('aiModels')}
         </h2>
-        <p className="text-sm text-muted-foreground">{t('aiModelsHint')}</p>
+        <p className="text-sm text-muted-foreground">{t(demo ? 'demoAIHint' : 'aiModelsHint')}</p>
       </header>
       <Tabs.Root defaultValue="recognition" className="@container flex min-w-0 flex-col gap-5">
         <SettingsTabList
@@ -279,7 +280,15 @@ export default function AIModelsPage() {
         >
           {settings.isPending && <SectionSkeleton />}
           <ErrorNotice error={settings.error} retry={() => void settings.refetch()} />
-          {settings.data && <ModelControls settings={settings.data} />}
+          {settings.data &&
+            (demo ? (
+              <>
+                <p className="font-medium">YuNet · {t(`recognition.${settings.data.model}`)}</p>
+                <FaceProgress settings={settings.data} readOnly />
+              </>
+            ) : (
+              <ModelControls settings={settings.data} />
+            ))}
         </Tabs.Content>
         <Tabs.Content value="semantic" className="flex min-w-0 flex-col gap-5">
           <SemanticSettings />

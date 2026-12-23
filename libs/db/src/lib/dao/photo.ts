@@ -1,8 +1,9 @@
 import { Prisma } from '../../../generated/prisma/client.js';
-import { libraryId, userId } from '../scope.js';
+import { libraryId, userId, visibleLibraryItems, writableLibraryItems } from '../scope.js';
 import { visibleFiles, visiblePhotos, visiblePhotoSql } from '../visibility.js';
 import type { DaoClient } from './client.js';
 import { photoDetailsInclude, photoSelect } from './select-fields.js';
+import { tagFields } from './tag.js';
 
 const favorites = () => ({ where: { userId: userId() }, select: { userId: true } }) as const;
 const photoListSelect = () =>
@@ -84,7 +85,7 @@ export function createPhotoDao(
         select: { photoId: true },
       });
       const tags = await client.tag.findMany({
-        where: { libraryId: libraryId(), tagId: { in: tagIds } },
+        where: { ...writableLibraryItems(), tagId: { in: tagIds } },
         select: { tagId: true },
       });
       const data = photos.flatMap(({ photoId }) => tags.map(({ tagId }) => ({ photoId, tagId })));
@@ -100,7 +101,7 @@ export function createPhotoDao(
       return client.photoTag.deleteMany({
         where: {
           Photo: await visiblePhotos(client),
-          Tag: { libraryId: libraryId() },
+          Tag: writableLibraryItems(),
           photoId: { in: photoIds },
           ...(tagIds && { tagId: { in: tagIds } }),
         },
@@ -241,6 +242,7 @@ export function createPhotoDao(
       const { Ratings, Favorites, ...details } = photo;
       return {
         ...details,
+        PhotoTag: details.PhotoTag.map(({ Tag }) => ({ Tag: tagFields(Tag) })),
         favorite: Favorites.length > 0,
         rating: Ratings.length ? Ratings[0].rating : null,
       };
@@ -258,7 +260,7 @@ export function createPhotoDao(
       return client.photo.findMany({
         ...options,
         where: {
-          AlbumPhoto: { some: { albumId, Album: { libraryId: libraryId() } } },
+          AlbumPhoto: { some: { albumId, Album: visibleLibraryItems() } },
           AND: await scope(options.where),
         },
         select: photoListSelect(),

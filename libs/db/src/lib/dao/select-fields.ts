@@ -1,10 +1,11 @@
 import type { Prisma } from '../../../generated/prisma/client.js';
-import { libraryId, userId } from '../scope.js';
+import { libraryId, userId, visibleLibraryItems } from '../scope.js';
 import { tagSelect } from './tag.js';
 
 export const albumSelect = () =>
   ({
     albumId: true,
+    demoOwnerId: true,
     title: true,
     coverId: true,
     Pins: { where: { userId: userId() }, select: { userId: true } },
@@ -38,7 +39,7 @@ export const photoDetailsInclude = () =>
     Thumbnail: true,
     PhotoFile: { where: { Source: { libraryId: libraryId() } } },
     PhotoTag: {
-      where: { Tag: { libraryId: libraryId() } },
+      where: { Tag: visibleLibraryItems() },
       select: { Tag: { select: tagSelect } },
       orderBy: [{ createdAt: 'asc' }, { tagId: 'asc' }],
     },

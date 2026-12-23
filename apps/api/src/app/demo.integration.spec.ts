@@ -27,7 +27,7 @@ it.skipIf(!url)(
     vi.stubEnv('DAYR_DEMO_MODE', 'true');
     const call = (
       cookie: string,
-      method: 'GET' | 'POST' | 'PATCH' | 'HEAD',
+      method: 'GET' | 'POST' | 'PATCH' | 'HEAD' | 'PUT' | 'DELETE',
       path: string,
       payload?: object,
     ) =>
@@ -83,10 +83,88 @@ it.skipIf(!url)(
       };
       const a = await enter();
       const b = await enter();
+      const sample = 'sample01';
+      await db.album.create({ data: { albumId: sample, title: 'Sample', createdDay: now } });
+      const create = async (cookie: string) => {
+        const response = await call(cookie, 'POST', '/albums', { title: 'My trip' });
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toMatchObject({ temporary: true });
+        return response.json<{ albumId: string }>().albumId;
+      };
+      const id = await create(a);
+      const path = `/albums/${id}`;
+      const patch = { addPhotoIds: [photoId], removePhotoIds: [] };
+      expect((await call(a, 'PATCH', `${path}/photos`, patch)).json()).toEqual({
+        added: 1,
+        removed: 0,
+      });
+      expect((await call(a, 'GET', `${path}/photo-picker`)).json()).toMatchObject({
+        memberPhotoIds: [photoId],
+      });
+      expect((await call(a, 'GET', '/albums')).json()).toMatchObject({ total: 2 });
+      expect((await call(b, 'GET', '/albums?sort=pinned')).json()).toMatchObject({ total: 1 });
+      expect((await call(b, 'GET', path)).statusCode).toBe(404);
+      expect((await call(b, 'GET', `${path}/photos`)).statusCode).toBe(404);
+      expect((await call(b, 'PATCH', `${path}/photos`, patch)).statusCode).toBe(404);
+      expect((await call(a, 'PATCH', `/albums/${sample}/photos`, patch)).statusCode).toBe(404);
+      expect((await call(a, 'PUT', `/albums/${sample}`, { title: 'Changed' })).statusCode).toBe(
+        404,
+      );
+      expect((await call(a, 'PUT', `/albums/${sample}/cover`, { photoId })).statusCode).toBe(404);
+      expect((await call(a, 'DELETE', '/albums', { albumIds: [id, sample] })).statusCode).toBe(404);
+      const other = await create(b);
+      expect(other).not.toBe(id);
+      expect((await call(a, 'PUT', path, { title: 'New title' })).statusCode).toBe(200);
+      expect((await call(b, 'GET', '/photos/search-suggestions?q=New')).json()).toMatchObject({
+        albums: [],
+      });
+      expect((await call(b, 'PUT', path, { pinned: true })).statusCode).toBe(404);
+      expect((await call(a, 'PUT', `/albums/${sample}`, { pinned: true })).statusCode).toBe(200);
+      expect((await call(b, 'DELETE', '/albums', { albumIds: [other] })).json()).toEqual({
+        count: 1,
+      });
       expect((await call(a, 'GET', '/auth/session')).json()).toMatchObject({
         user: { demo: true },
       });
       const attributes = `/photos/${photoId}/attributes`;
+      expect((await call(a, 'GET', '/libraries')).json()).toEqual({
+        currentId: 1,
+        libraries: [{ id: 1, name: 'Default', role: 'VIEWER' }],
+      });
+      const tag = await call(a, 'POST', '/tags', { name: 'GuestTrip' });
+      expect(tag.statusCode).toBe(201);
+      expect(tag.json()).toMatchObject({ temporary: true });
+      const { tagId } = tag.json<{ tagId: string }>();
+      const add = { tags: { operation: 'add', tagIds: [tagId] } };
+      expect((await call(a, 'PATCH', attributes, add)).json()).toMatchObject({
+        tags: [{ tagId, temporary: true }],
+      });
+      expect((await call(b, 'PATCH', attributes, add)).statusCode).toBe(404);
+      expect((await call(b, 'GET', `/photos/${photoId}`)).json()).toMatchObject({ tags: [] });
+      for (const filter of ['tagIds=' + tagId, 'scopeTagId=' + tagId, 'q=GuestTrip']) {
+        expect((await call(a, 'GET', `/photos?${filter}`)).json()).toMatchObject({ total: 1 });
+        expect((await call(b, 'GET', `/photos?${filter}`)).json()).toMatchObject({ total: 0 });
+        expect((await call(b, 'GET', `/photos/timeline?${filter}`)).json()).toEqual([]);
+      }
+      expect((await call(b, 'GET', '/photos?untagged=true')).json()).toMatchObject({ total: 1 });
+      expect((await call(b, 'GET', '/tags')).json()).toMatchObject({ total: 0 });
+      expect((await call(b, 'DELETE', `/tags/${tagId}`)).statusCode).toBe(404);
+      expect((await call(b, 'POST', '/tags', { name: 'GuestTrip' })).statusCode).toBe(201);
+      await db.tag.create({
+        data: {
+          tagId: 'sample02',
+          name: 'Shared',
+          normalizedName: 'shared',
+          PhotoTag: { create: { photoId } },
+        },
+      });
+      expect((await call(a, 'PATCH', '/tags/sample02', { name: 'Changed' })).statusCode).toBe(404);
+      expect((await call(a, 'DELETE', '/tags/sample02')).statusCode).toBe(404);
+      expect((await call(a, 'PATCH', `/tags/${tagId}`, { name: 'MyTag' })).statusCode).toBe(200);
+      expect(
+        (await call(a, 'PATCH', attributes, { tags: { operation: 'clear' } })).json(),
+      ).toMatchObject({ tags: [{ tagId: 'sample02' }] });
+      expect((await call(a, 'PATCH', attributes, add)).statusCode).toBe(200);
       expect(
         (await call(a, 'PATCH', attributes, { favorite: true, rating: 5 })).json(),
       ).toMatchObject({ favorite: true, rating: 5 });
@@ -95,6 +173,7 @@ it.skipIf(!url)(
       expect((await call(b, 'GET', `/photos/${photoId}`)).json()).toMatchObject({
         rating: null,
         favorite: false,
+        files: [{ name: 'demo.jpg', directory: null, sourceLabel: null, fullPath: null }],
       });
       for (const path of [
         '/auth/login',
@@ -117,6 +196,12 @@ it.skipIf(!url)(
         expect((await call(a, 'GET', '/photos?mode=hybrid&q=dogs')).statusCode).toBe(200);
       expect((await call(b, 'GET', '/photos?mode=hybrid&q=dogs')).statusCode).toBe(429);
       expect((await call(a, 'POST', '/auth/logout')).statusCode).toBe(204);
+      expect(await db.album.count({ where: { albumId: id } })).toBe(0);
+      expect(await db.albumPhoto.count({ where: { albumId: id } })).toBe(0);
+      expect(await db.album.count({ where: { albumId: sample, title: 'Sample' } })).toBe(1);
+      expect(await db.photo.count({ where: { photoId } })).toBe(1);
+      expect(await db.tag.count({ where: { tagId } })).toBe(0);
+      expect(await db.photoTag.count({ where: { photoId } })).toBe(1);
       expect((await call(a, 'GET', '/photos')).statusCode).toBe(401);
       expect((await call(b, 'GET', '/photos')).statusCode).toBe(200);
       expect(await db.photoFavorite.count({ where: { photoId } })).toBe(0);

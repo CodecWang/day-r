@@ -135,6 +135,7 @@ CREATE TABLE "AlbumPin" (
 
 -- CreateTable
 CREATE TABLE "Album" (
+    "demoOwnerId" INTEGER REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
     "libraryId" INTEGER NOT NULL DEFAULT 1,
     "id" SERIAL NOT NULL,
     "albumId" VARCHAR(8) NOT NULL,
@@ -295,6 +296,7 @@ CREATE TABLE "FaceScan" (
 
 -- CreateTable
 CREATE TABLE "Tag" (
+    "demoOwnerId" INTEGER REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
     "libraryId" INTEGER NOT NULL DEFAULT 1,
     "id" SERIAL NOT NULL,
     "tagId" VARCHAR(8) NOT NULL,
@@ -507,7 +509,7 @@ CREATE INDEX "FaceScan_model_failed_empty_idx" ON "FaceScan"("model", "failed", 
 CREATE UNIQUE INDEX "Tag_tagId_key" ON "Tag"("tagId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Tag_libraryId_normalizedName_key" ON "Tag"("libraryId", "normalizedName");
+CREATE UNIQUE INDEX "Tag_libraryId_demoOwnerId_normalizedName_key" ON "Tag"("libraryId", "demoOwnerId", "normalizedName") NULLS NOT DISTINCT;
 
 -- CreateIndex
 CREATE INDEX "PhotoTag_tagId_photoId_idx" ON "PhotoTag"("tagId", "photoId");
@@ -653,7 +655,7 @@ ALTER TABLE "Album" ADD CONSTRAINT "Album_date_range"
   CHECK ("endDate" IS NULL OR ("startDate" IS NOT NULL AND "endDate" >= "startDate"));
 ALTER TABLE "Photo" ADD CONSTRAINT "Photo_dimensions" CHECK ("width" >= 0 AND "height" >= 0 AND "fileSize" >= 0);
 ALTER TABLE "PhotoFile" ADD CONSTRAINT "PhotoFile_size" CHECK ("indexedSize" >= 0);
-CREATE UNIQUE INDEX "Album_title_case_insensitive" ON "Album" ("libraryId", lower("title"));
+CREATE UNIQUE INDEX "Album_title_case_insensitive" ON "Album" ("libraryId", "demoOwnerId", lower("title")) NULLS NOT DISTINCT;
 CREATE INDEX "PhotoEmbedding_cosine_hnsw" ON "PhotoEmbedding"
   USING hnsw (vector halfvec_cosine_ops) WITH (m = 24, ef_construction = 96)
   WHERE vector IS NOT NULL;

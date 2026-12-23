@@ -16,7 +16,11 @@ export const viewport: Viewport = { interactiveWidget: 'resizes-content' };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const request = await headers();
-  const locale = resolveLocale(process.env.DAYR_LANG, request.get('accept-language'));
+  const locale = resolveLocale(
+    process.env.DAYR_LANG,
+    request.get('accept-language'),
+    process.env.DAYR_DEMO_MODE === 'true' ? 'en' : undefined,
+  );
   return (
     <html lang={locale} suppressHydrationWarning>
       <body>

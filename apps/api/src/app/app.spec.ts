@@ -36,6 +36,7 @@ import { ServiceUnavailableError } from './http-errors.ts';
 import { createDownloads, streamArchive } from './services/downloads.ts';
 import type { IngestionOptions } from './services/ingestion.ts';
 
+const publicTag = { libraryId: 1, demoOwnerId: null };
 const album = {
   albumId: 'album001',
   title: 'Travel',
@@ -562,7 +563,7 @@ describe('API', () => {
       AND: expect.arrayContaining([
         expect.objectContaining({ Face: expect.anything() }),
         expect.objectContaining({ OR: [expect.objectContaining({ Ratings: expect.anything() })] }),
-        { PhotoTag: { some: { tagId: { in: ['tag00001'] } } } },
+        { PhotoTag: { some: { Tag: publicTag, tagId: { in: ['tag00001'] } } } },
         { AlbumPhoto: { some: { albumId: 'album001' } } },
         { timelineLocal: { gte: new Date('2026-01-01T00:00:00Z') } },
       ]),
@@ -1090,8 +1091,8 @@ describe('API', () => {
       {
         OR: [{ Ratings: { some: { userId: 7, rating: 5 } } }, { Ratings: { none: { userId: 7 } } }],
       },
-      { PhotoTag: { some: { tagId: 'tag00001' } } },
-      { PhotoTag: { some: { tagId: 'tag00002' } } },
+      { PhotoTag: { some: { Tag: { libraryId: 3, demoOwnerId: null }, tagId: 'tag00001' } } },
+      { PhotoTag: { some: { Tag: { libraryId: 3, demoOwnerId: null }, tagId: 'tag00002' } } },
     ];
     expect(database.daos.photo.listByAlbumId).toHaveBeenCalledWith(
       'album001',
@@ -1107,10 +1108,12 @@ describe('API', () => {
   it('supports any-tag matching and genuinely untagged photos', async () => {
     await server.inject('/api/v1/photos?tagIds=tag00001&tagIds=tag00002');
     expect(database.daos.photo.count).toHaveBeenLastCalledWith({
-      PhotoTag: { some: { tagId: { in: ['tag00001', 'tag00002'] } } },
+      PhotoTag: { some: { Tag: publicTag, tagId: { in: ['tag00001', 'tag00002'] } } },
     });
     await server.inject('/api/v1/photos?untagged=true');
-    expect(database.daos.photo.count).toHaveBeenLastCalledWith({ PhotoTag: { none: {} } });
+    expect(database.daos.photo.count).toHaveBeenLastCalledWith({
+      PhotoTag: { none: { Tag: publicTag } },
+    });
   });
 
   it('creates normalized tags, scopes counts to an album and deletes only the tag', async () => {
@@ -1328,6 +1331,25 @@ describe('API', () => {
         );
       return parts.join('') + '--test-boundary--\r\n';
     }
+
+    it('redacts filenames from demo task history and details', async () => {
+      vi.spyOn(database, 'membership').mockResolvedValue({
+        userId: 2,
+        libraryId: 1,
+        role: 'VIEWER',
+        systemAdmin: false,
+        demo: true,
+      });
+      const failed = { ...task, status: 'failed', errorCode: 'image', errorItem: 'private.jpg' };
+      vi.mocked(options.daos.queueTask.findByTaskId).mockResolvedValue(failed);
+      vi.mocked(options.daos.queueTask.list).mockResolvedValue([failed]);
+      for (const path of ['tasks', 'tasks/activity', 'tasks/task0001']) {
+        const response = await server.inject(`/api/v1/photos/${path}`);
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toContain('task0001');
+        expect(response.body).not.toContain('private.jpg');
+      }
+    });
 
     it('streams only invalidations, signals offline mode and unsubscribes on disconnect', async () => {
       const address = await server.listen({ host: '127.0.0.1', port: 0 });
@@ -2472,11 +2494,15 @@ describe('API', () => {
                 },
               },
             },
-            { PhotoTag: { some: { Tag: { normalizedName: { contains: 'img\\_100\\%' } } } } },
+            {
+              PhotoTag: {
+                some: { Tag: { ...publicTag, normalizedName: { contains: 'img\\_100\\%' } } },
+              },
+            },
           ],
         },
         { OR: [{ Ratings: { some: { userId: 1, rating: 5 } } }] },
-        { PhotoTag: { some: { tagId: { in: ['tag00001'] } } } },
+        { PhotoTag: { some: { Tag: publicTag, tagId: { in: ['tag00001'] } } } },
       ],
     };
     expect((await server.inject(`/api/v1/photos?${query}`)).statusCode).toBe(200);
@@ -2492,15 +2518,17 @@ describe('API', () => {
     const query = '?scopeTagId=tag00001&tagIds=tag00002';
     const where = {
       AND: [
-        { PhotoTag: { some: { tagId: 'tag00001' } } },
-        { PhotoTag: { some: { tagId: { in: ['tag00002'] } } } },
+        { PhotoTag: { some: { Tag: publicTag, tagId: 'tag00001' } } },
+        { PhotoTag: { some: { Tag: publicTag, tagId: { in: ['tag00002'] } } } },
       ],
     };
     expect((await server.inject(`/api/v1/photos${query}`)).statusCode).toBe(200);
     expect((await server.inject(`/api/v1/photos/timeline${query}`)).statusCode).toBe(200);
     expect(database.daos.photo.count).toHaveBeenCalledWith(where);
     expect(vi.mocked(database.daos.photo.listMonths).mock.lastCall?.[1]?.values).toEqual([
+      null,
       'tag00001',
+      null,
       'tag00002',
     ]);
   });

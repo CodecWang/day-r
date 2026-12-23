@@ -99,6 +99,30 @@ export default function LibrariesPage() {
   if (!query.data)
     return <ErrorState error={query.error} retry={() => query.refetch()} busy={query.isFetching} />;
 
+  if (user.demo)
+    return (
+      <section aria-labelledby="libraries-title" className="flex flex-col gap-6">
+        <h2 id="libraries-title" className="text-xl font-medium">
+          {t('title')}
+        </h2>
+        <Card>
+          <CardHeader>
+            <CardTitle>{current?.name}</CardTitle>
+            <CardDescription>
+              {auth('guest')} · {auth('roles.VIEWER')}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">{auth('demoPrivacy')}</p>
+            <Button asChild variant="link">
+              <Link href="/settings/overview">{shared('overview')}</Link>
+            </Button>
+          </CardContent>
+        </Card>
+        <ErrorNotice error={query.error} retry={() => query.refetch()} />
+      </section>
+    );
+
   return (
     <section aria-labelledby="libraries-title" className="flex flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-2">

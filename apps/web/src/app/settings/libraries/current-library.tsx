@@ -21,11 +21,11 @@ export function allowsSettings(
   path: string,
   user: Pick<SessionUser, 'role' | 'systemAdmin' | 'demo'>,
 ) {
-  if (user.demo) return path === '/settings' || path === '/settings/appearance';
+  if (user.demo && (path === '/settings/storage' || path === '/settings/trash')) return false;
   if (path === '/settings/overview/duplicates') return user.systemAdmin && user.role === 'OWNER';
   if (path === '/settings/sources') return user.systemAdmin && user.role !== 'VIEWER';
-  if (path === '/settings/people') return user.role === 'OWNER';
-  if (path === '/settings/tags') return user.role !== 'VIEWER';
+  if (path === '/settings/people') return user.demo || user.role === 'OWNER';
+  if (path === '/settings/tags') return user.demo || user.role !== 'VIEWER';
   return true;
 }
 

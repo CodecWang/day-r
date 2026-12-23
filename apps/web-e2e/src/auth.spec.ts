@@ -1,8 +1,53 @@
 import { expect, test } from '@playwright/test';
 
-import { mockApi } from './support/mock-api';
+import { mockApi, smallAvif } from './support/mock-api';
 
 test.use({ reducedMotion: 'reduce' });
+
+test('demo search tip prefills an editable example once without taking focus', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        user: {
+          demo: true,
+          username: 'Guest',
+          role: 'VIEWER',
+          systemAdmin: false,
+          userId: 7,
+          libraryId: 1,
+        },
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      },
+    }),
+  );
+  await page.route('**/api/v1/semantic', (route) =>
+    route.fulfill({
+      json: { enabled: true, paused: false, total: 2, indexed: 2, failed: 0, error: null },
+    }),
+  );
+  await page.goto('/photos');
+  const center = page.getByRole('button', { name: 'DayR · AI 中心' });
+  await center.focus();
+  const tip = page.getByRole('dialog', { name: '试试 AI 智能搜索' });
+  await expect(tip).toBeVisible();
+  await expect(center).toBeFocused();
+  await expect(tip.getByText('键盘快捷键')).toBeVisible();
+  await tip.getByRole('button', { name: '试试看' }).click();
+  const input = page.getByRole('search').getByRole('textbox');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('玩耍的小朋友');
+  await expect(page).toHaveURL(/\/photos$/);
+  await input.press('Enter');
+  await expect(page).toHaveURL(/mode=hybrid/);
+  await page.goto('/photos');
+  await expect(page.locator('[data-photo-id] img').first()).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('dayr:demo:search-hint:v1')))
+    .toBe('1');
+  await expect(tip).toHaveCount(0);
+});
 
 test('demo guests enter without credentials, keep favorites and exit without admin controls', async ({
   page,
@@ -36,6 +81,14 @@ test('demo guests enter without credentials, keep favorites and exit without adm
   await page.setViewportSize({ width: 375, height: 720 });
   await page.goto('/photos');
   const enter = page.getByRole('button', { name: '体验 Demo' });
+  await expect(page.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/CodecWang/day-r',
+  );
+  await expect(page.getByRole('link', { name: '用户文档' })).toHaveAttribute(
+    'href',
+    'https://dayr.codec.wang/',
+  );
   await enter.click();
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await page.getByRole('button', { name: '添加到收藏' }).click();
@@ -44,11 +97,80 @@ test('demo guests enter without credentials, keep favorites and exit without adm
   await page.getByRole('button', { name: '返回', exact: true }).click();
   await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '上传照片' })).toHaveCount(0);
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (
+      request.url().includes('/photos/upload') ||
+      request.url().includes('/content-sources') ||
+      request.url().includes('private.avif') ||
+      request.postData()?.includes('private.avif')
+    )
+      requests.push(request.url());
+  });
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '模拟上传' }).click();
+  const file = { name: 'private.avif', mimeType: 'image/avif', buffer: smallAvif };
+  await (await chooser).setFiles([file, file]);
+  const simulation = page.getByRole('dialog', { name: '模拟上传' });
+  await expect(simulation.getByRole('alert')).toContainText('1 个重名文件');
+  await expect(simulation.locator('canvas')).toHaveCount(2);
+  await simulation.getByRole('button', { name: '模拟上传 2 张' }).click();
+  await expect(simulation.getByText(/模拟完成/)).toBeVisible();
+  await simulation.getByRole('button', { name: '关闭', exact: true }).last().click();
+  expect(requests).toEqual([]);
+  await page.goto('/albums/album001');
+  await expect(page.getByRole('heading', { name: 'Weekend' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '添加照片', exact: true })).toHaveCount(0);
+  await page.route('**/api/v1/albums/album002', (route) =>
+    route.fulfill({
+      json: {
+        albumId: 'album002',
+        title: 'Trip',
+        temporary: true,
+        coverId: null,
+        pinned: false,
+        featured: false,
+        startDate: null,
+        endDate: null,
+      },
+    }),
+  );
+  await page.goto('/albums/album002');
+  await page.getByRole('button', { name: '添加照片', exact: true }).first().click();
+  const picker = page.getByRole('dialog', { name: '添加照片到「Trip」' });
+  await expect(picker.locator('[data-photo-id]').first()).toBeVisible();
+  await expect(picker.getByRole('button', { name: /上传/ })).toHaveCount(0);
+  await picker.getByRole('button', { name: '取消', exact: true }).click();
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/settings');
-  await expect(page.getByRole('link', { name: /账号|图库管理|任务中心/ })).toHaveCount(0);
+  for (const name of [
+    '账户',
+    '我的图库',
+    '任务中心',
+    'AI 模型',
+    '标签管理',
+    '关于',
+    '地图',
+    '仪表板',
+  ]) {
+    await page.getByRole('link', { name, exact: true }).click();
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+    if (name === '账户') await expect(page.getByRole('timer')).toContainText('体验剩余时间');
+    if (name === '我的图库')
+      await expect(page.getByRole('button', { name: '新建图库' })).toHaveCount(0);
+    if (name === '任务中心')
+      await expect(page.getByRole('button', { name: '维护工具' })).toHaveCount(0);
+    if (name === 'AI 模型') {
+      await page.getByRole('tab', { name: '语义理解' }).click();
+      await expect(page.getByText('Chinese-CLIP RN50', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: /启用语义搜索|停用语义搜索/ })).toHaveCount(0);
+    }
+  }
   await page.getByRole('button', { name: '退出登录' }).click();
   await expect(enter).toBeVisible();
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Try the demo' })).toBeVisible();
 });
 
 test('settings switch libraries in place with fresh permissions and source data', async ({

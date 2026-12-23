@@ -1,6 +1,12 @@
 import { Prisma } from '../../../generated/prisma/client.js';
 import { libraryTimeZone } from '../db.js';
-import { libraryId, userId } from '../scope.js';
+import {
+  demoOwnerId,
+  libraryId,
+  userId,
+  visibleLibraryItems,
+  writableLibraryItems,
+} from '../scope.js';
 import { visiblePhotos } from '../visibility.js';
 import { createAlbumPhotoDao } from './album-photo.js';
 import type { DaoClient } from './client.js';
@@ -16,15 +22,19 @@ export type AlbumListOptions = Pick<Prisma.AlbumFindManyArgs, 'skip' | 'take'> &
 function scope({ pinned, ...where }: AlbumWhere = {}): Prisma.AlbumWhereInput {
   return {
     ...where,
-    libraryId: libraryId(),
+    ...visibleLibraryItems(),
     ...(pinned !== undefined && {
       Pins: pinned ? { some: { userId: userId() } } : { none: { userId: userId() } },
     }),
   };
 }
 
-function withPin<T extends { Pins: { userId: number }[] }>({ Pins, ...fields }: T) {
-  return { ...fields, pinned: Pins.length > 0 };
+function withPin<T extends { Pins: { userId: number }[]; demoOwnerId: number | null }>({
+  Pins,
+  demoOwnerId,
+  ...fields
+}: T) {
+  return { ...fields, pinned: Pins.length > 0, ...(demoOwnerId != null && { temporary: true }) };
 }
 
 export function createAlbumDao(
@@ -123,7 +133,7 @@ export function createAlbumDao(
 
     async findByAlbumId(albumId: string) {
       const album = await client.album.findUnique({
-        where: { albumId, libraryId: libraryId() },
+        where: { albumId, ...visibleLibraryItems() },
         select: await summarySelect(),
       });
       if (!album) return null;
@@ -139,6 +149,7 @@ export function createAlbumDao(
         SELECT a."albumId" FROM "Album" a
         ${pinned ? Prisma.sql`JOIN "AlbumPin" p ON p."albumId" = a."albumId" AND p."userId" = ${userId()}` : Prisma.empty}
         WHERE a."libraryId" = ${libraryId()}
+          AND (a."demoOwnerId" IS NULL OR a."demoOwnerId" = ${demoOwnerId()}::int)
         ${scope === 'featured' ? Prisma.sql`AND featured = TRUE` : Prisma.empty}
         ORDER BY ${pinned ? Prisma.sql`p."pinnedAt" DESC,` : Prisma.empty}
                  COALESCE("startDate", "createdDay") DESC,
@@ -154,7 +165,7 @@ export function createAlbumDao(
     async captureRange(albumId: string) {
       return client.photo.aggregate({
         where: {
-          AlbumPhoto: { some: { albumId, Album: { libraryId: libraryId() } } },
+          AlbumPhoto: { some: { albumId, Album: visibleLibraryItems() } },
           AND: await visiblePhotos(client),
           Exif: { shotTime: { not: null } },
         },
@@ -175,7 +186,7 @@ export function createAlbumDao(
       );
       return withPin(
         await client.album.create({
-          data: { ...data, libraryId: libraryId(), createdAt, createdDay },
+          data: { ...data, ...writableLibraryItems(), createdAt, createdDay },
           select: albumSelect(),
         }),
       );
@@ -191,7 +202,12 @@ export function createAlbumDao(
       },
     ) {
       const { Photo, ...fields } = await client.album.update({
-        where: { albumId, libraryId: libraryId() },
+        where: {
+          albumId,
+          ...(pinned !== undefined && !Object.keys(data).length
+            ? visibleLibraryItems()
+            : writableLibraryItems()),
+        },
         data: {
           ...data,
           ...(pinned !== undefined && {
@@ -208,7 +224,7 @@ export function createAlbumDao(
     async setCover(albumId: string, photoId: string | null) {
       return withPin(
         await client.album.update({
-          where: { albumId, libraryId: libraryId() },
+          where: { albumId, ...writableLibraryItems() },
           data: {
             Photo:
               photoId === null
@@ -222,7 +238,7 @@ export function createAlbumDao(
 
     deleteByAlbumIds(albumIds: string[]) {
       return client.album.deleteMany({
-        where: { libraryId: libraryId(), albumId: { in: albumIds } },
+        where: { ...writableLibraryItems(), albumId: { in: albumIds } },
       });
     },
 
@@ -244,7 +260,7 @@ export function createAlbumDao(
       });
       if (!photo) return { count: 0 };
       return client.album.updateMany({
-        where: { albumId, libraryId: libraryId(), coverId: null },
+        where: { albumId, ...writableLibraryItems(), coverId: null },
         data: { coverId: photoId },
       });
     },

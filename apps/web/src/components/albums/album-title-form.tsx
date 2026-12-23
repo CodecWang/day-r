@@ -9,6 +9,7 @@ import { albumDatesSchema, type AlbumCreateBody, type AlbumDto } from '@day-r/dt
 
 import { EmptyText, ErrorNotice } from '../feedback';
 import { ActionButton } from '../loading';
+import { useSession } from '../session';
 import { Button } from '../ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -42,6 +43,7 @@ export function AlbumTitleForm({
   onCancel: () => void;
 }) {
   const t = useTranslations();
+  const { demo } = useSession().user;
   const [title, setTitle] = useState(album?.title ?? '');
   const [titleEdited, setTitleEdited] = useState(false);
   const localTitleRef = useRef<HTMLInputElement>(null);
@@ -90,6 +92,7 @@ export function AlbumTitleForm({
       >
         <Field data-invalid={invalid}>
           <FieldLabel htmlFor="album-title">{t('albumTitle')}</FieldLabel>
+          {demo && <FieldDescription>{t('demoAlbumHint')}</FieldDescription>}
           <Input
             ref={titleRef}
             id="album-title"

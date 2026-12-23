@@ -9,6 +9,7 @@ import { EmptyState, ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { InfiniteScroll } from '@/components/infinite-scroll';
 import { ActionButton, InlineLoading, SectionSkeleton } from '@/components/loading';
+import { useSession } from '@/components/session';
 import { TagChip } from '@/components/tags/tag-chip';
 import { TagSearch } from '@/components/tags/tag-search';
 import { Button } from '@/components/ui/button';
@@ -46,33 +47,36 @@ function ManagedTagChip({
 }) {
   const t = useTranslations('photoAttributes');
   const triggerRef = useRef<HTMLAnchorElement>(null);
+  const readOnly = useSession().user.demo && !tag.temporary;
 
   return (
     <TagChip
       href={`/tags/${tag.tagId}`}
       labelRef={triggerRef}
       labelClassName="gap-2"
-      actionCount={2}
-      paddedActions
+      actionCount={readOnly ? 0 : 2}
+      paddedActions={!readOnly}
       actions={
-        <>
-          <IconButton
-            size="icon-xs"
-            className="focus-visible:outline-offset-2 motion-reduce:transition-none"
-            label={t('renameNamedTag', { name: tag.name })}
-            onClick={() => onRename(triggerRef.current)}
-          >
-            <Pencil />
-          </IconButton>
-          <IconButton
-            size="icon-xs"
-            className="focus-visible:outline-offset-2 motion-reduce:transition-none"
-            label={t('deleteNamedTag', { name: tag.name })}
-            onClick={() => onDelete(triggerRef.current)}
-          >
-            <Trash2 />
-          </IconButton>
-        </>
+        !readOnly && (
+          <>
+            <IconButton
+              size="icon-xs"
+              className="focus-visible:outline-offset-2 motion-reduce:transition-none"
+              label={t('renameNamedTag', { name: tag.name })}
+              onClick={() => onRename(triggerRef.current)}
+            >
+              <Pencil />
+            </IconButton>
+            <IconButton
+              size="icon-xs"
+              className="focus-visible:outline-offset-2 motion-reduce:transition-none"
+              label={t('deleteNamedTag', { name: tag.name })}
+              onClick={() => onDelete(triggerRef.current)}
+            >
+              <Trash2 />
+            </IconButton>
+          </>
+        )
       }
     >
       <>
@@ -212,6 +216,7 @@ function DeleteTagDialog({
 }
 
 export function TagActions({ tag, onDeleted }: { tag: ManagedTag; onDeleted: () => void }) {
+  const { demo, role } = useSession().user;
   const t = useTranslations();
   const [dialog, setDialog] = useState<'rename' | 'delete'>();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -219,6 +224,7 @@ export function TagActions({ tag, onDeleted }: { tag: ManagedTag; onDeleted: () 
     setDialog(undefined);
     triggerRef.current?.focus();
   };
+  if (role === 'VIEWER' && !(demo && tag.temporary)) return null;
   return (
     <>
       <DropdownMenu modal={false}>
@@ -252,6 +258,7 @@ export function TagActions({ tag, onDeleted }: { tag: ManagedTag; onDeleted: () 
 }
 
 export function TagManagement() {
+  const { demo } = useSession().user;
   const t = useTranslations();
   const { visit, remember } = useBrowseHistory();
   const [search, setSearch] = useState(visit?.tags ?? '');
@@ -306,7 +313,9 @@ export function TagManagement() {
           <h2 id="tags-title" ref={headingRef} tabIndex={-1} className="text-xl font-medium">
             {t('tagManagement')}
           </h2>
-          <p className="text-sm text-muted-foreground">{t('photoAttributes.managementHint')}</p>
+          <p className="text-sm text-muted-foreground">
+            {t(demo ? 'demoTagsHint' : 'photoAttributes.managementHint')}
+          </p>
         </div>
       </header>
       <TagSearch

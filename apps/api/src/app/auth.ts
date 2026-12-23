@@ -128,7 +128,7 @@ export async function installAuth(
     if (!row) return null;
     if (demo && (row.libraryId !== 1 || row.role !== 'VIEWER' || row.User.systemAdmin)) return null;
     const { User, Library, ...member } = row;
-    return { ...member, systemAdmin: User.systemAdmin, managedPath: Library.managedPath };
+    return { ...member, demo, systemAdmin: User.systemAdmin, managedPath: Library.managedPath };
   }
 
   async function session(request: FastifyRequest) {

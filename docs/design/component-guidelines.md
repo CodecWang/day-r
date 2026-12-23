@@ -62,6 +62,13 @@ document scrolling rather than fixing its position or measuring it with JS.
 Use the Unicode Dayℝ wordmark on sign-in, initial setup and About.
 Keep DayR in accessible names, titles and prose.
 
+The demo entry reuses the About logo, wordmark and project links. In the demo
+gallery, show one non-modal AI tip above the search button after a thumbnail
+loads and semantic search has indexed photos. Never autofocus the tip. Let
+visitors edit the example before submitting. Only show shortcut hints on
+fine-hover devices with single-key shortcuts enabled. Remember display per
+browser, not per temporary account.
+
 Photo search is modal outside search results and non-modal on results.
 Use the static, transparent DayR
 Orbit mark in the center search button, at the standard icon size. It

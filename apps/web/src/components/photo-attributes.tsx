@@ -72,7 +72,8 @@ export function PhotoAttributes({
 }) {
   const t = useTranslations('photoAttributes');
   const [creatingTag, setCreatingTag] = useState(false);
-  const canEdit = useSession().user.role !== 'VIEWER';
+  const { demo, role } = useSession().user;
+  const canEdit = demo || role !== 'VIEWER';
   const tagIds = photo.tags.map((tag) => tag.tagId);
   const mutation = usePhotoAttributesMutation(onSaved);
   const saving = useIsMutating({ mutationKey: ['photo-attributes'] }) > 0;
@@ -175,6 +176,7 @@ export function BulkPhotoAttributesDialog({
 }) {
   const t = useTranslations();
   const [targets] = useState(() => [...photoIds]);
+  const { demo } = useSession().user;
   const [open, setOpen] = useState(true);
   const [rating, setRating] = useState<Rating>();
   const [operation, setOperation] = useState<Exclude<TagChanges['operation'], 'remove'>>('add');
@@ -232,6 +234,7 @@ export function BulkPhotoAttributesDialog({
           <RatingControl value={rating} onChange={setRating} disabled={mutation.isPending} />
         ) : (
           <FieldGroup>
+            {demo && <FieldDescription>{t('demoTagsHint')}</FieldDescription>}
             <ToggleGroup
               type="single"
               value={operation}
@@ -253,7 +256,7 @@ export function BulkPhotoAttributesDialog({
             </ToggleGroup>
             {operation === 'clear' ? (
               <p role="alert" className="text-sm">
-                {t('photoAttributes.clearHint', { count: targets.length })}
+                {t(demo ? 'demoClearTags' : 'photoAttributes.clearHint', { count: targets.length })}
               </p>
             ) : (
               <>
@@ -262,7 +265,9 @@ export function BulkPhotoAttributesDialog({
                 )}
                 {operation === 'replace' && (
                   <p role="alert" className="text-sm">
-                    {t('photoAttributes.replaceHint', { count: targets.length })}
+                    {t(demo ? 'demoReplaceTags' : 'photoAttributes.replaceHint', {
+                      count: targets.length,
+                    })}
                   </p>
                 )}
                 <TagPicker

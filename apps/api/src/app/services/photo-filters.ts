@@ -1,4 +1,4 @@
-import { Prisma, userId, visibleFileSql } from '@day-r/db';
+import { demoOwnerId, Prisma, userId, visibleFileSql, visibleLibraryItems } from '@day-r/db';
 import type { PhotoConditions } from '@day-r/dto';
 
 import { literalLike, normalizeTagName } from './search-text.ts';
@@ -30,7 +30,10 @@ export function photoFilter(
     JOIN "Person" person ON person."personId" = face."personId"
     JOIN "FaceIndex" idx ON idx.id = person."indexId"
     WHERE face."photoId" = p."photoId" AND idx.id = p."libraryId" AND idx.enabled AND NOT person.hidden`;
-  const tags = Prisma.sql`SELECT 1 FROM "PhotoTag" pt WHERE pt."photoId" = p."photoId"`;
+  const Tag = visibleLibraryItems();
+  const tags = Prisma.sql`SELECT 1 FROM "PhotoTag" pt JOIN "Tag" t ON t."tagId" = pt."tagId"
+    WHERE pt."photoId" = p."photoId" AND t."libraryId" = p."libraryId"
+    AND (t."demoOwnerId" IS NULL OR t."demoOwnerId" = ${demoOwnerId()}::int)`;
   if (filters.q) {
     const pattern = `%${literalLike(filters.q)}%`;
     const normalized = normalizeTagName(filters.q);
@@ -59,7 +62,10 @@ export function photoFilter(
           {
             PhotoTag: {
               some: {
-                Tag: { normalizedName: { contains: literalLike(normalizeTagName(filters.q)) } },
+                Tag: {
+                  ...Tag,
+                  normalizedName: { contains: literalLike(normalizeTagName(filters.q)) },
+                },
               },
             },
           },
@@ -68,13 +74,12 @@ export function photoFilter(
       Prisma.sql`(${visibleFileSql(Prisma.sql`f."fileName" ILIKE ${pattern}`)}
       ${locationIds?.length ? Prisma.sql`OR p."photoId" = ANY(${locationIds}::text[])` : Prisma.empty}
       OR EXISTS (${person} AND strpos(person."normalizedName", ${normalized}) > 0)
-      OR EXISTS (SELECT 1 FROM "PhotoTag" pt JOIN "Tag" t ON t."tagId" = pt."tagId"
-        WHERE pt."photoId" = p."photoId" AND strpos(t."normalizedName", ${normalized}) > 0))`,
+      OR EXISTS (${tags} AND strpos(t."normalizedName", ${normalized}) > 0))`,
     );
   }
   if (filters.scopeTagId)
     add(
-      { PhotoTag: { some: { tagId: filters.scopeTagId } } },
+      { PhotoTag: { some: { Tag, tagId: filters.scopeTagId } } },
       Prisma.sql`EXISTS (${tags} AND pt."tagId"=${filters.scopeTagId})`,
     );
   for (const ids of [
@@ -126,17 +131,17 @@ export function photoFilter(
       )})`,
     );
   }
-  if (filters.untagged) add({ PhotoTag: { none: {} } }, Prisma.sql`NOT EXISTS (${tags})`);
+  if (filters.untagged) add({ PhotoTag: { none: { Tag } } }, Prisma.sql`NOT EXISTS (${tags})`);
   if (filters.tagIds?.length) {
     if (filters.tagMatch === 'all') {
       for (const tagId of filters.tagIds)
         add(
-          { PhotoTag: { some: { tagId } } },
+          { PhotoTag: { some: { Tag, tagId } } },
           Prisma.sql`EXISTS (${tags} AND pt."tagId"=${tagId})`,
         );
     } else {
       add(
-        { PhotoTag: { some: { tagId: { in: filters.tagIds } } } },
+        { PhotoTag: { some: { Tag, tagId: { in: filters.tagIds } } } },
         Prisma.sql`EXISTS (${tags} AND pt."tagId" IN (${Prisma.join(filters.tagIds)}))`,
       );
     }

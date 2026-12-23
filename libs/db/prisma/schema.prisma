@@ -21,6 +21,8 @@ model User {
   Memberships    LibraryMember[]
   Ratings        PhotoRating[]
   Pins           AlbumPin[]
+  DemoAlbums     Album[]
+  DemoTags       Tag[]
   Favorites      PhotoFavorite[]
   ReceivedShares AlbumShare[]
   Identity       AuthUser?
@@ -189,6 +191,8 @@ model AlbumPin {
 }
 
 model Album {
+  demoOwnerId Int?
+  DemoOwner   User?        @relation(fields: [demoOwnerId], references: [id], onDelete: Cascade)
   libraryId  Int          @default(1)
   Library    Library      @relation(fields: [libraryId], references: [id])
   id         Int          @id @default(autoincrement())
@@ -406,6 +410,8 @@ model FaceScan {
 }
 
 model Tag {
+  demoOwnerId    Int?
+  DemoOwner      User?      @relation(fields: [demoOwnerId], references: [id], onDelete: Cascade)
   libraryId      Int        @default(1)
   Library        Library    @relation(fields: [libraryId], references: [id])
   id             Int        @id @default(autoincrement())
@@ -416,7 +422,7 @@ model Tag {
   updatedAt      DateTime   @default(now()) @db.Timestamptz(0)
   PhotoTag       PhotoTag[]
 
-  @@unique([libraryId, normalizedName])
+  @@unique([libraryId, demoOwnerId, normalizedName])
 }
 
 model PhotoTag {

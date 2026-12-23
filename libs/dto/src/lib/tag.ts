@@ -8,7 +8,11 @@ export const tagNameSchema = z
   .pipe(z.string().min(1).max(64));
 export const tagParamsSchema = z.strictObject({ tagId: idSchema });
 export const tagWriteBodySchema = z.strictObject({ name: tagNameSchema });
-export const tagDtoSchema = z.strictObject({ tagId: idSchema, name: z.string().min(1).max(64) });
+export const tagDtoSchema = z.strictObject({
+  tagId: idSchema,
+  name: z.string().min(1).max(64),
+  temporary: z.boolean().optional(),
+});
 const tagIdsQuerySchema = z
   .preprocess(
     (value) => (typeof value === 'string' ? [value] : value),

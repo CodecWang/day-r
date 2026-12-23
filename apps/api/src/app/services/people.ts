@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { libraryId, Prisma, type PrismaClient, visiblePhotos } from '@day-r/db';
+import { demoOwnerId, libraryId, Prisma, type PrismaClient, visiblePhotos } from '@day-r/db';
 import {
   faceModelSchema,
   type FaceAction,
@@ -48,7 +48,7 @@ export function createPeopleService(db: PrismaClient) {
       installed: faceModelSchema.options.filter((key) => state?.[key]),
       active: state?.active ? faceModelSchema.parse(state.active) : null,
       busy: state?.busy ?? false,
-      error: state?.error ?? null,
+      error: state?.error && demoOwnerId() !== null ? 'recognition' : (state?.error ?? null),
       total,
       processed: count(),
       failed: count('failed'),

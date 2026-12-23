@@ -66,6 +66,7 @@ export function AlbumPreview({
         )}
       >
         {t('photoCount', { count: album.photosCount })}
+        {album.temporary && ` · ${t('temporaryAlbum')}`}
         {variant === 'lead' && album.startDate && (
           <span className="block">
             <AlbumDates album={album} />

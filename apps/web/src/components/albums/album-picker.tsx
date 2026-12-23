@@ -9,6 +9,7 @@ import type { AlbumDto, AlbumSummaryDto } from '@day-r/dto';
 import { EmptyText, ErrorNotice } from '../feedback';
 import { InfiniteScroll } from '../infinite-scroll';
 import { ActionButton, AlbumGridSkeleton } from '../loading';
+import { useSession } from '../session';
 import type { useAddToAlbum } from './album-dialogs';
 import { AlbumPreview } from './album-preview';
 
@@ -28,6 +29,7 @@ export default function AlbumPicker({
   createdButtonRef: React.Ref<HTMLButtonElement>;
 }) {
   const t = useTranslations();
+  const { demo } = useSession().user;
   // Release the reserved height from the dialog so Motion measures both layouts.
   useLayoutEffect(() => {
     if (reserveHeight && !query.isPending) onReady?.(true);
@@ -35,7 +37,9 @@ export default function AlbumPicker({
   const gridClassName = 'grid grid-cols-2 gap-3 p-1 @2xs:grid-cols-3';
   const albums: Omit<AlbumSummaryDto, 'createdAt'>[] = mergeAlbumPages(
     query.data?.pages.map((page) => page.groups) ?? [],
-  ).flatMap((group) => group.albums);
+  )
+    .flatMap((group) => group.albums)
+    .filter((album) => !demo || album.temporary);
   // Pinned albums may fill every loaded page.
   if (createdAlbum && !albums.some((album) => album.albumId === createdAlbum.albumId)) {
     albums.push({ ...createdAlbum, cover: null, photosCount: 0 });

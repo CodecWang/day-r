@@ -25,6 +25,7 @@ import { ConfirmDialog } from '../confirm-dialog';
 import { IconButton } from '../icon-button';
 import { ActionIcon } from '../loading';
 import { PhotoSelectionMenu } from '../photo-download';
+import { useSession } from '../session';
 import { ActionToolbar } from '../ui/action-toolbar';
 import { DropdownMenuGroup, DropdownMenuItem } from '../ui/dropdown-menu';
 
@@ -39,6 +40,8 @@ export default function PhotoSelectionToolbar({
   scope,
   albumId,
   canEdit,
+  canEditAlbum,
+  canAddToAlbum,
   pending,
 }: {
   selected: string[];
@@ -46,6 +49,8 @@ export default function PhotoSelectionToolbar({
   scope: string;
   albumId?: string;
   canEdit: boolean;
+  canEditAlbum: boolean;
+  canAddToAlbum: boolean;
   pending: boolean;
 }) {
   const t = useTranslations();
@@ -87,7 +92,10 @@ export default function PhotoSelectionToolbar({
   );
 
   const clearShortcut = useButtonShortcut('selection', 'Escape');
-  const canEditSelection = () => canEdit && !selectionDisabled && !pending && !selectionDialog;
+  const selectionReady = () => !selectionDisabled && !pending && !selectionDialog;
+  const canEditSelection = () => canEdit && selectionReady();
+  const { demo } = useSession().user;
+  const canEditTags = canEdit || !!demo;
   const albumTriggerRef = useRef<HTMLButtonElement>(null);
   const albumShortcut = useShortcut(
     'selection',
@@ -97,7 +105,7 @@ export default function PhotoSelectionToolbar({
       else albumTriggerRef.current?.click();
       return true;
     },
-    canEditSelection,
+    () => canAddToAlbum && selectionReady(),
   );
   const tagsShortcut = useShortcut(
     'selection',
@@ -106,7 +114,7 @@ export default function PhotoSelectionToolbar({
       setSelectionDialog('tags');
       return true;
     },
-    canEditSelection,
+    () => canEditTags && selectionReady(),
   );
   const deleteShortcut = useShortcut(
     'selection',
@@ -137,7 +145,7 @@ export default function PhotoSelectionToolbar({
         {t('selectedCount', { count: selected.length })}
       </output>
       <hr aria-hidden="true" className="mx-1 h-5 w-px shrink-0 border-0 bg-muted-foreground" />
-      {canEdit && !albumId && (
+      {canAddToAlbum && !albumId && (
         <AddToAlbumDialog
           triggerProps={{ ref: albumTriggerRef, ...albumShortcut }}
           photoIds={selected}
@@ -146,7 +154,7 @@ export default function PhotoSelectionToolbar({
           alignToolbar
         />
       )}
-      {canEdit && (
+      {canEditAlbum && (
         <>
           {albumId && selected.length === 1 && (
             <IconButton
@@ -171,17 +179,19 @@ export default function PhotoSelectionToolbar({
               onDone={clear}
             />
           )}
-          <IconButton
-            ref={deleteTriggerRef}
-            {...deleteShortcut}
-            className="hidden sm:@min-[38rem]/header:inline-flex"
-            label={t('trash.move')}
-            disabled={selectionDisabled}
-            onClick={() => setSelectionDialog('delete')}
-          >
-            <Trash2 />
-          </IconButton>
         </>
+      )}
+      {canEdit && (
+        <IconButton
+          ref={deleteTriggerRef}
+          {...deleteShortcut}
+          className="hidden sm:@min-[38rem]/header:inline-flex"
+          label={t('trash.move')}
+          disabled={selectionDisabled}
+          onClick={() => setSelectionDialog('delete')}
+        >
+          <Trash2 />
+        </IconButton>
       )}
       <PhotoSelectionMenu
         triggerRef={selectionMenuTriggerRef}
@@ -194,7 +204,7 @@ export default function PhotoSelectionToolbar({
         }}
       >
         <DropdownMenuGroup>
-          {canEdit && albumId && (
+          {canAddToAlbum && albumId && (
             <DropdownMenuItem
               {...albumShortcut}
               disabled={selectionDisabled}
@@ -211,7 +221,7 @@ export default function PhotoSelectionToolbar({
             <Star />
             {t('photoAttributes.setRating')}
           </DropdownMenuItem>
-          {canEdit && (
+          {canEditTags && (
             <DropdownMenuItem
               disabled={selectionDisabled}
               {...tagsShortcut}
@@ -232,7 +242,7 @@ export default function PhotoSelectionToolbar({
               <SquareDashedMousePointer />
               {t('selectAll')}
             </DropdownMenuItem>
-            {canEdit && albumId && selected.length === 1 && (
+            {canEditAlbum && albumId && selected.length === 1 && (
               <DropdownMenuItem
                 disabled={cover.isPending}
                 onSelect={() => cover.setCover(albumId, selected[0])}
@@ -263,7 +273,7 @@ export default function PhotoSelectionToolbar({
           onDone={clear}
         />
       )}
-      {canEdit && selectionDialog === 'album' && albumId && (
+      {canAddToAlbum && selectionDialog === 'album' && albumId && (
         <AddToAlbumDialog
           photoIds={selected}
           onMenuClose={closeSelectionDialog}

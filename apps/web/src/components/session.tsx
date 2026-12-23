@@ -31,6 +31,7 @@ import { CopyButton } from './copy-button';
 import { DayRLogo, DayRWordmark } from './dayr-logo';
 import { ErrorNotice, ErrorState } from './feedback';
 import { ActionButton, InlineLoading } from './loading';
+import { ProjectLinks } from './project-links';
 import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
@@ -93,6 +94,7 @@ function SetupCodeHelp() {
 
 const SessionContext = createContext<{
   user: SessionUser;
+  expiresAt: string;
   libraryChanged: () => void;
   refreshLibrary: (libraryId: number) => void;
   logout: () => Promise<void>;
@@ -137,7 +139,11 @@ function SessionBoundary({ children }: { children: ReactNode }) {
         : (next.user?.username ?? null);
       setRequestLibrary(next.user?.libraryId);
       if (!owner && useAppStore.getState().sessionOwner) resetPrivateState(null);
-      selectAccountPreferences(next.user?.userId, localStorage.getItem('theme') ?? 'system');
+      // Temporary guest IDs change on every visit. Keep preferences on this browser.
+      selectAccountPreferences(
+        next.user?.demo ? undefined : next.user?.userId,
+        localStorage.getItem('theme') ?? 'system',
+      );
       if (next.user?.userId) setTheme(useAppStore.getState().preferredTheme);
       if (!owner || useAppStore.getState().sessionOwner !== owner) {
         client.clear();
@@ -263,6 +269,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
       <SessionContext
         value={{
           user: session.user,
+          expiresAt: session.expiresAt,
           libraryChanged,
           refreshLibrary,
           logout,
@@ -298,29 +305,58 @@ function SessionBoundary({ children }: { children: ReactNode }) {
   );
 }
 
+function LanguageSwitch() {
+  const alternate = useLocale() === 'en' ? 'zh' : 'en';
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="rounded-full"
+      lang={alternate}
+      onClick={() => useAppStore.getState().setPreferences({ language: alternate })}
+    >
+      {localeNames[alternate]}
+    </Button>
+  );
+}
+
 function DemoEntry({ onSuccess }: { onSuccess: (session: Session) => void }) {
   const t = useTranslations('auth');
+  const common = useTranslations();
   const enter = useMutation({ mutationFn: api.enterDemo, onSuccess });
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>
-          <h1>DayR</h1>
+    <Card className="w-full max-w-sm text-center">
+      <CardHeader className="justify-items-center">
+        <div className="mb-2 rounded-[23%] bg-foreground p-2 text-background">
+          <DayRLogo className="size-14" />
+        </div>
+        <CardTitle className="text-3xl">
+          <h1>
+            <DayRWordmark />
+          </h1>
         </CardTitle>
-        <CardDescription>{t('demoHint')}</CardDescription>
+        <CardDescription>{common('tagline')}</CardDescription>
       </CardHeader>
-      <CardContent>
-        <p className="text-sm">{t('demoPrivacy')}</p>
-        <ErrorNotice error={enter.error} />
-      </CardContent>
-      <CardFooter>
+      <CardContent className="flex flex-col gap-3">
+        <p className="text-sm font-medium text-balance">{t('demoFeatures')}</p>
         <ActionButton
-          className="w-full rounded-full"
+          className="min-h-11 w-full rounded-full"
           busy={enter.isPending}
           onClick={() => enter.mutate()}
         >
           {t('demoEnter')}
         </ActionButton>
+        <ErrorNotice error={enter.error} />
+        <p className="text-sm text-muted-foreground">{t('demoHint')}</p>
+      </CardContent>
+      <CardFooter className="flex-col gap-3">
+        <p className="text-xs leading-relaxed text-pretty text-muted-foreground">
+          {t('demoPrivacy')}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-1">
+          <ProjectLinks compact />
+          <LanguageSwitch />
+        </div>
       </CardFooter>
     </Card>
   );
@@ -391,8 +427,6 @@ export function SignIn({
   invitation?: { token: string; label: string };
 }) {
   const t = useTranslations('auth');
-  const language = useLocale();
-  const alternate = language === 'en' ? 'zh' : 'en';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const status = error instanceof ApiError ? error.status : null;
@@ -547,15 +581,7 @@ export function SignIn({
         </form>
       </CardContent>
       <CardFooter className="flex flex-wrap justify-between gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          className="rounded-full"
-          lang={alternate}
-          onClick={() => useAppStore.getState().setPreferences({ language: alternate })}
-        >
-          {localeNames[alternate]}
-        </Button>
+        <LanguageSwitch />
         <ActionButton type="submit" form="signin" busy={busy} className="rounded-full">
           {t(register ? 'registerJoin' : isSetup ? 'setup' : 'login')}
         </ActionButton>

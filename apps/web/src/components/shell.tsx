@@ -38,8 +38,10 @@ import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 import { DayRLogo } from './dayr-logo';
+import { DemoSearchHint } from './demo-search-hint';
 import { IconButton } from './icon-button';
 import { SIDE_PANEL_WIDTH } from './responsive-side-panel';
+import { useSession } from './session';
 import { ShellSearch } from './shell-search';
 import { ShortcutHelp } from './shortcut-help';
 import { TaskBar } from './tasks/task-bar';
@@ -48,7 +50,7 @@ import { morphTransition, ShellAnchorContext } from './ui/morph-origin';
 
 import chrome from './gallery-chrome.module.css';
 
-type SearchMode = 'closed' | 'idle' | 'focused';
+type SearchMode = 'closed' | 'idle' | 'focused' | { example: string };
 const navigationKeys = { photos: 'p', explore: 'e', settings: ',' };
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -176,6 +178,7 @@ function ShellDock({
   const history = useContext(BrowseHistoryContext);
   const router = useRouter();
   const onSearchPage = pathname === SEARCH_PATH;
+  const { demo } = useSession().user;
   const desktop = useExpandedLayout();
   const reducedMotion = useReducedMotion();
   const iconId = useId();
@@ -305,6 +308,17 @@ function ShellDock({
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-lvh"
     >
       <ShortcutHelp />
+      {demo &&
+        pathname === '/photos' &&
+        !viewingPhoto &&
+        !searching &&
+        !expanded &&
+        !filterOpen && (
+          <DemoSearchHint
+            anchor={searchButtonRef}
+            onTry={(example) => setSearchMode({ example })}
+          />
+        )}
       {modalSearch && (
         <div
           aria-hidden="true"
@@ -353,7 +367,7 @@ function ShellDock({
                 key="search"
                 inputRef={searchInputRef}
                 iconId={iconId}
-                focusOnOpen={searchMode === 'focused'}
+                focusOnOpen={searchMode === 'focused' || typeof searchMode === 'object'}
                 filterOpen={onSearchPage && filterOpen}
                 committed={
                   onSearchPage
@@ -361,7 +375,9 @@ function ShellDock({
                         q: params.get('q') ?? undefined,
                         place: params.get('place') ?? undefined,
                       }
-                    : {}
+                    : typeof searchMode === 'object'
+                      ? { q: searchMode.example }
+                      : {}
                 }
                 onSubmit={submit}
                 modal={modalSearch}

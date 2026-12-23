@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
+import { demoOwnerId } from '@day-r/db';
 import type {
   AlbumCreateBody,
   AlbumDto,
@@ -19,6 +20,7 @@ import { photoPreview } from './photo-preview.ts';
 function albumDto(album: Awaited<ReturnType<typeof requireAlbum>>): AlbumDto {
   return {
     albumId: album.albumId,
+    ...(album.temporary && { temporary: true }),
     title: album.title,
     coverId: album.coverId,
     pinned: album.pinned,
@@ -36,9 +38,9 @@ function albumDates({ startDate, endDate }: AlbumUpdateBody) {
   };
 }
 
-async function requireAlbum(dao: ApiDaos, albumId: string) {
+async function requireAlbum(dao: ApiDaos, albumId: string, editing = false) {
   const album = await dao.album.findByAlbumId(albumId);
-  if (!album) {
+  if (!album || (editing && demoOwnerId() !== null && !album.temporary)) {
     throw new NotFoundError('Album');
   }
   return album;
@@ -114,7 +116,14 @@ export function createAlbumService(database: Database) {
       );
     },
 
-    deleteByAlbumIds(albumIds: string[]): Promise<BatchResult> {
+    async deleteByAlbumIds(albumIds: string[]): Promise<BatchResult> {
+      const owner = demoOwnerId();
+      if (
+        owner !== null &&
+        (await database.daos.album.count({ demoOwnerId: owner, albumId: { in: albumIds } })) !==
+          albumIds.length
+      )
+        throw new NotFoundError('Album');
       return database.daos.album.deleteByAlbumIds(albumIds);
     },
 
@@ -127,7 +136,7 @@ export function createAlbumService(database: Database) {
 
     addPhotos(albumId: string, photoIds: string[]): Promise<BatchResult> {
       return database.transaction(async (dao) => {
-        await requireAlbum(dao, albumId);
+        await requireAlbum(dao, albumId, true);
         await requirePhotos(dao, photoIds);
         const result = await dao.album.addPhotos(albumId, photoIds);
         await dao.album.setCover(albumId, photoIds[0]);
@@ -137,7 +146,7 @@ export function createAlbumService(database: Database) {
 
     removePhotos(albumId: string, photoIds: string[]): Promise<BatchResult> {
       return database.transaction(async (dao) => {
-        const album = await requireAlbum(dao, albumId);
+        const album = await requireAlbum(dao, albumId, true);
         const result = await dao.album.removePhotos(albumId, photoIds);
         if (album.coverId !== null && photoIds.includes(album.coverId)) {
           await dao.album.setCover(albumId, null);
@@ -148,7 +157,7 @@ export function createAlbumService(database: Database) {
 
     patchPhotos(albumId: string, body: AlbumPhotosPatchBody): Promise<AlbumPhotosPatchResult> {
       return database.transaction(async (dao) => {
-        const album = await requireAlbum(dao, albumId);
+        const album = await requireAlbum(dao, albumId, true);
         await requirePhotos(dao, body.addPhotoIds);
         const added = body.addPhotoIds.length
           ? await dao.album.addPhotos(albumId, body.addPhotoIds)
@@ -166,7 +175,7 @@ export function createAlbumService(database: Database) {
     },
 
     async photoMembership(albumId: string, photoIds: string[]): Promise<string[]> {
-      await requireAlbum(database.daos, albumId);
+      await requireAlbum(database.daos, albumId, true);
       const members = await database.daos.album.findPhotoIds(albumId, photoIds);
       return members.map((member) => member.photoId);
     },
