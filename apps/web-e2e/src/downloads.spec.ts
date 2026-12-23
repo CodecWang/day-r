@@ -131,10 +131,14 @@ touchTest(
     });
     await page.route('**/api/v1/downloads', (route) => route.fulfill({ json: prepared }));
     await page.goto('/albums/album001');
+    const button = page.getByRole('button', { name: 'More actions', exact: true });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await button.tap();
+    await page.getByRole('menuitem', { name: 'Select', exact: true }).tap();
     for (const id of ['p0000002', 'p0000001']) {
       await page.getByRole('button', { name: `Select ${id}`, exact: true }).tap();
     }
-    const button = page.getByRole('button', { name: 'More actions', exact: true });
     const download = page.getByRole('menuitem', { name: 'Download', exact: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,

@@ -445,8 +445,11 @@ export function PhotoViewer({
         observer.observe(gallery);
       }
     };
+    // History restoration can move the tile after measurement without resizing the gallery.
+    window.addEventListener('scroll', measure, { passive: true });
     const request = requestAnimationFrame(measure);
     return () => {
+      window.removeEventListener('scroll', measure);
       cancelAnimationFrame(request);
       observer?.disconnect();
     };

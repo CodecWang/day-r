@@ -13,9 +13,13 @@ type GalleryPreferences = {
   photoRadius: number;
 };
 
+const compactTouchDefaults =
+  typeof window !== 'undefined' &&
+  window.matchMedia?.('(pointer: coarse) and ((width < 40rem) or (height < 40rem))').matches;
+
 export const galleryDefaults: GalleryPreferences = {
   arrangement: 'rows',
-  photoSize: 220,
+  photoSize: compactTouchDefaults ? 180 : 220,
   photoSpacing: 2,
   photoRadius: 0,
 };
@@ -119,7 +123,7 @@ export const useAppStore = create<State>()(
       mapSource: 'offline',
       singleKeyShortcuts: true,
       immersiveBrowsing: true,
-      showPhotoTimeline: true,
+      showPhotoTimeline: !compactTouchDefaults,
       showPhotoDetails: false,
       showDateGrouping: true,
       previousArrangement: 'rows',

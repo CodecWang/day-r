@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
 import {
+  enterTouchSelection,
   installMotionClock,
   loadAllPhotoPages,
   sampleMotion,
@@ -35,9 +36,11 @@ test('first pin and last unpin move the year smoothly without resizing the cover
           }
           const opacity = Number(getComputedStyle(row).opacity);
           if (opacity > 0 && opacity < 1) {
+            const cover = row.querySelector('a')!.getBoundingClientRect();
             samples.push({
               y: heading.getBoundingClientRect().y,
-              width: row.querySelector('a')!.getBoundingClientRect().width,
+              width: cover.width,
+              bottomClipped: cover.bottom > row.getBoundingClientRect().bottom + 1,
             });
           } else if (samples.length) break;
         }
@@ -59,6 +62,7 @@ test('first pin and last unpin move the year smoothly without resizing the cover
   for (const frames of [opening, closing]) {
     expect(frames.some((frame) => frame.y > top && frame.y < expanded)).toBe(true);
     expect(frames.every((frame) => frame.width === width)).toBe(true);
+    expect(frames.every((frame) => !frame.bottomClipped)).toBe(true);
   }
 });
 
@@ -124,6 +128,86 @@ touchTest(
     await expect(notice).toHaveCount(0);
   },
 );
+
+test('pinned covers fade while neighbors slide and keep their spacing', async ({ page }) => {
+  await installMotionClock(page);
+  await mockApi(page);
+  const albums = ['Weekend', 'Family', 'Trip'].map((title, index) => ({
+    ...albumDefaults,
+    albumId: `album00${index + 1}`,
+    title,
+    coverId: photo(1).photoId,
+    cover: photo(1),
+    pinned: index > 0,
+    createdAt: date,
+    photosCount: 1,
+  }));
+  await page.route('**/api/v1/albums?**', (route) => {
+    const pinned = new URL(route.request().url()).searchParams.get('scope') === 'pinned';
+    const items = pinned ? albums.filter((album) => album.pinned) : albums;
+    return route.fulfill({
+      json: {
+        total: items.length,
+        skip: 0,
+        take: 10,
+        groups: [{ title: pinned ? '' : '2026', albums: items }],
+      },
+    });
+  });
+  await page.route('**/api/v1/albums/album00*', (route) => {
+    const album = albums.find((item) => route.request().url().endsWith(item.albumId))!;
+    album.pinned = route.request().postDataJSON().pinned;
+    const { albumId, title, coverId, pinned } = album;
+    return route.fulfill({ json: { ...albumDefaults, albumId, title, coverId, pinned } });
+  });
+  await page.goto('/albums');
+  const row = page.getByRole('region', { name: '已置顶' });
+  const card = row.getByRole('link', { name: /^Trip/ });
+  await expect(card.locator('img')).toHaveCSS('opacity', '1');
+  const start = (await card.boundingBox())!.x;
+  const sample = () =>
+    row.evaluate(async (region) => {
+      const frames = [];
+      const deadline = performance.now() + 900;
+      while (performance.now() < deadline) {
+        await new Promise(requestAnimationFrame);
+        const cards = Array.from(region.querySelectorAll('[data-return-scroll] > div'));
+        const covers = cards.map((card) => card.querySelector('a')!.getBoundingClientRect());
+        frames.push({
+          last: covers.at(-1)!.x,
+          fading: cards.some((card) => {
+            const opacity = Number(getComputedStyle(card).opacity);
+            return opacity > 0 && opacity < 1 && getComputedStyle(card).clipPath.includes('round');
+          }),
+          spaced: covers.every(
+            (cover, i) => !i || Math.abs(cover.left - covers[i - 1].right - 12) < 1,
+          ),
+        });
+      }
+      return frames;
+    });
+  for (const [index, label] of [
+    [0, '置顶'],
+    [0, '取消置顶'],
+    [0, '置顶'],
+    [1, '取消置顶'],
+  ] as const) {
+    await page.getByRole('heading', { name: albums[index].title }).hover();
+    await page.getByRole('button', { name: '更多操作', exact: true }).nth(index).click();
+    const frames = await sampleMotion(page, sample, () =>
+      page
+        .locator('[role="menu"][data-state="open"]')
+        .getByRole('menuitem', { name: label, exact: true })
+        .click(),
+    );
+    expect(frames.at(-1)!.spaced).toBe(true);
+    expect(
+      new Set(frames.filter((frame) => frame.fading).map((frame) => frame.last)).size,
+    ).toBeGreaterThan(2);
+    if (label === '置顶') expect((await card.boundingBox())!.x).toBeGreaterThan(start);
+    else expect((await card.boundingBox())!.x).toBe(start);
+  }
+});
 
 test('pinned album shortcuts remain visible when individual album years collapse', async ({
   page,
@@ -869,9 +953,9 @@ test('creates an album and manages membership and covers', async ({ page }) => {
 
 for (const entry of ['selection', 'viewer']) {
   touchTest(
-    `add to album from ${entry} settles before shrinking on first open`,
+    `add to album from ${entry} keeps a single row stable on first open`,
     async ({ page }) => {
-      await page.setViewportSize({ width: 390, height: 844 });
+      await page.setViewportSize({ width: entry === 'selection' ? 390 : 320, height: 844 });
       await installMotionClock(page);
       await mockApi(page);
       let release!: () => void;
@@ -883,6 +967,7 @@ for (const entry of ['selection', 'viewer']) {
         await route.fallback();
       });
       await page.goto('/photos');
+      if (entry === 'selection') await enterTouchSelection(page);
       await page
         .getByRole('button', {
           name: entry === 'selection' ? '选择 p0000001' : '照片 p0000001',
@@ -899,7 +984,7 @@ for (const entry of ['selection', 'viewer']) {
       try {
         await add.tap();
         await page.clock.runFor(entry === 'selection' ? 120 : 800);
-        const reserved = await panel.evaluate((el) => el.clientHeight);
+        const reserved = await panel.evaluate((el: HTMLElement) => el.offsetHeight);
         const response = page.waitForResponse('**/api/v1/albums?**');
         release();
         await (await response).finished();
@@ -909,17 +994,15 @@ for (const entry of ['selection', 'viewer']) {
             return picker.getByRole('button', { name: /Weekend/ }).count();
           })
           .toBe(1);
-        await page.clock.runFor(80);
-        if (entry === 'selection') {
-          await page.clock.runFor(300);
-          expect(await height()).toBeGreaterThan(reserved - 5);
-          await page.clock.runFor(240);
+        const heights = [];
+        for (let i = 0; i < 45; i++) {
+          await page.clock.runFor(16);
+          heights.push(await height());
         }
-        const shrinking = await height();
         await page.clock.runFor(800);
         const compact = await height();
-        expect(shrinking).toBeGreaterThan(compact + 10);
-        expect(shrinking).toBeLessThan(reserved - 5);
+        expect(Math.abs(reserved - compact)).toBeLessThanOrEqual(1);
+        expect(Math.max(...heights)).toBeLessThanOrEqual(compact + 1);
         await page.keyboard.press('Escape');
         await page.clock.runFor(850);
         await add.tap();

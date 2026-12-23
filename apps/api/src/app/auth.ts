@@ -91,12 +91,22 @@ export async function installAuth(
     : [`http://localhost:${port}`, `http://127.0.0.1:${port}`];
   const origin = new URL(origins[0]);
   if (
+    process.env.DAYR_DEV_TLS_PREFIX &&
+    process.env.NODE_ENV !== 'production' &&
+    origin.protocol === 'https:'
+  ) {
+    const local = new URL(origin);
+    local.hostname = 'localhost';
+    origins.push(local.origin);
+  }
+  if (
     origin.protocol !== 'https:' &&
     !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
   )
     throw new Error('BETTER_AUTH_URL requires HTTPS outside localhost');
   const auth = betterAuth({
     baseURL: origin.origin,
+    ...(origin.protocol === 'https:' && origins.length > 1 && { trustedOrigins: origins }),
     secret: await signingSecret(storage.appDataRoot),
     database: prismaAdapter(db, { provider: 'postgresql', transaction: true }),
     user: { modelName: 'authUser' },

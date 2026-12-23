@@ -40,11 +40,13 @@ import { ShareDialog } from './shares';
 
 export function AlbumActions({
   album,
+  selectionItem,
   onDeleted,
   className,
   morphFrom = 'toolbar',
 }: {
   album: AlbumDto;
+  selectionItem?: React.ReactNode;
   onDeleted?: () => void;
   className?: string;
   morphFrom?: MorphOrigin;
@@ -122,6 +124,7 @@ export function AlbumActions({
             if (dialog) event.preventDefault();
           }}
         >
+          {selectionItem}
           <DropdownMenuGroup>
             <DropdownMenuItem
               disabled={pin.isPending}

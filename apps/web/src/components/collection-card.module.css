@@ -3,7 +3,8 @@
   outline-offset: 0;
 }
 
-.link.cover:focus-visible {
+.link.cover:focus-visible,
+.link.insetFocus:focus-visible {
   outline-offset: -2px;
 }
 

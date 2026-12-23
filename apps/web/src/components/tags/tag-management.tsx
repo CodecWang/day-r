@@ -215,7 +215,15 @@ function DeleteTagDialog({
   );
 }
 
-export function TagActions({ tag, onDeleted }: { tag: ManagedTag; onDeleted: () => void }) {
+export function TagActions({
+  tag,
+  onDeleted,
+  selectionItem,
+}: {
+  tag: ManagedTag;
+  onDeleted: () => void;
+  selectionItem?: React.ReactNode;
+}) {
   const { demo, role } = useSession().user;
   const t = useTranslations();
   const [dialog, setDialog] = useState<'rename' | 'delete'>();
@@ -224,7 +232,8 @@ export function TagActions({ tag, onDeleted }: { tag: ManagedTag; onDeleted: () 
     setDialog(undefined);
     triggerRef.current?.focus();
   };
-  if (role === 'VIEWER' && !(demo && tag.temporary)) return null;
+  const canEdit = role !== 'VIEWER' || (demo && tag.temporary);
+  if (!canEdit && !selectionItem) return null;
   return (
     <>
       <DropdownMenu modal={false}>
@@ -239,14 +248,19 @@ export function TagActions({ tag, onDeleted }: { tag: ManagedTag; onDeleted: () 
             if (dialog) event.preventDefault();
           }}
         >
-          <DropdownMenuItem onSelect={() => setDialog('rename')}>
-            <Pencil />
-            {t('rename')}
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}>
-            <Trash2 />
-            {t('delete')}
-          </DropdownMenuItem>
+          {selectionItem}
+          {canEdit && (
+            <>
+              <DropdownMenuItem onSelect={() => setDialog('rename')}>
+                <Pencil />
+                {t('rename')}
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => setDialog('delete')}>
+                <Trash2 />
+                {t('delete')}
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       {dialog === 'rename' && <TagNameDialog toolbar tag={tag} onClose={close} />}

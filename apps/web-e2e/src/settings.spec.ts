@@ -1,9 +1,35 @@
 import { expect, test } from '@playwright/test';
 
+import { touchTest } from './support/fixtures';
 import { tabIntoScroller } from './support/helpers';
 import { albumDefaults, date, mockApi, photo } from './support/mock-api';
 
 test.use({ reducedMotion: 'reduce' });
+
+touchTest(
+  'mobile settings starts at the top after scrolling photos and restores category on Back',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 568 });
+    await mockApi(page, 40);
+    await page.goto('/photos');
+    await expect(page.locator('[data-photo-id]').first()).toBeVisible();
+    const scrollY = () => page.evaluate(() => window.scrollY);
+    await page.evaluate(() => window.scrollTo(0, 48));
+    await expect.poll(scrollY).toBe(48);
+    await page.getByRole('link', { name: '设置', exact: true }).tap();
+    const about = page.getByRole('link', { name: '关于', exact: true });
+    await expect(about).toBeVisible();
+    await expect.poll(scrollY).toBe(0);
+    await about.scrollIntoViewIfNeeded();
+    const before = await scrollY();
+    expect(before).toBeGreaterThan(0);
+    await about.tap();
+    await expect(page).toHaveURL(/\/settings\/about$/);
+    await page.goBack();
+    await expect(about).toBeFocused();
+    await expect.poll(scrollY).toBe(before);
+  },
+);
 
 test('settings sidebar stays in place while long pages scroll on short desktops', async ({
   page,

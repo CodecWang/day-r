@@ -42,14 +42,15 @@ export default function TagPage({ params }: { params: Promise<{ tagId: string }>
       <PhotoGallery
         collection={{ scopeTagId: tag.tagId }}
         title={tag.name}
-        actions={
+        actions={(selectionItem) => (
           <TagActions
+            selectionItem={selectionItem}
             tag={tag}
             onDeleted={() => {
               if (!returnFromCollection()) router.replace('/settings/tags');
             }}
           />
-        }
+        )}
       />
     </Suspense>
   );

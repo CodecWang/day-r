@@ -40,15 +40,16 @@ export default function PersonPage({ params }: { params: Promise<{ personId: str
       <PhotoGallery
         collection={{ scopePersonId: person.personId }}
         title={person.name ?? t('unnamed')}
-        actions={
+        actions={(selectionItem) => (
           <PersonActions
+            selectionItem={selectionItem}
             face={person.cover}
             morphFrom="toolbar"
             onHidden={() => {
               if (!returnFromCollection()) router.replace('/explore');
             }}
           />
-        }
+        )}
       />
     </Suspense>
   );

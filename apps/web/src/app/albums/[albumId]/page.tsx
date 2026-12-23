@@ -73,14 +73,15 @@ export default function AlbumPage({ params }: { params: Promise<{ albumId: strin
             coverId={album.coverId}
             title={album.title}
             subtitle={album.startDate && <AlbumDates album={album} />}
-            actions={
+            actions={(selectionItem) => (
               <AlbumActions
+                selectionItem={selectionItem}
                 album={album}
                 onDeleted={() => {
                   if (!returnFromCollection()) router.replace('/albums');
                 }}
               />
-            }
+            )}
           />
         </Suspense>
       )}

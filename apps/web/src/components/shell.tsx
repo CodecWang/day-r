@@ -188,6 +188,7 @@ function ShellDock({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef(false);
   const previousPathRef = useRef(pathname);
+  const pendingSettingsRef = useRef(false);
   const viewerActive = useAppStore((state) => state.viewerActive);
   const viewingPhoto = params.has('photo') || viewerActive;
   const searching = searchMode !== 'closed' && !expanded && !viewingPhoto;
@@ -202,6 +203,7 @@ function ShellDock({
     const destination = Object.entries(navigationKeys).find(([, shortcut]) => shortcut === key);
     if (!destination) return false;
     setSearchMode('closed');
+    pendingSettingsRef.current = destination[0] === 'settings' && pathname !== '/settings';
     router.push(`/${destination[0]}`);
     return true;
   });
@@ -222,6 +224,11 @@ function ShellDock({
 
   useLayoutEffect(() => {
     if (previousPathRef.current !== pathname) {
+      // The mobile index is in the layout; Next's page scroll target is hidden.
+      if (pendingSettingsRef.current && pathname === '/settings') {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+      pendingSettingsRef.current = false;
       if (pendingCollectionRef.current === pathname) {
         window.history.replaceState({ ...window.history.state, collectionDepth: 1 }, '');
       }
@@ -405,6 +412,9 @@ function ShellDock({
                 iconId={iconId}
                 pathname={pathname}
                 expanded={expanded}
+                onSettingsNavigate={() => {
+                  pendingSettingsRef.current = pathname !== '/settings';
+                }}
                 onSearch={() => setSearchMode('focused')}
                 searchButtonRef={searchButtonRef}
               />
@@ -425,6 +435,7 @@ function ShellNavigation({
   iconId,
   pathname,
   expanded,
+  onSettingsNavigate,
   onSearch,
   searchButtonRef,
 }: {
@@ -432,6 +443,7 @@ function ShellNavigation({
   iconId: string;
   pathname: string;
   expanded: boolean;
+  onSettingsNavigate: () => void;
   onSearch: () => void;
   searchButtonRef: Ref<HTMLButtonElement>;
 }) {
@@ -446,6 +458,7 @@ function ShellNavigation({
       <Link
         key={key}
         href={`/${key}`}
+        onNavigate={key === 'settings' ? onSettingsNavigate : undefined}
         prefetch={false}
         aria-keyshortcuts={shortcutsEnabled && key !== 'albums' ? navigationKeys[key] : undefined}
         aria-current={active ? 'page' : undefined}

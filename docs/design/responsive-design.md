@@ -39,6 +39,9 @@ An open non-modal sidebar reduces the space available to the rest of the page.
   on tablets. On compact screens keep selection and management actions visible
   even with a mouse. Reveal on keyboard focus, retain while open or selected,
   and give icon-only actions translated accessible names.
+- For a coarse primary pointer, expose Select in the gallery toolbar's More menu instead
+  of showing a checkbox on every photo during browsing. Show all checkboxes
+  in selection mode, including the album picker and Trash.
 - Separate glyph size from hit area. Aim for at least 24px for fine pointers,
   32px for dense touch actions and 44px for primary touch actions. Preserve
   the 16px photo selection indicator. Enlarge its hit area inside the tile

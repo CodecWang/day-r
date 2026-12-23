@@ -5,9 +5,9 @@ description: Start Dayℝ with Docker Compose and create your administrator acco
 
 Have an invitation? [Join your family’s library](/en/family/) instead. You don’t need another installation.
 
-## Prepare two folders
+## Prepare two directories
 
-Choose a device that will stay on when your family wants to browse. Install Docker Desktop (Linux containers on Windows) or Docker Engine with Compose 2.20 or later.
+We recommend using Docker to install Dayℝ on a device that can stay on around the clock, such as a NAS or home server.
 
 - **Photos:** Your originals, for example `/volume1/photos` or `D:\Photos`. Leave existing files in place.
 - **Deployment:** A separate, empty folder for configuration and application data. Keep it outside the photos folder.

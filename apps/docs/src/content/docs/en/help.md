@@ -25,6 +25,14 @@ Check the current library and reset filters. Ask the administrator to check **Se
 
 Viewers can’t upload. Editors and owners need an enabled, writable source. Ask the administrator to check the drive’s free space and whether it was mounted read-only. A name conflict alone doesn’t mean an upload failed.
 
+<a id="shortcuts"></a>
+
+## How do I see keyboard shortcuts?
+
+On a computer, press `?` (usually `Shift` + `/`) in Dayℝ to see shortcuts for the current view. Press `Esc` to close help. For example, `F` opens filters in the gallery but toggles full screen in the photo viewer.
+
+If `?` doesn’t work, click outside any text field and close open menus or dialogs. Then check **Settings → Interface & preferences → Keyboard → Single-character shortcuts**. This is on by default. Turning it off disables single characters such as `?` and `/`, but `Esc` and the arrow keys still work.
+
 ## My invitation expired
 
 Each invitation works once and expires after seven days. If you already accepted, sign in and switch libraries. Otherwise, ask the owner for a new link. Album links have their own expiration dates and don’t grant membership.
