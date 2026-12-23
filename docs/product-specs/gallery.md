@@ -46,6 +46,12 @@ Keep the still visible and offer retry if playback cannot load.
 
 ## Selection preview
 
+On touchscreens, hold a photo for 450ms to select it and enter selection mode.
+Moving more than 10 CSS pixels, scrolling or adding a second finger cancels
+the hold. A short tap still opens the viewer. On devices with a coarse primary
+pointer, use More → Select in the toolbar to enter with zero selected, like `X`.
+Hide the top-left selection buttons only while browsing on these devices.
+
 Press `X` in a non-empty gallery to start with no photos selected and keep
 selection mode active until dismissed, even after deselecting the last photo.
 Actions that need photos are disabled at zero. `Ctrl+A` or `Cmd+A` selects
@@ -70,12 +76,17 @@ album picker. Fall back to the opening trigger if the target is missing.
 
 ## Photo browsing preferences
 
+The shared photo size defaults to 180px on phones (coarse primary pointer
+and viewport short side below 640px), and 220px elsewhere. Reset layout
+uses the same defaults. Saved sizes are preserved.
+
 Interface & preferences stores three independent switches on this device.
-They default to on, including for existing installations:
+They default to on except for the phone timeline. Saved choices take precedence:
 
 - **Immersive browsing** controls automatic hiding on Photos home only.
   Turning it off leaves the scroll scrim and viewer controls unchanged.
 - **Show timeline** controls the right-hand date rail in all shared galleries.
+  It defaults to off on phones, including landscape phones.
   When off, skip timeline requests, scroll tracking for the rail and its hit area.
 - **Show date grouping bar** controls the wide-screen header shortcut bar in
   all shared galleries. Hiding it preserves the selected grouping, the Sort

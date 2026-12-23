@@ -71,6 +71,54 @@ function photoInsets(radius: number) {
   };
 }
 
+function usePhotoLongPress(enabled: boolean, onSelect: () => void) {
+  const cancelRef = useRef<(() => void) | null>(null);
+  const heldRef = useRef(false);
+  useLayoutEffect(() => () => cancelRef.current?.(), [enabled]);
+
+  return {
+    onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
+      heldRef.current = false;
+      if (!enabled || event.pointerType !== 'touch' || !event.isPrimary) return;
+      const { clientX, clientY } = event;
+      const controller = new AbortController();
+      const cancel = () => {
+        controller.abort();
+        window.clearTimeout(timer);
+        cancelRef.current = null;
+      };
+      cancelRef.current = cancel;
+      const options = { signal: controller.signal, capture: true };
+      const timer = window.setTimeout(() => {
+        cancel();
+        heldRef.current = true;
+        onSelect();
+      }, 450);
+      window.addEventListener('pointerdown', cancel, options);
+      window.addEventListener('pointerup', cancel, options);
+      window.addEventListener('pointercancel', cancel, options);
+      window.addEventListener('blur', cancel, options);
+      window.addEventListener(
+        'pointermove',
+        (move) => {
+          if (Math.hypot(move.clientX - clientX, move.clientY - clientY) > 10) cancel();
+        },
+        options,
+      );
+    },
+    onContextMenu(event: React.MouseEvent<HTMLButtonElement>) {
+      if (cancelRef.current || heldRef.current) event.preventDefault();
+    },
+    onClickCapture(event: React.MouseEvent<HTMLButtonElement>) {
+      // A touch release can synthesize a click after selection mode has started.
+      if (heldRef.current && event.detail > 0) {
+        heldRef.current = false;
+        event.stopPropagation();
+      }
+    },
+  };
+}
+
 function PhotoTile({
   photo,
   radius,
@@ -106,6 +154,7 @@ function PhotoTile({
 }) {
   const t = useTranslations();
   const unavailable = trash?.has(photo.photoId);
+  const longPress = usePhotoLongPress(!selecting && !disabled && !hidden, onSelect);
   const { selectionInset, previewInset } = insets;
   const tileRef = useRef<HTMLDivElement>(null);
   const previousSelectedRef = useRef(selected);
@@ -147,13 +196,17 @@ function PhotoTile({
         />
       )}
       <button
+        {...longPress}
         data-photo-action=""
         aria-label={t('photoLabel', { id: photo.photoId })}
         aria-keyshortcuts="ArrowLeft ArrowRight Home End Space"
         aria-describedby={unavailable ? `missing-${photo.photoId}` : undefined}
         aria-pressed={selecting ? selected : undefined}
         disabled={disabled}
-        className="absolute inset-0 h-full w-full rounded-[inherit] focus-visible:z-1 focus-visible:inset-ring-4 focus-visible:inset-ring-black focus-visible:-outline-offset-2 focus-visible:outline-white"
+        className={cn(
+          styles.action,
+          'absolute inset-0 h-full w-full rounded-[inherit] focus-visible:z-1 focus-visible:inset-ring-4 focus-visible:inset-ring-black focus-visible:-outline-offset-2 focus-visible:outline-white',
+        )}
         onClick={selecting ? onSelect : onOpen}
         onKeyDown={(event) => {
           if (event.defaultPrevented) return;
@@ -184,7 +237,7 @@ function PhotoTile({
           'absolute z-10 flex size-8 max-h-1/2 min-h-4 max-w-1/2 min-w-4 items-center justify-center rounded-full transition-opacity motion-reduce:transition-none',
           !selecting &&
             !selected &&
-            'group-hover:opacity-100 focus-visible:opacity-100 sm:fine-hover:opacity-0',
+            'group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden sm:fine-hover:opacity-0',
         )}
         onClick={onSelect}
       >

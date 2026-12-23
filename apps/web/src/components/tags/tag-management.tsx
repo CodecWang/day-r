@@ -211,7 +211,15 @@ function DeleteTagDialog({
   );
 }
 
-export function TagActions({ tag, onDeleted }: { tag: ManagedTag; onDeleted: () => void }) {
+export function TagActions({
+  tag,
+  onDeleted,
+  selectionItem,
+}: {
+  tag: ManagedTag;
+  onDeleted: () => void;
+  selectionItem?: React.ReactNode;
+}) {
   const t = useTranslations();
   const [dialog, setDialog] = useState<'rename' | 'delete'>();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -233,6 +241,7 @@ export function TagActions({ tag, onDeleted }: { tag: ManagedTag; onDeleted: () 
             if (dialog) event.preventDefault();
           }}
         >
+          {selectionItem}
           <DropdownMenuItem onSelect={() => setDialog('rename')}>
             <Pencil />
             {t('rename')}

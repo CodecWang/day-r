@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
+import { enterTouchSelection } from './support/helpers';
 import { mockApi, photo } from './support/mock-api';
 
 test('continues a gallery by cursor without requiring a second count', async ({ page }) => {
@@ -119,9 +120,30 @@ async function mockTimeline(page: Page) {
   return offsets;
 }
 
+touchTest('phone timeline defaults off and remembers an explicit opt-in', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await mockTimeline(page);
+  await page.goto('/settings/appearance');
+  const timeline = page.getByRole('switch', { name: '显示时间轴' });
+  await expect(timeline).not.toBeChecked();
+  await timeline.click();
+  await page.goto('/photos');
+  await expect(page.locator('[data-slot="photo-timeline"]')).toBeAttached();
+});
+
+async function enableTouchTimeline(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({ state: { showPhotoTimeline: true, photoSize: 220 }, version: 0 }),
+    );
+  });
+}
+
 touchTest(
   'touch timeline only captures the visible thumb and keeps the date clear of the finger',
   async ({ page }) => {
+    await enableTouchTimeline(page);
     await page.setViewportSize({ width: 390, height: 700 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await mockTimeline(page);
@@ -183,11 +205,15 @@ touchTest(
     await page.addInitScript(() => {
       localStorage.setItem(
         'day-r-preferences',
-        JSON.stringify({ state: { arrangement: 'grid', photoSize: 220 }, version: 0 }),
+        JSON.stringify({
+          state: { arrangement: 'grid', photoSize: 220, showPhotoTimeline: true },
+          version: 0,
+        }),
       );
     });
     await mockTimeline(page);
     await page.goto('/photos');
+    await enterTouchSelection(page);
     await page.getByRole('button', { name: '选择 p0000001' }).click();
     const rail = page.locator('[data-slot="photo-timeline"]');
     const preview = page.getByRole('button', { name: '预览照片 p0000002' });
@@ -221,6 +247,7 @@ touchTest(
 touchTest(
   'photo timeline previews a drag and jumps directly to an unloaded month',
   async ({ page }) => {
+    await enableTouchTimeline(page);
     await page.setViewportSize({ width: 390, height: 700 });
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     const offsets = await mockTimeline(page);

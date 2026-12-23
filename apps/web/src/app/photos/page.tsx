@@ -50,7 +50,7 @@ export default function PhotosPage() {
   return (
     <Suspense fallback={<PhotoGridSkeleton />}>
       <PhotoGallery
-        actions={
+        actions={(selectionItem) => (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <IconButton label={t('more')} data-return-key="photos-more">
@@ -58,6 +58,7 @@ export default function PhotosPage() {
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-40">
+              {selectionItem}
               <DropdownMenuGroup>
                 <DropdownMenuItem asChild>
                   <BrowseLink href="/favorites" returnKey="photos-more">
@@ -69,7 +70,7 @@ export default function PhotosPage() {
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-        }
+        )}
       />
     </Suspense>
   );

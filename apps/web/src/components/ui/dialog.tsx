@@ -127,7 +127,6 @@ function DialogContent({
   morphFrom,
   animated = true,
   overlayClassName,
-  onMorphLayoutComplete,
   onMorphExitComplete,
   morphFrameClassName,
   morphResize = false,
@@ -140,7 +139,6 @@ function DialogContent({
   morphFrom?: MorphOrigin;
   animated?: boolean;
   overlayClassName?: string;
-  onMorphLayoutComplete?: () => void;
   onMorphExitComplete?: () => void;
   morphFrameClassName?: string;
   morphResize?: boolean;
@@ -330,7 +328,6 @@ function DialogContent({
                     data-shell-panel={morphFrom === 'shell' ? '' : undefined}
                     data-task-panel={morphFrom === 'tasks' ? '' : undefined}
                     layoutId={anchor.layoutId}
-                    onLayoutAnimationComplete={onMorphLayoutComplete}
                     className={cn(
                       'material-surface relative isolate grid min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden border p-6 shadow-sm ring-1 ring-(--material-border)',
                       titleClearance,

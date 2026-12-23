@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
-import { expectCenteredIllustration } from './support/helpers';
+import { enterTouchSelection, expectCenteredIllustration } from './support/helpers';
 import { date, mockApi } from './support/mock-api';
 
 function scrimStrength(page: Page) {
@@ -454,21 +454,22 @@ touchTest(
     await mockApi(page, 40);
     await page.goto('/albums');
     await page.getByRole('link', { name: /Weekend/ }).click();
-    const select = page.getByRole('button', { name: '选择 p0000006', exact: true });
+    await enterTouchSelection(page);
+    const select = page.getByRole('button', { name: '选择 p0000009', exact: true });
     await select.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await select.tap();
-    const trigger = page.getByRole('button', { name: '预览照片 p0000006' });
+    const trigger = page.getByRole('button', { name: '预览照片 p0000009' });
     const before = await page.evaluate(() => scrollY);
     expect(before).toBeGreaterThan(0);
     const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
     await trigger.tap();
     await viewer.getByRole('button', { name: '下一张' }).tap();
-    await expect(viewer.locator('[data-viewer-image="p0000007"]')).toBeVisible();
+    await expect(viewer.locator('[data-viewer-image="p0000010"]')).toBeVisible();
     await page.goBack();
     await expect(viewer).toHaveCount(0);
     await expect(page).toHaveURL(/\/albums\/album001$/);
     await expect(select).toHaveAttribute('aria-pressed', 'true');
-    const current = page.getByRole('button', { name: '预览照片 p0000007' });
+    const current = page.getByRole('button', { name: '预览照片 p0000010' });
     await expect(current).toBeInViewport({ ratio: 1 });
     await expect(current).toBeFocused();
     const returned = await page.evaluate(() => scrollY);
@@ -536,6 +537,75 @@ test('clears photo selection when leaving the gallery and navigating back', asyn
 });
 
 touchTest(
+  'holding a photo selects once without interfering with scrolling or taps',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.clock.install();
+    await mockApi(page, 10);
+    await page.goto('/photos');
+    const tile = page.getByRole('button', { name: '照片 p0000001', exact: true });
+    await expect(tile).toBeVisible();
+    const touch = { pointerType: 'touch', isPrimary: true, clientX: 80, clientY: 160 };
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)));
+    for (const cancel of ['pointermove', 'pointercancel', 'pointerdown']) {
+      await tile.dispatchEvent('pointerdown', touch);
+      await tile.dispatchEvent(cancel, {
+        ...touch,
+        clientY: 180,
+        isPrimary: cancel !== 'pointerdown',
+      });
+      await page.clock.runFor(500);
+      await expect(tile).not.toHaveAttribute('aria-pressed');
+    }
+    await tile.dispatchEvent('pointerdown', touch);
+    await page.clock.runFor(449);
+    await expect(tile).not.toHaveAttribute('aria-pressed');
+    await page.clock.runFor(1);
+    await expect(tile).toHaveAttribute('aria-pressed', 'true');
+    await tile.dispatchEvent('pointerup', touch);
+    await tile.dispatchEvent('click', { detail: 1 });
+    await page.clock.resume();
+    await expect(tile).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await tile.tap();
+    await expect(tile).not.toHaveAttribute('aria-pressed');
+    await tile.tap();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  },
+);
+
+touchTest(
+  'phone photo size respects saved changes and resets to the phone default',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockApi(page);
+    await page.goto('/photos');
+    const layout = page.getByRole('button', { name: '照片布局', exact: true });
+    const size = page.getByRole('slider', { name: '照片大小', exact: true });
+    await layout.tap();
+    await expect(size).toHaveAttribute('aria-valuenow', '180');
+    await size.press('ArrowRight');
+    await expect(size).toHaveAttribute('aria-valuenow', '200');
+    await page.reload();
+    await layout.tap();
+    await expect(size).toHaveAttribute('aria-valuenow', '200');
+    await page.getByRole('button', { name: '重置布局', exact: true }).tap();
+    await expect(size).toHaveAttribute('aria-valuenow', '180');
+  },
+);
+
+touchTest('search results offer selection through the touch More menu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page);
+  await page.goto('/search?q=img');
+  await enterTouchSelection(page);
+  await expect(page.getByRole('button', { name: '选择 p0000001' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
+touchTest(
   'wide touch screens expose photo, date and album actions without hover',
   async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
@@ -548,6 +618,10 @@ touchTest(
     await mockApi(page, 6);
     await page.goto('/photos');
     const select = page.getByRole('button', { name: '选择 p0000001', exact: true });
+    await expect(select).toBeHidden();
+    await expect(page.getByRole('button', { name: '选择', exact: true })).toHaveCount(0);
+    await enterTouchSelection(page);
+    await expect(select).toHaveAttribute('aria-pressed', 'false');
     await expect(select).toHaveCSS('opacity', '1');
     await expect(page.locator('[data-slot="group-indicator"]').first()).toHaveCSS('opacity', '1');
     const bounds = (await select.boundingBox())!;
@@ -571,7 +645,10 @@ touchTest(
     await page.addInitScript(() => {
       localStorage.setItem(
         'day-r-preferences',
-        JSON.stringify({ state: { arrangement: 'grid', photoSize: 220 }, version: 0 }),
+        JSON.stringify({
+          state: { arrangement: 'grid', photoSize: 220, immersiveBrowsing: false },
+          version: 0,
+        }),
       );
     });
     await mockApi(page, 10);
@@ -584,16 +661,17 @@ touchTest(
       return first.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom;
     });
     await page.evaluate(() => window.scrollTo(0, 150));
-    const middle = page.getByRole('button', { name: '选择 p0000005', exact: true });
-    await middle.tap();
+    const clear = page.getByRole('button', { name: '取消选择', exact: true });
+    await enterTouchSelection(page);
     expect(await page.evaluate(() => window.scrollY)).toBe(150);
-    await middle.tap();
+    await clear.tap();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const bottom = await page.evaluate(() => window.scrollY);
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     await expect
       .poll(() => last.evaluate((tile) => tile.getBoundingClientRect().bottom))
       .toBeCloseTo(640, 0);
+    await enterTouchSelection(page);
     const select = last.getByRole('button', { name: '选择 p0000009', exact: true });
     await select.tap();
     await expect(select).toHaveAttribute('aria-pressed', 'true');
@@ -608,6 +686,7 @@ touchTest(
     await viewer.getByRole('button', { name: '返回', exact: true }).tap();
     await expect(viewer).toHaveCount(0);
     await select.tap();
+    await clear.tap();
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
       .toBe(height);

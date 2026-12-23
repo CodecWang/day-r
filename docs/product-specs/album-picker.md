@@ -7,7 +7,7 @@
 Select up to 1,000 photos in the [gallery](gallery.md) or open one in the viewer. Inside an album, use **More → Add to album** for a selection. Elsewhere use **Add to album** directly on the toolbar. `A` opens the same chooser with the selected count in either case.
 
 - Choose a destination from a scrolling grid of two or three columns. Each tile shows a square cover or placeholder, title and photo count. Pinned albums come first, most recently pinned first. Other albums follow, newest created first. Load more as the grid scrolls. There are no year sections or featured showcases here.
-- On first open, reserve the grid height until the toolbar finishes expanding and the grid is ready. Then shrink smoothly for short lists. Cached albums open at their natural height.
+- While loading, show one row of placeholders matching the responsive album cards. Use the natural height of the loaded grid, scrolling above 60dvh.
 - **New album** stays above the grid. It opens the [creation form](albums.md#create-and-edit) as a second step in the same dialog, with focus on the title. Cancel or `Esc` returns focus to **New album**. **Save and add** creates the album, adds the selected photos and closes the chooser. If adding fails, the new album stays focused in the grid. Press `Enter` or click its tile to retry without creating another album.
 - Choosing a tile adds the photos immediately, using the first selected photo as the cover. Existing memberships are not duplicated. Success closes the chooser; failure keeps the selection available for retry.
 

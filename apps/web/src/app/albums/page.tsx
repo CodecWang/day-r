@@ -44,7 +44,11 @@ function AlbumCard({
       <BrowseLink
         href={`/albums/${album.albumId}`}
         returnKey={`${variant}:${album.albumId}`}
-        className={cn(styles.link, 'relative flex h-full flex-col rounded-2xl')}
+        className={cn(
+          styles.link,
+          'relative flex h-full flex-col rounded-2xl',
+          variant === 'featured' && [styles.insetFocus, 'transform-gpu overflow-hidden'],
+        )}
         title={album.title}
         aria-label={`${album.title} ${t('photoCount', { count: album.photosCount })}${album.featured ? ` ${t('featuredAlbum')}` : ''}`}
       >
@@ -66,19 +70,20 @@ function PinnedAlbums({ albums }: { albums: AlbumSummaryDto[] }) {
   const present = useIsPresent();
   const reduced = useReducedMotion();
   const transition = { duration: reduced ? 0 : 0.28, ease: 'easeOut' } as const;
+  const hiddenCover = { opacity: 0, clipPath: 'inset(0 100% 0 0 round var(--radius-2xl))' };
 
   return (
     <m.section
       aria-label={t('pinned')}
       inert={!present}
-      className="-mx-1 -mb-6 min-w-0 overflow-clip"
+      className="-mx-1 -mb-6 flex min-w-0 flex-col justify-end overflow-clip"
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: 'auto', opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
       transition={transition}
     >
       {/* Keep part of the animated gap inside the scroller for overlay scrollbars. */}
-      <div className="pb-2">
+      <div className="shrink-0 pb-2">
         <m.div
           layoutScroll
           data-return-scroll
@@ -90,9 +95,9 @@ function PinnedAlbums({ albums }: { albums: AlbumSummaryDto[] }) {
                 key={album.albumId}
                 layout={reduced ? false : 'position'}
                 className="w-52 shrink-0 snap-start sm:w-64"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0, pointerEvents: 'none' }}
+                initial={hiddenCover}
+                animate={{ opacity: 1, clipPath: 'inset(0 0% 0 0 round var(--radius-2xl))' }}
+                exit={{ ...hiddenCover, pointerEvents: 'none' }}
                 transition={transition}
               >
                 <AlbumCard album={album} variant="featured" />

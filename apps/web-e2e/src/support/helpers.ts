@@ -1,5 +1,10 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+export async function enterTouchSelection(page: Page) {
+  await page.locator('main header').getByRole('button', { name: '更多操作', exact: true }).tap();
+  await page.getByRole('menuitem', { name: '选择', exact: true }).tap();
+}
+
 export function tabKey(browserName: string) {
   return browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
 }

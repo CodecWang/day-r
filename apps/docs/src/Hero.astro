@@ -3,7 +3,9 @@ import { Icon } from '@astrojs/starlight/components';
 
 const { entry, lang, siteTitleHref } = Astro.locals.starlightRoute;
 const en = lang === 'en';
-// Photo bounds (x, y, width, height) in the 2400 × 1050 product screenshot.
+// The hero sprite keeps the original photo coordinates from dayr-3.webp.
+const spriteWidth = 1600;
+const spriteHeight = 1000;
 const rows = [
   [[35, 435, 455, 300], [35, 750, 414, 248], [1285, 40, 295, 380]],
   [[919, 435, 197, 300], [662, 28, 609, 393], [1130, 435, 452, 300]],
@@ -30,7 +32,7 @@ const starts = [
   },
 ] as const;
 const topics = [
-  ['browse', '浏览、收藏与评分', 'Browse, favorite and rate'],
+  ['browse', '浏览与整理照片', 'Browse and organize photos'],
   ['albums', '整理和分享相册', 'Organize and share albums'],
   ['search', '按人物或画面搜索', 'Find people and scenes'],
   ['places', '在地图上重温旅行', 'Explore trips on a map'],
@@ -49,8 +51,8 @@ const topics = [
         {row.map(([x, y, w, h]) => (
           <div class="photo" style={{
             aspectRatio: `${w}/${h}`,
-            backgroundSize: `${2400 / w * 100}% auto`,
-            backgroundPosition: `${x / (2400 - w) * 100}% ${y / (1050 - h) * 100}%`,
+            backgroundSize: `${spriteWidth / w * 100}% auto`,
+            backgroundPosition: `${x / (spriteWidth - w) * 100}% ${y / (spriteHeight - h) * 100}%`,
           }} />
         ))}
       </div>
@@ -80,6 +82,13 @@ const topics = [
   ))}
 </nav>
 <h2>{en ? 'Explore the guide' : '按主题查找'}</h2>
+<p class="shortcuts">
+  {en ? (
+    <>On a computer, press <kbd>?</kbd> in Dayℝ to see <a href={`${siteTitleHref}help/#shortcuts`}>keyboard shortcuts</a> for the current view.</>
+  ) : (
+    <>在电脑上使用 Dayℝ 时，按 <kbd>?</kbd> 查看当前界面可用的<a href={`${siteTitleHref}help/#shortcuts`}>快捷键</a>。</>
+  )}
+</p>
 <ul>
   {topics.map(([slug, zh, english]) => (
     <li>
@@ -126,7 +135,7 @@ const topics = [
     flex: none;
     height: 1em;
     border-radius: 0.07em;
-    background-image: url('/dayr-3.webp');
+    background-image: url('/hero.webp');
   }
   .intro::before {
     content: '';
@@ -217,6 +226,15 @@ const topics = [
   h2 {
     margin-top: 3rem;
     font-size: 1.4rem;
+  }
+  .shortcuts {
+    margin-top: 0.5rem;
+    color: var(--sl-color-text);
+    font-size: 0.95rem;
+  }
+  .shortcuts a {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   ul {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));

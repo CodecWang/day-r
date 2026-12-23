@@ -59,6 +59,8 @@ connections are opened lazily, and are closed on SIGINT/SIGTERM.
 
 Keep the API internal. Set `BETTER_AUTH_URL` to the public HTTPS Web
 origin (defaults to localhost and 127.0.0.1 on `WEB_PORT` in development).
+The [local HTTPS launcher](../../docs/dev-https.md) also allows HTTPS on
+localhost at the selected LAN origin's port during development.
 The API generates `APP_DATA_ROOT/auth.secret` with mode 0600 unless a
 private `BETTER_AUTH_SECRET` of at least 32 characters is supplied.
 Use a shared stable secret across instances. Rotating it invalidates cookies.
