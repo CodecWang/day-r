@@ -1,0 +1,20 @@
+rc: ./tools/dev/lefthook.rc
+
+pre-commit:
+  piped: true
+  commands:
+    format:
+      priority: 1
+      glob: '*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,css,yml,yaml}'
+      exclude: 'pnpm-lock.yaml'
+      # stage_fixed hides unstaged edits but only stages fixes after all commands.
+      # Update the index now so the whitespace check sees the formatted content.
+      run: node node_modules/oxfmt/bin/oxfmt --write --no-error-on-unmatched-pattern -- {staged_files} && git --literal-pathspecs add -- {staged_files}
+      stage_fixed: true
+    lint:
+      priority: 2
+      glob: '*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'
+      run: node node_modules/oxlint/bin/oxlint -- {staged_files}
+    whitespace:
+      priority: 3
+      run: git diff --cached --check

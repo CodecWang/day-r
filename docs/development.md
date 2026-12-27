@@ -117,6 +117,14 @@ pnpm nx run web:lint
 pnpm exec oxlint --fix apps/web/src/path/to/component.tsx
 ```
 
+## Local commit checks
+
+`pnpm install --frozen-lockfile` installs the [Lefthook pre-commit hook](../lefthook.yml) in a local checkout. If hooks were skipped during installation, run `pnpm exec lefthook install`. To check the current index without committing, run `git hook run pre-commit`.
+
+The hook formats staged JavaScript, TypeScript, JSON, JSONC, CSS and YAML with Oxfmt (excluding `pnpm-lock.yaml`), runs Oxlint without fixes on staged JavaScript and TypeScript, then checks the staged diff for whitespace errors. Lefthook temporarily hides unstaged edits to partially staged files. Formatting changes remain staged even if a later check fails; review them with `git diff --cached` before retrying.
+
+Type checks, builds and tests stay in CI rather than blocking local commits or pushes.
+
 ## Tests and continuous integration
 
 The [PR quality gate](architecture/quality-gate.md) compares production bundles, page loads and dependencies against `main` and checks critical side effects. See the guide for budgets, approvals and branch protection.

@@ -1,0 +1,2 @@
+# Treat Next.js route names such as [id] literally when Lefthook stages fixes.
+export GIT_LITERAL_PATHSPECS=1
