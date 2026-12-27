@@ -27,6 +27,10 @@ Viewers can’t upload. Editors and owners need an enabled, writable source. Ask
 
 <a id="shortcuts"></a>
 
+## How do I restore default preferences?
+
+Choose **Restore defaults** at the bottom of **Settings → Interface & preferences** and confirm. This resets appearance, photo layout and sorting, album grouping, browsing preferences and keyboard shortcuts only for your account in this browser. Your language, map source, history and photos stay unchanged.
+
 ## How do I see keyboard shortcuts?
 
 On a computer, press `?` (usually `Shift` + `/`) in Dayℝ to see shortcuts for the current view. Press `Esc` to close help. For example, `F` opens filters in the gallery but toggles full screen in the photo viewer.

@@ -29,8 +29,6 @@ export const storageBrowseDtoSchema = z.strictObject({
   directories: z.array(z.strictObject({ name: z.string(), path: z.string() })),
 });
 
-export type StorageRootsDto = z.infer<typeof storageRootsDtoSchema>;
-export type StorageBrowseQuery = z.infer<typeof storageBrowseQuerySchema>;
 export type StorageBrowseDto = z.infer<typeof storageBrowseDtoSchema>;
 
 export function storageLabels(paths: readonly string[]) {

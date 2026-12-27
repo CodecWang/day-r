@@ -114,30 +114,34 @@ type State = Preferences & {
   forgetPhotoSearch: (entry?: RecentPhotoSearch) => void;
 };
 
+export const interfaceDefaults = {
+  preferredTheme: 'system',
+  singleKeyShortcuts: true,
+  immersiveBrowsing: true,
+  showPhotoTimeline: !compactTouchDefaults,
+  showPhotoDetails: false,
+  showDateGrouping: true,
+  previousArrangement: 'rows',
+  material: 'glass',
+  albumGroupBy: 'year',
+  ...sortDefaults,
+  ...galleryDefaults,
+} satisfies Partial<Preferences>;
+
 export const useAppStore = create<State>()(
   persist(
     (set) => ({
-      preferredTheme: 'system',
+      ...interfaceDefaults,
       sessionOwner: null,
       mapView: null,
       mapSource: 'offline',
-      singleKeyShortcuts: true,
-      immersiveBrowsing: true,
-      showPhotoTimeline: !compactTouchDefaults,
-      showPhotoDetails: false,
-      showDateGrouping: true,
-      previousArrangement: 'rows',
       language: undefined,
-      material: 'glass',
-      albumGroupBy: 'year',
       collapsedAlbumYears: [],
       albumSlides: {},
       setAlbumSlide: (group, albumId) =>
         set(({ albumSlides }) => ({ albumSlides: { ...albumSlides, [group]: albumId } })),
       viewerActive: false,
       setViewerActive: (viewerActive) => set({ viewerActive }),
-      ...sortDefaults,
-      ...galleryDefaults,
       taskNotifications: [],
       recentPhotoSearches: [],
       selected: [],

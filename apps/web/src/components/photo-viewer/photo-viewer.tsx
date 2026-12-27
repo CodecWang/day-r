@@ -658,9 +658,7 @@ export function PhotoViewer({
               if (fullscreenRoot && document.fullscreenElement === fullscreenRoot) return;
               if (
                 event.target instanceof Element &&
-                event.target.closest(
-                  '[data-slot="popover-content"], [aria-haspopup][aria-expanded="true"]',
-                )
+                event.target.closest('[aria-haspopup][aria-expanded="true"]')
               ) {
                 return;
               }

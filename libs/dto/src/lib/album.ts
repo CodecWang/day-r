@@ -87,6 +87,5 @@ export type AlbumListDto = z.infer<typeof albumListDtoSchema>;
 export type AlbumListQuery = z.infer<typeof albumListQuerySchema>;
 export type AlbumCreateBody = z.infer<typeof albumCreateBodySchema>;
 export type AlbumUpdateBody = z.infer<typeof albumUpdateBodySchema>;
-export type AlbumPhotoPickerDto = z.infer<typeof albumPhotoPickerDtoSchema>;
 export type AlbumPhotosPatchBody = z.infer<typeof albumPhotosPatchBodySchema>;
 export type AlbumPhotosPatchResult = z.infer<typeof albumPhotosPatchResultSchema>;

@@ -68,7 +68,7 @@ export function createShortcuts() {
       !(target instanceof Element) ||
       (target instanceof HTMLElement && target.isContentEditable) ||
       target.closest(
-        'input, textarea, select, [role="textbox"], [role="combobox"], [role="menu"], [role="listbox"], [aria-haspopup][aria-expanded="true"], [data-slot="popover-content"], [inert], [aria-hidden="true"]',
+        'input, textarea, select, [role="textbox"], [role="combobox"], [role="menu"], [role="listbox"], [aria-haspopup][aria-expanded="true"], [inert], [aria-hidden="true"]',
       )
     )
       return;

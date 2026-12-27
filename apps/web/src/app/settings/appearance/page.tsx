@@ -3,8 +3,19 @@
 import { Images, LayoutGrid, Settings2 } from 'lucide-react';
 import { hasLocale, useLocale, useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
+import { useState } from 'react';
 
+import { ConfirmationFooter } from '@/components/confirmation-footer';
 import { SelectField } from '@/components/form-controls';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import {
   Field,
   FieldContent,
@@ -16,7 +27,7 @@ import {
 } from '@/components/ui/field';
 import { Switch } from '@/components/ui/switch';
 import { locales, localeNames } from '@/i18n/config';
-import { useAppStore } from '@/lib/store';
+import { interfaceDefaults, useAppStore } from '@/lib/store';
 
 function MaterialSettings() {
   const t = useTranslations();
@@ -92,6 +103,7 @@ export default function AppearancePage() {
   const t = useTranslations();
   const locale = useLocale();
   const { theme, setTheme } = useTheme();
+  const [resetOpen, setResetOpen] = useState(false);
   const setPreferences = useAppStore((state) => state.setPreferences);
 
   return (
@@ -151,6 +163,29 @@ export default function AppearancePage() {
         </h3>
         <PreferenceSwitch name="singleKeyShortcuts" />
       </section>
+      <Dialog open={resetOpen} onOpenChange={setResetOpen}>
+        <DialogTrigger asChild>
+          <Button variant="outline" className="self-start rounded-full">
+            {t('restoreDefaults')}
+          </Button>
+        </DialogTrigger>
+        <DialogContent morphFrom="shell" placement="bottom" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>{t('restoreDefaults')}</DialogTitle>
+            <DialogDescription>{t('restoreDefaultsHint')}</DialogDescription>
+          </DialogHeader>
+          <ConfirmationFooter
+            label={t('restoreDefaults')}
+            busy={false}
+            destructive={false}
+            onConfirm={() => {
+              setPreferences(interfaceDefaults);
+              setTheme(interfaceDefaults.preferredTheme);
+              setResetOpen(false);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
