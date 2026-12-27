@@ -95,8 +95,6 @@ export const deletionHistorySchema = z.strictObject({
   ),
 });
 
-export type TrashList = z.infer<typeof trashListSchema>;
 export type DeletionPreview = z.infer<typeof deletionPreviewSchema>;
 export type DeletionRequest = z.infer<typeof deletionRequestSchema>;
-export type DeletionResult = z.infer<typeof deletionResultSchema>;
 export type DeletionHistory = z.infer<typeof deletionHistorySchema>;

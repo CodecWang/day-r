@@ -3,6 +3,74 @@ import { expect, test, type Locator } from '@playwright/test';
 import { expectContrast, expectFieldContrast, loadAllPhotoPages, tabKey } from './support/helpers';
 import { mockApi } from './support/mock-api';
 
+test('restore defaults resets only interface preferences after confirmation', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        user: { userId: 1, libraryId: 1, username: 'owner', role: 'OWNER', systemAdmin: true },
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.goto('/settings/appearance');
+  await expect(page.getByRole('switch', { name: '单字符快捷键' })).toBeVisible();
+  const retained = {
+    language: 'en',
+    mapSource: { url: 'https://example.org/{z}/{x}/{y}.png', attribution: 'Example' },
+    recentPhotoSearches: ['lake'],
+    collapsedAlbumYears: ['2025'],
+  };
+  await page.evaluate((retained) => {
+    localStorage.setItem(
+      'day-r-preferences:1',
+      JSON.stringify({
+        version: 0,
+        state: {
+          ...retained,
+          sessionOwner: '1:1',
+          preferredTheme: 'dark',
+          material: 'solid',
+          singleKeyShortcuts: false,
+          arrangement: 'square',
+          previousArrangement: 'grid',
+          order: 'asc',
+        },
+      }),
+    );
+  }, retained);
+  await page.reload();
+  const reset = page.getByRole('button', { name: 'Restore defaults' });
+  const shortcuts = page.getByRole('switch', { name: 'Single-character shortcuts' });
+  const theme = page.getByRole('combobox', { name: 'Theme' });
+  await expect(theme).toHaveText('Dark');
+  await reset.click();
+  const dialog = page.getByRole('dialog', { name: 'Restore defaults' });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(reset).toBeFocused();
+  await expect(shortcuts).not.toBeChecked();
+  await reset.click();
+  await dialog.getByRole('button', { name: 'Restore defaults' }).click();
+  await expect(reset).toBeFocused();
+  await expect(theme).toHaveText('System');
+  await expect(shortcuts).toBeChecked();
+  await page.reload();
+  await expect(shortcuts).toBeChecked();
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('day-r-preferences:1')!).state),
+  ).toMatchObject({
+    ...retained,
+    preferredTheme: 'system',
+    material: 'glass',
+    arrangement: 'rows',
+    previousArrangement: 'rows',
+    order: 'desc',
+  });
+});
+
 test('reduced motion skips popup animations without changing keyboard dismissal', async ({
   page,
 }) => {

@@ -351,7 +351,6 @@ export type PhotoListDto = z.infer<typeof photoListDtoSchema>;
 export type PhotoDetailDto = z.infer<typeof photoDetailDtoSchema>;
 export type Rating = z.infer<typeof ratingSchema>;
 export type MapPointsDto = z.infer<typeof mapPointsDtoSchema>;
-export type RatingFilter = z.infer<typeof ratingFilterSchema>;
 export type PhotoAttributesBody = z.infer<typeof photoAttributesBodySchema>;
 export type PhotoAttributesBatchBody = z.infer<typeof photoAttributesBatchBodySchema>;
 export type PhotoAttributesDto = z.infer<typeof photoAttributesDtoSchema>;
