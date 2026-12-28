@@ -72,7 +72,7 @@ type Preferences = GalleryPreferences & {
   sessionOwner: string | null;
   mapView: MapView | null;
   mapSource: MapSource;
-  singleKeyShortcuts: boolean;
+  keyboardShortcuts: boolean;
   immersiveBrowsing: boolean;
   showPhotoTimeline: boolean;
   showPhotoDetails: boolean;
@@ -116,7 +116,7 @@ type State = Preferences & {
 
 export const interfaceDefaults = {
   preferredTheme: 'system',
-  singleKeyShortcuts: true,
+  keyboardShortcuts: true,
   immersiveBrowsing: true,
   showPhotoTimeline: !compactTouchDefaults,
   showPhotoDetails: false,
@@ -127,6 +127,14 @@ export const interfaceDefaults = {
   ...sortDefaults,
   ...galleryDefaults,
 } satisfies Partial<Preferences>;
+
+function migrateShortcutPreference(saved: object) {
+  if (!('singleKeyShortcuts' in saved)) return saved;
+  const { singleKeyShortcuts, ...preferences } = saved;
+  return typeof singleKeyShortcuts === 'boolean'
+    ? { keyboardShortcuts: singleKeyShortcuts, ...preferences }
+    : preferences;
+}
 
 export const useAppStore = create<State>()(
   persist(
@@ -205,7 +213,7 @@ export const useAppStore = create<State>()(
         if (!saved || typeof saved !== 'object') return current;
         return {
           ...current,
-          ...saved,
+          ...migrateShortcutPreference(saved),
           language:
             'language' in saved
               ? locales.find((locale) => locale === saved.language)
@@ -230,7 +238,7 @@ export const useAppStore = create<State>()(
         sessionOwner,
         mapView,
         mapSource,
-        singleKeyShortcuts,
+        keyboardShortcuts,
         immersiveBrowsing,
         showPhotoTimeline,
         showPhotoDetails,
@@ -254,7 +262,7 @@ export const useAppStore = create<State>()(
         sessionOwner,
         mapView,
         mapSource,
-        singleKeyShortcuts,
+        keyboardShortcuts,
         immersiveBrowsing,
         showPhotoTimeline,
         showPhotoDetails,

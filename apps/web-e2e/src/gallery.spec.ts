@@ -502,7 +502,7 @@ test('selection preview keeps browsing after deselecting the last photo and bloc
   await expect(viewer.getByRole('button', { name: '已选择' })).toBeEnabled();
   await page.keyboard.press('Space');
   await expect(viewer.getByRole('button', { name: '选择', exact: true })).toBeVisible();
-  for (const key of ['d', 'a', 't', '5']) await page.keyboard.press(key);
+  for (const key of ['Delete', 'a', 't', '5']) await page.keyboard.press(key);
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(viewer.getByRole('complementary')).toHaveCount(0);
   await page.keyboard.press('Shift+ArrowRight');

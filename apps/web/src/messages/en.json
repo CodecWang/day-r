@@ -598,6 +598,16 @@
     "failed": "Could not prepare the download. Try again."
   },
   "shortcutHelp": {
+    "disabled": "Shortcuts are off. This list is for reference only. Basic keyboard controls still work.",
+    "reference": "All shortcuts by context. Availability depends on the current view, permissions and shortcut settings.",
+    "navigation": "Page navigation",
+    "thumbnail": "Focused thumbnail",
+    "selection": "Photo selection",
+    "viewer": "Photo viewer",
+    "openPhoto": "Open photo (toggle in selection mode)",
+    "previewSelection": "Toggle selection in selection previews",
+    "dismiss": "Close details or go back",
+    "ungroup": "Remove date grouping",
     "photoBounds": "Jump to the first or last loaded photo",
     "enterSelection": "Enter selection mode",
     "fullscreen": "Toggle browser fullscreen",
@@ -612,8 +622,8 @@
     "rating": "Set rating",
     "delete": "Open move to trash confirmation"
   },
-  "singleKeyShortcuts": "Single-character shortcuts",
-  "singleKeyShortcutsHint": "Press ? to see shortcuts for the current view. Escape and arrow keys still work when this is off.",
+  "keyboardShortcuts": "Enable keyboard shortcuts",
+  "keyboardShortcutsHint": "Use shortcuts to browse and manage photos. Press ? for available shortcuts. Turning this off hides shortcut hints. Arrow keys, Enter, Space and Escape still work.",
   "library": "Your library",
   "tagline": "Your days, all here.",
   "upload": "Upload photos",

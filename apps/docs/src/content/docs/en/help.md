@@ -35,7 +35,7 @@ Choose **Restore defaults** at the bottom of **Settings → Interface & preferen
 
 On a computer, press `?` (usually `Shift` + `/`) in Dayℝ to see shortcuts for the current view. Press `Esc` to close help. For example, `F` opens filters in the gallery but toggles full screen in the photo viewer.
 
-If `?` doesn’t work, click outside any text field and close open menus or dialogs. Then check **Settings → Interface & preferences → Keyboard → Single-character shortcuts**. This is on by default. Turning it off disables single characters such as `?` and `/`, but `Esc` and the arrow keys still work.
+If `?` doesn’t work, click outside any text field and close open menus or dialogs. Then check **Settings → Interface & preferences → Keyboard → Enable keyboard shortcuts**. This is on by default. Turning it off disables app shortcuts, including key combinations, and hides their hints. Basic controls such as the arrow keys, Enter, Space and `Esc` still work. You can always click **Keyboard shortcuts** here to see the full list.
 
 ## My invitation expired
 

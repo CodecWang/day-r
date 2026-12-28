@@ -104,7 +104,7 @@ export function ShellSearch({
   const term = parsed.success ? parsed.data : '';
   const [debounced, setDebounced] = useState('');
   const recent = useAppStore((state) => state.recentPhotoSearches);
-  const shortcutsEnabled = useAppStore((state) => state.singleKeyShortcuts);
+  const shortcutsEnabled = useAppStore((state) => state.keyboardShortcuts);
   const forget = useAppStore((state) => state.forgetPhotoSearch);
   const remember = useAppStore((state) => state.rememberPhotoSearch);
   const panelOpen = suggestionsOpen;

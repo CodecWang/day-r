@@ -444,7 +444,7 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await expect(details).toHaveCount(0);
   await page.mouse.move(640, 400);
   await expect(header).toHaveCSS('opacity', '0');
-  await page.keyboard.press('d');
+  await page.keyboard.press('Backspace');
   const confirmation = page.getByRole('dialog', { name: '移入回收站', exact: true });
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toHaveAccessibleDescription(
@@ -453,13 +453,13 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await expect(header).toHaveCSS('opacity', '1');
   expect(deletions).toEqual([]);
   await page.keyboard.press('i');
-  await page.keyboard.press('d');
+  await page.keyboard.press('Delete');
   await expect(confirmation).toHaveCount(1);
   expect(deletions).toEqual([]);
   await confirmation.getByRole('button', { name: '取消', exact: true }).click();
   await expect(confirmation).toHaveCount(0);
   await expect(moveToTrash).toBeFocused();
-  await page.keyboard.press('d');
+  await page.keyboard.press('Delete');
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button', { name: '移入回收站', exact: true }).click();
   await expect(viewer.locator('[data-viewer-image="p0000002"]')).toBeVisible();
@@ -541,7 +541,7 @@ test('viewer action shortcuts ignore modified keys and text editing', async ({ p
   await page.clock.fastForward(3100);
   await expect(header).toHaveCSS('opacity', '0');
   await page.keyboard.press('Shift+i');
-  await page.keyboard.press('Alt+d');
+  await page.keyboard.press('Alt+Delete');
   await expect(header).toHaveAttribute('data-idle', 'true');
   await expect(viewer.getByRole('complementary')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(0);

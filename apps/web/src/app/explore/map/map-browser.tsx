@@ -179,11 +179,10 @@ function FilteredMap({
     if (window.location.search) replaceQuery('');
     else filter.reset();
   }
-  const { filterButton, filterId, filterTriggerRef, resetShortcut } = usePhotoFilterControls({
+  const { filterButton, filterId, filterTriggerRef } = usePhotoFilterControls({
     open: !!panel?.open,
     count,
     onToggle: () => (panel?.open ? panel.close() : panel?.show(false)),
-    reset,
   });
   return (
     <div data-slot="map-browser" className="flex">
@@ -218,7 +217,7 @@ function FilteredMap({
               </Link>
             </IconButton>
             {count > 0 && (
-              <IconButton label={t('photoFilters.resetAll')} onClick={reset} {...resetShortcut}>
+              <IconButton label={t('photoFilters.resetAll')} onClick={reset}>
                 <RotateCcw />
               </IconButton>
             )}

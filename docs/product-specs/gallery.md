@@ -90,7 +90,7 @@ They default to on except for the phone timeline. Saved choices take precedence:
   When off, skip timeline requests, scroll tracking for the rail and its hit area.
 - **Show date grouping bar** controls the wide-screen header shortcut bar in
   all shared galleries. Hiding it preserves the selected grouping, the Sort
-  and group dialog and the `A`, `D`, `M`, `Y` shortcuts.
+  and group dialog and the `0`, `D`, `M`, `Y` shortcuts.
 
 ## Immersive browsing
 

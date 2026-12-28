@@ -576,6 +576,8 @@ test('city collection, album and date filters survive reopening the map', async 
   await page.keyboard.press('f');
   await expect(panel).toHaveCount(0);
   await page.keyboard.press('r');
+  await expect(filter).toHaveText('3');
+  await page.getByRole('button', { name: '重置全部筛选', exact: true }).click();
   await expect(filter).toHaveAccessibleName('筛选照片');
   await expect(page.locator('[data-photo]')).toHaveCount(3);
 });

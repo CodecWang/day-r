@@ -239,6 +239,10 @@ test('trash fits three square previews across a phone without captions', async (
   await expect(page.locator('figcaption')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '取消选择' })).toBeDisabled();
   await expect(page.getByRole('button', { name: '选择已加载照片' })).toBeEnabled();
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(page.locator('[data-photo-action][aria-pressed="true"]')).toHaveCount(12);
+  await page.keyboard.press('Delete');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('trash viewer skips unavailable photos and only loads trash media', async ({ page }) => {

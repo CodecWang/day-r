@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useLibraryMutation } from '@/hooks/use-library';
-import { useButtonShortcut } from '@/hooks/use-shortcut';
+import { useButtonShortcut, useSelectAllShortcut } from '@/hooks/use-shortcut';
 import { api } from '@/lib/api';
 
 const trashPhotoSize = 112;
@@ -87,6 +87,7 @@ function TrashContent() {
     restore.reset();
     setSelection(new Set(items.map(({ photoId }) => photoId)));
   };
+  const selectAllShortcut = useSelectAllShortcut(selectAll, allDisabled || restore.isPending);
 
   return (
     <>
@@ -105,6 +106,7 @@ function TrashContent() {
               <>
                 <IconButton
                   label={t('selectAll')}
+                  {...selectAllShortcut}
                   className={ids.length ? 'hidden sm:@min-[38rem]/header:inline-flex' : undefined}
                   disabled={allDisabled}
                   onClick={selectAll}
@@ -198,7 +200,11 @@ function TrashContent() {
                     )}
                     {ids.length > 0 && compactMenu && (
                       <>
-                        <DropdownMenuItem disabled={allDisabled} onSelect={selectAll}>
+                        <DropdownMenuItem
+                          {...selectAllShortcut}
+                          disabled={allDisabled}
+                          onSelect={selectAll}
+                        >
                           <SquareDashedMousePointer />
                           {t('selectAll')}
                         </DropdownMenuItem>

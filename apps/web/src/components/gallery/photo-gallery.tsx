@@ -13,7 +13,7 @@ import { usePhotoGroups, usePhotoTimeline, useSelectedTags } from '@/hooks/use-l
 import { usePhotoFilters, type FilterDraft } from '@/hooks/use-photo-filters';
 import { usePhotoNavigation } from '@/hooks/use-photo-navigation';
 import { useCoarsePointer, useExpandedLayout } from '@/hooks/use-responsive-layout';
-import { useShortcut } from '@/hooks/use-shortcut';
+import { useSelectAllShortcut, useShortcut } from '@/hooks/use-shortcut';
 import {
   SearchFilterContext,
   navigateBackFromCollection,
@@ -319,6 +319,13 @@ function PhotoGalleryContent({
   };
   const selecting =
     selected.length > 0 || (state.selectionScope === scope && state.explicitSelection);
+  const selectAllDisabled = !photos.length || photos.length > 1000 || query.isPending;
+  const selectAll = () =>
+    state.selectPhotos(
+      photos.map((photo) => photo.photoId),
+      scope,
+    );
+  useSelectAllShortcut(selectAll, selecting || selectAllDisabled);
   const enterSelectionShortcut = useShortcut(
     'gallery',
     'x',
@@ -359,11 +366,10 @@ function PhotoGalleryContent({
     },
     () => canEdit && !selecting && !search && !collection && !query.isPending && !upload.isPending,
   );
-  const { filterButton, filterId, filterTriggerRef, resetShortcut } = usePhotoFilterControls({
+  const { filterButton, filterId, filterTriggerRef } = usePhotoFilterControls({
     open: filterOpen,
     count: selecting ? 0 : filter.count,
     onToggle: () => setFilterOpen(!filterOpen),
-    reset: filter.reset,
   });
 
   return (
@@ -394,8 +400,8 @@ function PhotoGalleryContent({
             {selecting ? (
               <PhotoSelectionToolbar
                 selected={selected}
-                photos={photos}
-                scope={scope}
+                selectAll={selectAll}
+                selectAllDisabled={selectAllDisabled}
                 albumId={albumId}
                 canEdit={canEdit}
                 pending={query.isPending}
@@ -568,12 +574,7 @@ function PhotoGalleryContent({
                   }
                 >
                   {filter.count > 0 ? (
-                    <Button
-                      variant="ghost"
-                      className="rounded-full"
-                      onClick={filter.reset}
-                      {...resetShortcut}
-                    >
+                    <Button variant="ghost" className="rounded-full" onClick={filter.reset}>
                       <RotateCcw data-icon="inline-start" />
                       {t(search?.query.q ? 'photoSearch.resetFilters' : 'photoFilters.resetAll')}
                     </Button>

@@ -468,7 +468,7 @@ it('viewer shortcuts ignore modifiers, composition and repeats for actions and r
   viewer.dataset.shortcutViewer = '';
   viewer.addEventListener('keydown', (event) => shortcuts.dispatch(event, true));
   const handle = vi.fn<ShortcutHandler>(() => true);
-  for (const key of ['i', 'd', '3']) {
+  for (const key of ['i', 'Delete', 'Backspace', '3']) {
     shortcuts.register('viewer', key, { handle, available: () => true });
     for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'repeat']) {
       fireEvent.keyDown(viewer, { key, [modifier]: true });

@@ -22,6 +22,7 @@ test('navigation shortcuts and album creation respect typing and dialogs', async
   await expect(create).toBeFocused();
   for (const [key, path] of [
     ['p', '/photos'],
+    ['a', '/albums'],
     ['e', '/explore'],
     [',', '/settings'],
   ]) {
@@ -64,7 +65,6 @@ test('X starts empty selection and Ctrl or Cmd+A selects only loaded photos', as
     await expect(page.getByText('已选择：5', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(first).not.toHaveAttribute('aria-pressed');
-    if (key === 'Control+a') await page.keyboard.press('x');
   }
 });
 
@@ -81,13 +81,14 @@ test('selection shortcuts ignore rating keys and require confirmation for delete
   const first = page.getByRole('button', { name: '选择 p0000001', exact: true });
   for (const id of ['p0000001', 'p0000002']) {
     await page.getByRole('button', { name: `选择 ${id}`, exact: true }).click();
-    for (const key of '012345') await page.keyboard.press(key);
+    for (const key of '012345d') await page.keyboard.press(key);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   for (const [key, title, close] of [
     ['a', '加入相册', '关闭'],
     ['t', '编辑标签', '取消'],
-    ['d', '移入回收站', '取消'],
+    ['Delete', '移入回收站', '取消'],
+    ['Backspace', '移入回收站', '取消'],
   ]) {
     await page.keyboard.press(key);
     const dialog = page.getByRole('dialog', { name: title, exact: true });
@@ -120,7 +121,7 @@ test('compact gallery preserves shortcuts and selection across the English toolb
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   for (const [key, name, trigger] of [
     ['a', 'Add to album', add],
-    ['d', 'Move to trash', more],
+    ['Delete', 'Move to trash', more],
   ] as const) {
     await page.keyboard.press(key);
     const dialog = page.getByRole('dialog', { name, exact: true });
@@ -184,6 +185,8 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await expect.poll(columnCount).toBe(2);
   await expect(help.getByText('照片大小')).toHaveCount(0);
   await expect(help.getByText('按日分组')).toBeVisible();
+  await expect(help.getByText('取消日期分组')).toBeVisible();
+  await expect(help.getByText('选择已加载照片')).toBeVisible();
   await expect(help.getByText('任务动态')).toHaveCount(0);
   await expect(help.getByText('重置全部筛选')).toHaveCount(0);
   await expect(help.getByText('返回')).toHaveCount(0);
@@ -196,8 +199,14 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   );
 
   const select = page.getByRole('button', { name: '选择 p0000001', exact: true });
+  const thumbnail = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  await thumbnail.press('?');
+  await expect(help.getByText('Enter')).toBeVisible();
+  await help.getByRole('button', { name: '关闭' }).click();
+  await expect(thumbnail).toBeFocused();
   await select.click();
   await page.keyboard.press('?');
+  await expect(help.getByText('相册', { exact: true })).toHaveCount(0);
   await expect(help.getByText('取消选择')).toBeVisible();
   await expect(help.getByText('选择已加载照片')).toBeVisible();
   await expect(help.getByText('Shift+D')).toHaveCount(0);
@@ -253,7 +262,7 @@ test('gallery shortcuts open toolbar controls and respect modal and viewer scope
     ['y', '年'],
     ['m', '月'],
     ['d', '日'],
-    ['a', '全部'],
+    ['0', '全部'],
   ]) {
     await page.keyboard.press(key);
     await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute(
@@ -285,6 +294,8 @@ test('gallery shortcuts open toolbar controls and respect modal and viewer scope
   await expect(page.getByRole('dialog', { name: '照片信息' })).toBeFocused();
   await page.keyboard.press('d');
   const confirm = page.getByRole('dialog', { name: '移入回收站', exact: true });
+  await expect(confirm).toHaveCount(0);
+  await page.keyboard.press('Delete');
   await expect(confirm).toBeVisible();
   await page.keyboard.press('b');
   await expect(confirm).toBeVisible();
@@ -356,6 +367,8 @@ test('gallery shortcuts toggle square without resizing and preserve search text 
   await page.goto('/search?q=img_1&rating=5');
   await expect(page.getByRole('button', { name: '重置筛选', exact: true })).toBeVisible();
   await page.keyboard.press('r');
+  await expect(page).toHaveURL(/rating=5/);
+  await page.getByRole('button', { name: '重置筛选', exact: true }).click();
   await expect(page).toHaveURL(/\/search\?q=img_1$/);
 });
 

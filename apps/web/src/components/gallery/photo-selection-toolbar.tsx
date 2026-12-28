@@ -14,11 +14,10 @@ import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { useRef, useState } from 'react';
 
-import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
+import { useButtonShortcut, useSelectAllShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { api } from '@/lib/api';
-import { SELECT_ALL_SHORTCUTS } from '@/lib/shortcuts';
+import { DELETE_SHORTCUTS } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
-import type { PhotoDto } from '@day-r/dto';
 
 import { AddToAlbumDialog, useAlbumCover } from '../albums/album-dialogs';
 import { ConfirmDialog } from '../confirm-dialog';
@@ -35,22 +34,21 @@ const BulkPhotoAttributesDialog = dynamic(
 
 export default function PhotoSelectionToolbar({
   selected,
-  photos,
-  scope,
+  selectAll,
+  selectAllDisabled,
   albumId,
   canEdit,
   pending,
 }: {
   selected: string[];
-  photos: PhotoDto[];
-  scope: string;
+  selectAll: () => void;
+  selectAllDisabled: boolean;
   albumId?: string;
   canEdit: boolean;
   pending: boolean;
 }) {
   const t = useTranslations();
   const clear = useAppStore((state) => state.clearSelection);
-  const selectPhotos = useAppStore((state) => state.selectPhotos);
   const selectionMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const selectAllRef = useRef<HTMLButtonElement>(null);
@@ -67,24 +65,8 @@ export default function PhotoSelectionToolbar({
 
   const cover = useAlbumCover(clear);
 
-  const selectAll = () =>
-    selectPhotos(
-      photos.map((photo) => photo.photoId),
-      scope,
-    );
-
   const selectionDisabled = !selected.length || selected.length > 1000;
-  const selectAllDisabled = !photos.length || photos.length > 1000;
-
-  const selectAllShortcut = useShortcut(
-    'selection',
-    SELECT_ALL_SHORTCUTS,
-    () => {
-      selectAll();
-      return true;
-    },
-    () => !selectAllDisabled && !selectionDialog,
-  );
+  const selectAllShortcut = useSelectAllShortcut(selectAll, selectAllDisabled || !!selectionDialog);
 
   const clearShortcut = useButtonShortcut('selection', 'Escape');
   const canEditSelection = () => canEdit && !selectionDisabled && !pending && !selectionDialog;
@@ -110,7 +92,7 @@ export default function PhotoSelectionToolbar({
   );
   const deleteShortcut = useShortcut(
     'selection',
-    'd',
+    DELETE_SHORTCUTS,
     () => {
       setSelectionDialog('delete');
       return true;

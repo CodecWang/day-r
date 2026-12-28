@@ -5,15 +5,18 @@ regular viewer. Shift is also allowed for `?` on keyboards that need it.
 Hover over a shortcut-enabled icon button to see
 its key in the tooltip.
 
-**Settings → Interface & preferences → Keyboard** lets you turn off all
-single-character shortcuts, including search, ratings and symbols. They
-are on by default. This preference persists locally. Disabled keys are
-removed from tooltips and accessibility hints. Escape and arrows still work.
+**Settings → Interface & preferences → Keyboard → Enable keyboard shortcuts**
+controls app shortcuts and their hints, including `?`, `Ctrl/Cmd+A`, `Shift+D`,
+Delete and Backspace. It defaults to on and persists locally per account, honoring
+the previous single-character preference. Disabled bindings are removed from
+tooltips and accessibility hints. Basic controls (Tab, Escape, arrows, Home,
+End, Enter and Space) and native text editing still work. The Keyboard shortcuts
+button always opens the full reference and indicates when shortcuts are off.
 
 | Context | Key | Action |
 | --- | --- | --- |
 | Shell | `/` | Open search or focus the current draft without clearing it. |
-| Shell | `P`, `E`, `,` | Go to Photos, Explore or Settings, respectively. |
+| Shell | `P`, `A`, `E`, `,` | Go to Photos, Albums, Explore or Settings, respectively. Gallery selection reserves `A` even when adding is unavailable. |
 | Shell | `J` | Open task activity when the task bar is available, including during immersive browsing and photo selection. |
 | Album list | `N` | Open New album. |
 | Page or viewer | `?` | Show keyboard shortcuts available in the current context. |
@@ -21,20 +24,20 @@ removed from tooltips and accessibility hints. Escape and arrows still work.
 | Gallery | `L` | Open photo layout. |
 | Gallery | `F` | Open filters, or close the open desktop filter panel. |
 | Gallery | `S` | Open sort and group. |
-| Gallery | `Y`, `M`, `D`, `A` | Group by year, month, day, or show all without grouping. |
+| Gallery | `Y`, `M`, `D`, `0` | Group by year, month, day, or show all without grouping. |
 | Gallery | `U` | Open the upload file picker in Photos or the current album. |
-| Gallery | `R` | Reset filters without clearing the search term. |
 | Gallery | `G` | Toggle Square and the previous non-square layout (including Fit), even after reload. |
 | Gallery | `X` | Enter selection mode without selecting a photo. |
 | Gallery or selection | `Space` | Toggle the focused photo. |
 | Focused thumbnail | `←` / `→` | Focus the previous or next loaded photo in viewing order without opening it or changing selection, including in the album picker and trash. |
 | Focused thumbnail | `Home` / `End` | Focus the first or last loaded photo. |
+| Focused thumbnail | `Enter` | Open the photo, or toggle it in selection mode. |
 | Viewer | `←` / `→` | Display the previous or next photo. |
-| Selection | `Ctrl+A` / `Cmd+A` | Select loaded photos (up to 1,000). Leave text selection in editors alone. |
+| Gallery, selection or trash | `Ctrl+A` / `Cmd+A` | Select all loaded photos directly when at most 1,000 are loaded. Leave text selection in editors alone. |
 | Selection | `Esc` | Exit multi-select without changing any photos. |
 | Selection | `A` | Add the selection to an album. |
 | Selection | `T` | Open the existing tag editor for the selected photos. |
-| Selection | `D` | Confirm moving selected photos to shared trash. Never delete directly. |
+| Selection | `Delete`, `Backspace` | Open confirmation for moving selected photos to shared trash. Never delete directly or purge trash. |
 | Selection preview | `Space` | Toggle the displayed photo in the list or picker draft. Viewer navigation, details, fullscreen and zoom still work; editing shortcuts do not. |
 | Viewer | `B` | Close the preview without leaving its gallery. |
 | Viewer | `F` | Toggle native browser fullscreen where supported. Closing the viewer releases fullscreen it opened. |
@@ -43,7 +46,7 @@ removed from tooltips and accessibility hints. Escape and arrows still work.
 | Viewer | `T` | Open details if needed and focus tag search. |
 | Viewer | `I` | Toggle photo details. |
 | Viewer | `Shift+D` | [Download the displayed original](downloads.md) without closing the viewer. Not available in selection previews or trash. |
-| Viewer | `D` | Confirm moving the current photo to shared trash. Never delete directly. |
+| Viewer | `Delete`, `Backspace` | Open confirmation for moving the current photo to shared trash. Never delete directly. |
 | Viewer | `1`–`5` | Set the displayed photo's rating. Repeating a key keeps that rating. |
 | Viewer | `0` | Clear the displayed photo's rating. |
 
