@@ -9,7 +9,11 @@ async function cancelDelete(page, writes, expect) {
   await expect(remove).toBeEnabled();
   const label = await remove.getAttribute('aria-label');
   assert.ok(label);
-  await viewer.press('d');
+  // The base policy runs against both the legacy and the new viewer bindings.
+  const shortcuts = (await remove.getAttribute('aria-keyshortcuts'))?.split(' ');
+  const key = ['Delete', 'd'].find((candidate) => shortcuts?.includes(candidate));
+  assert.ok(key, 'Expected a move-to-trash keyboard shortcut');
+  await viewer.press(key);
   const confirmation = page.getByRole('dialog', { name: label, exact: true });
   await confirmation.getByRole('button', { name: '取消', exact: true }).click();
   await expect(remove).toBeFocused();
@@ -17,6 +21,7 @@ async function cancelDelete(page, writes, expect) {
   await viewer.getByRole('button', { name: '添加标签', exact: true }).click();
   const input = viewer.getByPlaceholder('搜索标签');
   await input.pressSequentially('id12345');
+  await input.press('Delete');
   await expect(input).toHaveValue('id12345');
   await expect(confirmation).toHaveCount(0);
   await page.waitForLoadState('networkidle');
