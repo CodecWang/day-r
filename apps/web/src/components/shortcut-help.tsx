@@ -120,7 +120,8 @@ const groups = [
       ...referenceActions('viewer'),
       ['←', 'previous'],
       ['→', 'next'],
-      ['Space', 'shortcutHelp.previewSelection'],
+      ['Home End', 'shortcutHelp.photoBounds'],
+      ['Space', 'togglePhotoSelection'],
       ['Escape', 'shortcutHelp.dismiss'],
     ],
   ],
@@ -163,7 +164,13 @@ export function ShortcutReference() {
   );
 }
 
-type ViewerNavigation = { previous: boolean; next: boolean; details: boolean; selecting: boolean };
+type ViewerNavigation = {
+  previous: boolean;
+  next: boolean;
+  details: boolean;
+  selecting: boolean;
+  bounds: boolean;
+};
 
 export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
   const t = useTranslations();
@@ -185,6 +192,7 @@ export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
       if (viewer.selecting) rows.push({ keys: ['Space'], label: t('togglePhotoSelection') });
       if (viewer.previous) rows.push({ keys: ['←'], label: t('previous') });
       if (viewer.next) rows.push({ keys: ['→'], label: t('next') });
+      if (viewer.bounds) rows.push({ keys: ['Home', 'End'], label: t('shortcutHelp.photoBounds') });
       rows.push({ keys: ['Escape'], label: t(viewer.details ? 'hideDetails' : 'back') });
     } else if (previousFocusRef.current?.hasAttribute('data-photo-action')) {
       rows.push({ keys: ['Shift'], label: t('shortcutHelp.rangeClick') });

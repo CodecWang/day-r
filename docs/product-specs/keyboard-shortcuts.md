@@ -35,6 +35,8 @@ button always opens the full reference and indicates when shortcuts are off.
 | Focused thumbnail | `↑` / `↓` | Move to the nearest photo above or below, including across date groups. |
 | Focused thumbnail | `Enter` | Open the photo or selection preview without changing selection. |
 | Viewer | `←` / `→` | Display the previous or next photo. |
+| Viewer | `Home` / `End` | Jump to the first or last loaded photo without requesting another page. |
+| Gallery viewer | `Space` | Toggle the displayed photo in the gallery selection without advancing. Editing still targets only the displayed photo. |
 | Gallery, selection or trash | `Ctrl+A` / `Cmd+A` | Select all loaded photos directly when at most 1,000 are loaded. Leave text selection in editors alone. |
 | Selection | `Esc` | Exit multi-select without changing any photos. |
 | Selection | `A` | Add the selection to an album. |

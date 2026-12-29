@@ -688,6 +688,23 @@ function PhotoGalleryContent({
         {viewerId && (
           <PhotoViewer
             key="photo-viewer"
+            picking={{
+              selectedIds: new Set(selected),
+              onSelect: ({ photoId }) => {
+                if (selected.length >= 1000 && !selected.includes(photoId)) {
+                  notify.warning('selection-limit', t('selectionLimit', { count: 1000 }));
+                  return;
+                }
+                state.togglePhoto(photoId, scope);
+              },
+              onTrashed: (id) => {
+                if (selected.includes(id))
+                  state.selectPhotos(
+                    selected.filter((item) => item !== id),
+                    scope,
+                  );
+              },
+            }}
             albumId={albumId}
             coverId={coverId}
             id={viewerId}
