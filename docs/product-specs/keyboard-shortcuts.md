@@ -29,6 +29,7 @@ button always opens the full reference and indicates when shortcuts are off.
 | Gallery | `G` | Toggle Square and the previous non-square layout (including Fit), even after reload. |
 | Gallery or selection | `X` | Enter empty selection, keeping thumbnail focus or focusing the first visible photo. Press again to clear and exit. |
 | Gallery or selection | `Space` | Toggle the focused photo. |
+| Thumbnail | `Shift` + click or arrow | Select a contiguous range in viewing order across loaded groups. Reverse to shrink, preserving earlier selections. |
 | Focused thumbnail | `←` / `→` | Focus the previous or next loaded photo in viewing order without opening it or changing selection, including in the album picker and trash. |
 | Focused thumbnail | `Home` / `End` | Focus the first or last loaded photo. |
 | Focused thumbnail | `↑` / `↓` | Move to the nearest photo above or below, including across date groups. |

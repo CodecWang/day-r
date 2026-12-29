@@ -24,10 +24,13 @@ import {
 } from '../photo-viewer/photo-viewer-image';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { useNotify } from '../ui/sonner';
 
 import styles from './photo-list.module.css';
 
 const TileImage = memo(PhotoImage);
+const thumbnailKeys = 'ArrowLeft ArrowRight ArrowUp ArrowDown Home End Space Enter';
+const rangeKeys = 'Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown';
 const tileAction =
   'absolute z-21 bg-black/45 text-white hover:bg-black/65 hover:text-white active:bg-black/75 motion-reduce:transition-none dark:hover:bg-black/65 dark:active:bg-black/75';
 
@@ -128,6 +131,7 @@ function PhotoTile({
   selected,
   selecting,
   onSelect,
+  onRange,
   onOpen,
   onNavigate,
   onPreview,
@@ -145,7 +149,8 @@ function PhotoTile({
   selecting: boolean;
   onSelect: () => void;
   onOpen: () => void;
-  onNavigate: (key: string) => void;
+  onRange?: () => void;
+  onNavigate: (key: string, extend: boolean) => void;
   onPreview: (trigger: HTMLButtonElement) => void;
   style?: React.CSSProperties;
   hidden: boolean;
@@ -154,6 +159,10 @@ function PhotoTile({
 }) {
   const t = useTranslations();
   const unavailable = trash?.has(photo.photoId);
+  const handleClick = (event: React.MouseEvent, action: () => void) => {
+    if (onRange && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) onRange();
+    else action();
+  };
   const longPress = usePhotoLongPress(!selecting && !disabled && !hidden, onSelect);
   const { selectionInset, previewInset } = insets;
   const tileRef = useRef<HTMLDivElement>(null);
@@ -199,7 +208,7 @@ function PhotoTile({
         {...longPress}
         data-photo-action=""
         aria-label={t('photoLabel', { id: photo.photoId })}
-        aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Space Enter"
+        aria-keyshortcuts={onRange ? `${thumbnailKeys} ${rangeKeys}` : thumbnailKeys}
         aria-describedby={unavailable ? `missing-${photo.photoId}` : undefined}
         aria-pressed={selecting ? selected : undefined}
         disabled={disabled}
@@ -207,7 +216,7 @@ function PhotoTile({
           styles.action,
           'absolute inset-0 h-full w-full rounded-[inherit] focus-visible:z-1 focus-visible:inset-ring-4 focus-visible:inset-ring-black focus-visible:-outline-offset-2 focus-visible:outline-white',
         )}
-        onClick={selecting ? onSelect : onOpen}
+        onClick={(event) => handleClick(event, selecting ? onSelect : onOpen)}
         onKeyDown={(event) => {
           if (event.defaultPrevented) return;
           if (event.key === 'Enter' && selecting && !unavailable && isPlainKey(event.nativeEvent)) {
@@ -217,11 +226,11 @@ function PhotoTile({
             event.preventDefault();
             if (!event.repeat && isPlainKey(event.nativeEvent)) onSelect();
           } else if (
-            isPlainKey(event.nativeEvent) &&
+            isPlainKey(event.nativeEvent, !!onRange && event.key.startsWith('Arrow')) &&
             ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)
           ) {
             event.preventDefault();
-            onNavigate(event.key);
+            onNavigate(event.key, event.shiftKey);
           }
         }}
       />
@@ -242,7 +251,7 @@ function PhotoTile({
             !selected &&
             'group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden sm:fine-hover:opacity-0',
         )}
-        onClick={onSelect}
+        onClick={(event) => handleClick(event, onSelect)}
       >
         <span
           data-slot="photo-selection-indicator"
@@ -280,6 +289,8 @@ type PhotoListProps = {
   selected: string[];
   selecting: boolean;
   onSelect: (photo: PhotoDto) => void;
+  onRange: (ids: Set<string>) => void;
+  selectionLimit?: number;
   onOpen?: (photo: PhotoDto) => void;
   onSelectGroup?: (photos: PhotoDto[], allSelected: boolean) => void;
   hiddenPhoto?: string | null;
@@ -409,6 +420,8 @@ function PhotoSections({
   selectedIds,
   selecting,
   onSelect,
+  onRange,
+  selectionLimit = 1000,
   onOpen,
   onPreview,
   onSelectGroup,
@@ -430,8 +443,33 @@ function PhotoSections({
   const insets = photoInsets(photoRadius);
   const arrangement = trash ? 'square' : preferredLayout;
   const photoSize = sizeOverride ?? preferredSize;
+  const shortcuts = useAppStore((state) => state.keyboardShortcuts);
+  const notify = useNotify();
+  const rangeRef = useRef<{ anchor: string; base: Set<string>; result: Set<string> } | null>(null);
 
-  function moveFocus(photo: PhotoDto, key: string) {
+  function selectRange(target: string, origin = target) {
+    const ids = groups.flatMap((group) => group.photos.map((photo) => photo.photoId));
+    const last = rangeRef.current;
+    const continuing =
+      last &&
+      ids.includes(last.anchor) &&
+      last.result.size === selectedIds.size &&
+      [...selectedIds].every((id) => last.result.has(id));
+    const anchor = continuing ? last.anchor : origin;
+    const base = continuing ? last.base : new Set(selectedIds);
+    const start = ids.indexOf(anchor);
+    const end = ids.indexOf(target);
+    const result = new Set(base);
+    for (let i = Math.min(start, end); i <= Math.max(start, end); i++) result.add(ids[i]);
+    if (result.size > selectionLimit) {
+      notify.warning('selection-limit', t('selectionLimit', { count: selectionLimit }));
+      return;
+    }
+    rangeRef.current = { anchor, base, result };
+    onRange(result);
+  }
+
+  function moveFocus(photo: PhotoDto, key: string, extend: boolean) {
     const container = sectionsRef.current;
     if (!container) return;
     // Masonry columns can put the DOM in a different order from the viewer.
@@ -452,6 +490,7 @@ function PhotoSections({
         ? verticalNeighbor(container, current, key === 'ArrowDown')
         : target && findTile(target.photoId);
     if (!tile || tile === current) return;
+    if (extend && tile.dataset.photoId) selectRange(tile.dataset.photoId, photo.photoId);
     tile.querySelector<HTMLButtonElement>('[data-photo-action]')?.focus({ preventScroll: true });
     tile.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
@@ -468,9 +507,16 @@ function PhotoSections({
       selecting,
       hidden: hiddenPhoto === photo.photoId,
       disabled,
-      onSelect: () => onSelect(photo),
+      onSelect: () => {
+        const result = new Set(selectedIds);
+        if (result.has(photo.photoId)) result.delete(photo.photoId);
+        else result.add(photo.photoId);
+        rangeRef.current = result.size ? { anchor: photo.photoId, base: result, result } : null;
+        onSelect(photo);
+      },
+      onRange: shortcuts ? () => selectRange(photo.photoId) : undefined,
       onOpen: () => onOpen?.(photo),
-      onNavigate: (key: string) => moveFocus(photo, key),
+      onNavigate: (key: string, extend: boolean) => moveFocus(photo, key, extend),
       onPreview: (trigger: HTMLButtonElement) => onPreview(photo.photoId, trigger),
     };
   };

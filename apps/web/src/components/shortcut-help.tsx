@@ -67,6 +67,7 @@ const viewerActions = [
 ] as const;
 
 const thumbnailActions = [
+  ['Shift+← Shift+→ Shift+↑ Shift+↓', 'shortcutHelp.extend'],
   ['↑ ↓', 'shortcutHelp.vertical'],
   ['←', 'previous'],
   ['→', 'next'],
@@ -111,7 +112,7 @@ function referenceActions(...scopes: ShortcutScope[]) {
 const groups = [
   ['shortcutHelp.navigation', [['?', 'shortcutHelp.title'], ...referenceActions('global', 'page')]],
   ['photoBrowsing', referenceActions('gallery')],
-  ['shortcutHelp.thumbnail', thumbnailActions],
+  ['shortcutHelp.thumbnail', [...thumbnailActions, ['Shift', 'shortcutHelp.rangeClick']]],
   ['shortcutHelp.selection', referenceActions('selection')],
   [
     'shortcutHelp.viewer',
@@ -186,6 +187,7 @@ export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
       if (viewer.next) rows.push({ keys: ['→'], label: t('next') });
       rows.push({ keys: ['Escape'], label: t(viewer.details ? 'hideDetails' : 'back') });
     } else if (previousFocusRef.current?.hasAttribute('data-photo-action')) {
+      rows.push({ keys: ['Shift'], label: t('shortcutHelp.rangeClick') });
       for (const [key, label] of thumbnailActions) {
         rows.push({
           keys: key.split(' '),

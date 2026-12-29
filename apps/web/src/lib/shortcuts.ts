@@ -5,12 +5,12 @@ export const DOWNLOAD_SHORTCUT = 'Shift+D';
 export const DELETE_SHORTCUTS = 'Delete Backspace';
 export const SELECT_ALL_SHORTCUTS = 'Control+A Meta+A';
 
-export function isPlainKey(event: KeyboardEvent) {
+export function isPlainKey(event: KeyboardEvent, allowShift = false) {
   return !(
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||
-    event.shiftKey ||
+    (event.shiftKey && !allowShift) ||
     event.isComposing ||
     event.keyCode === 229
   );

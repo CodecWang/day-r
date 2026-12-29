@@ -635,6 +635,7 @@ function PhotoGalleryContent({
               selecting={selecting}
               hiddenPhoto={hiddenPhoto}
               onSelect={(photo) => state.togglePhoto(photo.photoId, scope)}
+              onRange={(ids) => state.selectPhotos([...ids], scope)}
               onOpen={(photo) => {
                 setOpeningSource(getSource(photo.photoId));
                 setViewer(photo.photoId);

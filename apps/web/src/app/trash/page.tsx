@@ -273,6 +273,10 @@ function TrashContent() {
             selected={ids}
             selecting
             disabled={restore.isPending}
+            onRange={(next) => {
+              restore.reset();
+              setSelection(next);
+            }}
             onSelect={({ photoId }) => {
               restore.reset();
               const next = new Set(ids);

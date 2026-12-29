@@ -59,6 +59,13 @@ loaded photos in selection mode. `Esc` or `X` exits. `X` preserves thumbnail
 focus or focuses the first visible photo. Use arrows to move, Space to toggle
 selection and Enter to preview without changing selection.
 
+With shortcuts enabled, Shift-click a thumbnail or its selection control to
+select from the most recent individual selection. Shift-arrow starts from the
+focused photo if there is no anchor. Both follow viewer order across loaded
+groups, keep selections outside the range and allow reversing to shrink it.
+Reject ranges over 1,000 selected photos; album drafts retain their separate
+1,000-change save limit.
+
 In selection mode only, let users scroll the last row above the Shell dock
 with the same gap as between the toolbar and the first ungrouped row.
 Entering selection mode does not scroll the gallery automatically.
