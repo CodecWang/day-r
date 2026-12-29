@@ -510,7 +510,7 @@ for document scrolling with manually calculated toolbar transforms.
   autofocus does not pin the header. Hidden controls remain keyboard reachable
   and reveal on focus.
 - In the viewer, `I` toggles photo details, `Shift+D` downloads the displayed
-  original outside selection previews and trash, and `D` opens the “Move to trash”
+  original outside selection previews and trash, and `Delete` or `Backspace` opens the “Move to trash”
   confirmation, matching the gallery action. These actions wake the header and
   restart its idle timer. Ignore shortcuts while editing text, composing input,
   holding an unassigned modifier, repeating a held key, or waiting for the requested photo

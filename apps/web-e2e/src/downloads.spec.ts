@@ -88,7 +88,7 @@ touchTest('narrow viewer retries failed downloads with shortcuts off', async ({ 
   await page.addInitScript(() => {
     localStorage.setItem(
       'day-r-preferences',
-      JSON.stringify({ state: { singleKeyShortcuts: false }, version: 0 }),
+      JSON.stringify({ state: { keyboardShortcuts: false }, version: 0 }),
     );
   });
   await member(page, 'VIEWER');
@@ -103,6 +103,7 @@ touchTest('narrow viewer retries failed downloads with shortcuts off', async ({ 
   const button = page.getByRole('button', { name: '下载原图' });
   await expect(button).not.toHaveAttribute('aria-keyshortcuts');
   await expect(button).toBeInViewport();
+  await page.keyboard.press('Shift+D');
   await button.tap();
   await expect(page.getByText('没有可供下载的原图。')).toBeVisible();
   const event = downloadedName(page);

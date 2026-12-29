@@ -28,7 +28,7 @@ import {
 } from '../ui/dialog';
 import { Slider } from '../ui/slider';
 
-const timelineKeys = { none: 'a', day: 'd', month: 'm', year: 'y' };
+const timelineKeys = { none: '0', day: 'd', month: 'm', year: 'y' };
 const timelines = ['none', 'day', 'month', 'year'] as const;
 
 export function TimelineToggle() {

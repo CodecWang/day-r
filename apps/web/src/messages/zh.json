@@ -598,6 +598,16 @@
     "failed": "无法准备下载，请重试。"
   },
   "shortcutHelp": {
+    "disabled": "快捷键已关闭，以下仅供参考。基础键盘操作仍可使用。",
+    "reference": "按场景列出所有快捷键。实际可用操作取决于当前界面、权限和快捷键设置。",
+    "navigation": "页面导航",
+    "thumbnail": "聚焦照片缩略图时",
+    "selection": "照片选择",
+    "viewer": "大图查看器",
+    "openPhoto": "打开照片（选择模式下切换选中状态）",
+    "previewSelection": "选择预览中切换选中状态",
+    "dismiss": "关闭详情或返回",
+    "ungroup": "取消日期分组",
     "photoBounds": "跳到已加载的首张或末张照片",
     "enterSelection": "进入选择模式",
     "fullscreen": "切换浏览器全屏",
@@ -612,8 +622,8 @@
     "rating": "设置星级",
     "delete": "打开移入回收站确认"
   },
-  "singleKeyShortcuts": "单字符快捷键",
-  "singleKeyShortcutsHint": "按 ? 查看当前界面的快捷键。停用后仍可使用 Esc 和方向键。",
+  "keyboardShortcuts": "启用快捷键",
+  "keyboardShortcutsHint": "使用快捷键浏览和管理照片，按 ? 查看当前可用的快捷键。关闭后隐藏快捷键提示，方向键、回车、空格和 Esc 仍可使用。",
   "library": "我的图库",
   "tagline": "你的每一天，都在这。",
   "upload": "上传照片",

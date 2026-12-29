@@ -2,6 +2,7 @@ import { createContext } from 'react';
 
 export const SEARCH_SHORTCUT = '/';
 export const DOWNLOAD_SHORTCUT = 'Shift+D';
+export const DELETE_SHORTCUTS = 'Delete Backspace';
 export const SELECT_ALL_SHORTCUTS = 'Control+A Meta+A';
 
 export function isPlainKey(event: KeyboardEvent) {
@@ -15,8 +16,8 @@ export function isPlainKey(event: KeyboardEvent) {
   );
 }
 
-export function shortcutLabel(key: string) {
-  if (key === SELECT_ALL_SHORTCUTS) return 'Ctrl+A / ⌘A';
+export function shortcutLabel(key: string): string {
+  if (key.includes(' ')) return key.split(' ').map(shortcutLabel).join(' / ');
   if (key === 'Escape') return 'Esc';
   if (key === 'Control+A') return 'Ctrl+A';
   if (key === 'Meta+A') return '⌘A';
@@ -57,7 +58,7 @@ export function createShortcuts() {
       key = event.metaKey ? 'Meta+A' : 'Control+A';
     }
     if (
-      (event.key.length !== 1 && event.key !== 'Escape') ||
+      (event.key.length !== 1 && !['Escape', 'Delete', 'Backspace'].includes(event.key)) ||
       // Radix tooltips consume Escape before it reaches the gallery selection.
       (event.defaultPrevented && event.key !== 'Escape') ||
       event.repeat ||

@@ -2,7 +2,12 @@
 
 import { useContext, useEffectEvent, useLayoutEffect, useRef } from 'react';
 
-import { ShortcutContext, type ShortcutHandler, type ShortcutScope } from '@/lib/shortcuts';
+import {
+  SELECT_ALL_SHORTCUTS,
+  ShortcutContext,
+  type ShortcutHandler,
+  type ShortcutScope,
+} from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 
 export function useShortcut(
@@ -12,7 +17,7 @@ export function useShortcut(
   available: () => boolean = () => true,
 ) {
   const shortcuts = useContext(ShortcutContext);
-  const enabled = useAppStore((state) => state.singleKeyShortcuts) || keys === 'Escape';
+  const enabled = useAppStore((state) => state.keyboardShortcuts) || keys === 'Escape';
   const handle = useEffectEvent(handler);
   const isAvailable = useEffectEvent(available);
   useLayoutEffect(() => {
@@ -26,6 +31,18 @@ export function useShortcut(
     return () => unregister.forEach((remove) => remove());
   }, [shortcuts, scope, keys, enabled]);
   return { 'aria-keyshortcuts': enabled ? keys : undefined };
+}
+
+export function useSelectAllShortcut(selectAll: () => void, disabled: boolean) {
+  return useShortcut(
+    'selection',
+    SELECT_ALL_SHORTCUTS,
+    () => {
+      selectAll();
+      return true;
+    },
+    () => !disabled,
+  );
 }
 
 export function useButtonShortcut<T extends HTMLElement = HTMLButtonElement>(

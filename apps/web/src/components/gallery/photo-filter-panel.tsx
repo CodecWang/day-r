@@ -7,7 +7,7 @@ import { useId, type RefObject } from 'react';
 
 import { usePhotoFilterOptions } from '@/hooks/use-library';
 import type { usePhotoFilters } from '@/hooks/use-photo-filters';
-import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
+import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
@@ -24,25 +24,14 @@ export function usePhotoFilterControls({
   open,
   count,
   onToggle,
-  reset,
 }: {
   open: boolean;
   count: number;
   onToggle: () => void;
-  reset: () => void;
 }) {
   const t = useTranslations();
   const filterId = useId();
   const { ref: filterTriggerRef, ...shortcut } = useButtonShortcut('gallery', 'f');
-  const resetShortcut = useShortcut(
-    'gallery',
-    'r',
-    () => {
-      reset();
-      return true;
-    },
-    () => count > 0,
-  );
   const filterButton = (
     <IconButton
       ref={filterTriggerRef}
@@ -63,7 +52,7 @@ export function usePhotoFilterControls({
       )}
     </IconButton>
   );
-  return { filterButton, filterId, filterTriggerRef, resetShortcut };
+  return { filterButton, filterId, filterTriggerRef };
 }
 
 export function PhotoFilterPanel({

@@ -17,7 +17,7 @@ test('restore defaults resets only interface preferences after confirmation', as
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.goto('/settings/appearance');
-  await expect(page.getByRole('switch', { name: '单字符快捷键' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: '启用快捷键' })).toBeVisible();
   const retained = {
     language: 'en',
     mapSource: { url: 'https://example.org/{z}/{x}/{y}.png', attribution: 'Example' },
@@ -44,7 +44,7 @@ test('restore defaults resets only interface preferences after confirmation', as
   }, retained);
   await page.reload();
   const reset = page.getByRole('button', { name: 'Restore defaults' });
-  const shortcuts = page.getByRole('switch', { name: 'Single-character shortcuts' });
+  const shortcuts = page.getByRole('switch', { name: 'Enable keyboard shortcuts' });
   const theme = page.getByRole('combobox', { name: 'Theme' });
   await expect(theme).toHaveText('Dark');
   await reset.click();
@@ -64,6 +64,7 @@ test('restore defaults resets only interface preferences after confirmation', as
   ).toMatchObject({
     ...retained,
     preferredTheme: 'system',
+    keyboardShortcuts: true,
     material: 'glass',
     arrangement: 'rows',
     previousArrangement: 'rows',
@@ -151,14 +152,25 @@ test('photo browsing preferences persist without disabling date grouping shortcu
   expect(requests).toHaveLength(1);
 });
 
-test('single-character shortcuts can be disabled without disabling Escape', async ({ page }) => {
+test('disabling shortcuts hides hints and preserves basic keyboard controls', async ({ page }) => {
   await mockApi(page);
   await page.goto('/settings/appearance');
-  const toggle = page.getByRole('switch', { name: '单字符快捷键' });
+  const toggle = page.getByRole('switch', { name: '启用快捷键' });
   await expect(toggle).toBeChecked();
   await toggle.click();
   await page.reload();
   await expect(toggle).not.toBeChecked();
+  const reference = page.getByRole('button', { name: '键盘快捷键' });
+  await reference.click();
+  const help = page.getByRole('dialog', { name: '键盘快捷键' });
+  await expect(help).toHaveAccessibleDescription(/快捷键已关闭/);
+  await expect(help.getByText('大图查看器')).toBeVisible();
+  await expect(help.getByText('Enter')).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 600 });
+  expect(await help.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(reference).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/photos');
   const layout = page.getByRole('button', { name: '照片布局', exact: true });
   await expect(layout).toBeEnabled();
@@ -173,14 +185,29 @@ test('single-character shortcuts can be disabled without disabling Escape', asyn
   await page.keyboard.press('/');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('search')).toHaveCount(0);
-  await page.getByRole('button', { name: '选择 p0000001', exact: true }).click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(layout).toBeVisible();
+  const first = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  await first.press('ArrowRight');
+  const second = page.getByRole('button', { name: '照片 p0000002', exact: true });
+  await expect(second).toBeFocused();
+  await second.press('Space');
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
   await expect(layout).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '选择已加载照片' })).not.toHaveAttribute(
+    'aria-keyshortcuts',
+  );
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Backspace');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(layout).toBeVisible();
-  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  await first.press('Enter');
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer).toBeFocused();
   await expect(viewer).not.toHaveAttribute('aria-keyshortcuts');
+  await page.keyboard.press('Delete');
+  await expect(page.getByRole('dialog', { name: '移入回收站' })).toHaveCount(0);
   await page.keyboard.press('b');
   await expect(viewer).toBeVisible();
   await page.keyboard.press('Escape');

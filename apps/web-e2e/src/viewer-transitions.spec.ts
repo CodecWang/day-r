@@ -468,7 +468,7 @@ test('viewer actions wait for the first frame without blocking back navigation',
     await expect(toolbar.getByRole('button', { name: '移入回收站', exact: true })).toBeDisabled();
     await expect(toolbar.locator('button:enabled')).toHaveCount(0);
     await expect(viewer.getByRole('button', { name: '返回' })).toBeEnabled();
-    await viewer.press('d');
+    await viewer.press('Delete');
     await expect(page.getByRole('dialog', { name: '移入回收站', exact: true })).toHaveCount(0);
   } finally {
     release();

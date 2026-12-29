@@ -30,7 +30,7 @@ import { viewerImageOptions } from '@/hooks/use-viewer-image';
 import { api, thumbnailUrl } from '@/lib/api';
 import { errorKey } from '@/lib/error-message';
 import { selectPreview } from '@/lib/photo-previews';
-import { DOWNLOAD_SHORTCUT, isPlainKey } from '@/lib/shortcuts';
+import { DELETE_SHORTCUTS, DOWNLOAD_SHORTCUT, isPlainKey } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDto, Rating } from '@day-r/dto';
 
@@ -155,7 +155,7 @@ export function PhotoViewer({
     'i',
     wakeHeader,
   );
-  const deleteShortcut = useButtonShortcut('viewer', 'd', wakeHeader);
+  const deleteShortcut = useButtonShortcut('viewer', DELETE_SHORTCUTS, wakeHeader);
   const downloadShortcut = useButtonShortcut('viewer', DOWNLOAD_SHORTCUT, wakeHeader);
   const download = usePhotoDownload();
   const albumShortcut = useButtonShortcut('viewer', 'a', wakeHeader);

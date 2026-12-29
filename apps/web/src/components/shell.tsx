@@ -49,7 +49,12 @@ import { morphTransition, ShellAnchorContext } from './ui/morph-origin';
 import chrome from './gallery-chrome.module.css';
 
 type SearchMode = 'closed' | 'idle' | 'focused';
-const navigationKeys = { photos: 'p', explore: 'e', settings: ',' };
+const navigationKeys = { photos: 'p', albums: 'a', explore: 'e', settings: ',' };
+
+function useNavigationKeys() {
+  const selecting = useAppStore((state) => state.explicitSelection || state.selected.length > 0);
+  return selecting ? { ...navigationKeys, albums: undefined } : navigationKeys;
+}
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const [shortcuts] = useState(createShortcuts);
@@ -196,8 +201,9 @@ function ShellDock({
   };
 
   const shortcuts = useContext(ShortcutContext);
-  useShortcut('global', Object.values(navigationKeys).join(' '), (key) => {
-    const destination = Object.entries(navigationKeys).find(([, shortcut]) => shortcut === key);
+  const keys = useNavigationKeys();
+  useShortcut('global', Object.values(keys).filter(Boolean).join(' '), (key) => {
+    const destination = Object.entries(keys).find(([, shortcut]) => shortcut === key);
     if (!destination) return false;
     setSearchMode('closed');
     pendingSettingsRef.current = destination[0] === 'settings' && pathname !== '/settings';
@@ -435,7 +441,8 @@ function ShellNavigation({
   const reducedMotion = useReducedMotion();
   const present = useIsPresent();
   const hidden = expanded || !present;
-  const shortcutsEnabled = useAppStore((state) => state.singleKeyShortcuts);
+  const shortcutsEnabled = useAppStore((state) => state.keyboardShortcuts);
+  const keys = useNavigationKeys();
   const navLink = (key: 'photos' | 'albums' | 'explore' | 'settings') => {
     const active = pathname.startsWith(`/${key}`) || (key === 'photos' && pathname === '/trash');
     return (
@@ -444,7 +451,7 @@ function ShellNavigation({
         href={`/${key}`}
         onNavigate={key === 'settings' ? onSettingsNavigate : undefined}
         prefetch={false}
-        aria-keyshortcuts={shortcutsEnabled && key !== 'albums' ? navigationKeys[key] : undefined}
+        aria-keyshortcuts={shortcutsEnabled ? keys[key] : undefined}
         aria-current={active ? 'page' : undefined}
         className="flex h-9 items-center justify-center rounded-full px-2 text-sm transition-colors focus-visible:outline-offset-0 sm:px-4"
       >

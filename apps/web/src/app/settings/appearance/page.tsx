@@ -7,6 +7,7 @@ import { useState } from 'react';
 
 import { ConfirmationFooter } from '@/components/confirmation-footer';
 import { SelectField } from '@/components/form-controls';
+import { ShortcutReference } from '@/components/shortcut-help';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -78,7 +79,7 @@ function MaterialSettings() {
 function PreferenceSwitch({
   name,
 }: {
-  name: 'immersiveBrowsing' | 'showPhotoTimeline' | 'showDateGrouping' | 'singleKeyShortcuts';
+  name: 'immersiveBrowsing' | 'showPhotoTimeline' | 'showDateGrouping' | 'keyboardShortcuts';
 }) {
   const t = useTranslations();
   const checked = useAppStore((state) => state[name]);
@@ -161,7 +162,8 @@ export default function AppearancePage() {
         <h3 id="keyboard-title" className="text-lg font-medium">
           {t('keyboard')}
         </h3>
-        <PreferenceSwitch name="singleKeyShortcuts" />
+        <PreferenceSwitch name="keyboardShortcuts" />
+        <ShortcutReference />
       </section>
       <Dialog open={resetOpen} onOpenChange={setResetOpen}>
         <DialogTrigger asChild>
