@@ -24,6 +24,7 @@ import {
   withSearchFilters,
   type SearchQuery,
 } from '@/lib/photo-search';
+import { PHOTO_SCROLL_INSET } from '@/lib/photo-timeline';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
@@ -326,14 +327,29 @@ function PhotoGalleryContent({
       scope,
     );
   useSelectAllShortcut(selectAll, selecting || selectAllDisabled);
-  const enterSelectionShortcut = useShortcut(
-    'gallery',
+  const selectionShortcut = useShortcut(
+    selecting ? 'selection' : 'gallery',
     'x',
     () => {
+      if (selecting) {
+        state.clearSelection();
+        return true;
+      }
       state.enterSelection(scope);
+      const container = gallery.current;
+      if (container && !document.activeElement?.closest('[data-photo-id]')) {
+        const actions = container.querySelectorAll<HTMLButtonElement>('[data-photo-action]');
+        for (const action of actions) {
+          const rect = action.getBoundingClientRect();
+          if (rect.bottom > PHOTO_SCROLL_INSET && rect.top < window.innerHeight) {
+            action.focus({ preventScroll: true });
+            break;
+          }
+        }
+      }
       return true;
     },
-    () => !selecting && photos.length > 0,
+    () => selecting || photos.length > 0,
   );
   const coarsePointer = useCoarsePointer();
   const selectionItem = coarsePointer && (
@@ -341,7 +357,7 @@ function PhotoGalleryContent({
       <DropdownMenuItem
         disabled={!photos.length}
         onSelect={() => state.enterSelection(scope)}
-        {...enterSelectionShortcut}
+        {...selectionShortcut}
       >
         <CircleCheck />
         {t('select')}
@@ -509,7 +525,7 @@ function PhotoGalleryContent({
             ref={gallery}
             data-slot="photo-gallery"
             aria-keyshortcuts={
-              !selecting && photos.length ? enterSelectionShortcut['aria-keyshortcuts'] : undefined
+              selecting || photos.length ? selectionShortcut['aria-keyshortcuts'] : undefined
             }
             tabIndex={-1}
             className={cn(

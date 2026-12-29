@@ -199,7 +199,7 @@ function PhotoTile({
         {...longPress}
         data-photo-action=""
         aria-label={t('photoLabel', { id: photo.photoId })}
-        aria-keyshortcuts="ArrowLeft ArrowRight Home End Space"
+        aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End Space Enter"
         aria-describedby={unavailable ? `missing-${photo.photoId}` : undefined}
         aria-pressed={selecting ? selected : undefined}
         disabled={disabled}
@@ -210,12 +210,15 @@ function PhotoTile({
         onClick={selecting ? onSelect : onOpen}
         onKeyDown={(event) => {
           if (event.defaultPrevented) return;
-          if (event.key === ' ') {
+          if (event.key === 'Enter' && selecting && !unavailable && isPlainKey(event.nativeEvent)) {
+            event.preventDefault();
+            if (!event.repeat) onPreview(event.currentTarget);
+          } else if (event.key === ' ') {
             event.preventDefault();
             if (!event.repeat && isPlainKey(event.nativeEvent)) onSelect();
           } else if (
             isPlainKey(event.nativeEvent) &&
-            ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
+            ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)
           ) {
             event.preventDefault();
             onNavigate(event.key);
@@ -379,6 +382,25 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
   );
 }
 
+function verticalNeighbor(container: HTMLElement, current: HTMLElement, down: boolean) {
+  const origin = current.getBoundingClientRect();
+  const center = (origin.left + origin.right) / 2;
+  let nearest: HTMLElement | undefined;
+  let best = Infinity;
+  for (const tile of container.querySelectorAll<HTMLElement>('[data-photo-id]')) {
+    const rect = tile.getBoundingClientRect();
+    const gap = down ? rect.top - origin.bottom : origin.top - rect.bottom;
+    if (gap < -1 || !rect.width) continue;
+    // Compare the facing edges, not vertical centers: masonry tiles vary in height.
+    const distance = Math.hypot(gap, (rect.left + rect.right) / 2 - center);
+    if (distance < best) {
+      nearest = tile;
+      best = distance;
+    }
+  }
+  return nearest;
+}
+
 function PhotoSections({
   groups,
   sectionsRef,
@@ -410,6 +432,8 @@ function PhotoSections({
   const photoSize = sizeOverride ?? preferredSize;
 
   function moveFocus(photo: PhotoDto, key: string) {
+    const container = sectionsRef.current;
+    if (!container) return;
     // Masonry columns can put the DOM in a different order from the viewer.
     const photos = groups.flatMap((group) => group.photos);
     const index = photos.findIndex(({ photoId }) => photoId === photo.photoId);
@@ -419,12 +443,17 @@ function PhotoSections({
         : key === 'End'
           ? photos.at(-1)
           : photos[index + (key === 'ArrowLeft' ? -1 : 1)];
-    if (!target || target.photoId === photo.photoId) return;
-    const tile = sectionsRef.current?.querySelector<HTMLElement>(
-      `[data-photo-id="${CSS.escape(target.photoId)}"]`,
-    );
-    tile?.querySelector<HTMLButtonElement>('[data-photo-action]')?.focus({ preventScroll: true });
-    tile?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const findTile = (id: string) =>
+      container.querySelector<HTMLElement>(`[data-photo-id="${CSS.escape(id)}"]`);
+    const current = findTile(photo.photoId);
+    if (!current) return;
+    const tile =
+      key === 'ArrowUp' || key === 'ArrowDown'
+        ? verticalNeighbor(container, current, key === 'ArrowDown')
+        : target && findTile(target.photoId);
+    if (!tile || tile === current) return;
+    tile.querySelector<HTMLButtonElement>('[data-photo-action]')?.focus({ preventScroll: true });
+    tile.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   const tileProps = (photo: PhotoDto) => {

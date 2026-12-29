@@ -27,11 +27,12 @@ button always opens the full reference and indicates when shortcuts are off.
 | Gallery | `Y`, `M`, `D`, `0` | Group by year, month, day, or show all without grouping. |
 | Gallery | `U` | Open the upload file picker in Photos or the current album. |
 | Gallery | `G` | Toggle Square and the previous non-square layout (including Fit), even after reload. |
-| Gallery | `X` | Enter selection mode without selecting a photo. |
+| Gallery or selection | `X` | Enter empty selection, keeping thumbnail focus or focusing the first visible photo. Press again to clear and exit. |
 | Gallery or selection | `Space` | Toggle the focused photo. |
 | Focused thumbnail | `←` / `→` | Focus the previous or next loaded photo in viewing order without opening it or changing selection, including in the album picker and trash. |
 | Focused thumbnail | `Home` / `End` | Focus the first or last loaded photo. |
-| Focused thumbnail | `Enter` | Open the photo, or toggle it in selection mode. |
+| Focused thumbnail | `↑` / `↓` | Move to the nearest photo above or below, including across date groups. |
+| Focused thumbnail | `Enter` | Open the photo or selection preview without changing selection. |
 | Viewer | `←` / `→` | Display the previous or next photo. |
 | Gallery, selection or trash | `Ctrl+A` / `Cmd+A` | Select all loaded photos directly when at most 1,000 are loaded. Leave text selection in editors alone. |
 | Selection | `Esc` | Exit multi-select without changing any photos. |

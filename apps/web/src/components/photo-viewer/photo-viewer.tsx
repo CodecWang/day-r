@@ -633,10 +633,11 @@ export function PhotoViewer({
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             if (selection) {
-              const current =
-                getSource(displayedId)?.tile.querySelector<HTMLButtonElement>(
-                  '[data-photo-preview]',
-                );
+              const current = getSource(displayedId)?.tile.querySelector<HTMLButtonElement>(
+                selection.trigger.hasAttribute('data-photo-action')
+                  ? '[data-photo-action]'
+                  : '[data-photo-preview]',
+              );
               const target =
                 current ??
                 (selection.trigger.isConnected
