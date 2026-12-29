@@ -36,6 +36,7 @@ const pageActions = [
   ['page', 'b', 'back'],
   ['page', 'n', 'createAlbum'],
   ['selection', 'Escape', 'clear'],
+  ['selection', 'x', 'shortcutHelp.exitSelection'],
   ['selection', SELECT_ALL_SHORTCUTS, 'selectAll'],
   ['selection', 'a', 'addToAlbum'],
   ['selection', 't', 'photoAttributes.editTags'],
@@ -66,6 +67,7 @@ const viewerActions = [
 ] as const;
 
 const thumbnailActions = [
+  ['↑ ↓', 'shortcutHelp.vertical'],
   ['←', 'previous'],
   ['→', 'next'],
   ['Home End', 'shortcutHelp.photoBounds'],
@@ -184,11 +186,10 @@ export function ShortcutHelp({ viewer }: { viewer?: ViewerNavigation }) {
       if (viewer.next) rows.push({ keys: ['→'], label: t('next') });
       rows.push({ keys: ['Escape'], label: t(viewer.details ? 'hideDetails' : 'back') });
     } else if (previousFocusRef.current?.hasAttribute('data-photo-action')) {
-      const selecting = previousFocusRef.current.hasAttribute('aria-pressed');
       for (const [key, label] of thumbnailActions) {
         rows.push({
           keys: key.split(' '),
-          label: t(selecting && key === 'Enter' ? 'togglePhotoSelection' : label),
+          label: t(label),
         });
       }
     }

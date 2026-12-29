@@ -55,7 +55,9 @@ Hide the top-left selection buttons only while browsing on these devices.
 Press `X` in a non-empty gallery to start with no photos selected and keep
 selection mode active until dismissed, even after deselecting the last photo.
 Actions that need photos are disabled at zero. `Ctrl+A` or `Cmd+A` selects
-loaded photos in selection mode. `Esc` exits.
+loaded photos in selection mode. `Esc` or `X` exits. `X` preserves thumbnail
+focus or focuses the first visible photo. Use arrows to move, Space to toggle
+selection and Enter to preview without changing selection.
 
 In selection mode only, let users scroll the last row above the Shell dock
 with the same gap as between the toolbar and the first ungrouped row.

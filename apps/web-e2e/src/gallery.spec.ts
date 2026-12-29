@@ -414,6 +414,33 @@ for (const path of ['/photos', '/albums/album001', '/search?q=img']) {
   });
 }
 
+test('X focuses photos, vertical navigation and Enter preview preserve selection', async ({
+  page,
+}) => {
+  await mockApi(page, 30);
+  await page.goto('/photos');
+  const tiles = page.locator('[data-photo-action]');
+  await expect(tiles.first()).toBeVisible();
+  await page.keyboard.press('x');
+  await expect(tiles.first()).toBeFocused();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowDown');
+  const target = page.locator('[data-photo-action]:focus');
+  expect((await target.boundingBox())!.y).toBeGreaterThan((await tiles.first().boundingBox())!.y);
+  await expect(target).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Enter');
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer.getByRole('button', { name: '选择', exact: true })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(target).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('ArrowUp');
+  await expect(tiles.first()).toBeFocused();
+  await expect(tiles.first()).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('x');
+  await expect(tiles.first()).not.toHaveAttribute('aria-pressed');
+});
+
 test('thumbnail keys move focus without opening or changing selection', async ({ page }) => {
   await mockApi(page, 4);
   await page.goto('/photos');
