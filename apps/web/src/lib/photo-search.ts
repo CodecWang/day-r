@@ -71,6 +71,13 @@ export function searchHref(params: URLSearchParams) {
   return query ? `${SEARCH_PATH}?${query}` : SEARCH_PATH;
 }
 
+export function cameraSearchHref(make: string | null | undefined, model: string) {
+  const params = new URLSearchParams();
+  if (make?.trim()) params.set('cameraMake', make);
+  params.set('cameraModel', model);
+  return searchHref(params);
+}
+
 export function readPhotoSearch(params: URLSearchParams, tagIds: string[] = []) {
   const values = (key: string) => {
     const all = params.getAll(key);

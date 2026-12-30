@@ -253,6 +253,34 @@ export const photoListQuerySchema = paginationSchema
     },
   );
 export const photoDeleteBodySchema = z.strictObject({ photoIds: idListSchema });
+export const libraryStatsQuerySchema = z.strictObject({ timeZone: photoSortFields.timeZone });
+export const libraryStatsDtoSchema = z.strictObject({
+  photos: z.int().nonnegative(),
+  addedThisMonth: z.int().nonnegative(),
+  albums: z.int().nonnegative(),
+  inAlbums: z.int().nonnegative(),
+  favorites: z.int().nonnegative(),
+  people: z.int().nonnegative(),
+  namedPeople: z.int().nonnegative(),
+  cameras: z.array(
+    z.strictObject({
+      make: cameraName.nullable(),
+      model: cameraName,
+      count: z.int().positive(),
+    }),
+  ),
+});
+export const photoActivityQuerySchema = z.strictObject({
+  end: z.iso.date().refine((date) => date >= '1000-01-01'),
+});
+export const photoActivityDtoSchema = z
+  .array(
+    z.strictObject({
+      day: z.iso.date(),
+      count: z.int().positive(),
+    }),
+  )
+  .max(365);
 export const photoTimelineQuerySchema = filterFields
   .extend({ ...scopeFields, ...photoSortFields, ...photoSearchQuerySchema.shape })
   .superRefine(validateFilterRanges);

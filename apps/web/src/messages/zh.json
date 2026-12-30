@@ -441,18 +441,44 @@
   "overview": "仪表板",
   "viewerBasicPreview": "高清预览待生成",
   "viewerPreparingPreview": "正在生成高清预览",
-  "overviewHint": "查看当前图库中的照片和相册数量。",
+  "overviewMetrics": {
+    "added": "本月新增 {count, number} 张",
+    "organized": "{share} 的照片已加入相册",
+    "favoriteShare": "占图库 {share}",
+    "named": "已命名 {count, number} 人"
+  },
+  "cameraStats": {
+    "title": "拍摄设备",
+    "summary": "{models, number} 款设备 · 仅统计有设备型号的 {count, number} 张照片",
+    "more": "查看其他 {count, number} 款设备",
+    "less": "收起设备列表"
+  },
+  "activity": {
+    "title": "拍摄热力图",
+    "scope": "近 365 天，按拍摄地的当地日期统计。没有拍摄时间时使用文件修改日期。",
+    "summary": "{days, number} 天有拍摄 · 共 {photos, number} 张照片",
+    "empty": "这段时间内还没有照片。",
+    "less": "少",
+    "more": "多"
+  },
+  "libraryHealth": {
+    "title": "图库健康度",
+    "copies": "发现 {count, number} 个重复文件",
+    "reclaimable": "预计可释放空间"
+  },
   "storageUsage": {
+    "originals": "原始文件",
+    "estimate": "图库估算",
+    "library": "当前图库",
+    "libraryScope": "按索引估算。原始文件不含回收站、已停用或忽略的资源；预览图按引用统计，包含回收站中保留的预览图。",
     "title": "存储占用",
-    "previews": "已索引的预览图",
-    "previewScope": "引用大小包含回收站中保留的预览图。实际索引大小按所有图库合计，每个共享文件只计算一次，并非实测磁盘占用。",
-    "libraryLogicalBytes": "当前图库 · 预览图引用大小",
-    "installationLogicalBytes": "所有图库 · 预览图引用大小",
-    "installationIndexedBytes": "所有图库 · 实际索引大小",
-    "installationSavedBytes": "所有图库 · 共享节省的空间",
-    "shared": "以下资源由服务器上的所有图库共享，单独统计，不计入原始文件大小。",
+    "previews": "服务器预览图",
+    "previewScope": "按索引估算所有图库的预览图占用。共享文件只计一次，避免重复存储的部分即为已节省空间。",
+    "libraryLogicalBytes": "预览图",
+    "installationIndexedBytes": "去重后总占用",
+    "installationSavedBytes": "共享已节省",
+    "shared": "服务器共享资源",
     "detector": "YuNet（人脸检测）",
-    "mapTotal": "数据包合计",
     "free": "数据包所在磁盘可用空间",
     "manageModels": "管理 AI 模型",
     "manageMaps": "管理离线数据包"

@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 
 import { ErrorNotice } from '@/components/feedback';
 import { InlineLoading } from '@/components/loading';
@@ -37,6 +37,7 @@ import {
 import { useAppStore } from '@/lib/store';
 
 import { ChoiceGroup } from '../choice-group';
+import { useSettingsHash } from '../use-settings-anchor';
 
 const MapPackagesPanel = dynamic(() =>
   import('./map-packages').then((module) => module.MapPackagesPanel),
@@ -65,22 +66,13 @@ export default function MapSettings() {
   );
 }
 
-function subscribeToHashChange(update: () => void) {
-  window.addEventListener('hashchange', update);
-  return () => window.removeEventListener('hashchange', update);
-}
-
 function MapSourcePicker({ source, canManage }: { source: MapSource; canManage: boolean }) {
   const t = useTranslations('mapSettings');
   const save = useAppStore((state) => state.setPreferences);
   const local = useLocalMap(source === 'offline');
   const online = typeof source === 'object' ? source : null;
   const [draftSource, setDraftSource] = useState<MapSource>();
-  const fromDashboard = useSyncExternalStore(
-    subscribeToHashChange,
-    () => window.location.hash === '#map-packages',
-    () => false,
-  );
+  const fromDashboard = useSettingsHash('map-packages');
   if (draftSource !== undefined && draftSource !== source) setDraftSource(undefined);
   const mode = typeof source === 'object' || draftSource === source ? 'online' : source;
   function currentSource() {

@@ -126,6 +126,8 @@ function createTestDatabase() {
         ],
       }),
       count: vi.fn<ApiDaos['photo']['count']>().mockResolvedValue(2),
+      libraryStats: vi.fn<ApiDaos['photo']['libraryStats']>(),
+      activity: vi.fn<ApiDaos['photo']['activity']>().mockResolvedValue([]),
       listMonths: vi.fn<ApiDaos['photo']['listMonths']>().mockResolvedValue([]),
       findByHash: vi.fn<ApiDaos['photo']['findByHash']>(),
       findByPhotoId: vi.fn<ApiDaos['photo']['findByPhotoId']>().mockResolvedValue({
@@ -2429,6 +2431,33 @@ describe('API', () => {
     expect(database.daos.photo.count).toHaveBeenCalledTimes(1);
     expect((await server.inject(`${url}after%7Cbad%7Cphoto001`)).statusCode).toBe(400);
     expect((await server.inject(`${url}${cursor}&mode=hybrid&q=dog`)).statusCode).toBe(400);
+  });
+
+  it('uses the requested local time zone for monthly additions', async () => {
+    const stats = {
+      photos: 4,
+      addedThisMonth: 2,
+      albums: 3,
+      inAlbums: 2,
+      favorites: 1,
+      people: 2,
+      namedPeople: 1,
+      cameras: [{ make: 'Nikon', model: 'Z 6', count: 2 }],
+    };
+    vi.mocked(database.daos.photo.libraryStats).mockResolvedValue(stats);
+    const url = '/api/v1/photos/library-stats?timeZone=';
+    expect((await server.inject(`${url}invalid`)).statusCode).toBe(400);
+    expect((await server.inject(`${url}Asia%2FShanghai`)).json()).toEqual(stats);
+    expect(database.daos.photo.libraryStats).toHaveBeenCalledExactlyOnceWith('Asia/Shanghai');
+  });
+
+  it('validates the local end date for daily photo counts', async () => {
+    const days = [{ day: '2024-02-29', count: 3 }];
+    vi.mocked(database.daos.photo.activity).mockResolvedValue(days);
+    const url = '/api/v1/photos/activity?end=';
+    expect((await server.inject(`${url}2025-02-29`)).statusCode).toBe(400);
+    expect((await server.inject(`${url}2024-02-29`)).json()).toEqual(days);
+    expect(database.daos.photo.activity).toHaveBeenCalledExactlyOnceWith('2024-02-29');
   });
 
   it('indexes nonempty months in gallery order and returns offsets usable by the photo list', async () => {

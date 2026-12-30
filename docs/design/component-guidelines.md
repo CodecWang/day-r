@@ -1192,13 +1192,30 @@ Keep the ungrouped grid free of year controls.
   attribution and explicit upload. Show
   source, version, size and checksum before confirming a download. Picking
   a file is not consent to upload it.
-  Display total photo and album
-  counts in text-only shadcn Cards, using `total` from the photo and album
-  paginated list responses (`take=1`), not list lengths or a dedicated overview
-  endpoint. Keep loading and errors distinct from a genuine zero count.
-  Only administrator owners see the indexed disk file count on the Photos
-  card and the Storage usage card. Separate library originals and duplicate
-  estimates from server-wide model and map storage in that card. Refresh
+  Match static Dashboard cards to collapsed task cards: `rounded-2xl`,
+  a border, 20px insets and no shadow. Use task-style disclosure and expanded
+  shadows for Storage usage and Library health only, in independent columns
+  when space permits. Both start collapsed except when linking to map storage.
+  Lead with four borderless links to photos, albums, personal favorites and
+  people. Use four columns when space allows and two otherwise. Show monthly
+  additions in the viewer's time zone, the share of visible photos in at least
+  one album, the personal favorite share and named people. Fetch aggregate
+  counts rather than lists. Keep loading and errors distinct from zero.
+  Show the last 365 local calendar days of visible photos using the same
+  capture-date fallback as the timeline. Keep empty dates in the grid and
+  expose exact counts by touch and keyboard, independently of shade.
+  Below the calendar, rank camera models by visible photo count. Omit this
+  card when no model is recorded. Use trackless bars and percentages based
+  only on photos with a model, show the top three initially, and link each
+  model to its filtered search. Keep the rest behind a disclosure.
+  Only administrator owners see Storage usage (including the indexed disk
+  file count in its details) and Library health. The storage ring shows
+  originals and library preview references, not disk capacity. Load shared
+  model and map totals only on expansion. Show duplicate counts and estimated
+  reclaimable bytes in Library health, with total redundant bytes and management
+  on expansion. A clean result applies only to duplicates. Show server preview
+  estimates after deduplication and omit zero savings and the redundant
+  all-library reference total. Refresh
   both sections together and link back to the respective management pages.
   Open duplicate selection and disk confirmation on `/settings/overview/duplicates`,
   keeping Dashboard active and returning there from the detail page.

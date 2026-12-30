@@ -55,6 +55,9 @@ it.skipIf(!url)(
           modifiedTime: new Date(),
         });
         await db.photo.createMany({ data: photos.map(photo) });
+        await db.exif.createMany({
+          data: photos.map((photoId) => ({ photoId, cameraMake: 'Nikon', cameraModel: 'Z 6' })),
+        });
         for (const [photoId, relativePath] of [
           [photos[0], 'temp-backup/one.jpg'],
           [photos[0], 'temp/other.jpg'],
@@ -125,6 +128,12 @@ it.skipIf(!url)(
         ).rejects.toThrow('Face not found');
         const main = await service.list({ ...page, group: 'main', q: '林_100%' });
         expect(main.total).toBe(1);
+        expect(await dao.photo.libraryStats('Asia/Shanghai')).toMatchObject({
+          photos: 2,
+          people: 2,
+          namedPeople: 1,
+          cameras: [{ make: 'Nikon', model: 'Z 6', count: 2 }],
+        });
         expect(main.people[0]).toMatchObject({ count: 2, cover: { faceId: 'face0002' } });
         const exclusion = await db.contentSourceExclusion.create({
           data: { sourceId: source.id, relativePath: 'temp' },
@@ -136,12 +145,21 @@ it.skipIf(!url)(
         expect((await service.faces(a, page)).total).toBe(1);
         expect(await service.forPhoto(photos[1])).toEqual([]);
         expect((await service.settings()).total).toBe(1);
+        expect((await dao.photo.libraryStats()).cameras).toEqual([
+          { make: 'Nikon', model: 'Z 6', count: 1 },
+        ]);
         expect(await search([a])).toBe(1);
         expect(await count({ q: 'other.jpg' })).toBe(0);
         expect((await dao.photo.findByPhotoId(photos[0]))?.PhotoFile).toHaveLength(1);
         await db.contentSourceExclusion.delete({ where: { id: exclusion.id } });
         await db.contentSource.update({ where: { id: source.id }, data: { enabled: false } });
         expect((await service.list({ ...page, group: 'all' })).total).toBe(0);
+        expect(await dao.photo.libraryStats()).toMatchObject({
+          photos: 0,
+          people: 0,
+          namedPeople: 0,
+          cameras: [],
+        });
         await db.contentSource.update({ where: { id: source.id }, data: { enabled: true } });
         expect((await service.list({ ...page, group: 'main' })).people[0].cover.faceId).toBe(
           'face0002',

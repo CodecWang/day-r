@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,18 @@ afterEach(() => vi.unstubAllGlobals());
 function open(locale: AppLocale, systemAdmin: boolean) {
   user.systemAdmin = systemAdmin;
   const fetch = vi.fn<(url: string) => Promise<Response>>(async (url) => {
+    if (url.startsWith('/api/v1/photos/activity?')) return Response.json([]);
+    if (url.startsWith('/api/v1/photos/library-stats?'))
+      return Response.json({
+        photos: 1,
+        addedThisMonth: 1,
+        albums: 0,
+        inAlbums: 0,
+        favorites: 1,
+        people: 0,
+        namedPeople: 0,
+        cameras: [],
+      });
     if (url === '/api/v1/storage/summary')
       return Response.json({
         files: 1,
@@ -32,7 +44,7 @@ function open(locale: AppLocale, systemAdmin: boolean) {
         models: { detector: 0, standard: 0, light: 0, semantic: 0 },
         maps: { tiles: 0, boundaries: 0, freeBytes: 0 },
       });
-    return Response.json({ groups: [], total: 1, skip: 0, take: 1 });
+    throw new Error(`Unexpected request: ${url}`);
   });
   vi.stubGlobal('fetch', fetch);
   render(
@@ -48,13 +60,16 @@ function open(locale: AppLocale, systemAdmin: boolean) {
 it.each(['en', 'zh'] as const)(
   'separates original and shared preview sizes in %s',
   async (locale) => {
-    open(locale, true);
-    const { storageUsage, duplicateFiles } = messages[locale];
+    const fetch = open(locale, true);
+    const { storageUsage } = messages[locale];
+    await screen.findByText(messages[locale].duplicateFiles.empty);
+    expect(fetch.mock.calls.some(([url]) => url.includes('/storage/resources'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: storageUsage.title }));
     await screen.findByText(storageUsage.previews);
+    expect(screen.queryByText('5 KB')).toBeNull();
     for (const [label, size] of [
-      [duplicateFiles.bytes, '12 MB'],
+      [storageUsage.originals, '12 MB'],
       [storageUsage.libraryLogicalBytes, '1 KB'],
-      [storageUsage.installationLogicalBytes, '5 KB'],
       [storageUsage.installationIndexedBytes, '3 KB'],
       [storageUsage.installationSavedBytes, '2 KB'],
     ]) {
@@ -68,4 +83,5 @@ it('does not request server storage for a non-administrator owner', async () => 
   await screen.findAllByText('1');
   expect(fetch.mock.calls.some(([url]) => url.includes('/storage/'))).toBe(false);
   expect(screen.queryByText(messages.en.storageUsage.title)).toBeNull();
+  expect(screen.queryByText(messages.en.libraryHealth.title)).toBeNull();
 });
