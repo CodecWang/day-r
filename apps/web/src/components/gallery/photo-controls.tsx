@@ -12,7 +12,7 @@ import {
 import { useTranslations } from 'next-intl';
 
 import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
-import { galleryDefaults, sortDefaults, useAppStore } from '@/lib/store';
+import { galleryDefaults, photoSizeRange, sortDefaults, useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 import { SelectField } from '../form-controls';
@@ -173,9 +173,7 @@ export function PhotoLayoutDialog({ disabled = false }: { disabled?: boolean }) 
           <RangeField
             label={t('photoSize')}
             value={photoSize}
-            min={100}
-            max={600}
-            step={20}
+            {...photoSizeRange}
             onChange={(value) => setPreferences({ photoSize: value })}
           />
 

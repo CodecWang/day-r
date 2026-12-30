@@ -19,6 +19,7 @@ export function isPlainKey(event: KeyboardEvent, allowShift = false) {
 export function shortcutLabel(key: string): string {
   if (key.includes(' ')) return key.split(' ').map(shortcutLabel).join(' / ');
   if (key === 'Escape') return 'Esc';
+  if (key === 'Plus') return '+';
   if (key === 'Control+A') return 'Ctrl+A';
   if (key === 'Meta+A') return '⌘A';
   return key.length === 1 ? key.toUpperCase() : key;
@@ -51,7 +52,7 @@ export function createShortcuts() {
     if (typeof event.key !== 'string') return;
     const target = event.target;
     const shiftedLetter = event.shiftKey && /^[A-Z]$/.test(event.key);
-    let key = shiftedLetter ? `Shift+${event.key}` : event.key;
+    let key = event.key === '+' ? 'Plus' : shiftedLetter ? `Shift+${event.key}` : event.key;
     if (event.ctrlKey || event.metaKey) {
       if (event.ctrlKey === event.metaKey || event.shiftKey || event.key.toLowerCase() !== 'a')
         return;
@@ -65,7 +66,7 @@ export function createShortcuts() {
       event.isComposing ||
       event.keyCode === 229 ||
       event.altKey ||
-      (event.shiftKey && event.key !== '?' && !shiftedLetter) ||
+      (event.shiftKey && event.key !== '?' && event.key !== '+' && !shiftedLetter) ||
       !(target instanceof Element) ||
       (target instanceof HTMLElement && target.isContentEditable) ||
       target.closest(

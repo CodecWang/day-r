@@ -1,7 +1,7 @@
 # Keyboard shortcuts
 
 Type letters in lowercase without modifiers, except for `Shift+D` in the
-regular viewer. Shift is also allowed for `?` on keyboards that need it.
+regular viewer. Shift is also allowed for `?` and `+` on keyboards that need it.
 Hover over a shortcut-enabled icon button to see
 its key in the tooltip.
 
@@ -22,6 +22,7 @@ button always opens the full reference and indicates when shortcuts are off.
 | Page or viewer | `?` | Show keyboard shortcuts available in the current context. |
 | Page | `B` | Activate the visible back control, including Exit search. No control means no action. |
 | Gallery | `L` | Open photo layout. |
+| Gallery | `[` / `]` | Decrease or increase thumbnail size by 20 px (100–600 px). Keep the current layout and anchor the visible focused photo or the first visible photo. |
 | Gallery | `F` | Open filters, or close the open desktop filter panel. |
 | Gallery | `S` | Open sort and group. |
 | Gallery | `Y`, `M`, `D`, `0` | Group by year, month, day, or show all without grouping. |
@@ -45,6 +46,7 @@ button always opens the full reference and indicates when shortcuts are off.
 | Viewer | `B` | Close the preview without leaving its gallery. |
 | Viewer | `F` | Toggle native browser fullscreen where supported. Closing the viewer releases fullscreen it opened. |
 | Viewer | `Z` | From fit, show the largest available preview at 1:1. From any zoom level, restore fit and center the photo. |
+| Viewer | `+` / `-` | Zoom in or out around the viewport center by a factor of 1.25 within the pinch range (fit to 5×). Leave Ctrl/Cmd browser zoom alone. |
 | Viewer | `A` | Open Add to album for the displayed photo. |
 | Viewer | `T` | Open details if needed and focus tag search. |
 | Viewer | `I` | Toggle photo details. |

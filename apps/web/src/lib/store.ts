@@ -114,6 +114,8 @@ type State = Preferences & {
   forgetPhotoSearch: (entry?: RecentPhotoSearch) => void;
 };
 
+export const photoSizeRange = { min: 100, max: 600, step: 20 };
+
 export const interfaceDefaults = {
   preferredTheme: 'system',
   keyboardShortcuts: true,

@@ -32,6 +32,39 @@ function dateInset(section: Locator) {
 }
 
 for (const arrangement of ['rows', 'columns', 'masonry', 'grid', 'square']) {
+  test(`brackets resize thumbnails around the focused photo in ${arrangement}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 500 });
+    await mockApi(page, 20, [1, 1.5, 0.8]);
+    await page.addInitScript((arrangement) => {
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { arrangement, photoSize: 220 }, version: 0 }),
+      );
+    }, arrangement);
+    await page.goto('/photos');
+    await page.locator('[data-photo-id="p0000010"]').evaluate((node) => node.scrollIntoView());
+    await expect(page.locator('[data-photo-id]')).toHaveCount(20);
+    const tile = page.locator('[data-photo-id="p0000008"] [data-photo-action]');
+    await tile.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+    await tile.focus();
+    const top = (await tile.boundingBox())!.y;
+    const size = () =>
+      page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem('day-r-preferences')!);
+        return [saved.state.arrangement, saved.state.photoSize];
+      });
+    await page.keyboard.press(']');
+    await expect.poll(size).toEqual([arrangement, 240]);
+    await expect(tile).toBeFocused();
+    await expect.poll(async () => (await tile.boundingBox())!.y).toBeCloseTo(top, 0);
+    await page.keyboard.press('[');
+    await expect.poll(size).toEqual([arrangement, 220]);
+    await expect(tile).toBeFocused();
+    await expect.poll(async () => (await tile.boundingBox())!.y).toBeCloseTo(top, 0);
+  });
+
   test(`thumbnail arrows follow visual neighbors without wrapping in ${arrangement}`, async ({
     page,
   }) => {
@@ -155,6 +188,26 @@ for (const arrangement of ['rows', 'columns', 'masonry', 'grid', 'square']) {
       .toBeLessThanOrEqual(320);
   });
 }
+
+test('thumbnail size shortcuts clamp at the slider bounds and persist across reloads', async ({
+  page,
+}) => {
+  await mockApi(page, 8);
+  await page.goto('/photos');
+  await expect(page.locator('[data-photo-action]').first()).toBeVisible();
+  for (let i = 0; i < 7; i++) await page.keyboard.press('[');
+  await page.keyboard.press('l');
+  const size = page.getByRole('slider', { name: '照片大小' });
+  await expect(size).toHaveAttribute('aria-valuenow', '100');
+  await size.press('End');
+  await page.keyboard.press('Escape');
+  await expect(size).toHaveCount(0);
+  await page.keyboard.press(']');
+  await page.keyboard.press('[');
+  await page.reload();
+  await page.getByRole('button', { name: '照片布局', exact: true }).click();
+  await expect(size).toHaveAttribute('aria-valuenow', '580');
+});
 
 test('uneven masonry chooses the closest photo in the adjacent column', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 800 });

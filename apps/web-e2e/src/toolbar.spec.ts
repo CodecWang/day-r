@@ -181,6 +181,8 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await layout.focus();
   await page.keyboard.press('Shift+?');
   await expect(help.getByText('切换方形布局')).toBeVisible();
+  await expect(help.getByText('放大缩略图')).toBeVisible();
+  await expect(help.getByText('缩小缩略图')).toBeVisible();
   await expect(help.getByText('进入选择模式')).toBeVisible();
   await expect.poll(columnCount).toBe(2);
   await expect(help.getByText('照片大小')).toHaveCount(0);
@@ -214,6 +216,7 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await expect(help.getByText('设置星级')).toHaveCount(0);
   await expect(help.getByText('清除星级')).toHaveCount(0);
   await expect(help.getByText('照片布局')).toHaveCount(0);
+  await expect(help.getByText('放大缩略图')).toHaveCount(0);
   await expect(help.getByText('上传照片')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(help).toHaveCount(0);
@@ -234,6 +237,9 @@ test('shortcut help lists only available gallery, selection and viewer actions',
   await viewer.focus();
   await page.keyboard.press('Shift+?');
   await expect(help.getByText('打开移入回收站确认')).toBeVisible();
+  await expect(help.getByText('放大照片', { exact: true })).toBeVisible();
+  await expect(help.getByText('+', { exact: true })).toBeVisible();
+  await expect(help.getByText('缩小照片', { exact: true })).toBeVisible();
   await expect.poll(columnCount).toBe(1);
   await expect(help.getByText('编辑标签')).toBeVisible();
   await expect(help.getByText('下一张')).toBeVisible();

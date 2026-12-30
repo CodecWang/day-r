@@ -6,6 +6,42 @@ import { date, mockApi, photo } from './support/mock-api';
 test.describe('preview zoom', () => {
   test.use({ deviceScaleFactor: 1, viewport: { width: 320, height: 480 } });
 
+  test('keyboard zoom shares pinch scale, respects browser shortcuts and resets with Z', async ({
+    page,
+  }) => {
+    await mockApi(page, 3);
+    await page.goto('/photos');
+    await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+    const image = page.locator('[data-viewer-image="p0000001"][data-fitted="true"]');
+    await expect(image).toHaveCSS('width', '320px');
+    const width = async () => (await image.boundingBox())!.width;
+    await page.keyboard.press('Shift++');
+    await expect.poll(width).toBeCloseTo(400, 0);
+    await expect.poll(async () => (await image.boundingBox())!.x).toBeCloseTo(-40, 0);
+    await page.keyboard.press('Control+-');
+    await page.keyboard.press('Meta++');
+    await expect.poll(width).toBeCloseTo(400, 0);
+    await page.locator('[data-slot="viewer-stage"]').dispatchEvent('wheel', {
+      ctrlKey: true,
+      deltaY: -100 * Math.log(2),
+      clientX: 160,
+      clientY: 240,
+    });
+    await expect.poll(width).toBeCloseTo(800, 0);
+    await page.keyboard.press('-');
+    await expect.poll(width).toBeCloseTo(640, 0);
+    for (let i = 0; i < 6; i++) await page.keyboard.press('+');
+    await expect.poll(width).toBeCloseTo(1600, 0);
+    await page.keyboard.press('z');
+    await expect.poll(width).toBeCloseTo(320, 0);
+    await page.keyboard.press('z');
+    await expect(image).toHaveCSS('width', '1440px');
+    await page.keyboard.press('-');
+    await expect.poll(width).toBeCloseTo(1152, 0);
+    for (let i = 0; i < 7; i++) await page.keyboard.press('-');
+    await expect.poll(width).toBeCloseTo(320, 0);
+  });
+
   test('trackpad zoom follows the pointer, pans within bounds and resets on navigation', async ({
     page,
   }) => {

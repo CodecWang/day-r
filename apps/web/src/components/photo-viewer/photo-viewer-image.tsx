@@ -187,7 +187,15 @@ export function PhotoViewerImage({
   const enabled = interactive && fitted && !closing;
   const actualSize = zoomMode === 'actual' && fitted && !closing;
   const pinching = zoomMode === 'pinch' && fitted && !closing;
-  const zoom = useViewerZoom(panRef, touchesRef, bounds, image, zoomMode, enabled, onPinch);
+  const { zoom, shortcut } = useViewerZoom(
+    panRef,
+    touchesRef,
+    bounds,
+    image,
+    zoomMode,
+    enabled,
+    onPinch,
+  );
   const touch = useViewerTouch({
     enabled,
     touchesRef,
@@ -212,6 +220,7 @@ export function PhotoViewerImage({
   return (
     <m.div
       ref={panRef}
+      {...shortcut}
       className={cn(
         'absolute inset-0',
         actualSize && styles.pan,
