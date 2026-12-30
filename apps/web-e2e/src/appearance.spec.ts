@@ -191,6 +191,9 @@ test('disabling shortcuts hides hints and preserves basic keyboard controls', as
   await first.press('ArrowRight');
   const second = page.getByRole('button', { name: '照片 p0000002', exact: true });
   await expect(second).toBeFocused();
+  await second.press('Shift+ArrowLeft');
+  await expect(second).toBeFocused();
+  await expect(second).not.toHaveAttribute('aria-pressed');
   await second.press('Space');
   await expect(second).toHaveAttribute('aria-pressed', 'true');
   await expect(layout).toHaveCount(0);
@@ -198,7 +201,8 @@ test('disabling shortcuts hides hints and preserves basic keyboard controls', as
     'aria-keyshortcuts',
   );
   await page.keyboard.press('Delete');
-  await page.keyboard.press('Backspace');
+  // A real unhandled Backspace triggers browser history navigation in WebKit.
+  await second.dispatchEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(layout).toBeVisible();

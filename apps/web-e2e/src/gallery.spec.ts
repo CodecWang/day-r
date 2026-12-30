@@ -439,6 +439,39 @@ test('X focuses photos, vertical navigation and Enter preview preserve selection
   await expect(tiles.first()).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('x');
   await expect(tiles.first()).not.toHaveAttribute('aria-pressed');
+  await tiles.first().press('Shift+ArrowDown');
+  await expect(target).toHaveAttribute('aria-pressed', 'true');
+  await expect(tiles.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Shift+ArrowUp');
+  await expect(tiles.first()).toBeFocused();
+  await expect(page.locator('[data-photo-action][aria-pressed="true"]')).toHaveCount(1);
+});
+
+test('Shift clicks and arrows share a reversible range without losing earlier picks', async ({
+  page,
+}) => {
+  await mockApi(page, 8);
+  await page.goto('/photos');
+  const photo = (index: number) =>
+    page.getByRole('button', { name: `照片 p000000${index}`, exact: true });
+  const selected = page.locator('[data-photo-action][aria-pressed="true"]');
+  await photo(1).press('Space');
+  await photo(4).click();
+  await photo(7).click({ modifiers: ['Shift'] });
+  await expect(selected).toHaveCount(5);
+  await photo(7).press('Shift+ArrowLeft');
+  await expect(photo(6)).toBeFocused();
+  await expect(selected).toHaveCount(4);
+  await expect(photo(7)).toHaveAttribute('aria-pressed', 'false');
+  await photo(2).click({ modifiers: ['Shift'] });
+  await expect(selected).toHaveCount(4);
+  await expect(photo(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(photo(5)).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  await photo(3).press('Shift+ArrowRight');
+  await expect(selected).toHaveCount(2);
+  await expect(photo(4)).toBeFocused();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('thumbnail keys move focus without opening or changing selection', async ({ page }) => {
@@ -452,7 +485,7 @@ test('thumbnail keys move focus without opening or changing selection', async ({
   await expect(photo(1)).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(photo(2)).toBeFocused();
-  await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Alt+ArrowRight');
   await expect(photo(2)).toBeFocused();
   await page.keyboard.press('?');
   const help = page.getByRole('dialog', { name: '键盘快捷键' });

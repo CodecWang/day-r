@@ -597,7 +597,10 @@
     "prepareError": "Could not prepare the download",
     "failed": "Could not prepare the download. Try again."
   },
+  "selectionLimit": "Select up to {count} photos at a time.",
   "shortcutHelp": {
+    "extend": "Extend or shrink selection",
+    "rangeClick": "Hold and click a photo to select a range",
     "disabled": "Shortcuts are off. This list is for reference only. Basic keyboard controls still work.",
     "reference": "All shortcuts by context. Availability depends on the current view, permissions and shortcut settings.",
     "navigation": "Page navigation",
@@ -605,7 +608,7 @@
     "selection": "Photo selection",
     "viewer": "Photo viewer",
     "openPhoto": "Preview photo",
-    "vertical": "Move focus up or down",
+    "direction": "Move focus to a neighboring photo",
     "exitSelection": "Exit selection mode",
     "previewSelection": "Toggle selection in selection previews",
     "dismiss": "Close details or go back",

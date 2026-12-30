@@ -597,7 +597,10 @@
     "prepareError": "无法准备下载",
     "failed": "无法准备下载，请重试。"
   },
+  "selectionLimit": "一次最多选择 {count} 张照片。",
   "shortcutHelp": {
+    "extend": "扩展或收缩选择范围",
+    "rangeClick": "按住并点击照片以选择连续范围",
     "disabled": "快捷键已关闭，以下仅供参考。基础键盘操作仍可使用。",
     "reference": "按场景列出所有快捷键。实际可用操作取决于当前界面、权限和快捷键设置。",
     "navigation": "页面导航",
@@ -605,7 +608,7 @@
     "selection": "照片选择",
     "viewer": "大图查看器",
     "openPhoto": "预览照片",
-    "vertical": "上移或下移焦点",
+    "direction": "按方向移动到相邻照片",
     "exitSelection": "退出选择模式",
     "previewSelection": "选择预览中切换选中状态",
     "dismiss": "关闭详情或返回",

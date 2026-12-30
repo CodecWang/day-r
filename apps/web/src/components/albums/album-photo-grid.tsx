@@ -33,12 +33,13 @@ export default function AlbumPhotoGrid({
   const selected = groups.flatMap((group) =>
     group.photos.filter((photo) => isSelected(photo.photoId)).map((photo) => photo.photoId),
   );
-  const setPhotoSelection = (photoIds: string[], checked: boolean) => {
+  const setPhotoSelection = (photoIds: Iterable<string>, checked: boolean | Set<string>) => {
     onChange((previous) => {
       const next = new Map(previous);
       for (const id of photoIds) {
-        if (checked === members.has(id)) next.delete(id);
-        else next.set(id, checked);
+        const value = typeof checked === 'boolean' ? checked : checked.has(id);
+        if (value === members.has(id)) next.delete(id);
+        else next.set(id, value);
       }
       return next;
     });
@@ -63,6 +64,9 @@ export default function AlbumPhotoGrid({
         selecting
         disabled={disabled}
         onSelect={({ photoId }) => setPhotoSelection([photoId], !isSelected(photoId))}
+        // The picker limits changed memberships, not existing members.
+        selectionLimit={Infinity}
+        onRange={(ids) => setPhotoSelection(new Set([...selected, ...ids]), ids)}
         onSelectGroup={(photos, allSelected) =>
           setPhotoSelection(
             photos.map((photo) => photo.photoId),
