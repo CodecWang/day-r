@@ -209,7 +209,7 @@ test('disabling shortcuts hides hints and preserves basic keyboard controls', as
   await first.press('Enter');
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer).toBeFocused();
-  await expect(viewer).not.toHaveAttribute('aria-keyshortcuts');
+  await expect(viewer).toHaveAttribute('aria-keyshortcuts', 'Space Home End');
   await page.keyboard.press('Delete');
   await expect(page.getByRole('dialog', { name: '移入回收站' })).toHaveCount(0);
   await page.keyboard.press('b');

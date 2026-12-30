@@ -44,6 +44,15 @@ With reduced motion, wait for an explicit play action. Stop returns to the
 poster; play starts again. Navigation and closing remove the animation.
 Keep the still visible and offer retry if playback cannot load.
 
+## Picking in the gallery viewer
+
+Press Space on the viewer canvas or navigation arrows to toggle the displayed
+photo without advancing. A check beside the counter marks selected photos.
+Keep picks across pages and on return to the gallery. Clearing the last pick
+returns to ordinary browsing on close. Rating, tagging, adding to an album,
+downloading and trashing still act on the displayed photo only. Remove a
+trashed photo from the selection. Home and End jump within the loaded photos.
+
 ## Selection preview
 
 On touchscreens, hold a photo for 450ms to select it and enter selection mode.

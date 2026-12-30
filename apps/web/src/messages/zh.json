@@ -610,7 +610,6 @@
     "openPhoto": "预览照片",
     "direction": "按方向移动到相邻照片",
     "exitSelection": "退出选择模式",
-    "previewSelection": "选择预览中切换选中状态",
     "dismiss": "关闭详情或返回",
     "ungroup": "取消日期分组",
     "photoBounds": "跳到已加载的首张或末张照片",

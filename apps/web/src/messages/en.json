@@ -610,7 +610,6 @@
     "openPhoto": "Preview photo",
     "direction": "Move focus to a neighboring photo",
     "exitSelection": "Exit selection mode",
-    "previewSelection": "Toggle selection in selection previews",
     "dismiss": "Close details or go back",
     "ungroup": "Remove date grouping",
     "photoBounds": "Jump to the first or last loaded photo",

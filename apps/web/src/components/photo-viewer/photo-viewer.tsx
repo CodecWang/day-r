@@ -32,6 +32,7 @@ import { errorKey } from '@/lib/error-message';
 import { selectPreview } from '@/lib/photo-previews';
 import { DELETE_SHORTCUTS, DOWNLOAD_SHORTCUT, isPlainKey } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
+import { cn } from '@/lib/utils';
 import type { PhotoDto, Rating } from '@day-r/dto';
 
 import { AddToAlbumDialog, useAlbumCover } from '../albums/album-dialogs';
@@ -85,6 +86,7 @@ export function PhotoViewer({
   total,
   pagination,
   selection,
+  picking,
 }: {
   id: string;
   albumId?: string;
@@ -99,6 +101,11 @@ export function PhotoViewer({
   offsets?: ReadonlyMap<string, number>;
   total: number | undefined;
   pagination?: PaginationQuery;
+  picking?: {
+    selectedIds: ReadonlySet<string>;
+    onSelect: (photo: PhotoDto) => void;
+    onTrashed: (id: string) => void;
+  };
   selection?: {
     trash?: boolean;
     selectedIds: ReadonlySet<string>;
@@ -186,6 +193,7 @@ export function PhotoViewer({
   const [trashed, setTrashed] = useState<{ id: string; index: number } | null>(null);
   async function moveToTrash() {
     const result = await api.deletePhotos([displayedId]);
+    picking?.onTrashed(displayedId);
     // The library refresh runs before the confirmation and viewer finish closing.
     trashedRef.current = { id: displayedId, index: ids.indexOf(displayedId) };
     pendingNextRef.current = false;
@@ -255,11 +263,13 @@ export function PhotoViewer({
       (imageQuery.isPending && !metadataQuery.isError));
   const actionsDisabled = !present || displayedId !== id || (!frame && loading);
   const downloadError = download.errorPhotoId === id && !actionsDisabled ? download.error : null;
-  const checked = selection?.selectedIds.has(displayedId);
+  const picker = selection ?? picking;
+  const checked = picker?.selectedIds.has(displayedId);
   const toggleSelection = () => {
-    if (!selection || actionsDisabled || !listedPhoto || !frame) return;
+    if (!picker || actionsDisabled || !listedPhoto || !frame) return;
     wakeHeader();
-    selection.onSelect(listedPhoto);
+    setRatingFeedback(null);
+    picker.onSelect(listedPhoto);
   };
   const close = useCallback(() => {
     if (!present || closeRequestedRef.current) return;
@@ -616,7 +626,11 @@ export function PhotoViewer({
         <DialogContent
           ref={setViewer}
           data-shortcut-viewer=""
-          aria-keyshortcuts={viewerKeys || undefined}
+          aria-keyshortcuts={
+            [viewerKeys, picker && 'Space', ids.length > 1 && 'Home End']
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
           placement="fullscreen"
           showCloseButton={false}
           animated={false}
@@ -673,15 +687,24 @@ export function PhotoViewer({
               (event.target.matches('input,textarea,select') || event.target.isContentEditable)
             )
               return;
-            if (
-              selection &&
-              event.key === ' ' &&
-              (event.target === event.currentTarget ||
-                (event.target instanceof Element &&
-                  event.target.closest('[data-slot="viewer-navigation"]')))
-            ) {
+            const onCanvas =
+              event.target === event.currentTarget ||
+              (event.target instanceof Element &&
+                event.target.closest('[data-slot="viewer-navigation"]'));
+            if (picker && event.key === ' ' && onCanvas) {
               event.preventDefault();
               if (!event.repeat) toggleSelection();
+              return;
+            }
+            if (
+              (event.key === 'Home' || event.key === 'End') &&
+              ids.length > 1 &&
+              requestedIndex >= 0 &&
+              onCanvas
+            ) {
+              event.preventDefault();
+              const target = ids[event.key === 'Home' ? 0 : ids.length - 1];
+              if (target !== requestedRef.current) goTo(target);
               return;
             }
             if (event.key === 'ArrowLeft' && previous) {
@@ -703,7 +726,8 @@ export function PhotoViewer({
               previous: !!previous,
               next: !!next || canLoadNext,
               details: showDetails,
-              selecting: !!selection,
+              selecting: !!picker && !!listedPhoto,
+              bounds: ids.length > 1 && requestedIndex >= 0,
             }}
           />
           <m.div
@@ -905,7 +929,21 @@ export function PhotoViewer({
                   )}
                   {loading && <PhotoViewerLoading />}
                   {basicPreviewOnly && <PreviewStatus />}
-                  <div className="flex justify-center">
+                  <div className="flex items-center justify-center gap-2">
+                    {picking && (
+                      <output
+                        aria-live="polite"
+                        className={cn(
+                          styles.chrome,
+                          checked ? 'glass flex items-center gap-1 px-3 py-1.5 text-xs' : 'sr-only',
+                        )}
+                      >
+                        {checked && <Check aria-hidden className="size-4" />}
+                        {checked
+                          ? t('photoSelected')
+                          : t('selectedCount', { count: picking.selectedIds.size })}
+                      </output>
+                    )}
                     {activeRatingFeedback ? (
                       <m.output
                         data-slot="viewer-rating"

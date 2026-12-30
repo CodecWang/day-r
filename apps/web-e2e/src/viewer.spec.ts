@@ -510,6 +510,62 @@ test('viewer replaces the next arrow with retry when pagination fails', async ({
   await expect(page.locator(`[data-viewer-image="${id(pagination.pageSize + 1)}"]`)).toBeVisible();
 });
 
+test('viewer picks persist across pages and ratings still target only the displayed photo', async ({
+  page,
+}) => {
+  const pagination = await mockApi(page, (take) => take + 1);
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto('/photos');
+  const first = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  await first.press('Enter');
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  const image = (position: number) =>
+    viewer.locator(`[data-viewer-image="p${String(position).padStart(7, '0')}"]`);
+  const picked = viewer.getByText('已选择', { exact: true });
+  await expect(image(1)).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(picked).toBeVisible();
+  await expect(image(1)).toBeVisible();
+  await page.keyboard.press('End');
+  await expect(image(pagination.pageSize)).toBeVisible();
+  await expect(picked).toHaveCount(0);
+  await expect(page.locator('[data-photo-id]')).toHaveCount(pagination.pageSize);
+  await page.keyboard.press('ArrowRight');
+  await expect(image(pagination.pageSize + 1)).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(picked).toBeVisible();
+  await page.keyboard.press('Home');
+  await expect(image(1)).toBeVisible();
+  await expect(picked).toBeVisible();
+  await expect(viewer.getByRole('button', { name: '移入回收站', exact: true })).toBeEnabled();
+  const write = page.waitForRequest('**/photos/p0000001/attributes');
+  await page.keyboard.press('4');
+  expect((await write).postDataJSON()).toEqual({ rating: 4 });
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(first).toBeFocused();
+  await expect(page.locator('[data-photo-action][aria-pressed="true"]')).toHaveCount(2);
+});
+
+test('clearing the last pick keeps the regular viewer open and returns to browsing', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  await page.goto('/photos');
+  const first = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  await first.click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await expect(viewer.locator('[data-viewer-image="p0000001"]')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(viewer.getByText('已选择', { exact: true })).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(viewer.getByText('已选择', { exact: true })).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(first).toBeFocused();
+  await expect(first).not.toHaveAttribute('aria-pressed');
+});
+
 test('trashing the last loaded photo advances across the page boundary', async ({ page }) => {
   const pagination = await mockApi(page, (take) => take + 1);
   await page.setViewportSize({ width: 390, height: 640 });
