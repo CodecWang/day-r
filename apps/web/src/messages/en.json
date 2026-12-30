@@ -608,7 +608,7 @@
     "selection": "Photo selection",
     "viewer": "Photo viewer",
     "openPhoto": "Preview photo",
-    "vertical": "Move focus up or down",
+    "direction": "Move focus to a neighboring photo",
     "exitSelection": "Exit selection mode",
     "previewSelection": "Toggle selection in selection previews",
     "dismiss": "Close details or go back",

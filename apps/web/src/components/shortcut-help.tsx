@@ -68,9 +68,7 @@ const viewerActions = [
 
 const thumbnailActions = [
   ['Shift+← Shift+→ Shift+↑ Shift+↓', 'shortcutHelp.extend'],
-  ['↑ ↓', 'shortcutHelp.vertical'],
-  ['←', 'previous'],
-  ['→', 'next'],
+  ['← ↑ ↓ →', 'shortcutHelp.direction'],
   ['Home End', 'shortcutHelp.photoBounds'],
   ['Space', 'togglePhotoSelection'],
   ['Enter', 'shortcutHelp.openPhoto'],
