@@ -32,6 +32,52 @@ function dateInset(section: Locator) {
 }
 
 for (const arrangement of ['rows', 'columns', 'masonry', 'grid', 'square']) {
+  test(`thumbnail arrows follow visual neighbors without wrapping in ${arrangement}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 800 });
+    await mockApi(page, 16, [1]);
+    await page.addInitScript((arrangement) => {
+      localStorage.setItem(
+        'day-r-preferences',
+        JSON.stringify({ state: { arrangement, photoSize: 220 }, version: 0 }),
+      );
+    }, arrangement);
+    await page.goto('/photos');
+    const tiles = page.locator('[data-photo-id]');
+    await expect(tiles).toHaveCount(16);
+    const positions = await tiles.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { x, y } = node.getBoundingClientRect();
+        return { x, y, id: node.getAttribute('data-photo-id') };
+      }),
+    );
+    const topRow = positions.filter(({ y }) => y === positions[0].y).sort((a, b) => a.x - b.x);
+    const firstColumn = positions.filter(({ x }) => x === positions[0].x).sort((a, b) => a.y - b.y);
+    const action = ({ id }: (typeof positions)[number]) =>
+      page.locator(`[data-photo-id="${id}"] [data-photo-action]`);
+    const first = action(topRow[0]);
+    await first.press('ArrowRight');
+    await expect(action(topRow[1])).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(first).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(action(firstColumn[1])).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(action(firstColumn[1])).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(first).toBeFocused();
+    const edge = action(topRow.at(-1)!);
+    await edge.press('ArrowRight');
+    await expect(edge).toBeFocused();
+    await expect(page.locator('[data-photo-action][aria-pressed]')).toHaveCount(0);
+    if (arrangement === 'columns') {
+      await first.press('Shift+ArrowRight');
+      await expect(action(topRow[1])).toBeFocused();
+      await expect(page.locator('[data-photo-action][aria-pressed="true"]')).toHaveCount(5);
+    }
+  });
+
   test(`sparse date groups share a row and select independently in ${arrangement}`, async ({
     page,
   }) => {
@@ -79,6 +125,11 @@ for (const arrangement of ['rows', 'columns', 'masonry', 'grid', 'square']) {
     await expect.poll(() => dateInset(groups.nth(3))).toBeCloseTo(16, 0);
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect.poll(() => dateInset(groups.nth(3))).toBeCloseTo(0, 0);
+    const groupPhoto = (index: number) => groups.nth(index).locator('[data-photo-action]');
+    await groupPhoto(1).press('ArrowRight');
+    await expect(groupPhoto(2)).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(groupPhoto(1)).toBeFocused();
     const portrait = (await tiles.nth(7).boundingBox())!;
     if (arrangement === 'rows') {
       expect(portrait.height).toBeCloseTo(220, 0);
@@ -104,6 +155,27 @@ for (const arrangement of ['rows', 'columns', 'masonry', 'grid', 'square']) {
       .toBeLessThanOrEqual(320);
   });
 }
+
+test('uneven masonry chooses the closest photo in the adjacent column', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await mockApi(page, 16, [0.55, 2, 1, 1.5, 1, 2]);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({ state: { arrangement: 'masonry', photoSize: 220 }, version: 0 }),
+    );
+  });
+  await page.goto('/photos');
+  const first = page.locator('[data-photo-id="p0000001"] [data-photo-action]');
+  await first.press('ArrowRight');
+  await expect(page.locator('[data-photo-id="p0000005"] [data-photo-action]')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(page.locator('[data-photo-id="p0000016"] [data-photo-action]')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(first).toBeFocused();
+});
 
 test('date headings stay aligned from the first frame after navigating to Photos', async ({
   page,

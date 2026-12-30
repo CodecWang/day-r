@@ -30,9 +30,8 @@ button always opens the full reference and indicates when shortcuts are off.
 | Gallery or selection | `X` | Enter empty selection, keeping thumbnail focus or focusing the first visible photo. Press again to clear and exit. |
 | Gallery or selection | `Space` | Toggle the focused photo. |
 | Thumbnail | `Shift` + click or arrow | Select a contiguous range in viewing order across loaded groups. Reverse to shrink, preserving earlier selections. |
-| Focused thumbnail | `←` / `→` | Focus the previous or next loaded photo in viewing order without opening it or changing selection, including in the album picker and trash. |
+| Focused thumbnail | `←` / `↑` / `↓` / `→` | Move focus to a spatial neighbor, including across date groups, in the album picker and in trash. Stop at an edge without wrapping. Shift uses the same destination but selects in viewer order. |
 | Focused thumbnail | `Home` / `End` | Focus the first or last loaded photo. |
-| Focused thumbnail | `↑` / `↓` | Move to the nearest photo above or below, including across date groups. |
 | Focused thumbnail | `Enter` | Open the photo or selection preview without changing selection. |
 | Viewer | `←` / `→` | Display the previous or next photo. |
 | Viewer | `Home` / `End` | Jump to the first or last loaded photo without requesting another page. |

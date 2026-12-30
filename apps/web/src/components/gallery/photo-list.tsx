@@ -393,20 +393,34 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
   );
 }
 
-function verticalNeighbor(container: HTMLElement, current: HTMLElement, down: boolean) {
+function spatialNeighbor(container: HTMLElement, current: HTMLElement, key: string) {
   const origin = current.getBoundingClientRect();
-  const center = (origin.left + origin.right) / 2;
+  const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+  const forward = key === 'ArrowRight' || key === 'ArrowDown';
+  const start = horizontal ? 'left' : 'top';
+  const end = horizontal ? 'right' : 'bottom';
+  const crossStart = horizontal ? 'top' : 'left';
+  const crossEnd = horizontal ? 'bottom' : 'right';
+  const center = (origin[crossStart] + origin[crossEnd]) / 2;
   let nearest: HTMLElement | undefined;
-  let best = Infinity;
+  let bestGap = Infinity;
+  let bestOffset = Infinity;
   for (const tile of container.querySelectorAll<HTMLElement>('[data-photo-id]')) {
     const rect = tile.getBoundingClientRect();
-    const gap = down ? rect.top - origin.bottom : origin.top - rect.bottom;
-    if (gap < -1 || !rect.width) continue;
-    // Compare the facing edges, not vertical centers: masonry tiles vary in height.
-    const distance = Math.hypot(gap, (rect.left + rect.right) / 2 - center);
-    if (distance < best) {
+    const gap = forward ? rect[start] - origin[end] : origin[start] - rect[end];
+    // Require overlap across the movement axis so edge keys never wrap diagonally.
+    if (
+      gap < -1 ||
+      !rect.width ||
+      rect[crossEnd] <= origin[crossStart] ||
+      rect[crossStart] >= origin[crossEnd]
+    )
+      continue;
+    const offset = Math.abs((rect[crossStart] + rect[crossEnd]) / 2 - center);
+    if (gap < bestGap || (gap === bestGap && offset < bestOffset)) {
       nearest = tile;
-      best = distance;
+      bestGap = gap;
+      bestOffset = offset;
     }
   }
   return nearest;
@@ -472,23 +486,18 @@ function PhotoSections({
   function moveFocus(photo: PhotoDto, key: string, extend: boolean) {
     const container = sectionsRef.current;
     if (!container) return;
-    // Masonry columns can put the DOM in a different order from the viewer.
-    const photos = groups.flatMap((group) => group.photos);
-    const index = photos.findIndex(({ photoId }) => photoId === photo.photoId);
-    const target =
-      key === 'Home'
-        ? photos[0]
-        : key === 'End'
-          ? photos.at(-1)
-          : photos[index + (key === 'ArrowLeft' ? -1 : 1)];
     const findTile = (id: string) =>
       container.querySelector<HTMLElement>(`[data-photo-id="${CSS.escape(id)}"]`);
     const current = findTile(photo.photoId);
     if (!current) return;
-    const tile =
-      key === 'ArrowUp' || key === 'ArrowDown'
-        ? verticalNeighbor(container, current, key === 'ArrowDown')
-        : target && findTile(target.photoId);
+    let tile;
+    if (key === 'Home' || key === 'End') {
+      const photos = groups.flatMap((group) => group.photos);
+      const target = key === 'Home' ? photos[0] : photos.at(-1);
+      tile = target && findTile(target.photoId);
+    } else {
+      tile = spatialNeighbor(container, current, key);
+    }
     if (!tile || tile === current) return;
     if (extend && tile.dataset.photoId) selectRange(tile.dataset.photoId, photo.photoId);
     tile.querySelector<HTMLButtonElement>('[data-photo-action]')?.focus({ preventScroll: true });
