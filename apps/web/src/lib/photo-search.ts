@@ -91,6 +91,7 @@ export function readPhotoSearch(params: URLSearchParams, tagIds: string[] = []) 
     timelineFrom: values('timelineFrom'),
     timelineTo: values('timelineTo'),
     personIds: values('personIds'),
+    favorite: values('favorite'),
     rating: values('rating'),
   });
   const filterParams = new URLSearchParams(params);
@@ -151,7 +152,7 @@ export function withSearchFilters(params: URLSearchParams, draft: FilterDraft, t
 
 export function normalizeSearchMode(params: URLSearchParams) {
   if (
-    !['q', 'place', 'timelineFrom', 'timelineTo', 'rating', 'personIds'].some((key) =>
+    !['q', 'place', 'timelineFrom', 'timelineTo', 'rating', 'personIds', 'favorite'].some((key) =>
       params.has(key),
     )
   ) {

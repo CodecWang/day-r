@@ -783,6 +783,11 @@ Show a keyboard focus ring, not a persistent outline after pointer activation.
 
 ## Photo Organization
 
+- With favorite indicators enabled, show a filled white heart at the bottom
+  left of favorited gallery tiles. Fine pointers reveal an empty heart on
+  hover or keyboard focus. Keep the marker read-only on touch and during
+  selection. Move animation badges to the top right to avoid overlap.
+
 - Show editable ratings and tags above the flat metadata list in viewer details.
   Use five stars with accessible numeric labels; clicking the current rating
   clears it immediately. Do not show separate Unrated or Clear rating buttons.

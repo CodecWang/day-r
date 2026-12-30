@@ -109,14 +109,15 @@ test('photo browsing preferences persist without disabling date grouping shortcu
   await page.setViewportSize({ width: 390, height: 720 });
   await page.goto('/settings/appearance');
   const browsing = page.getByRole('region', { name: '照片浏览' });
-  const timeline = browsing.getByRole('switch', { name: '显示时间轴' });
-  for (const name of ['沉浸式浏览', '显示时间轴', '显示日期分组栏']) {
+  const timeline = browsing.getByRole('switch', { name: '时间轴' });
+  await expect(browsing.getByRole('switch', { name: '收藏标记' })).not.toBeChecked();
+  for (const name of ['沉浸式浏览', '时间轴', '日期分组栏']) {
     const toggle = browsing.getByRole('switch', { name, exact: true });
     await expect(toggle).toBeChecked();
     await toggle.click();
   }
   await page.reload();
-  await expect(browsing.getByRole('switch', { checked: false })).toHaveCount(3);
+  await expect(browsing.getByRole('switch', { checked: false })).toHaveCount(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   const requests: string[] = [];

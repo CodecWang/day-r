@@ -340,6 +340,21 @@ describe('photo search tag URLs', () => {
     });
   });
 
+  it('keeps a negative favorite filter across search edits until removed', () => {
+    const params = withSearchFilters(
+      new URLSearchParams('mode=semantic'),
+      { favorite: 'false' },
+      [],
+    );
+    const search = readPhotoSearch(params);
+    expect(search).toMatchObject({ query: { mode: 'semantic' }, draft: { favorite: 'false' } });
+    expect(countPhotoFilters(search!.draft)).toBe(1);
+    const updated = withSearchQuery(params, { q: 'new' });
+    expect(updated.get('favorite')).toBe('false');
+    expect(withSearchFilters(updated, {}, []).toString()).toBe('q=new');
+    expect(readPhotoSearch(new URLSearchParams('favorite=all'))).toBeNull();
+  });
+
   it('keeps tag filters on subsequent queries and clears them with the filter reset', () => {
     const params = withSearchFilters(
       new URLSearchParams('q=old'),
@@ -590,6 +605,7 @@ describe('photo filter requests', () => {
     try {
       act(() =>
         result.current.change({
+          favorite: 'false',
           rating: ['unrated', '5'],
           tagIds: ['tag00001', 'tag00002'],
           tagMatch: 'all',

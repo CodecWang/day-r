@@ -101,6 +101,7 @@ const filterFields = z.strictObject({
   exposureTimeMax: exposureTimeFilter.optional(),
   fNumberMin: positiveNumber.optional(),
   fNumberMax: positiveNumber.optional(),
+  favorite: z.enum(['true', 'false']).optional(),
   rating: multiple(ratingFilterSchema),
   tagIds: multiple(idSchema).refine((ids) => !ids || ids.length <= 100),
   personIds: multiple(idSchema).refine((ids) => !ids || (ids.length > 0 && ids.length <= 100)),
@@ -203,7 +204,6 @@ const photoSortFields = {
   order: z.enum(['asc', 'desc']).default('desc'),
 } as const;
 const scopeFields = {
-  favorite: z.literal('true').optional(),
   scopeTagId: idSchema.optional(),
   scopePersonId: idSchema.optional(),
 };
@@ -245,6 +245,7 @@ export const photoListQuerySchema = paginationSchema
             query.timelineFrom ||
             query.timelineTo ||
             query.personIds?.length ||
+            query.favorite ||
             query.rating?.length
           )
         : !query.place,

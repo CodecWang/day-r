@@ -5,6 +5,7 @@ import {
   albumPhotosBodySchema,
   albumPhotosPatchBodySchema,
   albumUpdateBodySchema,
+  mapQuerySchema,
   photoListQuerySchema,
   photoTimelineQuerySchema,
   contentSourcesUpdateSchema,
@@ -77,6 +78,15 @@ describe('request DTOs', () => {
       photoAttributesBatchBodySchema.parse({ photoIds: ['photo001', 'photo001'], rating: 1 })
         .photoIds,
     ).toEqual(['photo001']);
+  });
+
+  it('accepts only explicit favorite flags on lists, timelines and maps', () => {
+    for (const schema of [photoListQuerySchema, photoTimelineQuerySchema, mapQuerySchema]) {
+      for (const favorite of ['true', 'false'])
+        expect(schema.parse({ favorite })).toMatchObject({ favorite });
+      for (const favorite of ['all', '', false, ['true', 'false']])
+        expect(schema.safeParse({ favorite }).success).toBe(false);
+    }
   });
 
   it('validates rating, tag modes and mutually exclusive untagged filtering for every photo query', () => {

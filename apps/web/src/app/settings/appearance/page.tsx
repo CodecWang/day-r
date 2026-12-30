@@ -79,7 +79,12 @@ function MaterialSettings() {
 function PreferenceSwitch({
   name,
 }: {
-  name: 'immersiveBrowsing' | 'showPhotoTimeline' | 'showDateGrouping' | 'keyboardShortcuts';
+  name:
+    | 'immersiveBrowsing'
+    | 'showPhotoTimeline'
+    | 'showDateGrouping'
+    | 'showFavoriteIndicators'
+    | 'keyboardShortcuts';
 }) {
   const t = useTranslations();
   const checked = useAppStore((state) => state[name]);
@@ -154,6 +159,7 @@ export default function AppearancePage() {
         <PreferenceSwitch name="immersiveBrowsing" />
         <PreferenceSwitch name="showPhotoTimeline" />
         <PreferenceSwitch name="showDateGrouping" />
+        <PreferenceSwitch name="showFavoriteIndicators" />
       </section>
       <section
         aria-labelledby="keyboard-title"

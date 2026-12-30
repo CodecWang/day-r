@@ -1074,6 +1074,18 @@ describe('API', () => {
     const sql = vi.mocked(database.daos.photo.listMonths).mock.lastCall?.[1];
     expect(sql?.text).toContain('"PhotoFavorite"');
     expect(sql?.values).toEqual([7, 7, 3]);
+
+    const excluded = 'favorite=false';
+    await server.inject(`/api/v1/photos?${excluded}`);
+    const notFavorites = { Favorites: { none: { userId: 7 } } };
+    expect(database.daos.photo.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: notFavorites }),
+    );
+    expect(database.daos.photo.count).toHaveBeenLastCalledWith(notFavorites);
+    await server.inject(`/api/v1/photos/timeline?${excluded}`);
+    const negative = vi.mocked(database.daos.photo.listMonths).mock.lastCall?.[1];
+    expect(negative?.text).toContain('NOT EXISTS (SELECT 1 FROM "PhotoFavorite"');
+    expect(negative?.values).toEqual([7]);
   });
 
   it('shares rating and all-tag filters between list, count and timeline in an album', async () => {

@@ -697,6 +697,46 @@ touchTest(
   },
 );
 
+touchTest('favorite markers stay above the dock and are read-only on touch', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({
+        state: {
+          arrangement: 'grid',
+          photoSize: 220,
+          immersiveBrowsing: false,
+          material: 'solid',
+          showFavoriteIndicators: true,
+        },
+        version: 0,
+      }),
+    );
+  });
+  await mockApi(page, 10);
+  await page.goto('/photos');
+  const last = page.locator('[data-photo-id="p0000009"]');
+  const select = async () => {
+    await enterTouchSelection(page);
+    await last.getByRole('button', { name: '选择 p0000009' }).tap();
+    await page.locator('main header').getByRole('button', { name: '更多操作' }).tap();
+  };
+  await select();
+  await page.getByRole('menuitem', { name: '添加到收藏' }).tap();
+  const marker = last.getByLabel('已收藏', { exact: true });
+  await expect(marker).toBeVisible();
+  await expect(last.getByRole('button', { name: /收藏/ })).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const dock = page.locator('[data-slot="shell-surface"]');
+  const bounds = (await last.boundingBox())!;
+  expect(bounds.y + bounds.height).toBeLessThan((await dock.boundingBox())!.y);
+  await select();
+  await page.getByRole('menuitem', { name: '取消收藏' }).tap();
+  await expect(marker).toHaveCount(0);
+});
+
 touchTest(
   'selection lets users scroll past the dock without automatically scrolling',
   async ({ page }) => {

@@ -645,7 +645,8 @@ for (const [path, width] of galleryCases) {
     await expect(photos).toHaveCount(1);
     await filters.getByRole('button', { name: '重置整理分组' }).click();
     await expect(photos).toHaveCount(6);
-    await expect(filters.locator('[aria-checked="true"]')).toHaveCount(0);
+    await expect(filters.getByRole('radio', { name: '全部', exact: true })).toBeChecked();
+    await expect(filters.getByRole('radio', { name: /星$/, checked: true })).toHaveCount(0);
     await expect(
       filters.getByRole('button', { name: '星级大于等于（点击切换）', exact: true }),
     ).toBeVisible();

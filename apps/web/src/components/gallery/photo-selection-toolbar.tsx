@@ -2,6 +2,7 @@
 
 import {
   FolderPlus,
+  Heart,
   ImageIcon,
   ImageMinus,
   SquareDashedMousePointer,
@@ -18,6 +19,7 @@ import { useButtonShortcut, useSelectAllShortcut, useShortcut } from '@/hooks/us
 import { api } from '@/lib/api';
 import { DELETE_SHORTCUTS } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
+import type { PhotoDto } from '@day-r/dto';
 
 import { AddToAlbumDialog, useAlbumCover } from '../albums/album-dialogs';
 import { ConfirmDialog } from '../confirm-dialog';
@@ -34,6 +36,8 @@ const BulkPhotoAttributesDialog = dynamic(
 
 export default function PhotoSelectionToolbar({
   selected,
+  photos,
+  onFavorite,
   selectAll,
   selectAllDisabled,
   albumId,
@@ -41,6 +45,8 @@ export default function PhotoSelectionToolbar({
   pending,
 }: {
   selected: string[];
+  photos: PhotoDto[];
+  onFavorite: (ids: string[], favorite: boolean) => void;
   selectAll: () => void;
   selectAllDisabled: boolean;
   albumId?: string;
@@ -66,6 +72,23 @@ export default function PhotoSelectionToolbar({
   const cover = useAlbumCover(clear);
 
   const selectionDisabled = !selected.length || selected.length > 1000;
+  // Timeline jumps replace the loaded window without clearing the selection.
+  const [snapshot, setSnapshot] = useState(() => ({
+    photos,
+    favorites: new Set(photos.filter((photo) => photo.favorite).map((photo) => photo.photoId)),
+  }));
+  if (snapshot.photos !== photos) {
+    const favorites = new Set(selected.filter((id) => snapshot.favorites.has(id)));
+    for (const photo of photos) {
+      if (photo.favorite) favorites.add(photo.photoId);
+      else favorites.delete(photo.photoId);
+    }
+    setSnapshot({ photos, favorites });
+  }
+  const missing = selected.filter((id) => !snapshot.favorites.has(id));
+  const removeFavorites = selected.length > 0 && !missing.length;
+  const favoriteLabel = t(removeFavorites ? 'favorites.remove' : 'favorites.add');
+  const toggleFavorites = () => onFavorite(removeFavorites ? selected : missing, !removeFavorites);
   const selectAllShortcut = useSelectAllShortcut(selectAll, selectAllDisabled || !!selectionDialog);
 
   const clearShortcut = useButtonShortcut('selection', 'Escape');
@@ -119,6 +142,14 @@ export default function PhotoSelectionToolbar({
         {t('selectedCount', { count: selected.length })}
       </output>
       <hr aria-hidden="true" className="mx-1 h-5 w-px shrink-0 border-0 bg-muted-foreground" />
+      <IconButton
+        className="hidden sm:@min-[38rem]/header:inline-flex"
+        label={favoriteLabel}
+        disabled={selectionDisabled}
+        onClick={toggleFavorites}
+      >
+        <Heart fill={removeFavorites ? 'currentColor' : 'none'} />
+      </IconButton>
       {canEdit && !albumId && (
         <AddToAlbumDialog
           triggerProps={{ ref: albumTriggerRef, ...albumShortcut }}
@@ -176,6 +207,12 @@ export default function PhotoSelectionToolbar({
         }}
       >
         <DropdownMenuGroup>
+          {compactMenu && (
+            <DropdownMenuItem disabled={selectionDisabled} onSelect={toggleFavorites}>
+              <Heart fill={removeFavorites ? 'currentColor' : 'none'} />
+              {favoriteLabel}
+            </DropdownMenuItem>
+          )}
           {canEdit && albumId && (
             <DropdownMenuItem
               {...albumShortcut}
