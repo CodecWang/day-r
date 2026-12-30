@@ -274,6 +274,18 @@ export async function mockApi(
       if (body.action === 'hide') people[0].hidden = body.hidden;
       return respond({ personId: 'person01' });
     }
+    if (path === '/photos/activity') return respond([]);
+    if (path === '/photos/library-stats')
+      return respond({
+        photos: 12,
+        addedThisMonth: 3,
+        albums: 2,
+        inAlbums: 9,
+        favorites: 2,
+        people: 3,
+        namedPeople: 1,
+        cameras: [],
+      });
     if (path === '/photos/search-suggestions') {
       const term = url.searchParams.get('q')?.toLowerCase() ?? '';
       return respond({

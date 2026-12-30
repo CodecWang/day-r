@@ -2,6 +2,10 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import {
   batchResultSchema,
+  libraryStatsDtoSchema,
+  libraryStatsQuerySchema,
+  photoActivityDtoSchema,
+  photoActivityQuerySchema,
   photoDeleteBodySchema,
   photoDetailDtoSchema,
   photoFilterOptionsDtoSchema,
@@ -54,6 +58,28 @@ export const photoRoutes: FastifyPluginAsyncZod<{ service: PhotoService }> = asy
     '/filter-options',
     { schema: { response: { 200: photoFilterOptionsDtoSchema, ...errorResponses } } },
     () => service.filterOptions(),
+  );
+
+  api.get(
+    '/library-stats',
+    {
+      schema: {
+        querystring: libraryStatsQuerySchema,
+        response: { 200: libraryStatsDtoSchema, ...errorResponses },
+      },
+    },
+    (request) => service.libraryStats(request.query.timeZone),
+  );
+
+  api.get(
+    '/activity',
+    {
+      schema: {
+        querystring: photoActivityQuerySchema,
+        response: { 200: photoActivityDtoSchema, ...errorResponses },
+      },
+    },
+    (request) => service.activity(request.query.end),
   );
 
   api.get(

@@ -441,18 +441,44 @@
   "overview": "Dashboard",
   "viewerBasicPreview": "High-resolution preview pending",
   "viewerPreparingPreview": "Generating high-resolution previews",
-  "overviewHint": "Total photos and albums in your library.",
+  "overviewMetrics": {
+    "added": "{count, number} added this month",
+    "organized": "{share} of photos in albums",
+    "favoriteShare": "{share} of the library",
+    "named": "{count, number} named"
+  },
+  "cameraStats": {
+    "title": "Cameras",
+    "summary": "{models, plural, one {# model} other {# models}} · Based on {count, plural, one {# photo} other {# photos}} with a recorded model",
+    "more": "Show {count, plural, one {# more model} other {# more models}}",
+    "less": "Show fewer models"
+  },
+  "activity": {
+    "title": "Photo activity",
+    "scope": "Last 365 days by local capture date. Photos without a capture time use the file modification date.",
+    "summary": "{days, plural, one {# active day} other {# active days}} · {photos, plural, one {# photo} other {# photos}}",
+    "empty": "No photos in this period.",
+    "less": "Less",
+    "more": "More"
+  },
+  "libraryHealth": {
+    "title": "Library health",
+    "copies": "{count, plural, one {# duplicate file} other {# duplicate files}}",
+    "reclaimable": "Estimated reclaimable space"
+  },
   "storageUsage": {
+    "originals": "Originals",
+    "estimate": "Library estimate",
+    "library": "Current library",
+    "libraryScope": "Index estimates exclude trashed originals, disabled sources and ignored files. Previews count each reference, including those retained in Trash.",
     "title": "Storage usage",
-    "previews": "Indexed previews",
-    "previewScope": "References include previews retained in Trash. Actual indexed size counts each shared file once across all libraries, not disk space measured on the server.",
-    "libraryLogicalBytes": "This library · preview references",
-    "installationLogicalBytes": "All libraries · preview references",
-    "installationIndexedBytes": "All libraries · actual indexed size",
-    "installationSavedBytes": "All libraries · space saved by sharing",
-    "shared": "All libraries on this server share these resources. Their sizes are separate from the original files.",
+    "previews": "Server previews",
+    "previewScope": "Estimates from the index count shared previews once across all libraries. Savings reflect the extra copies avoided.",
+    "libraryLogicalBytes": "Previews",
+    "installationIndexedBytes": "Total after deduplication",
+    "installationSavedBytes": "Saved by sharing",
+    "shared": "Shared server resources",
     "detector": "YuNet (face detection)",
-    "mapTotal": "Total package size",
     "free": "Available on package disk",
     "manageModels": "Manage AI models",
     "manageMaps": "Manage offline packages"

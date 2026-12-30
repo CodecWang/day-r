@@ -7,7 +7,7 @@ import { CaptureTime, DateTime } from '@/components/date-time';
 import { queryString } from '@/lib/api';
 import { formatExposureTime } from '@/lib/exposure';
 import { formatFileSize } from '@/lib/file-size';
-import { searchHref, SearchFilterContext } from '@/lib/photo-search';
+import { cameraSearchHref, searchHref, SearchFilterContext } from '@/lib/photo-search';
 import type { PhotoDetailDto } from '@day-r/dto';
 
 import { FileLocation, FileWithLocation } from '../file-location';
@@ -187,16 +187,7 @@ export default function PhotoDetails({
               <dd>
                 <SearchValue
                   label={t('photosWithCamera', { camera })}
-                  href={
-                    !selection && model?.trim()
-                      ? searchHref(
-                          queryString({
-                            cameraMake: make?.trim() ? make : undefined,
-                            cameraModel: model,
-                          }),
-                        )
-                      : undefined
-                  }
+                  href={!selection && model?.trim() ? cameraSearchHref(make, model) : undefined}
                 >
                   {camera || '—'}
                 </SearchValue>

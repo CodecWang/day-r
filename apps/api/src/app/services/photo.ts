@@ -341,6 +341,14 @@ export function createPhotoService(
       return { groups, total, skip: query.skip, take: query.take, ...cursors };
     },
 
+    libraryStats(timeZone?: string) {
+      return database.daos.photo.libraryStats(timeZone);
+    },
+
+    activity(end: string) {
+      return database.daos.photo.activity(end);
+    },
+
     async timeline(query: PhotoTimelineQuery, albumId?: string): Promise<PhotoTimelineEntry[]> {
       await checkAlbum(albumId);
       const filter = photoFilter(query, albumId, undefined, await searchLocations(query.q)).sql;

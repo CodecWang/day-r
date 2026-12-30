@@ -38,6 +38,8 @@ import {
   mapPointsDtoSchema,
   type MapQuery,
   photoSuggestionsDtoSchema,
+  libraryStatsDtoSchema,
+  photoActivityDtoSchema,
   photoTimelineDtoSchema,
   contentSourcesSchema,
   contentSourcesSaveResultSchema,
@@ -371,6 +373,12 @@ export const api = {
     }),
   photo: (id: string, signal?: AbortSignal) =>
     request(`/photos/${encodeURIComponent(id)}`, photoResponseSchema, { signal }),
+  libraryStats: (timeZone: string | undefined, signal?: AbortSignal) =>
+    request(`/photos/library-stats?${queryString({ timeZone })}`, libraryStatsDtoSchema, {
+      signal,
+    }),
+  photoActivity: (end: string, signal?: AbortSignal) =>
+    request(`/photos/activity?end=${encodeURIComponent(end)}`, photoActivityDtoSchema, { signal }),
   photoTimeline: (query: PhotoTimelineQuery, albumId?: string, signal?: AbortSignal) =>
     request(
       `${albumId ? `/albums/${encodeURIComponent(albumId)}` : ''}/photos/timeline?${queryString(query)}`,

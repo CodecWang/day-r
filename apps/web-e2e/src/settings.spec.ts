@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { touchTest } from './support/fixtures';
 import { tabIntoScroller } from './support/helpers';
-import { albumDefaults, date, mockApi, photo } from './support/mock-api';
+import { mockApi } from './support/mock-api';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -83,15 +83,53 @@ test('dashboard hides duplicate metrics and actions when only originals remain',
     }),
   );
   await page.goto('/settings/overview');
-  await expect(page.getByText('12 MB', { exact: true })).toBeVisible();
+  await expect(page.locator('#storage dd').filter({ hasText: '12 MB' })).toBeVisible();
+  await expect(page.getByText('磁盘文件', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '存储占用' }).click();
   await expect(page.getByText('磁盘文件', { exact: true })).toBeVisible();
-  await expect(page.getByText(/重复文件|重复占用空间|可删除的重复文件大小/)).toHaveCount(0);
+  await expect(page.getByText('服务器预览图')).toBeVisible();
+  await expect(page.getByText('共享已节省')).toHaveCount(0);
+  await expect(page.getByText('没有重复文件')).toBeVisible();
+  await expect(page.getByText(/重复占用空间|可删除的重复文件大小/)).toHaveCount(0);
   await expect(page.getByRole('link', { name: '管理重复文件' })).toHaveCount(0);
+});
+
+test('dashboard shows daily counts across leap day and supports keyboard navigation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.clock.setFixedTime(new Date(2024, 2, 1, 12));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await mockApi(page);
+  await page.route('**/api/v1/photos/activity?**', (route) =>
+    route.fulfill({
+      json: [
+        { day: '2024-02-29', count: 9 },
+        { day: '2024-03-01', count: 2 },
+      ],
+    }),
+  );
+  await page.goto('/settings/overview');
+  const chart = page.locator('[aria-labelledby="activity-title"]');
+  await expect(chart.getByText('2 天有拍摄 · 共 11 张照片')).toBeVisible();
+  const cells = chart.getByRole('button');
+  await expect(cells).toHaveCount(365);
+  await cells.last().press('ArrowUp');
+  await expect(chart.locator('output')).toContainText('9 张照片');
+  await cells.nth(363).press('ArrowUp');
+  await expect(chart.locator('output')).toContainText('0 张照片');
+  await cells.last().click();
+  await expect(chart.locator('output')).toContainText('2 张照片');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(cells.first()).toBeInViewport();
+  await expect(cells.last()).toBeInViewport();
 });
 
 test('dashboard separates shared storage from library files and refreshes usage', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
   await page.setViewportSize({ width: 390, height: 800 });
   await mockApi(page);
   await page.route('**/api/v1/map/packages', (route) =>
@@ -114,15 +152,23 @@ test('dashboard separates shared storage from library files and refreshes usage'
   await page.getByRole('tab', { name: '行政区边界' }).click();
   await page.getByRole('link', { name: '查看离线数据包存储占用' }).click();
   await expect(page).toHaveURL(/\/settings\/overview#map-storage$/);
-  await expect(
-    page.locator('[aria-labelledby="overview-photos"]').getByText('磁盘文件'),
-  ).toBeVisible();
   const storage = page.locator('#storage');
-  await expect(storage.getByText('磁盘文件')).toHaveCount(0);
+  await expect(storage.getByRole('button', { name: '存储占用' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(storage.getByText('16 MB', { exact: true })).toBeVisible();
+  await expect(storage.locator('circle[stroke-dasharray]')).toHaveAttribute(
+    'stroke-dasharray',
+    '75 100',
+  );
+  await expect(storage.getByText('75%', { exact: true })).toBeVisible();
+  await expect(storage.getByText('25%', { exact: true })).toBeVisible();
+  await expect(storage.getByText('11 MB', { exact: true })).toHaveCount(0);
+  await expect(storage.getByText('磁盘文件')).toBeVisible();
   for (const value of [
     '12 MB',
     '4 MB',
-    '11 MB',
     '6 MB',
     '5 MB',
     '232.59 KB',
@@ -145,6 +191,11 @@ test('dashboard separates shared storage from library files and refreshes usage'
     }),
   );
   await storage.getByRole('button', { name: '刷新' }).click();
+  await expect(storage.getByText('9 GB')).toBeVisible();
+  const storageToggle = storage.getByRole('button', { name: '存储占用' });
+  await storageToggle.click();
+  await expect(storage.getByText('9 GB')).toBeHidden();
+  await storageToggle.press('Space');
   await expect(storage.getByText('9 GB')).toBeVisible();
   await expect(storage.getByRole('link', { name: '管理 AI 模型' })).toHaveAttribute(
     'href',
@@ -308,56 +359,37 @@ test('settings use category and detail pages on 320px mobile screens', async ({ 
     'page',
   );
 });
-for (const width of [1280, 375]) {
+for (const width of [1280, 375, 320]) {
   test(`settings overview shows totals, zero counts, and recoverable errors at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 812 });
     await mockApi(page);
-    let totals = { photos: 1234, albums: 125 };
+    let totals = {
+      photos: 1234,
+      addedThisMonth: 32,
+      albums: 125,
+      inAlbums: 617,
+      favorites: 51,
+      people: 8,
+      namedPeople: 6,
+      cameras: [
+        { make: 'Nikon', model: 'Z 6', count: 600 },
+        { make: 'Canon', model: 'Canon EOS R', count: 250 },
+        { make: 'Sony', model: 'ILCE-7M4', count: 100 },
+        { make: 'Test', model: 'A & B', count: 50 },
+      ],
+    };
     let failed = false;
-    const listQueries: URL[] = [];
-    for (const resource of ['photos', 'albums'] as const) {
-      await page.route(`**/api/v1/${resource}?**`, (route) => {
-        const url = new URL(route.request().url());
-        listQueries.push(url);
-        if (failed && resource === 'photos') {
-          return route.fulfill({
-            status: 400,
-            json: { error: { code: 'UNAVAILABLE', message: 'Counts unavailable' } },
-          });
-        }
+    await page.route('**/api/v1/photos/library-stats?**', (route) => {
+      if (failed) {
         return route.fulfill({
-          json: {
-            total: totals[resource],
-            skip: Number(url.searchParams.get('skip')),
-            take: Number(url.searchParams.get('take')),
-            groups:
-              totals[resource] === 0
-                ? []
-                : resource === 'photos'
-                  ? [{ title: '', photos: [photo(1)] }]
-                  : [
-                      {
-                        title: '',
-                        albums: [
-                          {
-                            albumId: 'album001',
-                            ...albumDefaults,
-                            title: 'Weekend',
-                            coverId: null,
-                            pinned: false,
-                            createdAt: date,
-                            photosCount: 1,
-                            cover: null,
-                          },
-                        ],
-                      },
-                    ],
-          },
+          status: 400,
+          json: { error: { code: 'UNAVAILABLE', message: 'Counts unavailable' } },
         });
-      });
-    }
+      }
+      return route.fulfill({ json: totals });
+    });
     await page.goto('/settings');
     const navigation = page.getByRole('navigation', { name: '设置分类', exact: true });
     await expect(navigation.getByRole('region', { name: '图库' }).getByRole('link')).toHaveText([
@@ -370,39 +402,68 @@ for (const width of [1280, 375]) {
     ]);
     await navigation.getByRole('link', { name: '仪表板', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/overview$/);
-    const photos = page.locator('[data-slot="card"]').filter({
-      has: page.getByRole('heading', { name: '照片', exact: true }),
-    });
-    const albums = page.locator('[data-slot="card"]').filter({
-      has: page.getByRole('heading', { name: '相册', exact: true }),
-    });
+    const overview = page.locator('[aria-labelledby="overview-title"]');
+    const photos = overview.locator('a[href="/photos"]');
+    const albums = overview.locator('a[href="/albums"]');
     await expect(photos.getByText('1,234', { exact: true })).toBeVisible();
     await expect(albums.getByText('125', { exact: true })).toBeVisible();
-    await expect(page.getByText('2 MB', { exact: true })).toBeVisible();
-    await expect(page.getByText('1 MB', { exact: true })).toBeVisible();
-    expect(new Set(listQueries.map((url) => url.pathname))).toEqual(
-      new Set(['/api/v1/photos', '/api/v1/albums']),
+    await expect(photos).toContainText('本月新增 32 张');
+    await expect(albums).toContainText('50% 的照片已加入相册');
+    const favorites = overview.locator('a[href="/favorites"]');
+    await expect(favorites).toContainText('占图库 4.1%');
+    await expect(overview.locator('a[href="/explore?people=main"]')).toContainText('已命名 6 人');
+    const devices = overview.locator('[aria-labelledby="devices-title"]');
+    await expect(devices.getByRole('link')).toHaveCount(3);
+    await expect(devices.getByText('60%', { exact: true })).toBeVisible();
+    await expect(devices.getByText('Canon EOS R', { exact: true })).toBeVisible();
+    await devices.getByRole('button').click();
+    await expect(devices.getByRole('link')).toHaveCount(4);
+    await expect(devices.getByRole('link', { name: /A & B/ })).toHaveAttribute(
+      'href',
+      '/search?cameraMake=Test&cameraModel=A+%26+B',
     );
-    for (const url of listQueries) {
-      expect(url.searchParams.get('take')).toBe('1');
-      expect(url.searchParams.get('skip')).toBe('0');
-    }
+    expect((await favorites.boundingBox())?.y === (await photos.boundingBox())?.y).toBe(
+      width === 1280,
+    );
+    const health = page.locator('#health');
+    const toggle = health.getByRole('button', { name: '图库健康度' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(health.getByText('发现 2 个重复文件')).toBeVisible();
+    await expect(health.getByText('1 MB', { exact: true })).toBeVisible();
+    await expect(health.getByRole('link', { name: '管理重复文件' })).toHaveCount(0);
+    await toggle.press('Enter');
+    await expect(health.getByText('2 MB', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '存储占用' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
 
-    totals = { photos: 0, albums: 0 };
+    totals = {
+      photos: 0,
+      addedThisMonth: 0,
+      albums: 0,
+      inAlbums: 0,
+      favorites: 0,
+      people: 0,
+      namedPeople: 0,
+      cameras: [],
+    };
     await page.reload();
     await expect(photos.getByText('0', { exact: true })).toBeVisible();
     await expect(albums.getByText('0', { exact: true })).toBeVisible();
+    await expect(favorites).toContainText('占图库 0%');
+    await expect(devices).toHaveCount(0);
     failed = true;
     await page.reload();
-    await expect(photos.getByRole('alert')).toContainText('服务暂时不可用');
-    await expect(photos.getByText('0', { exact: true })).toHaveCount(0);
-    await expect(albums.getByText('0', { exact: true })).toBeVisible();
+    await expect(overview.getByRole('alert')).toContainText('服务暂时不可用');
+    await expect(photos).toHaveCount(0);
+    await expect(page.locator('#health')).toBeVisible();
     failed = false;
     await page.getByRole('button', { name: '重试', exact: true }).click();
     await expect(photos.getByText('0', { exact: true })).toBeVisible();
-    await expect(photos.getByRole('alert')).toHaveCount(0);
+    await expect(overview.getByRole('alert')).toHaveCount(0);
   });
 }

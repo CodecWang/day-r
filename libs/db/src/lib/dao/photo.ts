@@ -8,6 +8,13 @@ const favorites = () => ({ where: { userId: userId() }, select: { userId: true }
 const photoListSelect = () =>
   ({ ...photoSelect, timelineLocal: true, createdAt: true, Favorites: favorites() }) as const;
 
+function sqlTimeZone(timeZone: string) {
+  // PostgreSQL interprets textual UTC offsets with the opposite sign to Intl.
+  return /^[+-]/.test(timeZone)
+    ? Prisma.sql`${new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone}::interval`
+    : Prisma.sql`${timeZone}`;
+}
+
 export type PhotoListOptions = Pick<
   Prisma.PhotoFindManyArgs,
   'where' | 'orderBy' | 'skip' | 'take'
@@ -170,11 +177,68 @@ export function createPhotoDao(
       return { total, photos };
     },
 
+    async libraryStats(timeZone = 'UTC') {
+      const zone = sqlTimeZone(timeZone);
+      const [stats] = await client.$queryRaw<
+        {
+          photos: number;
+          addedThisMonth: number;
+          albums: number;
+          inAlbums: number;
+          favorites: number;
+          people: number;
+          namedPeople: number;
+          cameras: { make: string | null; model: string; count: number }[];
+        }[]
+      >`
+        WITH visible AS (
+          SELECT p."photoId", p."createdAt" FROM "Photo" p WHERE ${visiblePhotoSql()}
+        ), people AS (
+          SELECT DISTINCT person."personId", person.name
+          FROM "Person" person
+          JOIN "FaceIndex" i ON i.id = person."indexId" AND i.enabled
+          JOIN "Face" f ON f."personId" = person."personId"
+          JOIN visible v ON v."photoId" = f."photoId"
+          WHERE i.id = ${libraryId()} AND NOT person.hidden AND person."mergedInto" IS NULL
+        ), cameras AS (
+          SELECT e."cameraModel" AS model, count(*)::int AS count,
+            CASE WHEN count(e."cameraMake") = count(*) AND min(e."cameraMake") = max(e."cameraMake")
+              THEN NULLIF(min(e."cameraMake"), '') END AS make
+          FROM "Exif" e JOIN visible v ON v."photoId" = e."photoId"
+          WHERE e."cameraModel" ~ '[^[:space:]]'
+          GROUP BY e."cameraModel"
+        )
+        SELECT count(*)::int AS photos,
+          count(*) FILTER (WHERE v."createdAt" >=
+            (date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE ${zone}) AT TIME ZONE ${zone})
+            AND v."createdAt" <= CURRENT_TIMESTAMP)::int AS "addedThisMonth",
+          (SELECT count(*)::int FROM "Album" WHERE "libraryId" = ${libraryId()}) AS albums,
+          count(*) FILTER (WHERE EXISTS (
+            SELECT 1 FROM "AlbumPhoto" ap JOIN "Album" a ON a."albumId" = ap."albumId"
+            WHERE ap."photoId" = v."photoId" AND a."libraryId" = ${libraryId()}
+          ))::int AS "inAlbums",
+          count(*) FILTER (WHERE EXISTS (
+            SELECT 1 FROM "PhotoFavorite" fav
+            WHERE fav."photoId" = v."photoId" AND fav."userId" = ${userId()}
+          ))::int AS favorites,
+          (SELECT count(*)::int FROM people) AS people,
+          (SELECT count(name)::int FROM people) AS "namedPeople",
+          (SELECT COALESCE(json_agg(c ORDER BY c.count DESC, c.model), '[]'::json) FROM cameras c) AS cameras
+        FROM visible v`;
+      return stats;
+    },
+
+    async activity(end: string) {
+      return client.$queryRaw<{ day: string; count: number }[]>`
+        SELECT to_char(p."timelineLocal", 'YYYY-MM-DD') AS day, count(*)::int AS count
+        FROM "Photo" p WHERE ${visiblePhotoSql()}
+          AND p."timelineLocal" >= ${end}::date - 364
+          AND p."timelineLocal" < ${end}::date + 1
+        GROUP BY 1 ORDER BY 1`;
+    },
+
     async listMonths(field: 'timelineAt' | 'createdAt', filter?: Prisma.Sql, timeZone = 'UTC') {
-      // PostgreSQL interprets textual UTC offsets with the opposite sign to Intl.
-      const zone = /^[+-]/.test(timeZone)
-        ? Prisma.sql`${new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone}::interval`
-        : Prisma.sql`${timeZone}`;
+      const zone = sqlTimeZone(timeZone);
       const date =
         field === 'timelineAt'
           ? Prisma.sql`p."timelineLocal"`

@@ -155,6 +155,7 @@ test('dashboard groups duplicates across sources and confirms only chosen copies
     route.fulfill({ json: { pending: polls++ ? 0 : 2, failed: 0 } }),
   );
   await page.goto('/settings/overview');
+  await page.getByRole('button', { name: '图库健康度' }).click();
   await expect(page.getByText('可删除的重复文件大小')).toBeVisible();
   await expect(page.locator('main')).not.toContainText('.dayr-trash');
   await page.getByRole('link', { name: '管理重复文件' }).click();
