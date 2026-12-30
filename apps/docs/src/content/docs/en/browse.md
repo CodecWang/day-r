@@ -19,7 +19,7 @@ Select the sliders icon at the top right to open **Photo layout**, or press `L`.
 | <img src="/guide/grid.webp" alt="Whole photos with extra space inside square tiles" width="192" height="128" loading="lazy" />     | **Fit** preserves the full frame in an even grid, leaving space where needed.      |
 | <img src="/guide/square.webp" alt="Cropped thumbnails fill each square tile" width="192" height="128" loading="lazy" />            | **Square** fills each tile with a center crop. Open a photo to see the full frame. |
 
-Adjust **Photo size** to fit more or fewer photos on screen. You can also change **Spacing** and **Corners**. This browser remembers your choices. Press `G` to switch between Square and your previous layout.
+Adjust **Photo size**, or press `[` for smaller thumbnails and `]` for larger ones. You can also change **Spacing** and **Corners**. This browser remembers your choices. Press `G` to switch between Square and your previous layout.
 
 ## Sort and group
 
@@ -50,6 +50,8 @@ Use **Preview photo** at the bottom right of a tile to look closer without chang
 ## View a photo
 
 Open a photo and swipe to move between images. Tap once to hide controls. Double-tap or pinch to zoom. Dragging while zoomed moves the image, so zoom out before swiping to the next one. Pull down to close.
+
+In the viewer, press `+` to zoom in or `-` to zoom out one step at a time. When zoomed in, press `Z` to fit the photo to the window, then press it again for a 1:1 preview.
 
 On a computer, press `←` or `→` to switch photos and `F` to toggle full screen. Press `Esc` to leave the viewer. If photo details are open, the first press closes them.
 

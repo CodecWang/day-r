@@ -2,6 +2,14 @@ import type { PhotoTimelineEntry } from '@day-r/dto';
 
 export const PHOTO_SCROLL_INSET = 56;
 
+export function firstVisiblePhoto(container: HTMLElement) {
+  for (const tile of container.querySelectorAll<HTMLElement>('[data-photo-id]')) {
+    const rect = tile.getBoundingClientRect();
+    if (rect.bottom > PHOTO_SCROLL_INSET && rect.top < window.innerHeight) return tile;
+  }
+  return null;
+}
+
 export function timelineEntryAtOffset(entries: PhotoTimelineEntry[], offset: number) {
   let low = 0;
   let high = entries.length;

@@ -175,6 +175,7 @@ test('disabling shortcuts hides hints and preserves basic keyboard controls', as
   const layout = page.getByRole('button', { name: '照片布局', exact: true });
   await expect(layout).toBeEnabled();
   await expect(layout).not.toHaveAttribute('aria-keyshortcuts');
+  await expect(page.locator('[aria-keyshortcuts~="["]')).toHaveCount(0);
   await layout.hover();
   await expect(page.getByRole('tooltip', { name: '照片布局', exact: true })).toBeVisible();
   await expect(page.locator('[data-slot="tooltip-content"] kbd')).toHaveCount(0);
@@ -210,6 +211,12 @@ test('disabling shortcuts hides hints and preserves basic keyboard controls', as
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer).toBeFocused();
   await expect(viewer).toHaveAttribute('aria-keyshortcuts', 'Space Home End');
+  await expect(viewer.locator('[data-fitted="true"]').first()).toBeVisible();
+  await page.keyboard.press('Shift++');
+  await expect(viewer.locator('[data-slot="viewer-canvas"]')).toHaveAttribute(
+    'data-zoomed',
+    'false',
+  );
   await page.keyboard.press('Delete');
   await expect(page.getByRole('dialog', { name: '移入回收站' })).toHaveCount(0);
   await page.keyboard.press('b');

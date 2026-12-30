@@ -7,9 +7,11 @@ import PhotoAlbum from 'react-photo-album';
 
 import 'react-photo-album/styles.css';
 
+import { useShortcut } from '@/hooks/use-shortcut';
 import { thumbnailUrl } from '@/lib/api';
+import { firstVisiblePhoto, PHOTO_SCROLL_INSET } from '@/lib/photo-timeline';
 import { isPlainKey } from '@/lib/shortcuts';
-import { useAppStore } from '@/lib/store';
+import { photoSizeRange, useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { PhotoDto, PhotoGroupDto } from '@day-r/dto';
 
@@ -457,6 +459,63 @@ function PhotoSections({
   const insets = photoInsets(photoRadius);
   const arrangement = trash ? 'square' : preferredLayout;
   const photoSize = sizeOverride ?? preferredSize;
+  const setPreferences = useAppStore((state) => state.setPreferences);
+  const sizeAnchorRef = useRef<{ id: string; top: number; focused: boolean } | null>(null);
+  const canResize =
+    !selecting &&
+    !disabled &&
+    sizeOverride === undefined &&
+    groups.some((group) => group.photos.length > 0);
+  const sizeShortcut = useShortcut(
+    'gallery',
+    '[ ]',
+    (key) => {
+      const { min, max, step } = photoSizeRange;
+      const next = Math.min(max, Math.max(min, photoSize + (key === ']' ? step : -step)));
+      if (next === photoSize) return true;
+      const container = sectionsRef.current;
+      if (!container) return false;
+      const focused = container.querySelector<HTMLElement>('[data-photo-id]:focus-within');
+      const rect = focused?.getBoundingClientRect();
+      const anchor =
+        rect && rect.bottom > PHOTO_SCROLL_INSET && rect.top < window.innerHeight
+          ? focused
+          : firstVisiblePhoto(container);
+      if (anchor?.dataset.photoId) {
+        sizeAnchorRef.current = {
+          id: anchor.dataset.photoId,
+          top: anchor.getBoundingClientRect().top,
+          focused: anchor === focused,
+        };
+      }
+      setPreferences({ photoSize: next });
+      return true;
+    },
+    () => canResize,
+  );
+
+  useLayoutEffect(() => {
+    const anchor = sizeAnchorRef.current;
+    if (!anchor) return;
+    sizeAnchorRef.current = null;
+    const restore = () => {
+      const tile = sectionsRef.current?.querySelector<HTMLElement>(
+        `[data-photo-id="${CSS.escape(anchor.id)}"]`,
+      );
+      if (!tile) return;
+      if (anchor.focused && document.activeElement === document.body) {
+        tile
+          .querySelector<HTMLButtonElement>('[data-photo-action]')
+          ?.focus({ preventScroll: true });
+      }
+      // WebKit truncates fractional scroll deltas, which can drift on repeated resizes.
+      const delta = Math.round(tile.getBoundingClientRect().top - anchor.top);
+      if (delta) window.scrollBy({ top: delta, behavior: 'instant' });
+    };
+    restore();
+    const frame = requestAnimationFrame(restore);
+    return () => cancelAnimationFrame(frame);
+  }, [photoSize, sectionsRef]);
   const shortcuts = useAppStore((state) => state.keyboardShortcuts);
   const notify = useNotify();
   const rangeRef = useRef<{ anchor: string; base: Set<string>; result: Set<string> } | null>(null);
@@ -756,6 +815,7 @@ function PhotoSections({
   return (
     <div
       ref={sectionsRef}
+      aria-keyshortcuts={canResize ? sizeShortcut['aria-keyshortcuts'] : undefined}
       className={grouped ? 'flex flex-wrap items-start' : 'contents'}
       style={{ columnGap: Math.max(16, photoSpacing) }}
     >

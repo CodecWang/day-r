@@ -1,6 +1,8 @@
 import { useIsPresent } from 'motion/react';
 import { useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react';
 
+import { useShortcut } from '@/hooks/use-shortcut';
+
 import type { ImageBounds } from './photo-viewer-image';
 
 export type ZoomMode = 'fit' | 'actual' | 'pinch';
@@ -73,6 +75,18 @@ export function useViewerZoom(
     } else if (!wasZoomed || mode === 'actual') onZoom(true);
   }
   const zoomAt = useEffectEvent(zoom);
+  const shortcut = useShortcut(
+    'viewer',
+    'Plus -',
+    (key) => {
+      const step = 1.25;
+      if (mode === 'actual' && key === 'Plus' && image.width >= fitWidth * 5) return true;
+      zoom(key === 'Plus' ? step : 1 / step);
+      paint();
+      return true;
+    },
+    () => enabled && present && fitWidth > 0 && !touchesRef.current.size,
+  );
 
   useLayoutEffect(() => {
     const pan = panRef.current;
@@ -159,12 +173,13 @@ export function useViewerZoom(
     };
   }, [enabled, present, panRef, touchesRef]);
 
-  return (factor: number, x: number, y: number, dx = 0, dy = 0) => {
+  function touchZoom(factor: number, x: number, y: number, dx = 0, dy = 0) {
     if (mode === 'actual' && factor === 1) {
       panRef.current?.scrollBy(-dx, -dy);
       return;
     }
     zoom(factor, x, y, dx, dy);
     paint();
-  };
+  }
+  return { zoom: touchZoom, shortcut };
 }

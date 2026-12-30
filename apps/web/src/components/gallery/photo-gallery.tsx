@@ -24,7 +24,7 @@ import {
   withSearchFilters,
   type SearchQuery,
 } from '@/lib/photo-search';
-import { PHOTO_SCROLL_INSET } from '@/lib/photo-timeline';
+import { firstVisiblePhoto } from '@/lib/photo-timeline';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
@@ -338,14 +338,9 @@ function PhotoGalleryContent({
       state.enterSelection(scope);
       const container = gallery.current;
       if (container && !document.activeElement?.closest('[data-photo-id]')) {
-        const actions = container.querySelectorAll<HTMLButtonElement>('[data-photo-action]');
-        for (const action of actions) {
-          const rect = action.getBoundingClientRect();
-          if (rect.bottom > PHOTO_SCROLL_INSET && rect.top < window.innerHeight) {
-            action.focus({ preventScroll: true });
-            break;
-          }
-        }
+        firstVisiblePhoto(container)
+          ?.querySelector<HTMLButtonElement>('[data-photo-action]')
+          ?.focus({ preventScroll: true });
       }
       return true;
     },
