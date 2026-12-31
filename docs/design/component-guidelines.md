@@ -255,7 +255,7 @@ inside the animated element so it can shrink to zero.
   16px); use 12px for compact inline actions and 14px for compact statuses.
   Larger heading and placeholder icons need not change the size of action icons.
   Keep touch targets independent of glyph size.
-- Prefer outlines. Fill stars for selected ratings and featured albums, using
+- Prefer outlines. Fill stars for selected ratings and sparkles for featured albums, using
   the current foreground. Keep translated names on icon-only controls.
 - Use `FolderMinus` to ignore a directory and `FolderPlus` to create one.
   Distinguish refresh (`RefreshCw`), retry (`RotateCw`) and reset (`RotateCcw`).
@@ -952,9 +952,10 @@ in the album grid, pinned row and add-to-album picker. Remember the album
 grouping preference locally, independently of photo grouping; default to year.
 In groups of three or more, one showcase spans two columns and two rows,
 with a wide cover when no cards fit alongside it. Keep smaller groups square.
-Keep every album in the chronological grid, including starred albums. Show
-all featured albums in the showcase independently of loaded grid pages and
-pinning. When none are featured, prefer the first album with a cover, otherwise
+Keep every album in the chronological grid, including featured albums. Show
+all featured albums in the showcase most recently featured first, independently
+of loaded grid pages and pinning. Switch to a newly featured album in its group.
+When none are featured, prefer the first album with a cover, otherwise
 the first album. Use a single showcase for the ungrouped view.
 Alternate the lead cover left and right across eligible years, starting on the
 left. In sparse rows, put the right lead directly after the small cards,
@@ -988,6 +989,14 @@ Keep the ungrouped grid free of year controls.
 
 ## Card interactions
 
+- Regular album covers use a pin at bottom left and sparkles at bottom right
+  for featured status. Reserve stars for ratings and hearts for favorites.
+  Show glass markers only for active states, even on hover or focus.
+  Use 12px icons in 26px circles inset 8px from the cover edges.
+  Enable pinning and featuring through More. On fine pointers extend the
+  hit area to 32px and show localized tooltips for removing the state.
+  Keep touch markers read-only. Viewers can pin but cannot
+  change featured status. Pickers and showcase links have no quick toggles.
 - Album, person and city links share a 2px theme focus outline, inset for
   clipped showcases. Shade the cover by 6% on hover and 12% on press without
   scaling or moving it. Fade over 150ms unless reduced motion is requested.

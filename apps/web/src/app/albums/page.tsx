@@ -33,9 +33,11 @@ import styles from '@/components/collection-card.module.css';
 
 function AlbumCard({
   album,
+  group = '',
   variant = 'regular',
 }: {
   album: AlbumSummaryDto;
+  group?: string;
   variant?: 'regular' | 'featured';
 }) {
   const t = useTranslations();
@@ -55,10 +57,8 @@ function AlbumCard({
         <AlbumPreview album={album} variant={variant} />
       </BrowseLink>
       {variant !== 'featured' && (
-        <div
-          className={cn(styles.actions, 'absolute top-2 right-2 motion-safe:transition-opacity')}
-        >
-          <AlbumActions album={album} className="glass" morphFrom="shell" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
+          <AlbumActions album={album} cardGroup={group} className="glass" morphFrom="shell" />
         </div>
       )}
     </div>
@@ -120,7 +120,7 @@ function AlbumGrid({
   leadRight?: boolean;
 }) {
   const { albums, title } = group;
-  const slides = featured?.length ? featured : albums.filter((album) => album.featured);
+  const slides = featured ?? albums.filter((album) => album.featured);
   const gridRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const grid = gridRef.current;
@@ -157,7 +157,7 @@ function AlbumGrid({
         />
       )}
       {albums.map((album) => (
-        <AlbumCard key={album.albumId} album={album} />
+        <AlbumCard key={album.albumId} album={album} group={title} />
       ))}
     </div>
   );
@@ -172,8 +172,10 @@ export default function AlbumsPage() {
   const setPreferences = useAppStore((state) => state.setPreferences);
   const query = useAlbums(groupBy);
   const groups = mergeAlbumPages(query.data?.pages.map((page) => page.groups) ?? []);
-  const featured = useScopedAlbums('featured', groupBy, query.hasNextPage);
   const leadYears = groups.filter((group) => group.albums.length >= 3);
+  const needsFeatured =
+    query.hasNextPage || leadYears.some((group) => group.albums.some((album) => album.featured));
+  const featured = useScopedAlbums('featured', groupBy, needsFeatured);
   const hasAlbums = groups.some((group) => group.albums.length > 0);
   const pins = useScopedAlbums('pinned', 'none', hasAlbums);
   const pinned = pins.data?.[0]?.albums ?? [];
@@ -235,8 +237,8 @@ export default function AlbumsPage() {
             <AlbumGrid
               group={group}
               featured={
-                query.hasNextPage
-                  ? featured.data?.find((item) => item.title === group.title)?.albums
+                needsFeatured && featured.data
+                  ? (featured.data.find((item) => item.title === group.title)?.albums ?? [])
                   : undefined
               }
               leadRight={leadYears.indexOf(group) % 2 === 1}

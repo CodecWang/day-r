@@ -198,6 +198,7 @@ model Album {
   Pins       AlbumPin[]
   Shares     AlbumShare[]
   featured   Boolean      @default(false)
+  featuredAt DateTime?    @db.Timestamptz(3)
   startDate  DateTime?    @db.Date
   endDate    DateTime?    @db.Date
   createdDay DateTime     @db.Date

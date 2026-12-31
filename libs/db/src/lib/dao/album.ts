@@ -141,6 +141,7 @@ export function createAlbumDao(
         WHERE a."libraryId" = ${libraryId()}
         ${scope === 'featured' ? Prisma.sql`AND featured = TRUE` : Prisma.empty}
         ORDER BY ${pinned ? Prisma.sql`p."pinnedAt" DESC,` : Prisma.empty}
+                 ${scope === 'featured' ? Prisma.sql`a."featuredAt" DESC NULLS LAST,` : Prisma.empty}
                  COALESCE("startDate", "createdDay") DESC,
                  "createdAt" DESC, a."albumId" DESC
         LIMIT ${take} OFFSET ${skip}`;

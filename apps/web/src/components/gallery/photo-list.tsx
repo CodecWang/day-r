@@ -15,6 +15,7 @@ import { photoSizeRange, useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { PhotoDto, PhotoGroupDto } from '@day-r/dto';
 
+import { CardToggle } from '../card-toggle';
 import { IconButton } from '../icon-button';
 import type { PaginationQuery } from '../infinite-scroll';
 import { PhotoImage } from '../photo-image';
@@ -270,39 +271,20 @@ function PhotoTile({
           {selected && <Check className="size-4" />}
         </span>
       </button>
-      {onFavorite && photo.favorite && (
-        <span
+      {onFavorite && (
+        <CardToggle
+          variant="photo"
+          icon={Heart}
+          active={!!photo.favorite}
+          status={t('photoAttributes.favorited')}
           style={heartStyle}
-          className={cn(
-            'pointer-events-none absolute flex size-8 max-h-1/2 max-w-1/2 items-center justify-center text-white',
-            !selecting && 'fine-hover:hidden',
-          )}
-        >
-          <Heart
-            aria-label={t('photoAttributes.favorited')}
-            className="size-4 fill-current drop-shadow-md"
-          />
-        </span>
-      )}
-      {onFavorite && !selecting && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          style={heartStyle}
-          aria-label={t(photo.favorite ? 'favorites.removePhoto' : 'favorites.addPhoto', {
+          label={t(photo.favorite ? 'favorites.removePhoto' : 'favorites.addPhoto', {
             id: photo.photoId,
           })}
-          aria-pressed={!!photo.favorite}
           disabled={disabled || favoritePending}
-          className={cn(
-            'absolute z-10 hidden max-h-1/2 max-w-1/2 rounded-full text-white hover:bg-black/45 hover:text-white focus-visible:bg-black/45 motion-reduce:transition-none fine-hover:inline-flex',
-            !photo.favorite &&
-              'opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 focus-visible:opacity-100 disabled:opacity-0',
-          )}
-          onClick={() => onFavorite(photo)}
-        >
-          <Heart fill={photo.favorite ? 'currentColor' : 'none'} className="drop-shadow-md" />
-        </Button>
+          className="z-10"
+          onClick={selecting ? undefined : () => onFavorite(photo)}
+        />
       )}
       {photo.animation && (
         <Badge
