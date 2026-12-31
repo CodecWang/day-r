@@ -45,7 +45,7 @@ test('photo attributes: edits details, preserves the viewer after filtering out,
   await available.getByRole('option', { name: '旅行', exact: true }).click();
   await page.mouse.move(0, 0);
   const selectedTravel = details.locator('[data-slot="badge"]').filter({ hasText: '旅行' });
-  const removeTravel = details.getByRole('button', { name: '移除标签 旅行' });
+  const removeTravel = details.getByRole('button', { name: '移除标签「旅行」' });
   const travelActions = selectedTravel.locator('[data-tag-actions]');
   await expect(selectedTravel).toHaveAttribute('data-variant', 'secondary');
   await expect(selectedTravel.getByText('旅行', { exact: true })).toHaveCSS('font-size', '12px');
@@ -58,11 +58,11 @@ test('photo attributes: edits details, preserves the viewer after filtering out,
   await details.getByRole('combobox', { name: '搜索标签' }).fill('纪念');
   await available.getByRole('option', { name: /创建并选择.*纪念/ }).click();
   await page.mouse.move(0, 0);
-  await expect(details.getByRole('button', { name: '移除标签 纪念' })).toHaveCount(1);
-  await expect(details.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(1);
+  await expect(details.getByRole('button', { name: '移除标签「纪念」' })).toHaveCount(1);
+  await expect(details.getByRole('button', { name: '移除标签「旅行」' })).toHaveCount(1);
   await expect(details.getByRole('combobox', { name: '搜索标签' })).toHaveValue('');
   await expect(details.getByRole('button', { name: '风景', exact: true })).toHaveCount(0);
-  await expect(details.getByRole('button', { name: '移除标签 纪念' })).toHaveCount(1);
+  await expect(details.getByRole('button', { name: '移除标签「纪念」' })).toHaveCount(1);
   const chip = await selectedTravel.boundingBox();
   const input = await details.getByRole('combobox', { name: '搜索标签' }).boundingBox();
   expect(chip!.y + chip!.height).toBeLessThanOrEqual(input!.y);
@@ -74,8 +74,8 @@ test('photo attributes: edits details, preserves the viewer after filtering out,
   await expect(viewer).toBeVisible();
   await selectedTravel.hover();
   await removeTravel.click();
-  await expect(details.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(0);
-  await expect(details.getByRole('button', { name: '移除标签 纪念' })).toHaveCount(1);
+  await expect(details.getByRole('button', { name: '移除标签「旅行」' })).toHaveCount(0);
+  await expect(details.getByRole('button', { name: '移除标签「纪念」' })).toHaveCount(1);
   await expect(page).toHaveURL(/photo=p0000001/);
   await page.keyboard.press('Escape');
   await expect(viewer).toBeVisible();
@@ -174,7 +174,7 @@ for (const [path, width] of galleryCases) {
     await expect(selectedTravel).toHaveAttribute('data-variant', 'secondary');
     await expect(selectedTravel.getByRole('link')).toHaveCount(0);
     await expect(selectedTravel.getByText('旅行', { exact: true })).toHaveCSS('font-size', '12px');
-    const removeTravel = tags.getByRole('button', { name: '移除标签 旅行' });
+    const removeTravel = tags.getByRole('button', { name: '移除标签「旅行」' });
     const travelActions = selectedTravel.locator('[data-tag-actions]');
     await expect(removeTravel).toHaveCount(1);
     await expect(travelActions).toHaveCSS('opacity', width < 640 ? '1' : '0');
@@ -190,13 +190,13 @@ for (const [path, width] of galleryCases) {
     await tags.getByRole('combobox', { name: '搜索标签' }).fill('风');
     await available.getByRole('option', { name: '风景', exact: true }).click();
     await tags.locator('[data-slot="badge"]').filter({ hasText: '风景' }).hover();
-    await tags.getByRole('button', { name: '移除标签 风景' }).click();
-    await expect(tags.getByRole('button', { name: '移除标签 风景' })).toHaveCount(0);
+    await tags.getByRole('button', { name: '移除标签「风景」' }).click();
+    await expect(tags.getByRole('button', { name: '移除标签「风景」' })).toHaveCount(0);
     await tags.getByPlaceholder('搜索标签').focus();
     await available.getByRole('option', { name: '风景', exact: true }).click();
     await tags.getByRole('combobox', { name: '搜索标签' }).fill('');
     await expect(tags.getByRole('button', { name: '风景', exact: true })).toHaveCount(0);
-    await expect(tags.getByRole('button', { name: '移除标签 风景' })).toHaveCount(1);
+    await expect(tags.getByRole('button', { name: '移除标签「风景」' })).toHaveCount(1);
     await tags.getByRole('combobox', { name: '搜索标签' }).fill('不存在');
     await expect(available.getByText('没有找到标签', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
@@ -224,8 +224,8 @@ for (const [path, width] of galleryCases) {
     await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
     const details = page.locator('[data-slot="photo-attributes"]');
     await expect(details.locator('[aria-label="5 星"]')).toHaveAttribute('aria-checked', 'true');
-    await expect(details.getByRole('button', { name: '移除标签 风景' })).toHaveCount(1);
-    await expect(details.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(0);
+    await expect(details.getByRole('button', { name: '移除标签「风景」' })).toHaveCount(1);
+    await expect(details.getByRole('button', { name: '移除标签「旅行」' })).toHaveCount(0);
     await expect(details.getByRole('button', { name: '旅行', exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(details).toHaveCount(0);
@@ -413,9 +413,9 @@ test('photo attributes: failed inline saves are retryable and phone tag input is
   await available.getByRole('option', { name: '旅行', exact: true }).click();
   await expect(details.getByRole('alert')).toContainText('服务暂时不可用');
   await expect(details.getByRole('combobox', { name: '搜索标签' })).toHaveValue('');
-  await expect(details.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(0);
+  await expect(details.getByRole('button', { name: '移除标签「旅行」' })).toHaveCount(0);
   await details.getByRole('button', { name: '重试', exact: true }).click();
-  await expect(details.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(1);
+  await expect(details.getByRole('button', { name: '移除标签「旅行」' })).toHaveCount(1);
   await details.getByPlaceholder('搜索标签').click();
   await expect(available).toBeVisible();
   await page.keyboard.press('Escape');
@@ -539,7 +539,7 @@ for (const width of [390, 1280]) {
     await expect(editor.getByRole('alert')).toContainText('服务暂时不可用');
     failed = false;
     await editor.getByRole('button', { name: '重试' }).click();
-    await expect(editor.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(1);
+    await expect(editor.getByRole('button', { name: '移除标签「旅行」' })).toHaveCount(1);
     await expect(editor.getByRole('radio')).toHaveCount(0);
     await expect(editor.getByRole('button', { name: '应用' })).toHaveCount(0);
     await expect(editor.getByPlaceholder('搜索标签')).toHaveCount(0);
@@ -550,7 +550,7 @@ for (const width of [390, 1280]) {
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
     await available.getByRole('option', { name: '风景', exact: true }).click();
-    await expect(editor.getByRole('button', { name: '移除标签 风景' })).toHaveCount(1);
+    await expect(editor.getByRole('button', { name: '移除标签「风景」' })).toHaveCount(1);
     let releaseCreation = () => {};
     const creationGate = new Promise<void>((resolve) => {
       releaseCreation = resolve;
@@ -568,13 +568,13 @@ for (const width of [390, 1280]) {
     } finally {
       releaseCreation();
     }
-    await expect(editor.getByRole('button', { name: '移除标签 家庭' })).toHaveCount(1);
+    await expect(editor.getByRole('button', { name: '移除标签「家庭」' })).toHaveCount(1);
     await editor.locator('[data-slot="badge"]').filter({ hasText: '家庭' }).hover();
-    await editor.getByRole('button', { name: '移除标签 家庭' }).click();
-    await expect(editor.getByRole('button', { name: '移除标签 家庭' })).toHaveCount(0);
+    await editor.getByRole('button', { name: '移除标签「家庭」' }).click();
+    await expect(editor.getByRole('button', { name: '移除标签「家庭」' })).toHaveCount(0);
     await editor.locator('[data-slot="badge"]').filter({ hasText: '旅行' }).hover();
-    await editor.getByRole('button', { name: '移除标签 旅行' }).click();
-    await expect(editor.getByRole('button', { name: '移除标签 旅行' })).toHaveCount(0);
+    await editor.getByRole('button', { name: '移除标签「旅行」' }).click();
+    await expect(editor.getByRole('button', { name: '移除标签「旅行」' })).toHaveCount(0);
     await editor.getByRole('button', { name: '完成', exact: true }).click();
     await expect(editor).toHaveCount(0);
     await expect(page.getByText('已选择：1', { exact: true })).toHaveCount(0);

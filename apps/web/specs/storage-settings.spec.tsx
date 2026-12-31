@@ -120,12 +120,12 @@ it('selects the default storage location in Libraries using only writable online
   await screen.findByText(/Writable · 12 MB free/, {}, { timeout: 3000 });
   screen.getByRole('heading', { name: 'Default storage location for new libraries' });
   expect(
-    screen.getByRole('button', { name: 'Set /archive as default' }).hasAttribute('disabled'),
+    screen.getByRole('button', { name: 'Set “/archive” as default' }).hasAttribute('disabled'),
   ).toBe(true);
   expect(
-    screen.getByRole('button', { name: 'Set /backup as default' }).hasAttribute('disabled'),
+    screen.getByRole('button', { name: 'Set “/backup” as default' }).hasAttribute('disabled'),
   ).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Set /photos as default' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Set “/photos” as default' }));
   await within(
     screen.getByRole('region', { name: 'Default storage location for new libraries' }),
   ).findByText('Default');

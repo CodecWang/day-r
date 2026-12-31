@@ -119,7 +119,7 @@ it('only offers changes for non-owners and requires confirmation to remove', asy
   const fetch = open('OWNER');
   fireEvent.click(await screen.findByRole('button', { name: 'Members and invitations' }));
   await screen.findByText('Cam');
-  const role = screen.getByRole('button', { name: /Role for Cam/ });
+  const role = screen.getByRole('button', { name: /Role for “Cam”/ });
   expect(screen.getAllByRole('button', { name: /Role for/ })).toHaveLength(1);
   expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
   fireEvent.keyDown(role, { key: 'Enter' });

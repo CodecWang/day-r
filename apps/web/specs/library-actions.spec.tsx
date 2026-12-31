@@ -61,7 +61,7 @@ function setup(role: Library['role'], id = 2) {
 
 async function open(name: string) {
   if (name === 'Transfer ownership') {
-    fireEvent.keyDown(await screen.findByRole('button', { name: /Role for Sam/ }), {
+    fireEvent.keyDown(await screen.findByRole('button', { name: /Role for “Sam”/ }), {
       key: 'Enter',
     });
     fireEvent.click(await screen.findByRole('menuitem', { name }));

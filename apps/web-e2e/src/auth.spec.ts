@@ -669,7 +669,7 @@ test('account validates password changes, handles errors and clears private stat
   await next.fill(newPassword);
   await submit.click();
   await expect(confirm).toBeFocused();
-  await expect(confirm).toHaveAccessibleDescription("The new passwords don't match.");
+  await expect(confirm).toHaveAccessibleDescription('The new passwords don’t match.');
   await next.fill('another test password');
   await expect(confirm).toHaveAttribute('aria-invalid', 'false');
   await next.fill(newPassword);

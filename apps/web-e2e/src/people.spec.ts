@@ -201,8 +201,10 @@ test('AI models: uninstall keeps the index until face data is cleared', async ({
   await expect(panel.getByText(/切换模型将在后台重建索引/)).toBeVisible();
   await clear.click();
   await expect(dialog.getByText(/4 张人脸，2 个人物/)).toBeVisible();
-  const input = dialog.getByRole('textbox', { name: /DELETE/ });
+  const input = dialog.getByRole('textbox', { name: '请输入「DELETE」以确认' });
   const submit = dialog.getByRole('button', { name: '清空人脸数据' });
+  await expect(submit).toBeDisabled();
+  await input.fill('「DELETE」');
   await expect(submit).toBeDisabled();
   await input.fill('delete');
   await expect(submit).toBeDisabled();
@@ -371,7 +373,7 @@ test('people: offline activation, person details, suggestion links, viewer names
   await page.goto('/explore');
   await expect(page.getByRole('heading', { name: '探索', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: '暂无可探索的地点和人物' })).toBeVisible();
-  await expect(page.getByText(/添加带有位置信息的照片，或在设置中启用人脸识别/)).toBeVisible();
+  await expect(page.getByText(/添加带有位置信息的照片，或在「设置」中启用人脸识别/)).toBeVisible();
   await expectCenteredIllustration(page);
   await expect(page.getByRole('heading', { name: '人物', exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: '前往设置' }).click();

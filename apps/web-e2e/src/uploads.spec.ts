@@ -83,7 +83,7 @@ test('submits multipart uploads and follows completion', async ({ page }) => {
   await destination.click();
   await expect(page.getByRole('option', { name: '/disabled' })).toHaveCount(0);
   await page.getByRole('option', { name: 'photos', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('发现 1 个重名文件！');
+  await expect(dialog.getByRole('alert')).toContainText('发现 1 个重名文件。');
   await dialog.getByRole('button', { name: '查看重名文件' }).click();
   await expect(dialog.getByText('test.png')).toBeVisible();
   await expect(submit).toBeEnabled();
@@ -151,7 +151,7 @@ test('upload selection opens the destination dialog and handles settings failure
   });
   await page.goto('/photos');
   await expect(page.getByRole('heading', { name: '还没有照片', exact: true })).toBeVisible();
-  await expect(page.getByText('上传照片或在设置中配置照片源后扫描。')).toBeVisible();
+  await expect(page.getByText('上传照片或在「设置」中配置照片源后扫描。')).toBeVisible();
   await expect(page.locator('a[href="/settings/sources"]')).toBeVisible();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: '上传照片', exact: true }).last().click();

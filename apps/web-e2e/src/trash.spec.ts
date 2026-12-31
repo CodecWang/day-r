@@ -333,7 +333,7 @@ test('editors can restore available photos but cannot purge', async ({ page }) =
   const unavailable = trash.getByRole('button', { name: '照片 p0000002', exact: true });
   await unavailable.click();
   await expect(trash.locator('p').filter({ hasText: /原始?文件不可用/ })).toHaveCount(0);
-  await expect(unavailable).toHaveAccessibleDescription('原始文件不可用，无法恢复');
+  await expect(unavailable).toHaveAccessibleDescription('原始文件不可用，无法恢复。');
   await expect(restore).toBeDisabled();
   await unavailable.click();
   await expect(page.getByRole('button', { name: '清空回收站' })).toHaveCount(0);
