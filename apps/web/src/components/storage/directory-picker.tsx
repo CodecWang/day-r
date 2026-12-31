@@ -12,10 +12,10 @@ import {
   type ContentSourceDto,
 } from '@day-r/dto';
 
-import { EmptyState, EmptyText, ErrorNotice } from './feedback';
-import { IconButton } from './icon-button';
-import { ActionButton, SectionSkeleton } from './loading';
-import { Button } from './ui/button';
+import { EmptyState, EmptyText, ErrorNotice } from '../feedback';
+import { IconButton } from '../icon-button';
+import { ActionButton, SectionSkeleton } from '../loading';
+import { Button } from '../ui/button';
 import {
   Dialog,
   DialogContent,
@@ -23,16 +23,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from './ui/dialog';
+} from '../ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from './ui/dropdown-menu';
-import { Field, FieldError, FieldGroup, FieldLabel } from './ui/field';
-import { Input } from './ui/input';
+} from '../ui/dropdown-menu';
+import { Field, FieldError, FieldGroup, FieldLabel } from '../ui/field';
+import { Input } from '../ui/input';
 
 interface SourceSelection {
   path: string;

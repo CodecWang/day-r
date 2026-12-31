@@ -4,7 +4,7 @@ import { headers } from 'next/headers';
 
 import { Providers } from '@/components/providers';
 import { SessionGate } from '@/components/session';
-import { Shell } from '@/components/shell';
+import { Shell } from '@/components/shell/shell';
 import { resolveLocale } from '@/i18n/config';
 
 export const metadata: Metadata = {

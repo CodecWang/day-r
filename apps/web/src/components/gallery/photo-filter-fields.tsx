@@ -18,7 +18,7 @@ import { PHOTO_SEARCH_MAX_LENGTH } from '@day-r/dto';
 import { ErrorNotice } from '../feedback';
 import { IconButton } from '../icon-button';
 import { InlineLoading } from '../loading';
-import { PersonFilter } from '../person-picker';
+import { PersonFilter } from '../people/person-picker';
 import { RatingControl } from '../photo-attributes';
 import { TagPicker } from '../tags/tag-picker';
 import { Button } from '../ui/button';

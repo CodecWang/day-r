@@ -7,7 +7,7 @@ import { useState } from 'react';
 
 import { ConfirmationFooter } from '@/components/confirmation-footer';
 import { SelectField } from '@/components/form-controls';
-import { ShortcutReference } from '@/components/shortcut-help';
+import { ShortcutReference } from '@/components/shell/shortcut-help';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,

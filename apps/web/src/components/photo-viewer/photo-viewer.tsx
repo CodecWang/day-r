@@ -46,7 +46,7 @@ import { usePhotoDownload } from '../photo-download';
 import { prepareReturningPhoto } from '../photo-image';
 import { ResponsiveSidePanel } from '../responsive-side-panel';
 import { useSession } from '../session';
-import { ShortcutHelp } from '../shortcut-help';
+import { ShortcutHelp } from '../shell/shortcut-help';
 import { ActionToolbar } from '../ui/action-toolbar';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import {

@@ -197,10 +197,15 @@ container network. Existing PostgreSQL/Redis connection ports are unchanged.
 
 Keep shared controls and cross-feature components in [components](src/components/).
 Group related components and their dedicated CSS together:
-[gallery](src/components/gallery/), [photo viewer](src/components/photo-viewer/),
-[albums](src/components/albums/), [tags](src/components/tags/) and
-[tasks](src/components/tasks/). Import feature modules directly so lazy
-boundaries stay explicit. Keep shared styles such as the collection card at the root.
+
+- Browsing and editing: [gallery](src/components/gallery/), [photo viewer](src/components/photo-viewer/),
+  [albums](src/components/albums/), [tags](src/components/tags/) and [search](src/components/search/).
+- Explore: [people](src/components/people/) and [places](src/components/places/).
+- Application controls: [shell](src/components/shell/), [tasks](src/components/tasks/)
+  and [storage](src/components/storage/).
+
+Import feature modules directly so lazy boundaries stay explicit. Keep shared
+styles such as the collection card at the root.
 
 TanStack Query owns remote data, cancellation, pagination, mutation state and
 task polling. Mutations are not retried automatically. Page boundary groups are
@@ -340,6 +345,11 @@ pnpm exec tsc -p apps/web/tsconfig.json --noEmit
 pnpm exec nx run-many -t test,lint,build -p web
 pnpm exec nx e2e web-e2e -- --project=chromium
 ```
+
+Keep [unit tests](specs/) grouped by behavior. For example, run
+`pnpm nx run web:test --args='specs/photo-search.spec.tsx specs/photo-filters.spec.tsx'`
+for search and filter changes. Keep mock and store cleanup local to the suites
+that change them.
 
 Browser tests intercept the API with deterministic fixtures (no database or
 Redis needed); they validate the frontend contract and workflows, not the live

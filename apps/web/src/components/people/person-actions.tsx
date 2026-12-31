@@ -8,14 +8,12 @@ import { api, nextPageOffset } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { FaceDto, PersonAction, PersonDto } from '@day-r/dto';
 
-import { BrowseLink } from './browse-link';
-import { FaceAvatar } from './face-avatar';
-import { ErrorNotice } from './feedback';
-import { IconButton } from './icon-button';
-import { InfiniteScroll } from './infinite-scroll';
-import { ActionButton, PeopleSkeleton } from './loading';
-import { PersonPicker } from './person-picker';
-import { Button } from './ui/button';
+import { BrowseLink } from '../browse-link';
+import { ErrorNotice } from '../feedback';
+import { IconButton } from '../icon-button';
+import { InfiniteScroll } from '../infinite-scroll';
+import { ActionButton, PeopleSkeleton } from '../loading';
+import { Button } from '../ui/button';
 import {
   Dialog,
   DialogContent,
@@ -23,18 +21,20 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from './ui/dialog';
+} from '../ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from './ui/dropdown-menu';
-import { Field, FieldError, FieldGroup, FieldLabel } from './ui/field';
-import { Input } from './ui/input';
+} from '../ui/dropdown-menu';
+import { Field, FieldError, FieldGroup, FieldLabel } from '../ui/field';
+import { Input } from '../ui/input';
+import { FaceAvatar } from './face-avatar';
+import { PersonPicker } from './person-picker';
 
-import styles from './collection-card.module.css';
+import styles from '../collection-card.module.css';
 
 export function PersonLink({
   face,

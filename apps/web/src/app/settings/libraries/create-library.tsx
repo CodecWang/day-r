@@ -3,11 +3,11 @@ import { Plus, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
-import { DirectoryPicker } from '@/components/directory-picker';
 import { ErrorNotice } from '@/components/feedback';
 import { IconButton } from '@/components/icon-button';
 import { ActionButton } from '@/components/loading';
 import { useSession } from '@/components/session';
+import { DirectoryPicker } from '@/components/storage/directory-picker';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,

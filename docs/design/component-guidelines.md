@@ -310,7 +310,7 @@ animation, as in the fullscreen photo viewer.
 Numeric radii on the existing animated surfaces are accepted exceptions:
 
 - [ActionToolbar](../../apps/web/src/components/ui/action-toolbar.tsx) and the
-  [Shell bar](../../apps/web/src/components/shell.tsx), and its adjacent
+  [Shell bar](../../apps/web/src/components/shell/shell.tsx), and its adjacent
   [task bar](../../apps/web/src/components/tasks/task-bar.tsx) use an
   inline `borderRadius: 24` on their visible shared-layout surfaces. Retain it for
   the current Motion implementation; it is not a defect to remove merely

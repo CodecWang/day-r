@@ -13,10 +13,10 @@ import { terrain } from '@/lib/map-source';
 import { useAppStore, type MapView } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
-import { IconButton } from './icon-button';
+import { IconButton } from '../icon-button';
+import { ActionToolbar } from '../ui/action-toolbar';
 import { MapLink } from './map-link';
 import { MapThumbnail } from './map-thumbnail';
-import { ActionToolbar } from './ui/action-toolbar';
 
 import 'maplibre-gl/dist/maplibre-gl.css';
 
