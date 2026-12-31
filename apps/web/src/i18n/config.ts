@@ -3,7 +3,7 @@ import zh from '../messages/zh.json';
 
 export const locales = ['zh', 'en'] as const;
 export type AppLocale = (typeof locales)[number];
-export const defaultLocale: AppLocale = 'zh';
+const defaultLocale: AppLocale = 'zh';
 
 export function resolveLocale(deployment: string | undefined, acceptLanguage: string | null) {
   const configured = locales.find((locale) => locale === deployment?.toLowerCase());

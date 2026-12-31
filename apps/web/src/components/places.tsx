@@ -1,54 +1,29 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import Image from 'next/image';
 import { useMemo, useState } from 'react';
 
 import { useBrowseHistory } from '@/hooks/use-browse-history';
-import { api } from '@/lib/api';
+import type { MapPoint, useMapPoints } from '@/hooks/use-map-points';
 import { cn } from '@/lib/utils';
-import type { MapPointsDto, MapQuery } from '@day-r/dto';
 
 import { CopyButton } from './copy-button';
 import { ErrorNotice } from './feedback';
 import { InlineLoading } from './loading';
 import { cityLabel, MapLink } from './map-link';
+import { MapThumbnail } from './map-thumbnail';
 import { Alert } from './ui/alert';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
 import styles from './collection-card.module.css';
 
-export type MapPoint = MapPointsDto['points'][number];
-
-export function MapThumbnail({ id }: { id: string }) {
-  const t = useTranslations();
-  return (
-    <Image
-      unoptimized
-      fill
-      sizes="120px"
-      className="object-cover"
-      alt={t('photoLabel', { id })}
-      src={`/api/v1/photos/${encodeURIComponent(id)}/thumbnails?type=sm`}
-    />
-  );
-}
-
 export const PhotoMap = dynamic(() => import('./photo-map'), {
   ssr: false,
   loading: () => <InlineLoading />,
 });
-
-export function useMapPoints(query: MapQuery = {}) {
-  return useQuery({
-    queryKey: ['photos', 'map', query],
-    queryFn: ({ signal }) => api.mapPoints(query, signal),
-  });
-}
 
 function CityCollections({ points }: { points: MapPoint[] }) {
   const t = useTranslations('places');

@@ -27,7 +27,7 @@ export function tileUrlError(value: string) {
   return /[{}]/.test(template.replaceAll(/\{[xyz]\}/g, '')) ? 'invalidUrl' : null;
 }
 
-export function validTileProvider(value: unknown): value is TileProvider {
+function validTileProvider(value: unknown): value is TileProvider {
   return (
     value !== null &&
     typeof value === 'object' &&

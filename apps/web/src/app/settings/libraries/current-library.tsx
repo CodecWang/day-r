@@ -13,9 +13,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type { SessionUser } from '@/lib/api';
+import { api, type SessionUser } from '@/lib/api';
 
-import { changeLibrary, useLibraries } from './api';
+import { useLibraries } from './api';
 
 export function allowsSettings(path: string, user: Pick<SessionUser, 'role' | 'systemAdmin'>) {
   if (path === '/settings/overview/duplicates') return user.systemAdmin && user.role === 'OWNER';
@@ -32,7 +32,7 @@ export function CurrentLibrary() {
   const { user, refreshLibrary } = useSession();
   const { data, isPending, error, refetch } = useLibraries();
   const change = useMutation({
-    mutationFn: (libraryId: number) => changeLibrary({ libraryId }),
+    mutationFn: (libraryId: number) => api.changeLibrary({ libraryId }),
     onSuccess: ({ libraryId }) => refreshLibrary(libraryId),
   });
   const current = data?.libraries.find(({ id }) => id === data.currentId);

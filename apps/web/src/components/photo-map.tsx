@@ -8,13 +8,14 @@ import { feature } from 'topojson-client';
 import atlas from 'world-atlas/countries-110m.json';
 
 import { useLocalMap } from '@/hooks/use-library';
+import type { MapPoint } from '@/hooks/use-map-points';
 import { terrain } from '@/lib/map-source';
 import { useAppStore, type MapView } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 import { IconButton } from './icon-button';
 import { MapLink } from './map-link';
-import { MapThumbnail, type MapPoint } from './places';
+import { MapThumbnail } from './map-thumbnail';
 import { ActionToolbar } from './ui/action-toolbar';
 
 import 'maplibre-gl/dist/maplibre-gl.css';

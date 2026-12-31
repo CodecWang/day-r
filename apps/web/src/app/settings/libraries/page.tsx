@@ -24,9 +24,10 @@ import {
 } from '@/components/ui/card';
 import { CardDisclosure } from '@/components/ui/card-disclosure';
 import { Separator } from '@/components/ui/separator';
+import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-import { changeLibrary, useLibraries, type Library } from './api';
+import { useLibraries, type Library } from './api';
 import { CreateLibrary } from './create-library';
 import { DefaultLocation } from './default-location';
 import { LibraryActions } from './library-actions';
@@ -91,7 +92,7 @@ export default function LibrariesPage() {
   const query = useLibraries();
   const membersId = useId();
   const [showMembers, setShowMembers] = useState(false);
-  const change = useMutation({ mutationFn: changeLibrary, onSuccess: () => libraryChanged() });
+  const change = useMutation({ mutationFn: api.changeLibrary, onSuccess: () => libraryChanged() });
   const current = query.data?.libraries.find(({ id }) => id === query.data?.currentId);
   const { isPending: busy, variables: target } = change;
 

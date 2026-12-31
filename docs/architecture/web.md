@@ -1,0 +1,71 @@
+# Web architecture
+
+DayR is one Next.js App Router application. Keep a feature in the app unless
+another project needs it or an independent build boundary solves a measured
+problem. The shared [DTO package](../../libs/dto/) owns wire contracts, not UI
+state. See the [Web README](../../apps/web/README.md) for runtime configuration
+and [component guidelines](../design/component-guidelines.md) for UI behavior.
+
+## Where code belongs
+
+Start at the narrowest owner. Move code when a second consumer needs the same
+behavior, not just because its markup looks similar.
+
+| Owner under [src](../../apps/web/src/) | Responsibility |
+| --- | --- |
+| `app/` | Routes, layouts, server handlers and code private to a route subtree. Pages compose queries, navigation and feature UI. |
+| `components/<feature>/` | A workflow shared across routes, including its private hooks and CSS Modules. Keep a single shared component at the root until a group is useful. |
+| `components/ui/` | Reusable primitives, interaction behavior and accessibility, not library or photo operations. |
+| `hooks/` | React behavior used across features, including shared queries and browser lifecycle. |
+| `lib/` | Transport, state and domain helpers independent of pages and UI components. Keep calculations independent of React where possible. |
+| `i18n/` and `messages/` | Locale selection, types and [translated copy](../design/ui-writing.md). |
+
+Routes can import shared components, hooks and libraries. Shared modules must
+not import from `app/`. A feature can use UI primitives; primitives must not
+import the feature. Prefer direct imports and `import type` for type-only
+edges. Do not hide a cycle behind a barrel or dynamic import.
+
+For example, [session](../../apps/web/src/components/session.tsx) and library
+settings both use the [shared API](../../apps/web/src/lib/api.ts) to create or
+switch libraries. Membership management belongs to settings. Likewise,
+[places](../../apps/web/src/components/places.tsx) loads the map on demand.
+The map and its callers share the [thumbnail](../../apps/web/src/components/map-thumbnail.tsx)
+and [map query types](../../apps/web/src/hooks/use-map-points.ts); the map
+does not import its loader.
+
+## State and requests
+
+- Keep shareable filters and navigation in the URL. Preserve Back behavior,
+  scroll position and focus when crossing a viewer or collection boundary.
+- Keep transient UI state with the owning component. Use the [app store](../../apps/web/src/lib/store.ts)
+  for cross-component state and preferences, not a second copy of query data.
+  Decide separately whether new state persists and when to clear it on
+  account or library changes. Never persist selection or an active viewer.
+- TanStack Query owns remote data, pagination, retries and pending state.
+  Keep query keys and fetch functions together. Include every input that
+  changes the result and pass cancellation signals through to the request.
+  Reuse query options when consumers differ only in when they fetch.
+- Use the shared request path for library scope, error handling and response
+  validation. Keep navigation, translations and notifications outside it.
+  On a write, account for detail, filtered lists, aggregates and related
+  resources. Narrow invalidation only with coverage for the affected views.
+  Keep session changes responsible for clearing private caches.
+
+## Splitting and verifying changes
+
+Split by an independently understandable responsibility, not a line limit.
+Extract pure selection or pagination rules before extracting a hook. Keep
+coupled animation, focus and cleanup steps under one lifecycle owner. Share
+the algorithm only when the rules match: selected photos and pending album
+membership changes are different limits even if the numbers coincide.
+
+Keep browser-only dependencies behind client boundaries. Preserve deliberate
+lazy imports and avoid importing a heavy implementation from its own trigger.
+For loading changes compare production route and chunk sizes using the
+[quality gate](./quality-gate.md), not development bundle sizes.
+
+Use focused [unit tests](../../apps/web/specs/) for contracts and pure rules.
+Use [browser tests](../../apps/web-e2e/src/) for navigation, permissions,
+keyboard, touch, responsive layout and focus. Follow the [validation commands](../../apps/web/README.md#validation).
+Keep mechanical moves separate from behavior changes so regressions can be
+isolated and reverted.
