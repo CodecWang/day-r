@@ -48,6 +48,7 @@ button always opens the full reference and indicates when shortcuts are off.
 | Viewer | `Z` | From fit, show the largest available preview at 1:1. From any zoom level, restore fit and center the photo. |
 | Viewer | `+` / `-` | Zoom in or out around the viewport center by a factor of 1.25 within the pinch range (fit to 5×). Leave Ctrl/Cmd browser zoom alone. |
 | Viewer | `A` | Open Add to album for the displayed photo. |
+| Viewer | `H` | Toggle the displayed photo's personal favorite status outside selection previews and trash. |
 | Viewer | `T` | Open details if needed and focus tag search. |
 | Viewer | `I` | Toggle photo details. |
 | Viewer | `Shift+D` | [Download the displayed original](downloads.md) without closing the viewer. Not available in selection previews or trash. |

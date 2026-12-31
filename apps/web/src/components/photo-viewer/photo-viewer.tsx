@@ -166,6 +166,7 @@ export function PhotoViewer({
   const downloadShortcut = useButtonShortcut('viewer', DOWNLOAD_SHORTCUT, wakeHeader);
   const download = usePhotoDownload();
   const albumShortcut = useButtonShortcut('viewer', 'a', wakeHeader);
+  const favoriteShortcut = useButtonShortcut('viewer', 'h', wakeHeader);
   const [tagTrigger, setTagTrigger] = useState<HTMLButtonElement | null>(null);
   const pendingTagsRef = useRef<string | null>(null);
   const reduced = useReducedMotion();
@@ -811,6 +812,7 @@ export function PhotoViewer({
                     {!selection && !trash && (
                       <IconButton
                         label={t(photo?.favorite ? 'favorites.remove' : 'favorites.add')}
+                        {...favoriteShortcut}
                         aria-pressed={!!photo?.favorite}
                         aria-busy={favoriteMutation.isPending}
                         disabled={!photo || attributesPending}

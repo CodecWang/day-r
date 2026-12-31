@@ -9,11 +9,18 @@ import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useState }
 import { useShallow } from 'zustand/react/shallow';
 
 import { useImmersiveBrowsing } from '@/hooks/use-immersive-browsing';
-import { usePhotoGroups, usePhotoTimeline, useSelectedTags } from '@/hooks/use-library';
+import {
+  useLibraryMutation,
+  usePhotoAttributesMutation,
+  usePhotoGroups,
+  usePhotoTimeline,
+  useSelectedTags,
+} from '@/hooks/use-library';
 import { usePhotoFilters, type FilterDraft } from '@/hooks/use-photo-filters';
 import { usePhotoNavigation } from '@/hooks/use-photo-navigation';
 import { useCoarsePointer, useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useSelectAllShortcut, useShortcut } from '@/hooks/use-shortcut';
+import { api } from '@/lib/api';
 import {
   SearchFilterContext,
   navigateBackFromCollection,
@@ -97,6 +104,7 @@ function PhotoGalleryContent({
       order: store.order,
       timeline: store.timeline,
       showPhotoTimeline: store.showPhotoTimeline,
+      showFavoriteIndicators: store.showFavoriteIndicators,
       immersiveBrowsing: store.immersiveBrowsing,
       viewerActive: store.viewerActive,
       selectionScope: store.selectionScope,
@@ -162,7 +170,7 @@ function PhotoGalleryContent({
     else sharedFilter.close();
   };
   const filterDesktop = useExpandedLayout();
-  const conditions = { ...collection, ...filter.filters, ...search?.query };
+  const conditions = { ...filter.filters, ...search?.query, ...collection };
   const semantic = !!conditions.mode;
   if (
     semantic &&
@@ -171,6 +179,7 @@ function PhotoGalleryContent({
     !conditions.timelineFrom &&
     !conditions.timelineTo &&
     !conditions.personIds?.length &&
+    !conditions.favorite &&
     !conditions.rating?.length
   ) {
     conditions.mode = undefined;
@@ -189,7 +198,7 @@ function PhotoGalleryContent({
           },
         ]
       : []),
-    ...(filter.draft.timelineFrom || filter.draft.timelineTo
+    ...(semantic && (filter.draft.timelineFrom || filter.draft.timelineTo)
       ? [
           {
             label: `${filter.draft.timelineFrom ?? '…'} – ${filter.draft.timelineTo ?? '…'}`,
@@ -198,7 +207,19 @@ function PhotoGalleryContent({
           },
         ]
       : []),
-    ...(filter.draft.rating?.length
+    ...(filter.draft.favorite
+      ? [
+          {
+            label: t(
+              filter.draft.favorite === 'true'
+                ? 'photoAttributes.favorited'
+                : 'photoAttributes.notFavorited',
+            ),
+            remove: () => filter.change({ ...filter.draft, favorite: undefined }),
+          },
+        ]
+      : []),
+    ...(semantic && filter.draft.rating?.length
       ? [
           {
             label: `${filter.draft.ratingComparison === 'gte' ? '≥' : filter.draft.ratingComparison === 'lte' ? '≤' : '='} ${t('photoAttributes.stars', { count: Number(filter.draft.rating[0]) })}`,
@@ -262,6 +283,31 @@ function PhotoGalleryContent({
     (overflows || query.hasNextPage || query.hasPreviousPage || pendingJump !== undefined);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const notify = useNotify();
+  const favorite = usePhotoAttributesMutation();
+  const batchFavorite = useLibraryMutation(api.batchPhotoAttributes);
+  const favoriteError = (error: Error) =>
+    notify.error('favorite-error', t('favorites.failed'), error);
+  const updateFavorites = (photoIds: string[], value: boolean) => {
+    batchFavorite.mutate(
+      { photoIds, favorite: value },
+      {
+        onError: favoriteError,
+        onSuccess: () => {
+          state.clearSelection();
+          notify.success(
+            'favorite-batch',
+            t(value ? 'favorites.saved' : 'favorites.removed', { count: photoIds.length }),
+            5000,
+            {
+              label: t('favorites.undo'),
+              onClick: () =>
+                batchFavorite.mutate({ photoIds, favorite: !value }, { onError: favoriteError }),
+            },
+          );
+        },
+      },
+    );
+  };
   const [openingSource, setOpeningSource] = useState<ImageOrigin | null>(null);
   const [hiddenPhoto, setHiddenPhoto] = useState<string | null>(null);
   const getSource = useCallback(
@@ -411,11 +457,13 @@ function PhotoGalleryContent({
             {selecting ? (
               <PhotoSelectionToolbar
                 selected={selected}
+                photos={photos}
+                onFavorite={updateFavorites}
                 selectAll={selectAll}
                 selectAllDisabled={selectAllDisabled}
                 albumId={albumId}
                 canEdit={canEdit}
-                pending={query.isPending}
+                pending={query.isPending || batchFavorite.isPending || favorite.isPending}
               />
             ) : (
               <ActionToolbar disabled={query.isPending}>
@@ -442,7 +490,7 @@ function PhotoGalleryContent({
               </ActionToolbar>
             )}
           </PageHeader>
-          {semantic && chips.length > 0 && (
+          {search && chips.length > 0 && (
             <div className="flex flex-wrap gap-2 px-4 pb-2">
               {chips.map(({ label, remove }) => (
                 <Button
@@ -526,7 +574,7 @@ function PhotoGalleryContent({
             className={cn(
               'empty-fill min-w-0 flex-1 px-1 [overflow-anchor:none] sm:px-0',
               // Match the header padding and the 1px previous-page sentinel above the first row.
-              selecting &&
+              (selecting || state.showFavoriteIndicators) &&
                 'pb-[calc(var(--shell-clearance)+0.5rem+1px-env(safe-area-inset-bottom))]',
               query.isPending && 'min-h-0 overflow-clip',
               showTimeline && '**:data-[slot=alert]:pr-20',
@@ -623,6 +671,16 @@ function PhotoGalleryContent({
             </div>
             <PhotoList
               groups={groups}
+              favoritePending={favorite.isPending || batchFavorite.isPending}
+              onFavorite={
+                state.showFavoriteIndicators
+                  ? (photo) =>
+                      favorite.mutate(
+                        { photoId: photo.photoId, body: { favorite: !photo.favorite } },
+                        { onError: favoriteError },
+                      )
+                  : undefined
+              }
               pagination={query}
               total={total}
               offsets={offsets}
@@ -649,6 +707,7 @@ function PhotoGalleryContent({
         </div>
         <PhotoFilterPanel
           albumId={albumId}
+          favoritesOnly={favorites}
           open={filterOpen}
           desktop={filterDesktop}
           id={filterId}

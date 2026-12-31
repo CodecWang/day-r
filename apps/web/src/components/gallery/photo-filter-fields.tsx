@@ -133,7 +133,15 @@ function ExposureRange({
   );
 }
 
-function AttributeFilters({ state, albumId }: { state: FilterState; albumId?: string }) {
+function AttributeFilters({
+  state,
+  albumId,
+  favoritesOnly,
+}: {
+  state: FilterState;
+  albumId?: string;
+  favoritesOnly?: boolean;
+}) {
   const t = useTranslations('photoAttributes');
   const comparison = state.draft.ratingComparison ?? 'gte';
   const [removed, setRemoved] = useState(false);
@@ -147,6 +155,28 @@ function AttributeFilters({ state, albumId }: { state: FilterState; albumId?: st
   };
   return (
     <FieldGroup>
+      {!favoritesOnly && (
+        <Field>
+          <FieldLabel>{t('favorite')}</FieldLabel>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={state.draft.favorite ?? 'all'}
+            aria-label={t('favorite')}
+            onValueChange={(favorite) => {
+              if (!favorite) return;
+              state.change({
+                ...state.draft,
+                favorite: favorite === 'all' ? undefined : favorite,
+              });
+            }}
+          >
+            <ToggleGroupItem value="all">{t('allPhotos')}</ToggleGroupItem>
+            <ToggleGroupItem value="true">{t('favorited')}</ToggleGroupItem>
+            <ToggleGroupItem value="false">{t('notFavorited')}</ToggleGroupItem>
+          </ToggleGroup>
+        </Field>
+      )}
       <Field className="min-w-0">
         <FieldLabel>{t('rating')}</FieldLabel>
         <div className="flex flex-wrap items-center gap-2">
@@ -235,11 +265,13 @@ export default function FilterFields({
   id,
   options,
   albumId,
+  favoritesOnly,
 }: {
   state: FilterState;
   id: string;
   options: ReturnType<typeof usePhotoFilterOptions>;
   albumId?: string;
+  favoritesOnly?: boolean;
 }) {
   const t = useTranslations();
   const cameras = options.data?.cameras ?? [];
@@ -287,7 +319,7 @@ export default function FilterFields({
             <CollapsibleContent>
               <div className="px-3 pt-3 text-sm [&_:is(button,input[type=date],label,p,output,[role=alert])]:text-(length:--text-sm) [&_label:not([data-invalid=true]_*)]:text-muted-foreground">
                 {group.name === 'attributes' ? (
-                  <AttributeFilters state={state} albumId={albumId} />
+                  <AttributeFilters state={state} albumId={albumId} favoritesOnly={favoritesOnly} />
                 ) : (
                   <FieldGroup className="gap-4">
                     {group.name === 'camera' &&

@@ -58,6 +58,7 @@ export function usePhotoFilterControls({
 export function PhotoFilterPanel({
   children,
   albumId,
+  favoritesOnly,
   open,
   desktop,
   onClose,
@@ -69,6 +70,7 @@ export function PhotoFilterPanel({
 }: {
   children?: React.ReactNode;
   albumId?: string;
+  favoritesOnly?: boolean;
   open: boolean;
   desktop: boolean;
   onClose: () => void;
@@ -115,7 +117,13 @@ export function PhotoFilterPanel({
       }
     >
       {children}
-      <FilterFields state={state} id={id} options={options} albumId={albumId} />
+      <FilterFields
+        state={state}
+        id={id}
+        options={options}
+        albumId={albumId}
+        favoritesOnly={favoritesOnly}
+      />
     </ResponsiveSidePanel>
   );
 }

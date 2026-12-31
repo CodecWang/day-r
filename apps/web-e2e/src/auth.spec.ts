@@ -459,12 +459,15 @@ test('favorites can be added and removed by a viewer without editing the library
   await page.setViewportSize({ width: 375, height: 720 });
   await page.goto('/photos');
   const photo = page.getByRole('button', { name: '照片 p0000001', exact: true });
-  const tileHearts = page.locator('[data-photo-id]').getByRole('button', { name: /收藏/ });
+  const heart = page.locator('[data-photo-id="p0000001"]').getByRole('button', { name: /收藏/ });
   await expect(photo).toBeVisible();
-  await expect(tileHearts).toHaveCount(0);
+  await photo.hover();
+  await expect(heart).toHaveCount(0);
   await photo.click();
   const add = page.getByRole('button', { name: '添加到收藏', exact: true });
-  await add.click();
+  await expect(add).toHaveAttribute('aria-keyshortcuts', /h/i);
+  await expect(add).toBeEnabled();
+  await page.keyboard.press('h');
   const remove = page.getByRole('button', { name: '取消收藏', exact: true });
   await expect(remove).toHaveAttribute('aria-pressed', 'true');
   await expect(remove).toBeEnabled();
@@ -472,12 +475,46 @@ test('favorites can be added and removed by a viewer without editing the library
   await page.goto('/favorites');
   await expect(page.locator('[data-photo-id]')).toHaveCount(1);
   await photo.hover();
-  await expect(tileHearts).toHaveCount(0);
+  await expect(heart).toHaveCount(0);
   await photo.click();
   await remove.click();
   await expect(add).toBeEnabled();
   await page.getByRole('button', { name: '返回', exact: true }).click();
   await expect(page.getByRole('heading', { name: '还没有收藏的照片' })).toBeVisible();
+});
+
+test('favorite indicators persist and mixed selection undo preserves earlier favorites', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  await page.goto('/settings/appearance');
+  await page.getByRole('switch', { name: '收藏标记' }).click();
+  await page.goto('/photos');
+  const tile = (id: string) => page.locator(`[data-photo-id="${id}"]`);
+  const first = tile('p0000001');
+  const second = tile('p0000002');
+  const heart = first.getByRole('button', { name: /收藏/ });
+  await expect(heart).toHaveCSS('opacity', '0');
+  await first.hover();
+  await expect(heart).toHaveCSS('opacity', '1');
+  await heart.click();
+  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await first.getByRole('button', { name: '选择 p0000001' }).click();
+  await second.getByRole('button', { name: '选择 p0000002' }).click();
+  await expect(heart).toHaveCount(0);
+  await expect(first.getByLabel('已收藏', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '添加到收藏', exact: true }).click();
+  const otherHeart = second.getByRole('button', { name: /收藏/ });
+  await expect(otherHeart).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(otherHeart).toHaveAttribute('aria-pressed', 'false');
+  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/settings/appearance');
+  await page.getByRole('switch', { name: '收藏标记' }).click();
+  await page.goto('/photos');
+  await first.hover();
+  await expect(heart).toHaveCount(0);
+  await expect(first.getByLabel('已收藏', { exact: true })).toHaveCount(0);
 });
 
 test('browser preferences survive account switches without crossing accounts', async ({ page }) => {

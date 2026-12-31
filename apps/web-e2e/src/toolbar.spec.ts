@@ -158,7 +158,12 @@ test('compact album selection lets viewers select all and rate without edit acti
   const toolbar = page.locator('[data-slot="action-toolbar"]');
   await expect(toolbar.getByRole('button', { name: '移出相册' })).toHaveCount(0);
   await toolbar.getByRole('button', { name: '更多操作' }).click();
-  await expect(page.getByRole('menuitem')).toHaveText(['下载', '设置星级', '选择已加载照片']);
+  await expect(page.getByRole('menuitem')).toHaveText([
+    '下载',
+    '添加到收藏',
+    '设置星级',
+    '选择已加载照片',
+  ]);
   await page.getByRole('menuitem', { name: '选择已加载照片' }).click();
   await expect(toolbar.getByText('已选择：2')).toBeVisible();
 });

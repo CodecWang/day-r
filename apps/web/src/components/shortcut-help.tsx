@@ -63,6 +63,7 @@ const viewerActions = [
   ['viewer', 'Plus', 'shortcutHelp.zoomIn'],
   ['viewer', '-', 'shortcutHelp.zoomOut'],
   ['viewer', 'a', 'addToAlbum'],
+  ['viewer', 'h', 'shortcutHelp.favorite'],
   ['viewer', DOWNLOAD_SHORTCUT, 'downloads.original'],
   ['viewer', 't', 'shortcutHelp.tags'],
   ['viewer', '1 2 3 4 5', 'shortcutHelp.rating'],

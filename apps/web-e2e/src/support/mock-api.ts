@@ -653,8 +653,8 @@ export async function mockApi(
         const scopeTagId = url.searchParams.get('scopeTagId');
         const scopePersonId = url.searchParams.get('scopePersonId');
         const attrs = getAttributes(item.photoId);
-        if (url.searchParams.get('favorite') === 'true' && !favorites.has(item.photoId))
-          return false;
+        const favorite = url.searchParams.get('favorite');
+        if (favorite !== null && favorite !== String(favorites.has(item.photoId))) return false;
         const q = url.searchParams.get('q')?.toLowerCase();
         return (
           (ranked ||

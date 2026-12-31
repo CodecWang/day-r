@@ -1,4 +1,4 @@
-import { Check, ImageOff, Maximize2, Minus } from 'lucide-react';
+import { Check, Heart, ImageOff, Maximize2, Minus } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
@@ -126,6 +126,8 @@ function usePhotoLongPress(enabled: boolean, onSelect: () => void) {
 
 function PhotoTile({
   photo,
+  onFavorite,
+  favoritePending,
   radius,
   insets,
   cover,
@@ -143,6 +145,8 @@ function PhotoTile({
   offset,
 }: {
   photo: PhotoDto;
+  onFavorite?: (photo: PhotoDto) => void;
+  favoritePending?: boolean;
   radius: number;
   insets: ReturnType<typeof photoInsets>;
   cover: boolean;
@@ -167,6 +171,7 @@ function PhotoTile({
   };
   const longPress = usePhotoLongPress(!selecting && !disabled && !hidden, onSelect);
   const { selectionInset, previewInset } = insets;
+  const heartStyle = { bottom: selectionInset, left: selectionInset };
   const tileRef = useRef<HTMLDivElement>(null);
   const previousSelectedRef = useRef(selected);
   useLayoutEffect(() => {
@@ -265,11 +270,49 @@ function PhotoTile({
           {selected && <Check className="size-4" />}
         </span>
       </button>
+      {onFavorite && photo.favorite && (
+        <span
+          style={heartStyle}
+          className={cn(
+            'pointer-events-none absolute flex size-8 max-h-1/2 max-w-1/2 items-center justify-center text-white',
+            !selecting && 'fine-hover:hidden',
+          )}
+        >
+          <Heart
+            aria-label={t('photoAttributes.favorited')}
+            className="size-4 fill-current drop-shadow-md"
+          />
+        </span>
+      )}
+      {onFavorite && !selecting && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          style={heartStyle}
+          aria-label={t(photo.favorite ? 'favorites.removePhoto' : 'favorites.addPhoto', {
+            id: photo.photoId,
+          })}
+          aria-pressed={!!photo.favorite}
+          disabled={disabled || favoritePending}
+          className={cn(
+            'absolute z-10 hidden max-h-1/2 max-w-1/2 rounded-full text-white hover:bg-black/45 hover:text-white focus-visible:bg-black/45 motion-reduce:transition-none fine-hover:inline-flex',
+            !photo.favorite &&
+              'opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 focus-visible:opacity-100 disabled:opacity-0',
+          )}
+          onClick={() => onFavorite(photo)}
+        >
+          <Heart fill={photo.favorite ? 'currentColor' : 'none'} className="drop-shadow-md" />
+        </Button>
+      )}
       {photo.animation && (
         <Badge
           variant="secondary"
           className="pointer-events-none absolute"
-          style={{ bottom: previewInset, left: previewInset }}
+          style={
+            onFavorite
+              ? { top: previewInset, right: previewInset }
+              : { bottom: previewInset, left: previewInset }
+          }
         >
           {t('animatedPhoto')}
         </Badge>
@@ -287,6 +330,8 @@ function PhotoTile({
 }
 
 type PhotoListProps = {
+  onFavorite?: (photo: PhotoDto) => void;
+  favoritePending?: boolean;
   groups: PhotoGroupDto[];
   selected: string[];
   selecting: boolean;
@@ -430,6 +475,8 @@ function spatialNeighbor(container: HTMLElement, current: HTMLElement, key: stri
 
 function PhotoSections({
   groups,
+  onFavorite,
+  favoritePending,
   sectionsRef,
   pagination,
   trash,
@@ -566,6 +613,8 @@ function PhotoSections({
   const tileProps = (photo: PhotoDto) => {
     return {
       photo,
+      onFavorite,
+      favoritePending,
       radius: photoRadius,
       insets,
       cover: arrangement === 'square',

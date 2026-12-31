@@ -310,13 +310,16 @@ normalization. A duplicate name returns 409. Deletion does not delete photos.
 
 Library and album photo lists, counts and timelines share these extra filters:
 
+- `favorite=true` matches photos favorited by the signed-in member. `favorite=false`
+  matches photos they have not favorited, regardless of other members' choices.
+  Omit it for both. The same filter applies to search and map results.
 - Repeated `rating=unrated|1|2|3|4|5` values are ORed.
 - `scopeTagId` and `scopePersonId` each impose a required detail-page subject,
   independent of editable filters. Repeated `personIds` match any selected person.
 - Repeated `tagIds` use `tagMatch=any` (implicit default) or `tagMatch=all`.
   `all` means every selected tag is present, not that the photo has no other tags.
 - `untagged=true` matches no tag memberships and cannot combine with `tagIds`.
-- Rating, tag, date and camera predicates are ANDed. An empty selection is
+- Favorite, rating, tag, date and camera predicates are ANDed. An empty selection is
   unrestricted. Tag match mode requires at least one tag.
 
 Attributes are database-only organization data, not metadata overrides or

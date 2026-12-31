@@ -23,6 +23,7 @@ export const filterGroups = [
   {
     name: 'attributes',
     fields: [
+      { label: 'favorite', keys: ['favorite'], type: 'single' },
       { label: 'rating', keys: ['rating', 'ratingComparison'], type: 'multiple' },
       { label: 'tags', keys: ['tagIds', 'tagMatch', 'untagged'], type: 'multiple' },
       { label: 'people', keys: ['personIds'], type: 'multiple' },

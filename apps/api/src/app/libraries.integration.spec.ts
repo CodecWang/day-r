@@ -246,6 +246,9 @@ it.skipIf(!url)(
       ).toMatchObject({ favorite: true });
       expect((await call(otherDevice, 'GET', favorites)).json()).toMatchObject({ total: 1 });
       expect((await call(owner, 'GET', favorites)).json()).toMatchObject({ total: 0 });
+      const notFavorites = '/photos?favorite=false';
+      expect((await call(otherDevice, 'GET', notFavorites)).json()).toMatchObject({ total: 0 });
+      expect((await call(owner, 'GET', notFavorites)).json()).toMatchObject({ total: 1 });
       const overview = '/photos/library-stats';
       expect((await call(otherDevice, 'GET', overview)).json()).toMatchObject({
         photos: 1,

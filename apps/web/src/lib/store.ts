@@ -75,6 +75,7 @@ type Preferences = GalleryPreferences & {
   keyboardShortcuts: boolean;
   immersiveBrowsing: boolean;
   showPhotoTimeline: boolean;
+  showFavoriteIndicators: boolean;
   showPhotoDetails: boolean;
   showDateGrouping: boolean;
   previousArrangement: Exclude<GalleryPreferences['arrangement'], 'square'>;
@@ -121,6 +122,7 @@ export const interfaceDefaults = {
   keyboardShortcuts: true,
   immersiveBrowsing: true,
   showPhotoTimeline: !compactTouchDefaults,
+  showFavoriteIndicators: false,
   showPhotoDetails: false,
   showDateGrouping: true,
   previousArrangement: 'rows',
@@ -243,6 +245,7 @@ export const useAppStore = create<State>()(
         keyboardShortcuts,
         immersiveBrowsing,
         showPhotoTimeline,
+        showFavoriteIndicators,
         showPhotoDetails,
         showDateGrouping,
         previousArrangement,
@@ -267,6 +270,7 @@ export const useAppStore = create<State>()(
         keyboardShortcuts,
         immersiveBrowsing,
         showPhotoTimeline,
+        showFavoriteIndicators,
         showPhotoDetails,
         showDateGrouping,
         previousArrangement,

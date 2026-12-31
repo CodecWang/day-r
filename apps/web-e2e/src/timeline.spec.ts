@@ -124,7 +124,7 @@ touchTest('phone timeline defaults off and remembers an explicit opt-in', async 
   await page.setViewportSize({ width: 390, height: 700 });
   await mockTimeline(page);
   await page.goto('/settings/appearance');
-  const timeline = page.getByRole('switch', { name: '显示时间轴' });
+  const timeline = page.getByRole('switch', { name: '时间轴' });
   await expect(timeline).not.toBeChecked();
   await timeline.click();
   await page.goto('/photos');

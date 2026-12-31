@@ -2,7 +2,8 @@
 
 Photos, album, tag and person details, and [search results](search.md) share the gallery. Back on a detail page skips its viewer entries and returns to the source. Direct links fall back to Albums, tag management or Explore, respectively. Users can change the layout, sorting and date grouping, and select photos individually or by group. An empty gallery hides date grouping and disables layout and sorting, but keeps [filters](filters.md) available.
 
-- **Favorites:** All members can use the heart in the viewer to save a photo privately, independently of ratings and tags. Thumbnails do not display favorite status or controls. Open Photos → More → Favorites to browse favorites in the current library. Resetting filters stays within Favorites.
+- **Favorites:** All members can use the viewer heart or `H` to save a photo privately, independently of ratings and tags. Open Photos → More → Favorites to browse favorites in the current library. Resetting filters stays within Favorites.
+- **Selection:** Add only missing favorites, or remove favorites when every selected photo is already saved. Undo restores only the changed photos. Compact toolbars place the action in More.
 - **Date groups:** Consecutive groups share a row when their photos and headings fit. Keep each date, count and group selection separate. Wrap whole groups in chronological display order as space narrows.
 - **Group counts:** Show `12 loaded` while an adjacent unloaded page could extend a group, including the first group after a timeline jump. Once complete, show only `12`. Group selection applies only to loaded photos.
 - **Shared-row navigation:** Jumping to a group's first row aligns its heading below the header where space permits. Keep the chosen timeline position even when adjacent groups share the same vertical position. On manual scrolling use the leftmost date of the leading shared row. Later rows in large groups and ungrouped views retain photo-level positioning.
@@ -75,7 +76,7 @@ groups, keep selections outside the range and allow reversing to shrink it.
 Reject ranges over 1,000 selected photos; album drafts retain their separate
 1,000-change save limit.
 
-In selection mode only, let users scroll the last row above the Shell dock
+In selection mode or with favorite indicators enabled, let users scroll the last row above the Shell dock
 with the same gap as between the toolbar and the first ungrouped row.
 Entering selection mode does not scroll the gallery automatically.
 
@@ -103,12 +104,14 @@ They default to on except for the phone timeline. Saved choices take precedence:
 
 - **Immersive browsing** controls automatic hiding on Photos home only.
   Turning it off leaves the scroll scrim and viewer controls unchanged.
-- **Show timeline** controls the right-hand date rail in all shared galleries.
+- **Timeline** controls the right-hand date rail in all shared galleries.
   It defaults to off on phones, including landscape phones.
   When off, skip timeline requests, scroll tracking for the rail and its hit area.
-- **Show date grouping bar** controls the wide-screen header shortcut bar in
+- **Date grouping bar** controls the wide-screen header shortcut bar in
   all shared galleries. Hiding it preserves the selected grouping, the Sort
   and group dialog and the `0`, `D`, `M`, `Y` shortcuts.
+- **Favorite indicators** is off by default. It controls thumbnail hearts and
+  quick actions without affecting viewer, selection or filter actions.
 
 ## Immersive browsing
 

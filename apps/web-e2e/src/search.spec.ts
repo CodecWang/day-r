@@ -269,6 +269,40 @@ test('photo search: keeps a tag distinct from the same text across reloads', asy
   await expect(page.getByRole('heading', { name: '「旅行」的搜索结果' })).toBeVisible();
 });
 
+test('photo search: favorite status survives reload and clears independently', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page, 2);
+  await page.goto('/search?q=img');
+  await page.evaluate(() =>
+    fetch('/api/v1/photos/p0000001/attributes', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ favorite: true }),
+    }),
+  );
+  await page.getByRole('search').getByRole('button', { name: '筛选照片', exact: true }).click();
+  const filters = page.getByRole('complementary', { name: '筛选照片' });
+  await filters.getByRole('radio', { name: '已收藏' }).click();
+  await expect(page).toHaveURL(/favorite=true/);
+  await expect(page.locator('[data-photo-id]')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '照片 p0000001', exact: true })).toBeVisible();
+  await filters.getByRole('radio', { name: '未收藏' }).click();
+  await expect(page).toHaveURL(/favorite=false/);
+  await page.reload();
+  await expect(page.locator('[data-photo-id]')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '照片 p0000002', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '移除筛选：未收藏' }).click();
+  await expect(page).toHaveURL(/\/search\?q=img$/);
+  await expect(page.locator('[data-photo-id]')).toHaveCount(2);
+
+  await page.goto('/favorites');
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  await filters.getByRole('radio', { name: '5 星', exact: true }).click();
+  await expect(filters.getByRole('radio', { name: '未收藏' })).toHaveCount(0);
+  await filters.getByRole('button', { name: '重置全部筛选' }).click();
+  await expect(page.locator('[data-photo-id]')).toHaveCount(1);
+});
+
 test('photo search: shares tag URL filters across suggestions, edits and reloads', async ({
   page,
 }) => {

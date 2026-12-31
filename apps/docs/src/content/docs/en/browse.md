@@ -37,7 +37,7 @@ On wide screens, choose **All**, **Day**, **Month** or **Year** at the top, or p
 
 Grouping adds date headings. The **timeline** on the right lets you jump to a month even if its photos haven’t loaded yet. In a long gallery, move the pointer to the right edge, drag the handle and release at the month you want.
 
-On phones the timeline is off by default. Turn on **Settings → Interface & preferences → Photo browsing → Show timeline**. Back in the gallery, scroll to reveal the handle, then drag it.
+On phones the timeline is off by default. Turn on **Settings → Interface & preferences → Photo browsing → Timeline**. Back in the gallery, scroll to reveal the handle, then drag it.
 
 ## Select multiple photos
 
