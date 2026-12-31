@@ -164,7 +164,7 @@
     "restore": "恢复显示",
     "restoreHint": "重新在探索、照片详情和搜索中显示此人。",
     "face": "人脸 {number}",
-    "selected": "已选择 {count} 张人脸",
+    "selected": "已选择：{count, number} 张人脸",
     "new": "新人物",
     "keep": "保留此头像和姓名：{name}",
     "destination": "移至：{name}",
@@ -498,7 +498,7 @@
     "hint": "仅列出内容完全相同的文件，按重复占用空间从大到小排列。每张照片至少保留一份文件。",
     "empty": "没有重复文件",
     "group": "{count} 个文件 · 每个 {size}",
-    "selected": "已选择 {count} 个文件，共 {size}。",
+    "selected": "已选择：{count, number} 个文件，共 {size}。",
     "confirm": "将删除所选重复文件，每张照片至少保留一份可用文件。",
     "previous": "上一页",
     "next": "下一页"

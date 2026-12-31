@@ -167,11 +167,12 @@ export const albumRoutes: FastifyPluginAsyncZod<{
     },
     async (request) => {
       const page = await photoService.list(request.query);
-      const memberPhotoIds = await service.photoMembership(
+      const membership = await service.photoMembership(
         request.params.albumId,
         page.groups.flatMap((group) => group.photos.map((photo) => photo.photoId)),
+        page.total !== undefined,
       );
-      return { ...page, memberPhotoIds };
+      return { ...page, ...membership };
     },
   );
 

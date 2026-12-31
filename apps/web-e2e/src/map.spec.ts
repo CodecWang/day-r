@@ -776,7 +776,7 @@ test('details link focuses the map without putting GPS in the URL', async ({ pag
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await page.getByRole('button', { name: '照片信息', exact: true }).click();
   const link = page.getByRole('link', { name: /在地图中查看/ });
-  await expect(link.locator('canvas')).toBeVisible();
+  await expect(page.locator('[data-slot="photo-details-panel"] canvas')).toBeVisible();
   await expect(page.getByText('31.2000° N, 121.5000° E')).toBeVisible();
   await link.click();
   await expect(page).toHaveURL(/\/explore\/map\?focus=p0000001$/);

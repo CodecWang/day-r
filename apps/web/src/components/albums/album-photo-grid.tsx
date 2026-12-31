@@ -15,11 +15,13 @@ type Changes = Map<string, boolean>;
 
 export default function AlbumPhotoGrid({
   query,
+  selectionDelta,
   changes,
   disabled,
   onChange,
 }: {
   query: ReturnType<typeof useAlbumPickerPhotos>;
+  selectionDelta: number;
   changes: Changes;
   disabled: boolean;
   onChange: (update: (previous: Changes) => Changes) => void;
@@ -46,6 +48,7 @@ export default function AlbumPhotoGrid({
   };
 
   if (query.isPending) return <PhotoGridSkeleton picker />;
+  const memberCount = pages?.[0].memberCount;
   return (
     <>
       <ErrorNotice
@@ -61,6 +64,7 @@ export default function AlbumPhotoGrid({
         pagination={query}
         total={pages?.[0].total}
         selected={selected}
+        selectedTotal={memberCount === undefined ? undefined : memberCount + selectionDelta}
         selecting
         disabled={disabled}
         onSelect={({ photoId }) => setPhotoSelection([photoId], !isSelected(photoId))}

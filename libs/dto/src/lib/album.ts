@@ -38,6 +38,7 @@ export const albumUpdateBodySchema = z
 export const albumDeleteBodySchema = z.strictObject({ albumIds: idListSchema });
 export const albumPhotosBodySchema = z.strictObject({ photoIds: idListSchema });
 export const albumPhotoPickerDtoSchema = photoListDtoSchema.extend({
+  memberCount: z.number().int().nonnegative().optional(),
   memberPhotoIds: z.array(idSchema).max(100),
 });
 export const albumPhotosPatchBodySchema = z

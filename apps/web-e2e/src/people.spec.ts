@@ -345,6 +345,12 @@ test('people: offline activation, person details, suggestion links, viewer names
   await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
   await page.getByRole('button', { name: '照片信息', exact: true }).click();
   await expect(page.getByRole('link', { name: '林', exact: true })).toHaveCount(2);
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await viewer.focus();
+  await page.keyboard.press('Space');
+  await expect(viewer.getByRole('link', { name: '林', exact: true })).toHaveCount(0);
+  await expect(viewer.getByText('林', { exact: true })).toHaveCount(2);
+  await page.keyboard.press('Space');
   await page.getByRole('link', { name: '林', exact: true }).last().click();
   await expect(page).toHaveURL(/\/people\/person02$/);
   await page.getByRole('link', { name: '返回', exact: true }).click();
@@ -449,10 +455,10 @@ test('people: preview selected faces before moving or merging', async ({ page })
   await dialog.getByRole('button', { name: '人脸 1' }).click();
   await dialog.getByRole('button', { name: '人脸 2' }).click();
   await dialog.getByRole('button', { name: '选择人物' }).click();
-  await expect(dialog.getByText('已选择 2 张人脸')).toBeVisible();
+  await expect(dialog.getByText('已选择：2 张人脸')).toBeVisible();
   await dialog.getByRole('button', { name: '新人物' }).click();
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
-  await expect(dialog.getByText('已选择 2 张人脸')).toBeVisible();
+  await expect(dialog.getByText('已选择：2 张人脸')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog.getByRole('button', { name: '人脸 1' })).toHaveAttribute(
     'aria-pressed',

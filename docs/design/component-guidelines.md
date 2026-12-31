@@ -452,6 +452,15 @@ for document scrolling with manually calculated toolbar transforms.
 
 ### Viewer Controls
 
+- While selecting, place a stable-width toggle first in the viewer toolbar.
+  Show a circle or checked circle with a text label. On compact screens, show
+  only the icon. Expand left and fade in on entry unless motion
+  is reduced. Keep single-photo actions available. Show the selected count
+  beside Back, or beside the bottom counter on compact screens. Format selection
+  counts consistently within each language: `2 selected` or `2 faces selected`
+  in English, `已选择：2` or `已选择：2 张人脸` in Chinese.
+- A filled heart indicates a favorite without a persistent button background.
+  Keep the selected background on Info while its panel is open.
 - In the album viewer, owners and editors can use More → Set as cover for
   the displayed photo. Show a disabled Current cover item if already set.
 
@@ -502,7 +511,9 @@ for document scrolling with manually calculated toolbar transforms.
   tap point or restores fit without toggling controls. Pinch around the moving
   midpoint from 1× to 5× fit. Once zoomed, one finger pans without changing
   photos or dismissing the viewer. Keep page gestures outside the preview intact.
-- With a fine pointer, fade the header in over 120ms and out over 350ms, after three seconds without
+- While selecting, including album picker and Trash previews, disable idle
+  hiding but keep tap-to-hide. Restart the full idle timer when selection ends.
+- With a fine pointer in ordinary browsing, fade the header in over 120ms and out over 350ms, after three seconds without
   pointer activity or an explicit action shortcut. Photo navigation
   and other key presses must not reveal it or reset that timer.
   Restore it on pointer activity and retain it while hovered, keyboard-focused,
@@ -510,7 +521,7 @@ for document scrolling with manually calculated toolbar transforms.
   autofocus does not pin the header. Hidden controls remain keyboard reachable
   and reveal on focus.
 - In the viewer, `I` toggles photo details, `Shift+D` downloads the displayed
-  original outside selection previews and trash, and `Delete` or `Backspace` opens the “Move to trash”
+  original outside the album picker and Trash, and `Delete` or `Backspace` opens the “Move to trash”
   confirmation, matching the gallery action. These actions wake the header and
   restart its idle timer. Ignore shortcuts while editing text, composing input,
   holding an unassigned modifier, repeating a held key, or waiting for the requested photo
@@ -795,7 +806,7 @@ Show a keyboard focus ring, not a persistent outline after pointer activation.
   Tags show the photo's assigned tags using the shared 12px secondary `TagChip`
   used by tag management, with a separate accessible remove button followed by
   the add icon.
-  In viewer details, link the tag name to `/tags/:tagId`,
+  In viewer details outside selection mode, link the tag name to `/tags/:tagId`,
   regardless of the originating album or filters. Keep removal
   separate from navigation, and let browser Back return to the original photo.
   Tag names in single- and multi-photo editing dialogs do not navigate.

@@ -470,6 +470,8 @@ test('favorites can be added and removed by a viewer without editing the library
   await page.keyboard.press('h');
   const remove = page.getByRole('button', { name: '取消收藏', exact: true });
   await expect(remove).toHaveAttribute('aria-pressed', 'true');
+  await expect(remove.locator('svg')).toHaveAttribute('fill', 'currentColor');
+  await expect(remove).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(remove).toBeEnabled();
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/favorites');

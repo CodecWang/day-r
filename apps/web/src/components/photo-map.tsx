@@ -31,6 +31,7 @@ type Pin = {
 type Props = {
   points: MapPoint[];
   detail?: boolean;
+  canNavigate?: boolean;
   fullWidth?: boolean;
   focus?: string;
   initialView?: MapView;
@@ -59,6 +60,7 @@ export default function PhotoMap({
   points,
   focus,
   detail,
+  canNavigate = true,
   fullWidth,
   onArea,
   onOpen,
@@ -344,15 +346,13 @@ export default function PhotoMap({
   }
   return (
     <div className="relative size-full overflow-hidden bg-muted">
-      {interactive ? (
-        <div ref={containerRef} className="size-full" />
-      ) : (
+      <div ref={containerRef} className={cn('size-full', !interactive && 'pointer-events-none')} />
+      {!interactive && canNavigate && (
         <MapLink
-          className="block size-full"
+          className="absolute inset-0"
           aria-label={t(detail ? 'places.open' : 'places.map')}
           focus={detail ? points[0].photoId : undefined}
         >
-          <div ref={containerRef} className="pointer-events-none size-full" />
           {detail && (
             <span className="absolute top-1 left-1 rounded-full bg-background/90 px-2 py-1 text-xs">
               {t('places.open')}

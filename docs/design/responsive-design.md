@@ -55,7 +55,7 @@ An open non-modal sidebar reduces the space available to the rest of the page.
   Use the named `header` container: direct secondary selection controls and
   upload/add labels require `sm` and 38rem of usable header width (640px
   minus two 16px gutters). The optional centered grouping bar needs 46rem.
-- In normal viewing keep the photo primary. Keep selection preview focused on
+- In the gallery viewer keep the photo primary. Keep album picker and Trash previews focused on
   selection. A visible preview button wins a new tap over the timeline; an
   existing timeline drag keeps pointer capture.
 

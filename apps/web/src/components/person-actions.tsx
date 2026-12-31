@@ -40,11 +40,14 @@ export function PersonLink({
   face,
   children,
   card = false,
+  canNavigate = true,
 }: {
   face: FaceDto;
   children: React.ReactNode;
   card?: boolean;
+  canNavigate?: boolean;
 }) {
+  if (!canNavigate) return <span className="flex min-w-0 items-center gap-2">{children}</span>;
   return (
     <BrowseLink
       className={cn(
@@ -400,14 +403,14 @@ export function PersonActions({
   );
 }
 
-export function PhotoPeople({ faces }: { faces: FaceDto[] }) {
+export function PhotoPeople({ faces, canNavigate }: { faces: FaceDto[]; canNavigate: boolean }) {
   const t = useTranslations('people');
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-xs text-muted-foreground">{t('title')}</h3>
       {faces.map((face) => (
         <div key={face.faceId} className="flex items-center justify-between gap-2">
-          <PersonLink face={face}>
+          <PersonLink face={face} canNavigate={canNavigate}>
             <FaceAvatar face={face} />
             <span className="truncate">{face.name ?? t('unnamed')}</span>
           </PersonLink>

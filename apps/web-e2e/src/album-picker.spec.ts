@@ -121,6 +121,7 @@ test('album picker previews the whole library and keeps selection changes local'
   await trigger.click();
   const preview = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(preview).toBeFocused();
+  await expect(preview.getByText('已选择：34', { exact: true })).toBeVisible();
   await expect(preview.getByRole('button', { name: '已选择' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -130,6 +131,7 @@ test('album picker previews the whole library and keeps selection changes local'
   await expect(preview.getByRole('button', { name: '选择', exact: true })).toBeEnabled();
   await page.keyboard.press('Space');
   await expect(preview.getByRole('button', { name: '已选择' })).toBeVisible();
+  await expect(preview.getByText('已选择：35', { exact: true })).toBeVisible();
   await page.keyboard.press('i');
   await expect(preview.getByRole('complementary')).toBeVisible();
   await page.keyboard.press('Escape');

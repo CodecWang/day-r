@@ -192,7 +192,7 @@ test('dashboard groups duplicates across sources and confirms only chosen copies
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await submit.click();
   const dialog = page.getByRole('dialog', { name: '删除所选文件' });
-  await expect(dialog).toContainText('已选择 2 个文件，共 3 MB');
+  await expect(dialog).toContainText('已选择：2 个文件，共 3 MB');
   await expect(dialog).not.toContainText(/移动|dayr-trash/);
   await expect(dialog).not.toContainText('/mnt/');
   await expect(dialog).not.toContainText('phone › photos');
@@ -263,6 +263,9 @@ test('trash viewer skips unavailable photos and only loads trash media', async (
   await trigger.click();
   const viewer = page.getByRole('dialog', { name: '照片信息' });
   await expect(viewer.locator('[data-viewer-image="p0000001"]')).toBeVisible();
+  await expect(viewer.getByText('已选择：0', { exact: true })).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(viewer.getByText('已选择：1', { exact: true })).toBeVisible();
   await page.keyboard.press('i');
   await expect(viewer.getByRole('complementary')).toHaveCount(0);
   await page.keyboard.press('ArrowRight');

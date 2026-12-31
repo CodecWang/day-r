@@ -17,7 +17,9 @@ Choose **Add photos** from an album toolbar or empty album to edit membership in
 
 Use the gallery layout, spacing and corners with a separate 160px target size.
 The [selection preview](gallery.md#selection-preview) follows the picker's
-library order and changes only its draft. The grid follows the displayed
+library order and changes only its draft. Its selected count includes unloaded
+members: use the initial album count plus draft additions minus removals.
+The grid follows the displayed
 photo across pages. Closing the preview returns to its tile without moving
 the underlying gallery, dismissing the picker or saving changes.
 

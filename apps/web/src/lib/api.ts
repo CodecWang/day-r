@@ -460,7 +460,11 @@ export const api = {
       })}`,
       albumPhotoPickerDtoSchema,
       { signal },
-    ).then((page) => counted(page, total)),
+    ).then((page) => {
+      if (total === undefined && page.memberCount === undefined)
+        throw new Error('Missing initial album member count');
+      return counted(page, total);
+    }),
   patchAlbumPhotos: (id: string, body: AlbumPhotosPatchBody) =>
     request(
       `/albums/${encodeURIComponent(id)}/photos`,
