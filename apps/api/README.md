@@ -219,7 +219,8 @@ Photo queries support:
 
 Album queries support `groupBy=none|year` (default `none`), `skip`, and `take`.
 `scope=featured` restricts both results and total to featured albums before
-pagination, independently of pinning.
+pagination, most recently featured first by default, independently of pinning.
+Albums without a recorded feature time follow in date order.
 The server resolves the [signed-in membership](../../docs/product-specs/libraries.md)
 on each application request. Ratings and pins belong to that user.
 

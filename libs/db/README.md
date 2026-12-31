@@ -2,6 +2,11 @@
 
 ## Initializing a new database
 
+For existing databases without `Album.featuredAt`, apply
+[album-featured-at.sql](prisma/changes/album-featured-at.sql) once before
+deploying the updated API. Previously featured albums retain their relative
+date order after newly featured albums. Fresh snapshots include the trigger.
+
 [schema.sql](prisma/schema.sql) is the complete initialization snapshot for
 an **empty PostgreSQL 17 database**. Run it as the database owner or a role
 with CREATE on the public schema. It seeds only the default administrator, library

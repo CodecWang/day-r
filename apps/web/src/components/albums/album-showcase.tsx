@@ -49,17 +49,21 @@ export function AlbumShowcase({ group, albums }: { group: string; albums: AlbumS
   const [{ direction, turn }, setTransition] = useState({ direction: 1, turn: 0 });
   const startRef = useRef<{ x: number; y: number } | null>(null);
   const swipedRef = useRef(false);
-  const index = Math.max(
-    0,
-    albums.findIndex((item) => item.albumId === current),
-  );
+  const firstId = albums[0].albumId;
+  const index =
+    current?.firstId === firstId
+      ? Math.max(
+          0,
+          albums.findIndex((item) => item.albumId === current.albumId),
+        )
+      : 0;
   const album = albums[index];
   const count = albums.length;
   const move = (step: number) => {
     if (!step) return;
     // A fast wrap can revisit an album while its previous slide is still exiting.
     setTransition((previous) => ({ direction: Math.sign(step), turn: previous.turn + 1 }));
-    setSlide(group, albums[(index + step + count) % count].albumId);
+    setSlide(group, albums[(index + step + count) % count].albumId, firstId);
   };
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (count < 2 || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;

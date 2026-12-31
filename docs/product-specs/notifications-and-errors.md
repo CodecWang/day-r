@@ -85,8 +85,10 @@ modal. Cancelling a maintenance or map package dialog clears its submission
 error without clearing independent background installation failures. Show
 localized recovery guidance instead of server diagnostics.
 
-Offscreen album pins offer **View** for 5 seconds. Unpinning and pinning
-from album details use the standard success duration without an action.
+On album cards, pinning or featuring offers **View** for 5 seconds only
+when the destination shortcut or showcase exists and is offscreen.
+Unpinning and unfeaturing are silent. In album details all four actions
+use the standard success duration without an action.
 
 ## Background notifications
 

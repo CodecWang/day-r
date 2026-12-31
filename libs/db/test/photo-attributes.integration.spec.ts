@@ -97,6 +97,28 @@ describe.skipIf(!url)('photo attributes on PostgreSQL', () => {
     }
   });
 
+  it('orders features by activation before pagination without reordering the grid', async () => {
+    const { album } = createDaos(client);
+    const first = 'feat0001';
+    const second = 'feat0002';
+    const at = async (skip: number) => (await album.listByDate(skip, 1, 'featured'))[0].albumId;
+    try {
+      await album.create({ albumId: first, title: first, startDate: new Date('2020-01-01') });
+      await album.create({ albumId: second, title: second, startDate: new Date('2030-01-01') });
+      await album.update(second, { featured: true });
+      await album.update(first, { featured: true });
+      await album.update(second, { featured: true, title: 'Updated' });
+      expect(await at(0)).toBe(first);
+      expect(await at(1)).toBe(second);
+      expect((await album.listByDate(0, 1))[0].albumId).toBe(second);
+      await album.update(second, { featured: false });
+      await album.update(second, { featured: true });
+      expect(await at(0)).toBe(second);
+    } finally {
+      await client.album.deleteMany({ where: { albumId: { in: [first, second] } } });
+    }
+  });
+
   it('orders personal pins before pagination without reordering the album grid', async () => {
     const { album } = createDaos(client);
     const albumIds = ['pin00001', 'pin00002', 'pin00003'];

@@ -1,4 +1,4 @@
-import { Images, Pin, Star } from 'lucide-react';
+import { Images, Pin, Sparkles } from 'lucide-react';
 import * as m from 'motion/react-m';
 import { useLocale, useTranslations } from 'next-intl';
 
@@ -101,14 +101,14 @@ export function AlbumPreview({
             <Images className="size-8 text-muted-foreground/30" />
           </div>
         )}
-        {album.pinned && !featured && (
+        {album.pinned && variant === 'picker' && (
           <span className="glass absolute bottom-2 left-2 p-1.5" aria-label={t('pinned')}>
             <Pin className="size-3" />
           </span>
         )}
-        {album.featured && !featured && (
+        {album.featured && variant === 'picker' && (
           <span className="glass absolute right-2 bottom-2 p-1.5" title={t('featuredAlbum')}>
-            <Star className="size-3 fill-current" />
+            <Sparkles className="size-3 fill-current" />
           </span>
         )}
       </div>

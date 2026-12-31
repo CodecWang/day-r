@@ -9,8 +9,9 @@ Pins without a recorded time follow timed pins in their previous date order.
 
 Pinning keeps the current browsing position. If the shortcut row is visible,
 scroll it horizontally to the newest pin. Otherwise **View** in the success
-notice scrolls to and focuses the pinned shortcut. Pinning in album details
-and unpinning anywhere show a confirmation without navigating.
+notice scrolls to and focuses the pinned shortcut. Featuring offers the same
+action for an offscreen showcase. Removing either marker on a card is silent.
+In album details, all four actions show a confirmation without navigating.
 
 Albums collect library photos without copying or moving the originals. One photo can belong to several albums. Open **Albums** to browse the collection, or open an album from [search](search.md). The [gallery](gallery.md) shows its photos.
 
@@ -56,7 +57,7 @@ Every album has a regular card with a square cover or placeholder, title and pho
 | More action | Result |
 | --- | --- |
 | **Pin** / **Unpin** | Add or remove a shortcut in the horizontal row above the grid. Show landscape covers with titles and counts, without a visible section heading. |
-| **Feature album** / **Unfeature album** | Add or remove the star on the regular card and change which albums the showcase can display. |
+| **Feature album** / **Unfeature album** | Add or remove the sparkles on the regular card and change which albums the showcase can display. |
 | **Clear cover** | Remove the chosen cover, not the photo. To set a cover, select one photo in the album gallery or use **More → Set as cover** while viewing it in the album. |
 | **Delete** | Confirm before deleting the album and its memberships. Keep the photos, originals and other albums. |
 
@@ -73,7 +74,9 @@ Alternate the showcase left and right across eligible years, starting on the lef
 | Two to five | Show one at a time with arrows and a clickable dot for each album. |
 | More than five | Keep the arrows and replace dots with a position counter, such as **2 / 12**. |
 
-Include all featured albums in date order, even those beyond the loaded grid pages. If loading the featured collection fails, keep the grid usable and offer retry. For example, a year with 20 albums and three featured albums has 20 regular cards and one three-slide showcase, not three separate blocks.
+Include all featured albums, even those beyond the loaded grid pages. Show the most recently featured first and switch to it when added. Edits and repeated feature requests do not change the order. Removing and featuring again moves an album to the front. Legacy features without a timestamp follow in date order.
+
+If loading the featured collection fails, keep the grid usable and offer retry. For example, a year with 20 albums and three featured albums has 20 regular cards and one three-slide showcase, not three separate blocks.
 
 - Click the cover to open the displayed album. Switch with arrows, horizontal swipes or the left/right keys while focused. Arrows appear on hover or keyboard focus and remain visible on touch screens. Switching wraps at either end and never opens an album.
 - Never auto-advance. Remember the displayed album separately for each year and the ungrouped view during the browsing session, including when returning from album details.

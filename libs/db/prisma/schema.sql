@@ -141,6 +141,7 @@ CREATE TABLE "Album" (
     "title" VARCHAR(64) NOT NULL,
     "coverId" VARCHAR(8),
     "featured" BOOLEAN NOT NULL DEFAULT false,
+    "featuredAt" TIMESTAMPTZ(3),
     "startDate" DATE,
     "endDate" DATE,
     "createdDay" DATE NOT NULL,
@@ -713,6 +714,17 @@ ALTER TABLE "Photo" ADD COLUMN "assetId" VARCHAR(64)
     REFERENCES "MediaAsset"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 CREATE INDEX "Photo_assetId_idx" ON "Photo"("assetId");
 CREATE INDEX "Thumbnail_filePath_idx" ON "Thumbnail"("filePath");
+
+CREATE FUNCTION track_album_feature() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' OR NEW.featured IS DISTINCT FROM OLD.featured THEN
+        NEW."featuredAt" := CASE WHEN NEW.featured THEN clock_timestamp() END;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER track_album_feature BEFORE INSERT OR UPDATE OF featured ON "Album"
+    FOR EACH ROW EXECUTE FUNCTION track_album_feature();
 
 CREATE FUNCTION release_media_asset() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

@@ -1,17 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  Ellipsis,
-  ImageOff,
-  Pencil,
-  Pin,
-  PinOff,
-  Share2,
-  Star,
-  StarOff,
-  Trash2,
-} from 'lucide-react';
+import { Ellipsis, ImageOff, Pencil, Pin, PinOff, Share2, Sparkles, Trash2 } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
@@ -19,8 +9,10 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { findOrigin } from '@/hooks/use-browse-history';
 import { useLibraryMutation } from '@/hooks/use-library';
 import { api } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import type { AlbumDto } from '@day-r/dto';
 
+import { CardToggle } from '../card-toggle';
 import { ConfirmDialog } from '../confirm-dialog';
 import { IconButton } from '../icon-button';
 import { ActionIcon } from '../loading';
@@ -38,14 +30,18 @@ import { useNotify } from '../ui/sonner';
 import { AlbumTitleDialog } from './album-dialogs';
 import { ShareDialog } from './shares';
 
+import styles from '../collection-card.module.css';
+
 export function AlbumActions({
   album,
+  cardGroup,
   selectionItem,
   onDeleted,
   className,
   morphFrom = 'toolbar',
 }: {
   album: AlbumDto;
+  cardGroup?: string;
   selectionItem?: React.ReactNode;
   onDeleted?: () => void;
   className?: string;
@@ -56,6 +52,7 @@ export function AlbumActions({
   const client = useQueryClient();
   const { role } = useSession().user;
   const canEdit = role !== 'VIEWER';
+  const card = cardGroup !== undefined;
   const pinId = `pin:${album.albumId}`;
   const featureId = `feature:${album.albumId}`;
   const coverId = `cover:${album.albumId}`;
@@ -67,15 +64,27 @@ export function AlbumActions({
   };
   const pin = useLibraryMutation((pinned: boolean) => api.updateAlbum(album.albumId, { pinned }));
   const reduced = useReducedMotion();
-  const showPinResult = useEffectEvent((saved: AlbumDto) => {
-    if (!saved.pinned) {
-      notify.success(pinId, t('albumUnpinned', { title: saved.title }));
+  const showResult = useEffectEvent((kind: 'pinned' | 'featured', saved: AlbumDto) => {
+    const id = kind === 'pinned' ? pinId : featureId;
+    const active = saved[kind];
+    const label =
+      kind === 'pinned'
+        ? active
+          ? 'albumPinned'
+          : 'albumUnpinned'
+        : active
+          ? 'albumFeatured'
+          : 'albumUnfeatured';
+    const message = t(label, { title: saved.title });
+    if (!card) {
+      notify.success(id, message);
       return;
     }
-    const message = t('albumPinned', { title: saved.title });
-    const link = findOrigin(`featured:${saved.albumId}`);
+    const key =
+      kind === 'pinned' ? `featured:${saved.albumId}` : `showcase:${cardGroup}:${saved.albumId}`;
+    const link = active && findOrigin(key);
     if (!link) {
-      notify.success(pinId, message);
+      notify.dismiss(id);
       return;
     }
     const behavior = reduced ? 'instant' : 'smooth';
@@ -84,11 +93,11 @@ export function AlbumActions({
       link.closest('main')?.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
     if (bounds.bottom > headerBottom && bounds.top < window.innerHeight) {
       link.closest('[data-return-scroll]')?.scrollTo({ left: 0, behavior });
-      notify.dismiss(pinId);
+      notify.dismiss(id);
       return;
     }
-    notify.success(pinId, message, 5000, {
-      label: t('viewPinned'),
+    notify.success(id, message, 5000, {
+      label: t('viewAlbumResult'),
       onClick: () => {
         // Let Sonner restore the previous focus on blur before focusing the shortcut.
         const active = document.activeElement;
@@ -98,19 +107,42 @@ export function AlbumActions({
       },
     });
     return () => {
-      notify.dismiss(pinId);
+      notify.dismiss(id);
     };
   });
-  // Wait for the refreshed pinned row to commit before measuring its shortcut.
-  useEffect(() => (pin.data ? showPinResult(pin.data) : undefined), [pin.data]);
   const feature = useLibraryMutation((featured: boolean) =>
     api.updateAlbum(album.albumId, { featured }),
   );
+  // Measure the destination after the refreshed row or showcase commits.
+  useEffect(() => (pin.data ? showResult('pinned', pin.data) : undefined), [pin.data]);
+  useEffect(
+    () => (feature.data ? showResult('featured', feature.data) : undefined),
+    [feature.data],
+  );
   const cover = useLibraryMutation(() => api.cover(album.albumId, null));
   const busy = pin.isPending || feature.isPending || cover.isPending;
+  const pinLabel = t(album.pinned ? 'unpin' : 'pin');
+  const featureLabel = t(album.featured ? 'unfeatureAlbum' : 'featureAlbum');
+  const togglePin = () =>
+    pin.mutate(!album.pinned, {
+      onError: (error) => notify.error(pinId, t('errors.pin'), error),
+    });
+  const toggleFeature = () =>
+    feature.mutate(!album.featured, {
+      onError: (error) => notify.error(featureId, t('errors.feature'), error),
+    });
 
-  return (
-    <div className="relative">
+  const menu = (
+    <div
+      className={
+        card
+          ? cn(
+              styles.actions,
+              'pointer-events-auto absolute top-2 right-2 motion-safe:transition-opacity',
+            )
+          : 'relative'
+      }
+    >
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <IconButton ref={triggerRef} label={t('more')} className={className} aria-busy={busy}>
@@ -126,31 +158,16 @@ export function AlbumActions({
         >
           {selectionItem}
           <DropdownMenuGroup>
-            <DropdownMenuItem
-              disabled={pin.isPending}
-              onSelect={() =>
-                pin.mutate(!album.pinned, {
-                  onError: (error) => notify.error(pinId, t('errors.pin'), error),
-                })
-              }
-            >
+            <DropdownMenuItem disabled={pin.isPending} onSelect={togglePin}>
               {album.pinned ? <PinOff /> : <Pin />}
-              {t(album.pinned ? 'unpin' : 'pin')}
+              {pinLabel}
             </DropdownMenuItem>
           </DropdownMenuGroup>
           {canEdit && (
             <DropdownMenuGroup>
-              <DropdownMenuItem
-                disabled={feature.isPending}
-                onSelect={() =>
-                  feature.mutate(!album.featured, {
-                    onError: (error) => notify.error(featureId, t('errors.feature'), error),
-                    onSuccess: () => notify.dismiss(featureId),
-                  })
-                }
-              >
-                {album.featured ? <StarOff /> : <Star />}
-                {t(album.featured ? 'unfeatureAlbum' : 'featureAlbum')}
+              <DropdownMenuItem disabled={feature.isPending} onSelect={toggleFeature}>
+                <Sparkles fill={album.featured ? 'currentColor' : 'none'} />
+                {featureLabel}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setDialog('edit')}>
                 <Pencil />
@@ -218,5 +235,31 @@ export function AlbumActions({
         />
       )}
     </div>
+  );
+  if (!card) return menu;
+  return (
+    <>
+      {menu}
+      <CardToggle
+        variant="album"
+        icon={Pin}
+        active={album.pinned}
+        label={pinLabel}
+        status={t('pinned')}
+        className="bottom-2 left-2"
+        disabled={pin.isPending}
+        onClick={togglePin}
+      />
+      <CardToggle
+        variant="album"
+        icon={Sparkles}
+        active={album.featured}
+        label={featureLabel}
+        status={t('featuredAlbum')}
+        className="right-2 bottom-2"
+        disabled={feature.isPending}
+        onClick={canEdit ? toggleFeature : undefined}
+      />
+    </>
   );
 }

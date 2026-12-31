@@ -97,8 +97,8 @@ export const sortDefaults: Pick<Preferences, 'timeline' | 'orderBy' | 'order'> =
 };
 
 type State = Preferences & {
-  albumSlides: Record<string, string>;
-  setAlbumSlide: (group: string, albumId: string) => void;
+  albumSlides: Record<string, { albumId: string; firstId: string }>;
+  setAlbumSlide: (group: string, albumId: string, firstId: string) => void;
   viewerActive: boolean;
   setViewerActive: (active: boolean) => void;
   selected: string[];
@@ -150,8 +150,10 @@ export const useAppStore = create<State>()(
       language: undefined,
       collapsedAlbumYears: [],
       albumSlides: {},
-      setAlbumSlide: (group, albumId) =>
-        set(({ albumSlides }) => ({ albumSlides: { ...albumSlides, [group]: albumId } })),
+      setAlbumSlide: (group, albumId, firstId) =>
+        set(({ albumSlides }) => ({
+          albumSlides: { ...albumSlides, [group]: { albumId, firstId } },
+        })),
       viewerActive: false,
       setViewerActive: (viewerActive) => set({ viewerActive }),
       taskNotifications: [],
