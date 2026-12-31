@@ -314,7 +314,9 @@ System events use the browser zone; [photo times and calendar dates](../../docs/
 retain their original calendar fields. This client-rendered app does not
 need locale-prefixed routing.
 
-Language catalogs live in `src/messages/{locale}.json`. To add a language:
+Language catalogs live in `src/messages/{locale}.json`. Follow the
+[UI writing guidelines](../../docs/design/ui-writing.md) for copy and punctuation.
+To add a language:
 
 1. Add its complete JSON catalog using `src/messages/en.json` as the template.
 2. Register it in `src/i18n/config.ts` (locales, native display name and messages).

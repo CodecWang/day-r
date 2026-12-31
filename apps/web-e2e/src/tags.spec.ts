@@ -478,7 +478,7 @@ test('bulk tag chips preserve selection order independently of candidate and loo
   await expect(search).toHaveValue('');
   await expect(chips).toHaveText(['风景', '旅行']);
   await dialog.locator('[data-slot="badge"]').filter({ hasText: '风景' }).hover();
-  await dialog.getByRole('button', { name: '移除标签 风景', exact: true }).click();
+  await dialog.getByRole('button', { name: '移除标签「风景」', exact: true }).click();
   await expect(chips).toHaveText(['旅行']);
   await search.click();
   await available.getByRole('option', { name: '风景', exact: true }).click();
@@ -553,7 +553,9 @@ test('tag recommendations cap empty searches at five, replenish selections, and 
   await details.getByRole('button', { name: '添加标签', exact: true }).click();
   await expect(available.getByRole('option')).toHaveText(tags.slice(0, 5).map((tag) => tag.name));
   await available.getByRole('option', { name: '旅行', exact: true }).click();
-  await expect(details.getByRole('button', { name: '移除标签 旅行', exact: true })).toHaveCount(1);
+  await expect(details.getByRole('button', { name: '移除标签「旅行」', exact: true })).toHaveCount(
+    1,
+  );
   await expect(available).toHaveCount(0);
   await details.getByRole('combobox', { name: '搜索标签' }).click();
   await expect(available.getByRole('option')).toHaveText(tags.slice(1, 6).map((tag) => tag.name));

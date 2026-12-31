@@ -9,6 +9,7 @@ See the [design principles](./design-principles.md) for product direction and
 [design tokens](./design-tokens.md) for theme configuration and extensions.
 Follow [responsive design](./responsive-design.md) for breakpoints, input
 capabilities, available space and cross-device checks.
+Follow [UI writing](./ui-writing.md) for bilingual copy, tooltips and accessible names.
 Add rules here only when DayR deliberately differs from or extends upstream.
 
 ## Shape Rules

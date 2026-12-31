@@ -562,7 +562,7 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
       .toBeCloseTo(width - expectedWidth, 0);
     await expect(panel.getByRole('heading', { name: '照片信息', exact: true })).toBeVisible();
     await expect(panel.getByText('Test Camera', { exact: true })).toBeVisible();
-    await expect(panel.getByText('未知，时间轴使用文件修改时间', { exact: true })).toBeVisible();
+    await expect(panel.getByText('未知，时间轴使用文件修改时间。', { exact: true })).toBeVisible();
     if (width === 320) {
       const city = panel.getByRole('link', { name: /浙江省 · 杭州市 · 西湖区/ });
       await expect(city).toHaveAttribute(
@@ -571,7 +571,7 @@ test('keeps viewer details fullscreen on phones, in a tablet drawer, and locally
       );
       await expect(panel.getByRole('link', { name: /^查看 \d{4}-/ })).toHaveCount(0);
     }
-    for (const value of ['文件 (4)', 'Vacation.jpg', '4.25 MB', '6000 × 4000']) {
+    for (const value of ['文件（4）', 'Vacation.jpg', '4.25 MB', '6000 × 4000']) {
       await expect(panel.getByText(value, { exact: true })).toBeVisible();
     }
     const copies = panel.getByRole('listitem').filter({ hasText: 'IMG_1001.jpg' });
