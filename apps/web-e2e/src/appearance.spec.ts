@@ -620,7 +620,7 @@ for (const [material, label] of [
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await more.click();
     await page.getByRole('menuitem', { name: '置顶', exact: true }).click();
-    await expectMaterial(page.locator('span[aria-label="已置顶"]'));
+    await expectMaterial(page.getByRole('button', { name: '取消置顶', exact: true }));
     await navigation.getByRole('link', { name: '照片', exact: true }).click();
     await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
     const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
