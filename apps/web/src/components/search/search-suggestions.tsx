@@ -5,8 +5,8 @@ import type { SearchQuery, SearchSubmission } from '@/lib/photo-search';
 import type { SearchCollection } from '@/lib/store';
 import type { PhotoSuggestionsDto } from '@day-r/dto';
 
-import { FaceAvatar } from './face-avatar';
-import { Button } from './ui/button';
+import { FaceAvatar } from '../people/face-avatar';
+import { Button } from '../ui/button';
 
 export default function SearchSuggestions({
   term,

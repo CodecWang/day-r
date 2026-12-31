@@ -9,16 +9,16 @@ import { useBrowseHistory } from '@/hooks/use-browse-history';
 import type { MapPoint, useMapPoints } from '@/hooks/use-map-points';
 import { cn } from '@/lib/utils';
 
-import { CopyButton } from './copy-button';
-import { ErrorNotice } from './feedback';
-import { InlineLoading } from './loading';
+import { CopyButton } from '../copy-button';
+import { ErrorNotice } from '../feedback';
+import { InlineLoading } from '../loading';
+import { Alert } from '../ui/alert';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
 import { cityLabel, MapLink } from './map-link';
 import { MapThumbnail } from './map-thumbnail';
-import { Alert } from './ui/alert';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
 
-import styles from './collection-card.module.css';
+import styles from '../collection-card.module.css';
 
 export const PhotoMap = dynamic(() => import('./photo-map'), {
   ssr: false,

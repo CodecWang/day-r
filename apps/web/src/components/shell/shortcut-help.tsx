@@ -16,7 +16,7 @@ import {
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
-import { Button } from './ui/button';
+import { Button } from '../ui/button';
 import {
   Dialog,
   DialogContent,
@@ -24,7 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from './ui/dialog';
+} from '../ui/dialog';
 
 const pageActions = [
   ['global', SEARCH_SHORTCUT, 'photoSearch.title'],

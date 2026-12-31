@@ -46,7 +46,7 @@ import { storageLabels, type ContentSourceDto } from '@day-r/dto';
 import { CurrentLibrary } from '../libraries/current-library';
 
 const DirectoryPicker = dynamic(
-  () => import('@/components/directory-picker').then((module) => module.DirectoryPicker),
+  () => import('@/components/storage/directory-picker').then((module) => module.DirectoryPicker),
   { ssr: false },
 );
 

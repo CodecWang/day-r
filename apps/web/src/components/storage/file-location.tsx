@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import type { PhotoDetailDto } from '@day-r/dto';
 
-import { CopyButton } from './copy-button';
-import { Alert } from './ui/alert';
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
+import { CopyButton } from '../copy-button';
+import { Alert } from '../ui/alert';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
 export type LocatedFile = Pick<
   PhotoDetailDto['files'][number],

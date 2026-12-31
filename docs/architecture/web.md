@@ -28,8 +28,8 @@ edges. Do not hide a cycle behind a barrel or dynamic import.
 For example, [session](../../apps/web/src/components/session.tsx) and library
 settings both use the [shared API](../../apps/web/src/lib/api.ts) to create or
 switch libraries. Membership management belongs to settings. Likewise,
-[places](../../apps/web/src/components/places.tsx) loads the map on demand.
-The map and its callers share the [thumbnail](../../apps/web/src/components/map-thumbnail.tsx)
+[places](../../apps/web/src/components/places/places.tsx) loads the map on demand.
+The map and its callers share the [thumbnail](../../apps/web/src/components/places/map-thumbnail.tsx)
 and [map query types](../../apps/web/src/hooks/use-map-points.ts); the map
 does not import its loader.
 

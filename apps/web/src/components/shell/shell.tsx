@@ -37,16 +37,16 @@ import { createShortcuts, SEARCH_SHORTCUT, ShortcutContext } from '@/lib/shortcu
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
-import { DayRLogo } from './dayr-logo';
-import { IconButton } from './icon-button';
-import { SIDE_PANEL_WIDTH } from './responsive-side-panel';
-import { ShellSearch } from './shell-search';
+import { DayRLogo } from '../dayr-logo';
+import { IconButton } from '../icon-button';
+import { SIDE_PANEL_WIDTH } from '../responsive-side-panel';
+import { ShellSearch } from '../search/shell-search';
+import { TaskBar } from '../tasks/task-bar';
+import { TaskProvider } from '../tasks/tasks';
+import { morphTransition, ShellAnchorContext } from '../ui/morph-origin';
 import { ShortcutHelp } from './shortcut-help';
-import { TaskBar } from './tasks/task-bar';
-import { TaskProvider } from './tasks/tasks';
-import { morphTransition, ShellAnchorContext } from './ui/morph-origin';
 
-import chrome from './gallery-chrome.module.css';
+import chrome from '../gallery-chrome.module.css';
 
 type SearchMode = 'closed' | 'idle' | 'focused';
 const navigationKeys = { photos: 'p', albums: 'a', explore: 'e', settings: ',' };

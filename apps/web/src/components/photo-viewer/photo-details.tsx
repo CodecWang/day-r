@@ -10,16 +10,16 @@ import { formatFileSize } from '@/lib/file-size';
 import { cameraSearchHref, searchHref, SearchFilterContext } from '@/lib/photo-search';
 import type { PhotoDetailDto } from '@day-r/dto';
 
-import { FileLocation, FileWithLocation } from '../file-location';
 import { SectionSkeleton } from '../loading';
-import { cityLabel, MapLink } from '../map-link';
-import { PhotoPeople } from '../person-actions';
+import { PhotoPeople } from '../people/person-actions';
 import { PhotoAttributes } from '../photo-attributes';
+import { cityLabel, MapLink } from '../places/map-link';
+import { FileLocation, FileWithLocation } from '../storage/file-location';
 import { Button } from '../ui/button';
 import { Separator } from '../ui/separator';
 
 const PhotoLocation = lazy(() =>
-  import('../places').then(({ PhotoLocation }) => ({ default: PhotoLocation })),
+  import('../places/places').then(({ PhotoLocation }) => ({ default: PhotoLocation })),
 );
 
 const DeletionDialog = lazy(() =>

@@ -31,12 +31,12 @@ import { SEARCH_SHORTCUT } from '@/lib/shortcuts';
 import { photoSearchKey, useAppStore, type SearchCollection } from '@/lib/store';
 import { PHOTO_SEARCH_MAX_LENGTH, photoSearchTermSchema } from '@day-r/dto';
 
-import { ErrorNotice } from './feedback';
-import { IconButton } from './icon-button';
-import { InlineLoading } from './loading';
-import { Button } from './ui/button';
-import { InputGroup, InputGroupAddon, InputGroupInput } from './ui/input-group';
-import { morphTransition } from './ui/morph-origin';
+import { ErrorNotice } from '../feedback';
+import { IconButton } from '../icon-button';
+import { InlineLoading } from '../loading';
+import { Button } from '../ui/button';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '../ui/input-group';
+import { morphTransition } from '../ui/morph-origin';
 
 const SearchSuggestions = dynamic(() => import('./search-suggestions'), { ssr: false });
 

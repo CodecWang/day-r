@@ -14,14 +14,14 @@ import type { DeletionPreview } from '@day-r/dto';
 import { ConfirmDialog } from './confirm-dialog';
 import { ConfirmationFooter } from './confirmation-footer';
 import { EmptyText, ErrorNotice } from './feedback';
+import { ActionButton, InlineLoading } from './loading';
+import { useSession } from './session';
 import {
   FileLocation,
   fileLocationLabel,
   FileWithLocation,
   type LocatedFile,
-} from './file-location';
-import { ActionButton, InlineLoading } from './loading';
-import { useSession } from './session';
+} from './storage/file-location';
 import { Button } from './ui/button';
 import {
   Dialog,

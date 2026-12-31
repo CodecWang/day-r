@@ -7,8 +7,8 @@ import { useRouter } from 'next/navigation';
 import { useButtonShortcut } from '@/hooks/use-shortcut';
 import { galleryHistoryDepth } from '@/lib/photo-search';
 
-import { IconButton } from './icon-button';
-import { Button } from './ui/button';
+import { IconButton } from '../icon-button';
+import { Button } from '../ui/button';
 
 export function SearchExitButton({ iconOnly = false }: { iconOnly?: boolean }) {
   const t = useTranslations('photoSearch');

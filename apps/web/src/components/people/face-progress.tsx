@@ -3,9 +3,9 @@ import { useTranslations } from 'next-intl';
 import { scanning, useFaceAction } from '@/hooks/use-people';
 import type { FaceSettings } from '@day-r/dto';
 
-import { ErrorNotice } from './feedback';
-import { ActionButton } from './loading';
-import { Alert } from './ui/alert';
+import { ErrorNotice } from '../feedback';
+import { ActionButton } from '../loading';
+import { Alert } from '../ui/alert';
 
 export function FaceProgress({ settings }: { settings: FaceSettings }) {
   const t = useTranslations('recognition');

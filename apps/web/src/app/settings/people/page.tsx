@@ -7,9 +7,9 @@ import { Tabs } from 'radix-ui';
 import { useState } from 'react';
 
 import { ConfirmationFooter } from '@/components/confirmation-footer';
-import { FaceProgress } from '@/components/face-progress';
 import { EmptyState, ErrorNotice } from '@/components/feedback';
 import { ActionButton, InlineLoading, SectionSkeleton } from '@/components/loading';
+import { FaceProgress } from '@/components/people/face-progress';
 import { useSession } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import {

@@ -7,7 +7,7 @@ import { Suspense } from 'react';
 import { EmptyState, ErrorState } from '@/components/feedback';
 import { PhotoGallery } from '@/components/gallery/photo-gallery';
 import { PhotoGridSkeleton } from '@/components/loading';
-import { SearchExitButton } from '@/components/search-exit-button';
+import { SearchExitButton } from '@/components/search/search-exit-button';
 import { useTagsByNames } from '@/hooks/use-library';
 import { useSemanticStatus } from '@/hooks/use-semantic';
 import { readPhotoSearch } from '@/lib/photo-search';

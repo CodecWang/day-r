@@ -6,11 +6,10 @@ import { useFaceSettings, usePeople, usePerson } from '@/hooks/use-people';
 import { cn } from '@/lib/utils';
 import type { PersonDto } from '@day-r/dto';
 
-import { FaceAvatar } from './face-avatar';
-import { EmptyText, ErrorNotice } from './feedback';
-import { InfiniteScroll } from './infinite-scroll';
-import { InlineLoading } from './loading';
-import { Button } from './ui/button';
+import { EmptyText, ErrorNotice } from '../feedback';
+import { InfiniteScroll } from '../infinite-scroll';
+import { InlineLoading } from '../loading';
+import { Button } from '../ui/button';
 import {
   Dialog,
   DialogContent,
@@ -18,9 +17,10 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from './ui/dialog';
-import { Field, FieldGroup, FieldLabel } from './ui/field';
-import { Input } from './ui/input';
+} from '../ui/dialog';
+import { Field, FieldGroup, FieldLabel } from '../ui/field';
+import { Input } from '../ui/input';
+import { FaceAvatar } from './face-avatar';
 
 export function PersonPicker({
   exclude,

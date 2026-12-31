@@ -6,13 +6,13 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 
-import { FaceAvatar } from '@/components/face-avatar';
 import { EmptyState, ErrorNotice, ErrorState } from '@/components/feedback';
 import { InfiniteScroll } from '@/components/infinite-scroll';
 import { PeopleSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
-import { PersonActions, PersonLink } from '@/components/person-actions';
-import { PlacesPreview } from '@/components/places';
+import { FaceAvatar } from '@/components/people/face-avatar';
+import { PersonActions, PersonLink } from '@/components/people/person-actions';
+import { PlacesPreview } from '@/components/places/places';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
