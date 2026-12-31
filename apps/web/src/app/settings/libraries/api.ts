@@ -24,7 +24,6 @@ const libraries = z
     ({ libraries, currentId }) => libraries.some(({ id }) => id === currentId),
     'Current library not found',
   );
-const changed = z.object({ libraryId: z.number() });
 const ok = z.object({ ok: z.literal(true) });
 const deletionPreview = z.object({
   name: z.string(),
@@ -64,13 +63,6 @@ export const membersQuery = (id: number) =>
     queryKey: ['library-members', id],
     queryFn: ({ signal }) => request('/libraries/members', members, { signal }),
   });
-
-export function changeLibrary(input: { name: string; paths?: string[] } | { libraryId: number }) {
-  return request('name' in input ? '/libraries' : '/libraries/switch', changed, {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
-}
 
 export function renameLibrary(name: string) {
   return request('/libraries/current', ok, { method: 'PATCH', body: JSON.stringify({ name }) });

@@ -21,10 +21,11 @@ import { PhotoFilterPanel, usePhotoFilterControls } from '@/components/gallery/p
 import { IconButton } from '@/components/icon-button';
 import { InlineLoading } from '@/components/loading';
 import { cityLabel, MapNavigationContext } from '@/components/map-link';
+import { MapThumbnail } from '@/components/map-thumbnail';
 import { PageHeader } from '@/components/page-header';
 import { PhotoViewer } from '@/components/photo-viewer/photo-viewer';
 import { readImageOrigin, type ImageOrigin } from '@/components/photo-viewer/photo-viewer-image';
-import { MapThumbnail, PhotoMap, useMapPoints, type MapPoint } from '@/components/places';
+import { PhotoMap } from '@/components/places';
 import { ActionToolbar } from '@/components/ui/action-toolbar';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -37,6 +38,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useScopedAlbums } from '@/hooks/use-library';
+import { useMapPoints, type MapPoint } from '@/hooks/use-map-points';
 import { usePhotoFilters, type FilterDraft } from '@/hooks/use-photo-filters';
 import { useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { queryString } from '@/lib/api';

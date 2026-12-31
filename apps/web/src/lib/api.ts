@@ -295,6 +295,12 @@ export const api = {
     request('/auth/join', sessionSchema, json('POST', { token, registration })),
   acceptInvitation: (token: string) =>
     request('/auth/join', z.object({ libraryId: z.int().positive() }), json('POST', { token })),
+  changeLibrary: (input: { name: string; paths?: string[] } | { libraryId: number }) =>
+    request(
+      'name' in input ? '/libraries' : '/libraries/switch',
+      z.object({ libraryId: z.number() }),
+      json('POST', input),
+    ),
   signIn: (credentials: { username: string; password: string; code?: string }) =>
     request(
       credentials.code === undefined ? '/auth/login' : '/auth/setup',
@@ -501,8 +507,6 @@ export const api = {
     request('/photos/upload', taskAcceptedSchema, { method: 'POST', body }),
   maintain: (type: 'metadata-refresh' | 'preview', force: boolean) =>
     request(`/photos/${type}`, taskAcceptedSchema, json('POST', { force })),
-  task: (type: 'scan' | 'upload', id: string, signal?: AbortSignal) =>
-    request(`/photos/${type}/${encodeURIComponent(id)}`, taskDtoSchema, { signal }),
   tasks: (query: TaskListQuery, signal?: AbortSignal) =>
     request(
       `/photos/tasks?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))}`,

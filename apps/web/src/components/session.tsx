@@ -15,7 +15,6 @@ import {
   type ReactNode,
 } from 'react';
 
-import { changeLibrary } from '@/app/settings/libraries/api';
 import { localeNames } from '@/i18n/config';
 import {
   api,
@@ -306,7 +305,7 @@ function NoLibrary({
   logout: () => Promise<void>;
 }) {
   const t = useTranslations();
-  const create = useMutation({ mutationFn: changeLibrary, onSuccess: onCreated });
+  const create = useMutation({ mutationFn: api.changeLibrary, onSuccess: onCreated });
   const signOut = useMutation({ mutationFn: logout });
   return (
     <Card className="w-full max-w-sm">

@@ -8,6 +8,9 @@ pnpm install
 pnpm exec nx dev web
 ```
 
+See [Web architecture](../../docs/architecture/web.md) for module ownership,
+dependency direction, state boundaries and refactoring checks.
+
 ## Production loading
 
 The main and settings navigation links disable viewport prefetch so a single

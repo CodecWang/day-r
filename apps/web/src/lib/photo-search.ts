@@ -11,7 +11,7 @@ import {
 import { encodeTagNameList } from './tag-name-url';
 
 export const SEARCH_PATH = '/search';
-export const searchRouteKeys = ['q', 'mode', 'place', 'broader', 'photo'] as const;
+const searchRouteKeys = ['q', 'mode', 'place', 'broader', 'photo'] as const;
 export type SearchQuery = Pick<PhotoListQuery, 'q' | 'mode' | 'place' | 'broader'>;
 export type SearchSubmission = SearchQuery & SemanticQuery;
 
