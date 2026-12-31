@@ -1,9 +1,10 @@
 import { useIsMutating, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
-  Check,
   ChevronLeft,
   ChevronRight,
+  Circle,
+  CircleCheck,
   Download,
   Ellipsis,
   Heart,
@@ -24,7 +25,7 @@ import { createPortal } from 'react-dom';
 
 import { usePhotoAttributesMutation } from '@/hooks/use-library';
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
-import { useExpandedLayout } from '@/hooks/use-responsive-layout';
+import { useCompactLayout, useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
 import { api, thumbnailUrl } from '@/lib/api';
@@ -47,7 +48,6 @@ import { ResponsiveSidePanel } from '../responsive-side-panel';
 import { useSession } from '../session';
 import { ShortcutHelp } from '../shortcut-help';
 import { ActionToolbar } from '../ui/action-toolbar';
-import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import {
   DropdownMenu,
@@ -85,6 +85,7 @@ export function PhotoViewer({
   offsets,
   total,
   pagination,
+  previewTrigger,
   selection,
   picking,
 }: {
@@ -101,16 +102,18 @@ export function PhotoViewer({
   offsets?: ReadonlyMap<string, number>;
   total: number | undefined;
   pagination?: PaginationQuery;
+  previewTrigger?: HTMLButtonElement;
   picking?: {
+    selecting: boolean;
     selectedIds: ReadonlySet<string>;
     onSelect: (photo: PhotoDto) => void;
     onTrashed: (id: string) => void;
   };
   selection?: {
+    selectedTotal?: number;
     trash?: boolean;
     selectedIds: ReadonlySet<string>;
     onSelect: (photo: PhotoDto) => void;
-    trigger: HTMLButtonElement;
   };
 }) {
   const t = useTranslations();
@@ -129,6 +132,7 @@ export function PhotoViewer({
     setViewerActive(true);
     return () => setViewerActive(false);
   }, [setViewerActive]);
+  const compact = useCompactLayout();
   const detailsDesktop = useExpandedLayout();
   const [showDetails, setShowDetails] = useState(
     () => !trash && detailsDesktop && useAppStore.getState().showPhotoDetails,
@@ -145,12 +149,24 @@ export function PhotoViewer({
   const zoomed = zoom?.id === id;
   const backdrop = useMotionValue(1);
   const [controlsHidden, setControlsHidden] = useState(false);
+  const picker = selection ?? picking;
+  const showSelection = !!selection || !!picking?.selecting;
+  const selectionCount = showSelection && picker && (
+    <output
+      className={cn(
+        'glass px-3 py-1.5 text-xs whitespace-nowrap tabular-nums',
+        compact ? styles.chrome : 'ms-2 me-auto',
+      )}
+    >
+      {t('selectedCount', { count: selection?.selectedTotal ?? picker.selectedIds.size })}
+    </output>
+  );
   const [idle, setIdle] = useState(false);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const scheduleHeaderHide = useCallback(() => {
     clearTimeout(idleTimerRef.current);
-    idleTimerRef.current = setTimeout(() => setIdle(true), 3000);
-  }, []);
+    if (!showSelection) idleTimerRef.current = setTimeout(() => setIdle(true), 3000);
+  }, [showSelection]);
   const wakeHeader = useCallback(() => {
     setControlsHidden(false);
     setIdle(false);
@@ -264,7 +280,6 @@ export function PhotoViewer({
       (imageQuery.isPending && !metadataQuery.isError));
   const actionsDisabled = !present || displayedId !== id || (!frame && loading);
   const downloadError = download.errorPhotoId === id && !actionsDisabled ? download.error : null;
-  const picker = selection ?? picking;
   const checked = picker?.selectedIds.has(displayedId);
   const toggleSelection = () => {
     if (!picker || actionsDisabled || !listedPhoto || !frame) return;
@@ -647,16 +662,16 @@ export function PhotoViewer({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            if (selection) {
+            if (previewTrigger) {
               const current = getSource(displayedId)?.tile.querySelector<HTMLButtonElement>(
-                selection.trigger.hasAttribute('data-photo-action')
+                previewTrigger.hasAttribute('data-photo-action')
                   ? '[data-photo-action]'
                   : '[data-photo-preview]',
               );
               const target =
                 current ??
-                (selection.trigger.isConnected
-                  ? selection.trigger
+                (previewTrigger.isConnected
+                  ? previewTrigger
                   : origin?.tile.querySelector<HTMLButtonElement>('[data-photo-action]'));
               target?.focus({ preventScroll: true });
               return;
@@ -796,7 +811,7 @@ export function PhotoViewer({
               >
                 <header
                   data-slot="viewer-header"
-                  data-idle={idle}
+                  data-idle={!showSelection && idle}
                   className={`${styles.chrome} ${styles.header} flex items-center justify-between bg-linear-to-b from-background/50 to-transparent`}
                 >
                   <IconButton
@@ -808,11 +823,57 @@ export function PhotoViewer({
                   >
                     <ArrowLeft />
                   </IconButton>
-                  <ActionToolbar disabled={actionsDisabled}>
+                  {!compact && selectionCount}
+                  <ActionToolbar
+                    disabled={actionsDisabled}
+                    className={cn(picking && 'min-w-0 max-sm:gap-0 max-sm:[&_button]:shrink')}
+                  >
+                    {showSelection && (
+                      <m.div
+                        initial={reduced ? false : { width: 0, opacity: 0, overflow: 'hidden' }}
+                        animate={{
+                          width: 'auto',
+                          opacity: 1,
+                          transitionEnd: { overflow: 'visible' },
+                        }}
+                        transition={{ duration: 0.15, ease: 'easeOut' }}
+                      >
+                        <IconButton
+                          label={t(checked ? 'photoSelected' : 'select')}
+                          variant={checked ? 'secondary' : 'ghost'}
+                          size={compact ? 'icon' : 'default'}
+                          aria-pressed={checked}
+                          aria-keyshortcuts="Space"
+                          disabled={!listedPhoto || !frame}
+                          onClick={() => {
+                            toggleSelection();
+                            if (picking && checked && picking.selectedIds.size === 1)
+                              viewer?.focus({ preventScroll: true });
+                          }}
+                        >
+                          {checked ? <CircleCheck /> : <Circle />}
+                          {!compact && (
+                            <span className="grid">
+                              <span
+                                className={cn('col-start-1 row-start-1', checked && 'invisible')}
+                              >
+                                {t('select')}
+                              </span>
+                              <span
+                                className={cn('col-start-1 row-start-1', !checked && 'invisible')}
+                              >
+                                {t('photoSelected')}
+                              </span>
+                            </span>
+                          )}
+                        </IconButton>
+                      </m.div>
+                    )}
                     {!selection && !trash && (
                       <IconButton
                         label={t(photo?.favorite ? 'favorites.remove' : 'favorites.add')}
                         {...favoriteShortcut}
+                        className="[--bar-selected:transparent] hover:[--bar-selected:var(--bar-hover)]"
                         aria-pressed={!!photo?.favorite}
                         aria-busy={favoriteMutation.isPending}
                         disabled={!photo || attributesPending}
@@ -833,19 +894,6 @@ export function PhotoViewer({
                       >
                         {playing ? <Square /> : <Play />}
                       </IconButton>
-                    )}
-                    {selection && (
-                      <Button
-                        variant={checked ? 'secondary' : 'ghost'}
-                        className="rounded-full"
-                        aria-pressed={checked}
-                        aria-keyshortcuts="Space"
-                        disabled={!listedPhoto || !frame}
-                        onClick={toggleSelection}
-                      >
-                        {checked && <Check data-icon="inline-start" />}
-                        {t(checked ? 'photoSelected' : 'select')}
-                      </Button>
                     )}
                     {canEdit && (
                       <AddToAlbumDialog
@@ -932,20 +980,7 @@ export function PhotoViewer({
                   {loading && <PhotoViewerLoading />}
                   {basicPreviewOnly && <PreviewStatus />}
                   <div className="flex items-center justify-center gap-2">
-                    {picking && (
-                      <output
-                        aria-live="polite"
-                        className={cn(
-                          styles.chrome,
-                          checked ? 'glass flex items-center gap-1 px-3 py-1.5 text-xs' : 'sr-only',
-                        )}
-                      >
-                        {checked && <Check aria-hidden className="size-4" />}
-                        {checked
-                          ? t('photoSelected')
-                          : t('selectedCount', { count: picking.selectedIds.size })}
-                      </output>
-                    )}
+                    {compact && selectionCount}
                     {activeRatingFeedback ? (
                       <m.output
                         data-slot="viewer-rating"
@@ -1111,7 +1146,8 @@ export function PhotoViewer({
               {photo && (
                 <PhotoDetails
                   photo={photo}
-                  selection={!!selection}
+                  restricted={!!selection}
+                  canNavigate={!showSelection}
                   canDeleteCopies={
                     canEdit && user.role === 'OWNER' && (user.systemAdmin || !!user.managed)
                   }
@@ -1126,5 +1162,5 @@ export function PhotoViewer({
     </PortalScope>
   );
   // The picker's animated panel clips fixed descendants; keep the preview above it.
-  return selection ? createPortal(content, document.body) : content;
+  return previewTrigger ? createPortal(content, document.body) : content;
 }

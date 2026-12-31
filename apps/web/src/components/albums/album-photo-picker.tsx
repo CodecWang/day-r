@@ -148,6 +148,7 @@ export default function AlbumPhotoPicker({
           >
             <AlbumPhotoGrid
               query={query}
+              selectionDelta={addPhotoIds.length - removePhotoIds.length}
               changes={changes}
               disabled={mutation.isPending}
               onChange={(update) => {

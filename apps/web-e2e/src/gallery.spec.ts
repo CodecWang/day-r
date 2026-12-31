@@ -523,6 +523,39 @@ touchTest(
     expect(before).toBeGreaterThan(0);
     const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
     await trigger.tap();
+    const toolbar = viewer.locator('[data-slot="action-toolbar"]');
+    const pick = toolbar.getByRole('button').first();
+    await expect(pick).toHaveAccessibleName('已选择');
+    await expect(pick).toHaveText('');
+    await expect(pick).toBeInViewport({ ratio: 1 });
+    await expect(toolbar.getByRole('button', { name: '更多操作', exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect(toolbar).toBeInViewport({ ratio: 1 });
+    const back = viewer.getByRole('button', { name: '返回', exact: true });
+    const backBounds = await back.boundingBox();
+    expect((await toolbar.boundingBox())!.x).toBeGreaterThanOrEqual(
+      backBounds!.x + backBounds!.width,
+    );
+    expect((await toolbar.boundingBox())!.height).toBeLessThan(50);
+    await pick.tap();
+    await expect(pick).toHaveAttribute('aria-pressed', 'false');
+    const count = viewer.getByRole('status').filter({ hasText: '已选择：' });
+    await expect(count).toHaveText('已选择：0');
+    await pick.tap();
+    await expect(pick).toHaveAttribute('aria-pressed', 'true');
+    await expect(count).toHaveText('已选择：1');
+    await expect(count).toBeInViewport({ ratio: 1 });
+    const counter = viewer.locator('[data-slot="viewer-counter"]');
+    expect((await count.boundingBox())!.y).toBeCloseTo((await counter.boundingBox())!.y, 0);
+    await expect(viewer.locator('[data-viewer-image][data-fitted="true"]')).toBeVisible();
+    await page.touchscreen.tap(160, 284);
+    await expect(count).toHaveCSS('opacity', '0');
+    await expect(viewer.locator('header')).toHaveCSS('opacity', '0');
+    await page.touchscreen.tap(160, 284);
+    await expect(count).toHaveCSS('opacity', '1');
+    await page.setViewportSize({ width: 390, height: 740 });
     await viewer.getByRole('button', { name: '下一张' }).tap();
     await expect(viewer.locator('[data-viewer-image="p0000010"]')).toBeVisible();
     await page.goBack();
@@ -542,34 +575,40 @@ touchTest(
   },
 );
 
-test('selection preview keeps browsing after deselecting the last photo and blocks edits', async ({
+test('gallery viewer keeps single-photo actions when reopened after a Space pick', async ({
   page,
 }) => {
   await mockApi(page, 3);
-  const writes: string[] = [];
-  page.on('request', (request) => {
-    if (['PATCH', 'DELETE'].includes(request.method())) writes.push(request.url());
-  });
   await page.goto('/photos');
-  await page.getByRole('button', { name: '选择 p0000001' }).click();
-  const trigger = page.getByRole('button', { name: '预览照片 p0000001' });
-  await trigger.focus();
-  await page.keyboard.press('Enter');
+  const first = page.getByRole('button', { name: '照片 p0000001', exact: true });
+  await first.press('Enter');
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
-  await expect(viewer).toBeFocused();
-  await expect(viewer.getByRole('button', { name: '移入回收站' })).toHaveCount(0);
-  await expect(viewer.getByRole('button', { name: '下载原图' })).toHaveCount(0);
-  await expect(viewer.getByRole('button', { name: '已选择' })).toBeEnabled();
+  await expect(viewer.locator('[data-viewer-image="p0000001"]')).toBeVisible();
+  await expect(viewer.getByRole('button', { name: '选择', exact: true })).toHaveCount(0);
   await page.keyboard.press('Space');
-  await expect(viewer.getByRole('button', { name: '选择', exact: true })).toBeVisible();
-  for (const key of ['Delete', 'a', 't', '5']) await page.keyboard.press(key);
-  await expect(page.getByRole('dialog')).toHaveCount(1);
-  await expect(viewer.getByRole('complementary')).toHaveCount(0);
-  await page.keyboard.press('Shift+ArrowRight');
+  const toolbar = viewer.locator('[data-slot="action-toolbar"]');
+  const picked = toolbar.getByRole('button').first();
+  await expect(picked).toHaveAccessibleName('已选择');
+  await expect(picked).toHaveAttribute('aria-pressed', 'true');
+  await expect(viewer.locator('header').getByRole('status')).toHaveText('已选择：1');
+  await page.keyboard.press('Escape');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(viewer).toBeFocused();
+  await expect(viewer.getByRole('button', { name: '移入回收站' })).toBeEnabled();
+  await expect(viewer.getByRole('button', { name: '下载原图' })).toBeEnabled();
+  await expect(picked).toHaveAccessibleName('已选择');
+  await expect(picked).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Space');
+  await expect(toolbar.getByRole('button', { name: /^(已)?选择$/ })).toHaveCount(0);
   await page.keyboard.press('ArrowRight');
   await expect(viewer.locator('[data-viewer-image="p0000002"]')).toBeVisible();
   await expect(viewer).toHaveAccessibleDescription('照片 p0000002');
-  await viewer.getByRole('button', { name: '选择', exact: true }).click();
+  await page.keyboard.press('Space');
+  await expect(picked).toHaveAttribute('aria-pressed', 'true');
+  const write = page.waitForRequest('**/photos/p0000002/attributes');
+  await page.keyboard.press('5');
+  expect((await write).postDataJSON()).toEqual({ rating: 5 });
   await page.keyboard.press('Escape');
   await expect(viewer).toHaveCount(0);
   await expect(page.getByRole('button', { name: '选择 p0000001' })).toHaveAttribute(
@@ -581,7 +620,57 @@ test('selection preview keeps browsing after deselecting the last photo and bloc
     'true',
   );
   await expect(page).toHaveURL(/\/photos$/);
-  expect(writes).toEqual([]);
+});
+
+test('explicit selection keeps the viewer toggle at zero without moving other actions', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/photos');
+  const first = page.locator('[data-photo-action]').first();
+  await expect(first).toBeVisible();
+  await page.keyboard.press('x');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Enter');
+  const toolbar = page.locator('[data-slot="viewer-header"] [data-slot="action-toolbar"]');
+  const pick = toolbar.getByRole('button').first();
+  await expect(pick).toHaveAccessibleName('选择');
+  await expect(pick).toBeEnabled();
+  await expect(pick.locator('svg')).toBeVisible();
+  await expect(pick.getByText('选择', { exact: true })).toBeVisible();
+  const count = page.locator('[data-slot="viewer-header"]').getByRole('status');
+  await expect(count).toHaveText('已选择：0');
+  const width = (await toolbar.boundingBox())!.width;
+  await pick.click();
+  await expect(pick).toHaveAccessibleName('已选择');
+  await expect(pick.getByText('已选择')).toBeVisible();
+  await expect(count).toHaveText('已选择：1');
+  expect((await toolbar.boundingBox())!.width).toBe(width);
+  await pick.click();
+  await expect(pick).toHaveAccessibleName('选择');
+  await expect(pick).toHaveAttribute('aria-pressed', 'false');
+  await expect(count).toHaveText('已选择：0');
+});
+
+test('trashing from selection preview advances without losing other picks', async ({ page }) => {
+  await mockApi(page, 3);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '选择 p0000001' }).click();
+  await page.getByRole('button', { name: '选择 p0000003' }).click();
+  await page.getByRole('button', { name: '预览照片 p0000001' }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await viewer.getByRole('button', { name: '移入回收站', exact: true }).click();
+  await page.getByRole('button', { name: '移入回收站', exact: true }).click();
+  await expect(viewer.locator('[data-viewer-image="p0000002"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: '已选择：1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '选择 p0000003' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 test('clears photo selection when leaving the gallery and navigating back', async ({ page }) => {

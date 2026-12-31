@@ -59,7 +59,7 @@ import { useNotify } from '../ui/sonner';
 import { UploadButton, UploadProvider, useUploadController } from '../upload';
 import { PhotoLayoutDialog, PhotoSortDialog, TimelineToggle } from './photo-controls';
 import { PhotoFilterPanel, usePhotoFilterControls } from './photo-filter-panel';
-import { PhotoList } from './photo-list';
+import { type GalleryViewerProps, PhotoList } from './photo-list';
 import PhotoSelectionToolbar from './photo-selection-toolbar';
 import { PhotoTimeline, useGalleryOverflow } from './photo-timeline';
 
@@ -366,6 +366,28 @@ function PhotoGalleryContent({
   };
   const selecting =
     selected.length > 0 || (state.selectionScope === scope && state.explicitSelection);
+  const galleryViewer: GalleryViewerProps = {
+    albumId,
+    coverId,
+    picking: {
+      selecting,
+      selectedIds: new Set(selected),
+      onSelect: ({ photoId }) => {
+        if (selected.length >= 1000 && !selected.includes(photoId)) {
+          notify.warning('selection-limit', t('selectionLimit', { count: 1000 }));
+          return;
+        }
+        state.togglePhoto(photoId, scope);
+      },
+      onTrashed: (id) => {
+        if (selected.includes(id))
+          state.selectPhotos(
+            selected.filter((item) => item !== id),
+            scope,
+          );
+      },
+    },
+  };
   const selectAllDisabled = !photos.length || photos.length > 1000 || query.isPending;
   const selectAll = () =>
     state.selectPhotos(
@@ -670,6 +692,7 @@ function PhotoGalleryContent({
               />
             </div>
             <PhotoList
+              galleryViewer={galleryViewer}
               groups={groups}
               favoritePending={favorite.isPending || batchFavorite.isPending}
               onFavorite={
@@ -742,25 +765,7 @@ function PhotoGalleryContent({
         {viewerId && (
           <PhotoViewer
             key="photo-viewer"
-            picking={{
-              selectedIds: new Set(selected),
-              onSelect: ({ photoId }) => {
-                if (selected.length >= 1000 && !selected.includes(photoId)) {
-                  notify.warning('selection-limit', t('selectionLimit', { count: 1000 }));
-                  return;
-                }
-                state.togglePhoto(photoId, scope);
-              },
-              onTrashed: (id) => {
-                if (selected.includes(id))
-                  state.selectPhotos(
-                    selected.filter((item) => item !== id),
-                    scope,
-                  );
-              },
-            }}
-            albumId={albumId}
-            coverId={coverId}
+            {...galleryViewer}
             id={viewerId}
             ids={photos.map((photo) => photo.photoId)}
             photos={photos}

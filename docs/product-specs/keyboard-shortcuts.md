@@ -42,16 +42,16 @@ button always opens the full reference and indicates when shortcuts are off.
 | Selection | `A` | Add the selection to an album. |
 | Selection | `T` | Open the existing tag editor for the selected photos. |
 | Selection | `Delete`, `Backspace` | Open confirmation for moving selected photos to shared trash. Never delete directly or purge trash. |
-| Selection preview | `Space` | Toggle the displayed photo in the list or picker draft. Viewer navigation, details, fullscreen and zoom still work; editing shortcuts do not. |
+| Album picker or Trash preview | `Space` | Toggle the displayed photo in the list or picker draft. Navigation, fullscreen and zoom still work; editing shortcuts do not. |
 | Viewer | `B` | Close the preview without leaving its gallery. |
 | Viewer | `F` | Toggle native browser fullscreen where supported. Closing the viewer releases fullscreen it opened. |
 | Viewer | `Z` | From fit, show the largest available preview at 1:1. From any zoom level, restore fit and center the photo. |
 | Viewer | `+` / `-` | Zoom in or out around the viewport center by a factor of 1.25 within the pinch range (fit to 5×). Leave Ctrl/Cmd browser zoom alone. |
 | Viewer | `A` | Open Add to album for the displayed photo. |
-| Viewer | `H` | Toggle the displayed photo's personal favorite status outside selection previews and trash. |
+| Viewer | `H` | Toggle the displayed photo's personal favorite status outside the album picker and Trash. |
 | Viewer | `T` | Open details if needed and focus tag search. |
 | Viewer | `I` | Toggle photo details. |
-| Viewer | `Shift+D` | [Download the displayed original](downloads.md) without closing the viewer. Not available in selection previews or trash. |
+| Viewer | `Shift+D` | [Download the displayed original](downloads.md) without closing the viewer. Not available in the album picker or Trash. |
 | Viewer | `Delete`, `Backspace` | Open confirmation for moving the current photo to shared trash. Never delete directly. |
 | Viewer | `1`–`5` | Set the displayed photo's rating. Repeating a key keeps that rating. |
 | Viewer | `0` | Clear the displayed photo's rating. |

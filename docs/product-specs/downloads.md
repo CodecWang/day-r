@@ -10,12 +10,12 @@ on every request, never accept a filesystem path. Check the opened file against
 the indexed identity and try another matching copy in stable order if necessary.
 
 - Viewer: **Download original** (`Shift+D`) follows **Add to album** when
-  available and downloads the displayed photo. Selection previews omit this
-  action and shortcut so the download target is unambiguous.
+  available and downloads only the displayed photo, even with a gallery selection.
+  Album picker and Trash previews omit this action and shortcut.
   Ignore shortcuts during text entry, transitions and modal interactions.
   Keep the viewer open. Keep the action reachable on narrow screens.
 - Gallery, search, tag, person and album selection: **More → Download**
-  keeps selection and scroll. There is no download shortcut in selection mode.
+  keeps selection and scroll. There is no batch download shortcut.
   One photo downloads directly; two or more produce one ZIP. No options dialog.
   Hand off to the browser's download manager, not a client-side Blob. Show
   preparation errors but never report that the browser saved a file.

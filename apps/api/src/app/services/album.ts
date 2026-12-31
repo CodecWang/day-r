@@ -14,6 +14,7 @@ import type {
 import type { ApiDaos, Database } from '../database.ts';
 import { NotFoundError } from '../http-errors.ts';
 import { groupByDate } from './group-by-date.ts';
+import { photoFilter } from './photo-filters.ts';
 import { photoPreview } from './photo-preview.ts';
 
 function albumDto(album: Awaited<ReturnType<typeof requireAlbum>>): AlbumDto {
@@ -165,10 +166,13 @@ export function createAlbumService(database: Database) {
       });
     },
 
-    async photoMembership(albumId: string, photoIds: string[]): Promise<string[]> {
+    async photoMembership(albumId: string, photoIds: string[], includeCount: boolean) {
       await requireAlbum(database.daos, albumId);
-      const members = await database.daos.album.findPhotoIds(albumId, photoIds);
-      return members.map((member) => member.photoId);
+      const [members, memberCount] = await Promise.all([
+        database.daos.album.findPhotoIds(albumId, photoIds),
+        includeCount ? database.daos.photo.count(photoFilter({}, albumId).where) : undefined,
+      ]);
+      return { memberPhotoIds: members.map((member) => member.photoId), memberCount };
     },
   };
 }

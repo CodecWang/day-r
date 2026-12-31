@@ -329,7 +329,15 @@ function PhotoTile({
   );
 }
 
+export type GalleryViewerProps = Pick<
+  React.ComponentProps<typeof PhotoViewer>,
+  'albumId' | 'coverId'
+> &
+  Required<Pick<React.ComponentProps<typeof PhotoViewer>, 'picking'>>;
+
 type PhotoListProps = {
+  selectedTotal?: number;
+  galleryViewer?: GalleryViewerProps;
   onFavorite?: (photo: PhotoDto) => void;
   favoritePending?: boolean;
   groups: PhotoGroupDto[];
@@ -349,7 +357,14 @@ type PhotoListProps = {
   total: number | undefined;
 };
 
-export function PhotoList({ selected, pagination, total, ...list }: PhotoListProps) {
+export function PhotoList({
+  selected,
+  selectedTotal,
+  pagination,
+  total,
+  galleryViewer,
+  ...list
+}: PhotoListProps) {
   const sectionsRef = useRef<HTMLDivElement>(null);
   const getSource = useCallback(
     (id: string, scroll = false) => galleryImageOrigin(sectionsRef.current, id, scroll),
@@ -388,7 +403,7 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
     window.addEventListener('popstate', close);
     return () => window.removeEventListener('popstate', close);
   }, [previewOpen]);
-  const selectedIds = new Set(selected);
+  const selectedIds = galleryViewer?.picking.selectedIds ?? new Set(selected);
   const photos = preview
     ? list.groups
         .flatMap((group) => group.photos)
@@ -410,18 +425,19 @@ export function PhotoList({ selected, pagination, total, ...list }: PhotoListPro
         }}
       />
       <AnimatePresence>
-        {preview && photos.some((photo) => photo.photoId === preview.id) && (
+        {preview && (galleryViewer || photos.some((photo) => photo.photoId === preview.id)) && (
           <PhotoViewer
             key="selection-preview"
             id={preview.id}
             ids={photos.map((photo) => photo.photoId)}
             photos={photos}
-            selection={{
-              selectedIds,
-              onSelect: list.onSelect,
-              trash: !!list.trash,
-              trigger: preview.trigger,
-            }}
+            {...galleryViewer}
+            previewTrigger={preview.trigger}
+            selection={
+              galleryViewer
+                ? undefined
+                : { selectedIds, selectedTotal, onSelect: list.onSelect, trash: !!list.trash }
+            }
             origin={preview.origin}
             getSource={getSource}
             onDisplayChange={setPreviewPhoto}

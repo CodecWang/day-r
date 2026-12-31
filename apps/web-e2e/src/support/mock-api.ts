@@ -702,6 +702,7 @@ export async function mockApi(
         skip,
         take,
         ...(picker && {
+          memberCount: membership.size,
           memberPhotoIds: items
             .filter((item) => membership.has(item.photoId))
             .map((item) => item.photoId),

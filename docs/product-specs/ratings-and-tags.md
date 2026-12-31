@@ -13,4 +13,4 @@ Ratings are personal; tags are shared within a library. Both follow the photo ac
 | Replace with Travel | Only Travel on both photos |
 | Clear | Neither photo has tags; no new tag is required |
 
-In Settings, tag management supports search, creation, photo counts, renaming and deletion. Names must be 1–64 characters and unique after trimming and case normalization. Deleting a tag removes its associations, never photos. Clicking a tag in photo details or management opens `/tags/:tagId` across the library. More offers the same rename and delete dialogs. Renaming preserves the link; a missing ID never shows the full library.
+In Settings, tag management supports search, creation, photo counts, renaming and deletion. Names must be 1–64 characters and unique after trimming and case normalization. Deleting a tag removes its associations, never photos. Clicking a tag in management or in photo details outside selection mode opens `/tags/:tagId` across the library. More offers the same rename and delete dialogs. Renaming preserves the link; a missing ID never shows the full library.

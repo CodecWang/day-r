@@ -48,11 +48,21 @@ Keep the still visible and offer retry if playback cannot load.
 ## Picking in the gallery viewer
 
 Press Space on the viewer canvas or navigation arrows to toggle the displayed
-photo without advancing. A check beside the counter marks selected photos.
-Keep picks across pages and on return to the gallery. Clearing the last pick
-returns to ordinary browsing on close. Rating, tagging, adding to an album,
+photo without advancing. The first pick reveals the selection toggle at the
+start of the toolbar. It follows the gallery's selection mode, not the way the
+viewer opened. Clearing the last pick hides it immediately unless selection
+mode was explicitly entered. While selecting, show the total selected across
+pages, including zero. Keep controls visible until manually hidden by tapping
+the photo. Resume the three-second idle timeout on exit from selection mode.
+Keep picks on return to the gallery. Rating, tagging, adding to an album,
 downloading and trashing still act on the displayed photo only. Remove a
 trashed photo from the selection. Home and End jump within the loaded photos.
+
+Leaving the gallery clears its selection. While selection mode is active,
+including at zero picks, keep dates, cameras, places, maps, tags and people
+visible in details without links to other pages. Keep in-place editing and
+copying available. Restore the links when selection mode ends. Back and
+global navigation remain available.
 
 ## Selection preview
 
@@ -88,8 +98,9 @@ Where it overlaps the timeline, the button takes precedence for new clicks
 and taps. A drag started on the timeline continues across the button. Browse
 the whole list in order, including unselected photos and subsequent pages. Use
 the selection button or Space to toggle the displayed photo. Clearing the last
-selection does not close the preview. Keep details, zoom and fullscreen available,
-but omit editing, deletion and album actions. Return to the displayed photo
+selection does not close the preview. Only the album picker and Trash use
+the reduced toolbar with selection at the top and no editing, favorite,
+download, deletion or album actions. Trash also omits details. Return to the displayed photo
 and focus its preview control when available, including in Trash and the
 album picker. Fall back to the opening trigger if the target is missing.
 

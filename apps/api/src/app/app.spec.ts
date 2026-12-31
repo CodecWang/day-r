@@ -3166,10 +3166,14 @@ describe('API', () => {
     );
     expect(response.statusCode).toBe(200);
     const result = albumPhotoPickerDtoSchema.parse(response.json());
+    expect(database.daos.photo.count).toHaveBeenCalledWith({
+      AlbumPhoto: { some: { albumId: 'album001' } },
+    });
     expect(result).toMatchObject({
       total: 2,
       skip: 10,
       take: 10,
+      memberCount: 2,
       memberPhotoIds: ['photo001'],
       groups: [{ title: '2026-01', photos: [{ photoId: 'photo001' }, { photoId: 'photo002' }] }],
     });

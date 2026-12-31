@@ -158,7 +158,12 @@ export function PlacesPreview({
   );
 }
 
-export function PhotoLocation({ lat, lng, photoId }: Pick<MapPoint, 'lat' | 'lng' | 'photoId'>) {
+export function PhotoLocation({
+  lat,
+  lng,
+  photoId,
+  canNavigate,
+}: Pick<MapPoint, 'lat' | 'lng' | 'photoId'> & { canNavigate: boolean }) {
   const t = useTranslations('places');
   const [copyFailed, setCopyFailed] = useState(false);
   const coordinates = `${lat}, ${lng}`;
@@ -167,7 +172,7 @@ export function PhotoLocation({ lat, lng, photoId }: Pick<MapPoint, 'lat' | 'lng
     <div className="flex flex-col gap-2">
       {Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0) && (
         <div className="-mx-4 h-40">
-          <PhotoMap points={points} detail />
+          <PhotoMap points={points} detail canNavigate={canNavigate} />
         </div>
       )}
       <div className="flex items-center justify-between gap-1 text-muted-foreground">

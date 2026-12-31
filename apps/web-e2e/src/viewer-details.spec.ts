@@ -68,6 +68,35 @@ test('distinguishes a GPS estimate from a recorded capture time', async ({ page 
   await expect(page.getByText('根据 GPS 时间推断', { exact: true })).toBeVisible();
 });
 
+test('selection keeps metadata and editing available without links out of the viewer', async ({
+  page,
+}) => {
+  const fixture = await mockApi(page, 2, undefined, undefined, {
+    p0000001: { lat: 31.2, lng: 121.5 },
+  });
+  fixture.addTag('tag00003', 'Travel');
+  fixture.setPhotoTags('p0000001', ['tag00003']);
+  await page.goto('/photos');
+  await page.getByRole('button', { name: '照片 p0000001', exact: true }).click();
+  const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
+  await viewer.getByRole('button', { name: '照片信息', exact: true }).click();
+  const panel = viewer.locator('[data-slot="photo-details-panel"]');
+  const map = panel.getByRole('link', { name: /在地图中查看/ });
+  await expect(map).toBeVisible();
+  await expect(panel.locator('canvas')).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Travel' })).toBeVisible();
+  await viewer.focus();
+  await page.keyboard.press('Space');
+  await expect(panel.locator('a[href^="/"]')).toHaveCount(0);
+  await expect(panel.getByText('Test Camera')).toBeVisible();
+  await expect(panel.getByText('Travel')).toBeVisible();
+  await expect(panel.locator('canvas')).toBeVisible();
+  await expect(panel.getByRole('radio', { name: '4 星', exact: true })).toBeEnabled();
+  await page.keyboard.press('Space');
+  await expect(map).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Travel' })).toBeVisible();
+});
+
 test('details search by local capture day or camera returns to the photo', async ({ page }) => {
   await mockApi(page, 2);
   await page.goto('/photos');

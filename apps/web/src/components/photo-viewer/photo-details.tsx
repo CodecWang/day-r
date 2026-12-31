@@ -102,13 +102,15 @@ function PhotoFiles({ files }: Pick<PhotoDetailDto, 'files'>) {
 
 export default function PhotoDetails({
   photo,
-  selection,
+  restricted,
+  canNavigate,
   canDeleteCopies,
   actionsDisabled,
   tagTriggerProps,
 }: {
   photo: PhotoDetailDto;
-  selection: boolean;
+  restricted: boolean;
+  canNavigate: boolean;
   canDeleteCopies: boolean;
   actionsDisabled: boolean;
   tagTriggerProps: React.ComponentProps<typeof PhotoAttributes>['tagTriggerProps'];
@@ -156,9 +158,9 @@ export default function PhotoDetails({
               <SearchValue
                 label={t('photosOnDay', { day })}
                 href={
-                  selection
-                    ? undefined
-                    : searchHref(queryString({ timelineFrom: day, timelineTo: day }))
+                  canNavigate
+                    ? searchHref(queryString({ timelineFrom: day, timelineTo: day }))
+                    : undefined
                 }
               >
                 <CaptureTime
@@ -187,7 +189,7 @@ export default function PhotoDetails({
               <dd>
                 <SearchValue
                   label={t('photosWithCamera', { camera })}
-                  href={!selection && model?.trim() ? cameraSearchHref(make, model) : undefined}
+                  href={canNavigate && model?.trim() ? cameraSearchHref(make, model) : undefined}
                 >
                   {camera || '—'}
                 </SearchValue>
@@ -242,7 +244,7 @@ export default function PhotoDetails({
               <div>
                 <dt className="mb-1 text-xs text-muted-foreground">{t('location')}</dt>
                 <dd className="flex flex-col gap-2">
-                  {city && !selection ? (
+                  {city && canNavigate ? (
                     <MapLink
                       className={metadataLink}
                       city={city}
@@ -256,6 +258,7 @@ export default function PhotoDetails({
                   <Suspense fallback={<SectionSkeleton />}>
                     <PhotoLocation
                       key={photo.photoId}
+                      canNavigate={canNavigate}
                       photoId={photo.photoId}
                       lat={photo.exif.gpsLatitude}
                       lng={photo.exif.gpsLongitude}
@@ -290,16 +293,16 @@ export default function PhotoDetails({
           </div>
         )}
       </dl>
-      {!selection && (
+      {!restricted && (
         <>
           <Separator />
           <PhotoAttributes
             key={photo.photoId}
             photo={photo}
-            linkSelectedTags
+            linkSelectedTags={canNavigate}
             tagTriggerProps={tagTriggerProps}
           />
-          {!!photo.people?.length && <PhotoPeople faces={photo.people} />}
+          {!!photo.people?.length && <PhotoPeople faces={photo.people} canNavigate={canNavigate} />}
         </>
       )}
     </div>

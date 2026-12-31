@@ -557,7 +557,7 @@ test('viewer picks persist across pages and ratings still target only the displa
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   const image = (position: number) =>
     viewer.locator(`[data-viewer-image="p${String(position).padStart(7, '0')}"]`);
-  const picked = viewer.getByText('已选择', { exact: true });
+  const picked = viewer.getByRole('button', { name: '已选择', exact: true });
   await expect(image(1)).toBeVisible();
   await page.keyboard.press('Space');
   await expect(picked).toBeVisible();
@@ -565,6 +565,10 @@ test('viewer picks persist across pages and ratings still target only the displa
   await page.keyboard.press('End');
   await expect(image(pagination.pageSize)).toBeVisible();
   await expect(picked).toHaveCount(0);
+  await expect(viewer.getByRole('button', { name: '选择', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
   await expect(page.locator('[data-photo-id]')).toHaveCount(pagination.pageSize);
   await page.keyboard.press('ArrowRight');
   await expect(image(pagination.pageSize + 1)).toBeVisible();
@@ -573,6 +577,7 @@ test('viewer picks persist across pages and ratings still target only the displa
   await page.keyboard.press('Home');
   await expect(image(1)).toBeVisible();
   await expect(picked).toBeVisible();
+  await expect(viewer.getByRole('status').filter({ hasText: '已选择：2' })).toBeVisible();
   await expect(viewer.getByRole('button', { name: '移入回收站', exact: true })).toBeEnabled();
   const write = page.waitForRequest('**/photos/p0000001/attributes');
   await page.keyboard.press('4');
@@ -586,16 +591,33 @@ test('viewer picks persist across pages and ratings still target only the displa
 test('clearing the last pick keeps the regular viewer open and returns to browsing', async ({
   page,
 }) => {
+  await page.clock.install();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await mockApi(page, 3);
   await page.goto('/photos');
   const first = page.getByRole('button', { name: '照片 p0000001', exact: true });
   await first.click();
   const viewer = page.getByRole('dialog', { name: '照片信息', exact: true });
   await expect(viewer.locator('[data-viewer-image="p0000001"]')).toBeVisible();
+  const header = viewer.locator('[data-slot="viewer-header"]');
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.mouse.move(640, 400);
+  await page.clock.runFor(3100);
+  await expect(header).toHaveAttribute('data-idle', 'true');
   await page.keyboard.press('Space');
-  await expect(viewer.getByText('已选择', { exact: true })).toBeVisible();
+  await expect(viewer.getByRole('button', { name: '已选择' })).toBeVisible();
+  await page.clock.runFor(6000);
+  await expect(header).toHaveAttribute('data-idle', 'false');
+  await expect(header).toHaveCSS('opacity', '1');
+  await expect(header.getByRole('status')).toHaveText('已选择：1');
   await page.keyboard.press('Space');
-  await expect(viewer.getByText('已选择', { exact: true })).toHaveCount(0);
+  await expect(viewer.getByRole('button', { name: /^(已)?选择$/ })).toHaveCount(0);
+  await expect(header.getByRole('status')).toHaveCount(0);
+  await page.clock.runFor(2999);
+  await expect(header).toHaveAttribute('data-idle', 'false');
+  await page.clock.runFor(1);
+  await expect(header).toHaveAttribute('data-idle', 'true');
+  await page.clock.resume();
   await expect(viewer).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(first).toBeFocused();
