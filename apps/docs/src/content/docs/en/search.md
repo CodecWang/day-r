@@ -28,13 +28,22 @@ For example, to find a travel photo for your desktop wallpaper:
 
 You can also filter by rating, camera, date or place. Date filters use the date taken even when you sort by date added.
 
+## Choose a local AI model
+
+Library owners enable features per library in **Settings → AI models**. Libraries on the server share model files. Asking the server to download them from the app also requires system administrator privileges. You can enable an installed model directly.
+
+- **Find people:** Choose **Face recognition**. Start with SFace (Standard, about 38.7 MB), or use SFace INT8 (Light, about 9.9 MB) to save bandwidth or disk space. Both also need the same YuNet detector. Switching models rebuilds the index in the background, taking extra time and space. The old index stays in use until the new one is ready.
+- **Describe a scene:** Choose **Semantic understanding** for Chinese-CLIP RN50 (about 308 MB). Face recognition isn’t required.
+
+These are file sizes, not memory requirements. Models run on the server’s CPU (Linux x64 or arm64). Analysis and searches don’t send photos, names, face features or queries to model providers. For a large library, enable one feature at a time and leave disk space for indexes.
+
 ## Search by description
 
 1. As the library owner, go to **Settings → AI models → Semantic understanding**.
-2. If you’re also a system administrator, download and enable Chinese-CLIP. For a server without internet access, follow the **Offline setup** file list and verify the local model.
-3. Check **Task center** for indexing progress. Visual matches are partial until the job finishes. Keyword search still works.
+2. Choose **Download and enable**, or **Enable semantic search** if already installed. For an offline server, follow the steps below.
+3. Check [Task center](/en/import/#tasks) for indexing progress. Visual matches are partial until the job finishes. Keyword search still works. If the server is busy, return to **Semantic understanding** to pause indexing and resume later.
 
-Downloading models requires a connection. Photo analysis and searches run on your own server. Enable each feature per library.
+Choose **Disable semantic search** or **Disable face recognition** to stop processing while keeping existing data. **Reset search index** deletes this library’s semantic index. **Clear face data** permanently removes face data, including names and manual assignments.
 
 <a id="offline"></a>
 
@@ -45,7 +54,7 @@ Open **Offline setup** for the feature and download the listed files on a connec
 - Face recognition: place the detector and selected recognizer in `models/`.
 - Semantic search: place `image.onnx`, `text.onnx` and `vocab.txt` from the same release in `models/chinese-clip-rn50/`.
 
-Ensure the worker can read them and verify in the app. If verification fails, check mounts, versions, permissions and disk space.
+With default Compose mounts, `models/` is `DATA_DIR/appdata/models/` on the host, not in your photo folder. The Windows installer uses [Docker named volumes](/en/docker-config/#data). Make sure the API and worker can read the same files. Return to the app and choose **Verify offline files and enable**. If verification fails, check names, versions, sizes, mounts and permissions. Don’t rename files from other releases to make them fit. Once installed, recognition and search work without internet access.
 
 ## Name people
 
