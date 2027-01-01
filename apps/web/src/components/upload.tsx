@@ -4,8 +4,9 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
-import { api } from '@/lib/api';
+import { checkUpload, uploadPhotos } from '@/lib/api/photos';
 import { displayPath } from '@/lib/content-sources';
+import { contentSourcesQuery } from '@/lib/queries';
 import { storageLabels } from '@day-r/dto';
 
 import { EmptyText, ErrorNotice } from './feedback';
@@ -73,8 +74,7 @@ export function UploadProvider({
     selectedFiles.length > 10 || selectedFiles.some((file) => file.size > 50 * 1024 * 1024);
   const client = useQueryClient();
   const sources = useQuery({
-    queryKey: ['content-sources'],
-    queryFn: api.contentSources,
+    ...contentSourcesQuery,
     enabled: open,
     select: ({ sources }) => {
       const labels = storageLabels(sources.map(displayPath));
@@ -111,7 +111,7 @@ export function UploadProvider({
     open && !sources.isError && targetDir !== '' && !exceedsLimit && names.length > 0;
   const preflight = useQuery({
     queryKey: ['upload-preflight', targetDir, names],
-    queryFn: ({ signal }) => api.uploadPreflight(targetDir, names, signal),
+    queryFn: ({ signal }) => checkUpload(targetDir, names, signal),
     enabled: checkNames,
     gcTime: 0,
     retry: false,
@@ -126,7 +126,7 @@ export function UploadProvider({
       body.append('targetDir', targetDir);
       for (const file of files) body.append('files', file);
       if (albumId) body.append('albumIds', JSON.stringify([albumId]));
-      return api.upload(body);
+      return uploadPhotos(body);
     },
     onSuccess: async () => {
       if (!returningToCallerRef.current) notify.info('upload', t('uploadHint'));

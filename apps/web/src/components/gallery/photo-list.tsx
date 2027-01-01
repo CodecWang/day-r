@@ -8,7 +8,7 @@ import PhotoAlbum from 'react-photo-album';
 import 'react-photo-album/styles.css';
 
 import { useShortcut } from '@/hooks/use-shortcut';
-import { thumbnailUrl } from '@/lib/api';
+import { thumbnailUrl } from '@/lib/api/photos';
 import { firstVisiblePhoto, PHOTO_SCROLL_INSET } from '@/lib/photo-timeline';
 import { isPlainKey } from '@/lib/shortcuts';
 import { photoSizeRange, useAppStore } from '@/lib/store';

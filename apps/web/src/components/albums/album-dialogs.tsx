@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 
 import { invalidateLibraryQueries, useAlbums, useLibraryMutation } from '@/hooks/use-library';
-import { api } from '@/lib/api';
+import { setAlbumCover, updateAlbumPhotos } from '@/lib/api/albums';
 import { SearchFilterContext } from '@/lib/photo-search';
 import type { AlbumDto } from '@day-r/dto';
 
@@ -116,7 +116,7 @@ export function useAlbumCover(onDone?: () => void) {
   const t = useTranslations();
   const notify = useNotify();
   const cover = useLibraryMutation(({ albumId, photoId }: { albumId: string; photoId: string }) =>
-    api.cover(albumId, photoId),
+    setAlbumCover(albumId, photoId),
   );
   const setCover = (albumId: string, photoId: string) => {
     const key = `cover:${albumId}`;
@@ -135,7 +135,7 @@ export function useAlbumCover(onDone?: () => void) {
 }
 
 export function useAddToAlbum(photoIds: string[], onDone: () => void) {
-  return useLibraryMutation((id: string) => api.albumPhotos(id, photoIds, 'POST'), onDone);
+  return useLibraryMutation((id: string) => updateAlbumPhotos(id, photoIds, 'POST'), onDone);
 }
 
 export function AddToAlbumDialog({

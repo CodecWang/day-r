@@ -26,7 +26,7 @@ import the feature. Prefer direct imports and `import type` for type-only
 edges. Do not hide a cycle behind a barrel or dynamic import.
 
 For example, [session](../../apps/web/src/components/session.tsx) and library
-settings both use the [shared API](../../apps/web/src/lib/api.ts) to create or
+settings both use the [library API](../../apps/web/src/lib/api/libraries.ts) to create or
 switch libraries. Membership management belongs to settings. Likewise,
 [places](../../apps/web/src/components/places/places.tsx) loads the map on demand.
 The map and its callers share the [thumbnail](../../apps/web/src/components/places/map-thumbnail.tsx)
@@ -50,6 +50,23 @@ does not import its loader.
   On a write, account for detail, filtered lists, aggregates and related
   resources. Narrow invalidation only with coverage for the affected views.
   Keep session changes responsible for clearing private caches.
+
+### Request and query boundaries
+
+- Import named operations directly from the relevant [API domain](../../apps/web/src/lib/api/).
+  The [client](../../apps/web/src/lib/api/client.ts) owns HTTP, session events,
+  library headers and query serialization. Domain functions own paths, payloads
+  and response validation. Do not reassemble them into a single API object.
+- [Shared query options](../../apps/web/src/lib/queries.ts) pair a cache key
+  with its fetcher. Reuse the same key for optimistic updates and rollback.
+  Keep visibility, polling, selection and refetch policy with the consumer.
+  Distinct lifetimes can require distinct keys even for the same endpoint,
+  such as semantic indexing status and the reset preview.
+- Keep route-private requests and [query options](../../apps/web/src/app/settings/libraries/queries.ts)
+  near the route. Keep labels and localized projections out of transport code.
+- [Pagination](../../apps/web/src/lib/api/pagination.ts) preserves API order,
+  merges repeated group titles and keeps the first occurrence of each ID across
+  pages. Do not sort merged groups by date: a showcase can follow activation order.
 
 ## Splitting and verifying changes
 

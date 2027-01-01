@@ -41,7 +41,7 @@ import { useScopedAlbums } from '@/hooks/use-library';
 import { useMapPoints, type MapPoint } from '@/hooks/use-map-points';
 import { usePhotoFilters, type FilterDraft } from '@/hooks/use-photo-filters';
 import { useExpandedLayout } from '@/hooks/use-responsive-layout';
-import { queryString } from '@/lib/api';
+import { queryString } from '@/lib/api/client';
 import {
   navigateBackFromCollection,
   readPhotoSearch,

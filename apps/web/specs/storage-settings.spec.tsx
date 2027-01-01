@@ -7,7 +7,7 @@ import LibrariesPage from '../src/app/settings/libraries/page';
 import SourcesPage from '../src/app/settings/sources/page';
 import { TooltipProvider } from '../src/components/ui/tooltip';
 import { messages } from '../src/i18n/config';
-import { api } from '../src/lib/api';
+import { contentSourcesQuery } from '../src/lib/queries';
 
 const libraryChanged = vi.fn<() => void>();
 vi.mock('@/components/session', () => ({
@@ -18,7 +18,7 @@ vi.mock('@/components/tasks/tasks', async (importOriginal) => ({
   useScanAvailability: () => ({
     activity: {},
     canScan: true,
-    sources: useQuery({ queryKey: ['content-sources'], queryFn: api.contentSources }),
+    sources: useQuery(contentSourcesQuery),
   }),
 }));
 

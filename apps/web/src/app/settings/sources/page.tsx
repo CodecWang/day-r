@@ -38,9 +38,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useNotify } from '@/components/ui/sonner';
 import { Switch } from '@/components/ui/switch';
-import { api, ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api/client';
+import { saveContentSources } from '@/lib/api/storage';
 import { displayPath, sourceUpdate } from '@/lib/content-sources';
 import { errorKey } from '@/lib/error-message';
+import { contentSourcesQuery } from '@/lib/queries';
 import { storageLabels, type ContentSourceDto } from '@day-r/dto';
 
 import { CurrentLibrary } from '../libraries/current-library';
@@ -185,21 +187,21 @@ function DirectorySettings({
   const removeTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const save = useMutation({
-    mutationFn: api.saveContentSources,
+    mutationFn: saveContentSources,
     onMutate: () => {
       setEditError(null);
-      return client.cancelQueries({ queryKey: ['content-sources'] });
+      return client.cancelQueries({ queryKey: contentSourcesQuery.queryKey });
     },
     onError: async (error) => {
       if (error instanceof ApiError && error.status === 409) {
-        await client.invalidateQueries({ queryKey: ['content-sources'] });
+        await client.invalidateQueries({ queryKey: contentSourcesQuery.queryKey });
       }
     },
     onSuccess: async (data) => {
       setCleanupPending(data.cleanupPending);
       setCleanupError(null);
-      await client.cancelQueries({ queryKey: ['content-sources'] });
-      client.setQueryData(['content-sources'], { sources: data.sources });
+      await client.cancelQueries({ queryKey: contentSourcesQuery.queryKey });
+      client.setQueryData(contentSourcesQuery.queryKey, { sources: data.sources });
       await Promise.all(
         [
           'photos',

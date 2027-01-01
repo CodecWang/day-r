@@ -7,7 +7,7 @@ import { ThemeProvider, useTheme } from 'next-themes';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { messages, type AppLocale } from '@/i18n/config';
-import { ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api/client';
 import { restoreMapSource } from '@/lib/map-source';
 import { useAppStore } from '@/lib/store';
 

@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candidate';
-import { thumbnailUrl } from '@/lib/api';
+import { thumbnailUrl } from '@/lib/api/photos';
 import { selectedPreviewRadius } from '@/lib/photo-previews';
 import { cn } from '@/lib/utils';
 import type { ThumbnailDto } from '@day-r/dto';

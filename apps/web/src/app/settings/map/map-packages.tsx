@@ -32,7 +32,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/c
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
-import { ApiError, queryString, request } from '@/lib/api';
+import { ApiError, queryString, request } from '@/lib/api/client';
 import { formatFileSize } from '@/lib/file-size';
 import {
   mapPackagesSchema,

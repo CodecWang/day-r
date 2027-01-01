@@ -20,7 +20,8 @@ import {
 import { RemoveScroll } from 'react-remove-scroll';
 
 import { useSemanticStatus } from '@/hooks/use-semantic';
-import { api } from '@/lib/api';
+import { getPhotoSuggestions } from '@/lib/api/photos';
+import { parseSemanticQuery } from '@/lib/api/semantic';
 import {
   looksLikeFilename,
   SearchFilterContext,
@@ -112,7 +113,7 @@ export function ShellSearch({
   const matching = Boolean(term && debounced === term);
   const suggestions = useQuery({
     queryKey: ['photos', 'search-suggestions', debounced],
-    queryFn: ({ signal }) => api.photoSuggestions(debounced, signal),
+    queryFn: ({ signal }) => getPhotoSuggestions(debounced, signal),
     enabled: present && panelOpen && matching,
   });
 
@@ -174,7 +175,7 @@ export function ShellSearch({
           return;
         }
       }
-      const parsedQuery = await api.parseSemanticQuery(text, request.signal);
+      const parsedQuery = await parseSemanticQuery(text, request.signal);
       if (!request.signal.aborted) {
         finish(
           { ...parsedQuery, mode: 'hybrid', place: parsedQuery.place ?? committed.place },

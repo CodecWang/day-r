@@ -23,7 +23,7 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useNotify } from '@/components/ui/sonner';
 import { localeNames, locales } from '@/i18n/config';
-import { ApiError, NetworkError } from '@/lib/api';
+import { ApiError, NetworkError } from '@/lib/api/client';
 import { useAppStore } from '@/lib/store';
 import labels from '@/messages/feedback-playground.json';
 import { tagNameSchema } from '@day-r/dto';

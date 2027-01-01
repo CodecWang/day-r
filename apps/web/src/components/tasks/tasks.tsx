@@ -3,7 +3,8 @@ import { Ban, CircleCheck, CircleX, Clock3, LoaderCircle, TriangleAlert } from '
 import { useFormatter, useTranslations } from 'next-intl';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
-import { api } from '@/lib/api';
+import { getTaskActivity, scanPhotos } from '@/lib/api/tasks';
+import { contentSourcesQuery } from '@/lib/queries';
 import { useAppStore } from '@/lib/store';
 import { watchTasks } from '@/lib/task-events';
 import { isTaskActive, taskPercentage } from '@/lib/task-state';
@@ -30,7 +31,7 @@ function useActivityQuery(cursor: { current: string | undefined }) {
   );
   return useQuery({
     queryKey: ['tasks', 'activity'],
-    queryFn: ({ signal }) => api.taskActivity(cursor.current, signal),
+    queryFn: ({ signal }) => getTaskActivity(cursor.current, signal),
     refetchInterval: (query) =>
       connected && !query.state.error ? 30000 : query.state.data?.tasks.length ? 1500 : 5000,
     staleTime: 0,
@@ -126,7 +127,7 @@ export function useScanMutation() {
   const notify = useNotify();
   return useMutation({
     mutationKey: scanKey,
-    mutationFn: (photoDirs: string[] | undefined) => api.scan(photoDirs),
+    mutationFn: (photoDirs: string[] | undefined) => scanPhotos(photoDirs),
     onSuccess: () => notify.info('scan', t('scanSubmitted')),
     onSettled: () => client.invalidateQueries({ queryKey: ['tasks'] }),
   });
@@ -136,8 +137,7 @@ export function useScanAvailability(enabled = true) {
   const activity = useTaskActivity();
   const submitting = useIsMutating({ mutationKey: scanKey }) > 0;
   const sources = useQuery({
-    queryKey: ['content-sources'],
-    queryFn: api.contentSources,
+    ...contentSourcesQuery,
     enabled,
   });
   const scanning = submitting || !!activity.data?.tasks.some((task) => task.type === 'scan');

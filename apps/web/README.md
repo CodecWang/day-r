@@ -51,6 +51,11 @@ The preview uses simulated history and never starts a scan.
 
 ## API connection
 
+Browser requests use [domain modules](src/lib/api/) and a shared
+[HTTP client](src/lib/api/client.ts). See the
+[request and query boundaries](../../docs/architecture/web.md#request-and-query-boundaries)
+before adding an endpoint or reusing a query.
+
 Start the API and worker as described in the [root README](../../README.md).
 The browser uses same-origin `/api/v1` requests. A server-side Route Handler
 streams them to `API_ORIGIN`, or `http://127.0.0.1:${API_PORT}` when it is unset

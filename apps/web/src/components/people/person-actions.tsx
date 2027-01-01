@@ -4,7 +4,8 @@ import { useTranslations } from 'next-intl';
 import { useId, useRef, useState } from 'react';
 
 import { usePersonAction } from '@/hooks/use-people';
-import { api, nextPageOffset } from '@/lib/api';
+import { nextPageOffset } from '@/lib/api/pagination';
+import { listFaces } from '@/lib/api/people';
 import { cn } from '@/lib/utils';
 import type { FaceDto, PersonAction, PersonDto } from '@day-r/dto';
 
@@ -77,7 +78,7 @@ function ChooseFaces({
   const t = useTranslations('people');
   const query = useInfiniteQuery({
     queryKey: ['people', 'faces', personId],
-    queryFn: ({ pageParam, signal }) => api.faces(personId, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => listFaces(personId, pageParam, signal),
     initialPageParam: 0,
     getNextPageParam: nextPageOffset,
   });

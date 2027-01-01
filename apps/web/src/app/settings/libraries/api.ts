@@ -1,8 +1,6 @@
-import { queryOptions, useQuery } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
 import { z } from 'zod';
 
-import { request } from '@/lib/api';
+import { request } from '@/lib/api/client';
 
 const guestRole = z.enum(['EDITOR', 'VIEWER']);
 export type GuestRole = z.infer<typeof guestRole>;
@@ -40,29 +38,13 @@ const members = z.object({
   invitations: z.array(z.object({ id: z.string(), role: guestRole, expiresAt: z.string() })),
 });
 
-export const librariesQuery = queryOptions({
-  queryKey: ['libraries'],
-  queryFn: ({ signal }) => request('/libraries', libraries, { signal }),
-});
-
-export function useLibraries() {
-  const t = useTranslations('libraries');
-  return useQuery({
-    ...librariesQuery,
-    select: (data) => ({
-      ...data,
-      libraries: data.libraries.map((item) =>
-        item.id === 1 && item.name === 'Default' ? { ...item, name: t('primary') } : item,
-      ),
-    }),
-  });
+export function listLibraries(signal: AbortSignal) {
+  return request('/libraries', libraries, { signal });
 }
 
-export const membersQuery = (id: number) =>
-  queryOptions({
-    queryKey: ['library-members', id],
-    queryFn: ({ signal }) => request('/libraries/members', members, { signal }),
-  });
+export function listMembers(signal: AbortSignal) {
+  return request('/libraries/members', members, { signal });
+}
 
 export function renameLibrary(name: string) {
   return request('/libraries/current', ok, { method: 'PATCH', body: JSON.stringify({ name }) });

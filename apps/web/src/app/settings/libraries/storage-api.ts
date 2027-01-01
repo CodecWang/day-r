@@ -1,7 +1,6 @@
-import { queryOptions } from '@tanstack/react-query';
 import { z } from 'zod';
 
-import { request } from '@/lib/api';
+import { request } from '@/lib/api/client';
 
 const root = z.object({
   path: z.string(),
@@ -16,11 +15,9 @@ const locations = z.object({
 });
 const endpoint = '/storage/locations';
 
-export const locationsQuery = queryOptions({
-  queryKey: ['storage', 'locations'],
-  queryFn: ({ signal }) => request(endpoint, locations, { signal }),
-  staleTime: 0,
-});
+export function listLocations(signal: AbortSignal) {
+  return request(endpoint, locations, { signal });
+}
 
 export function canWrite(location: z.infer<typeof root>) {
   return location.available && location.writable && location.freeBytes !== 0;

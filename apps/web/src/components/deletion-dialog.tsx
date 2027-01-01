@@ -7,8 +7,18 @@ import { Checkbox } from 'radix-ui';
 import { useRef, useState } from 'react';
 
 import { invalidateLibraryQueries } from '@/hooks/use-library';
-import { api, ApiError, DeletionTaskError } from '@/lib/api';
+import { ApiError } from '@/lib/api/client';
+import {
+  DeletionTaskError,
+  listDeletions,
+  retryDeletion,
+  getPurgePreview,
+  purgePhotos,
+  getDeletionPreview,
+  deleteCopies,
+} from '@/lib/api/trash';
 import { fileLocations } from '@/lib/content-sources';
+import { contentSourcesQuery } from '@/lib/queries';
 import type { DeletionPreview } from '@day-r/dto';
 
 import { ConfirmDialog } from './confirm-dialog';
@@ -44,7 +54,7 @@ export function DeletionResults() {
   const query = useQuery({
     queryKey: ['deletions', user.systemAdmin],
     staleTime: 0,
-    queryFn: ({ signal }) => api.deletions(signal),
+    queryFn: ({ signal }) => listDeletions(signal),
     refetchInterval: ({ state }) =>
       state.data?.items.some((task) => task.files.some((file) => file.status === 'pending'))
         ? 2000
@@ -55,8 +65,7 @@ export function DeletionResults() {
     tasks?.flatMap(({ taskId, files }) => files.map((file) => ({ ...file, taskId }))) ?? [];
   const visible = rows.slice(0, limit);
   const sources = useQuery({
-    queryKey: ['content-sources'],
-    queryFn: api.contentSources,
+    ...contentSourcesQuery,
     enabled: user.systemAdmin && !!tasks?.length,
   });
   const locations = fileLocations(visible, user.systemAdmin ? (sources.data?.sources ?? []) : []);
@@ -85,7 +94,7 @@ export function DeletionResults() {
                     description={t('trash.retryHint')}
                     details={<FileWithLocation file={locations.get(file.path)!} />}
                     action={async () => {
-                      await api.retryDeletion(file.taskId, file.id);
+                      await retryDeletion(file.taskId, file.id);
                       await client.invalidateQueries({ queryKey: ['deletions'] });
                     }}
                   />
@@ -146,7 +155,7 @@ export function PurgeDialog({
   const queryKey = ['purge-preview', photoIds];
   const preview = useQuery({
     queryKey,
-    queryFn: ({ signal }) => api.purgePreview(photoIds, signal),
+    queryFn: ({ signal }) => getPurgePreview(photoIds, signal),
     enabled: open,
     gcTime: 0,
     staleTime: 0,
@@ -154,7 +163,7 @@ export function PurgeDialog({
     refetchOnReconnect: false,
   });
   const mutation = useMutation({
-    mutationFn: (snapshot: string) => api.purge(photoIds, { snapshot }),
+    mutationFn: (snapshot: string) => purgePhotos(photoIds, { snapshot }),
     onSuccess: () => {
       completedRef.current = true;
       setOpen(false);
@@ -355,15 +364,14 @@ export function DeletionDialog({
   const canManage = user.role === 'OWNER' && (user.systemAdmin || !!user.managed);
   const preview = useQuery({
     queryKey: ['deletion-preview', photoIds, user.systemAdmin],
-    queryFn: ({ signal }) => api.deletionPreview(photoIds, signal),
+    queryFn: ({ signal }) => getDeletionPreview(photoIds, signal),
     enabled: open && canManage,
     staleTime: Infinity,
     gcTime: 0,
   });
   const files = preview.data?.files ?? [];
   const sources = useQuery({
-    queryKey: ['content-sources'],
-    queryFn: api.contentSources,
+    ...contentSourcesQuery,
     enabled: open && user.systemAdmin && files.length > 0,
   });
   const locations = fileLocations(files, user.systemAdmin ? (sources.data?.sources ?? []) : []);
@@ -374,7 +382,7 @@ export function DeletionDialog({
     ? files.filter((file) => selected.includes(file.id) && file.reason === null)
     : [];
   const mutation = useMutation({
-    mutationFn: (targets: typeof files) => api.deleteCopies(photoIds, targets),
+    mutationFn: (targets: typeof files) => deleteCopies(photoIds, targets),
     onSuccess: () => {
       completedRef.current = true;
       setOpen(false);

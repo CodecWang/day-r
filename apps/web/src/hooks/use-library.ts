@@ -8,26 +8,32 @@ import {
 import { useTimeZone } from 'next-intl';
 import { useMemo } from 'react';
 
+import { listAlbums } from '@/lib/api/albums';
+import { ApiError } from '@/lib/api/client';
+import { getLocalMapSource } from '@/lib/api/maps';
 import {
-  api,
-  ApiError,
   mergeAlbumPages,
   mergePhotoPages,
   nextPageOffset,
   nextPhotoPage,
   type PhotoPage,
   PAGE_SIZE,
-  request,
-} from '@/lib/api';
+} from '@/lib/api/pagination';
+import {
+  getPhotoFilterOptions,
+  listPhotos,
+  getPhotoTimeline,
+  updatePhotoAttributes,
+} from '@/lib/api/photos';
+import { listTags, createTag } from '@/lib/api/tags';
 import type { SearchQuery } from '@/lib/photo-search';
+import { photoQuery } from '@/lib/queries';
 import { useAppStore } from '@/lib/store';
 import {
-  localMapSourceSchema,
   tagNameSchema,
   type AlbumGroupDto,
   type AlbumListQuery,
   type PhotoAttributesBody,
-  type PhotoDetailDto,
   type PhotoGroupDto,
   type PhotoConditions,
   type TagDto,
@@ -41,7 +47,7 @@ export function usePhotoGroups(pages: { groups: PhotoGroupDto[] }[] | undefined)
 export function useLocalMap(enabled = true) {
   return useQuery({
     queryKey: ['map-source'],
-    queryFn: ({ signal }) => request('/map/source', localMapSourceSchema, { signal }),
+    queryFn: ({ signal }) => getLocalMapSource(signal),
     enabled,
   });
 }
@@ -49,7 +55,7 @@ export function useLocalMap(enabled = true) {
 export function usePhotoFilterOptions(albumId: string | undefined, enabled: boolean) {
   return useQuery({
     queryKey: ['photos', 'filter-options', albumId ?? null],
-    queryFn: ({ signal }) => api.photoFilterOptions(albumId, signal),
+    queryFn: ({ signal }) => getPhotoFilterOptions(albumId, signal),
     enabled,
   });
 }
@@ -82,7 +88,7 @@ export function usePhotos(albumId?: string, start = 0, filters: GalleryCondition
         direction === 'forward' && pageParam.cursor?.startsWith('before|')
           ? 'start'
           : pageParam.cursor;
-      return api.photos(
+      return listPhotos(
         filters.mode
           ? {
               ...filters,
@@ -124,7 +130,7 @@ export function usePhotoTimeline(albumId?: string, filters: GalleryConditions = 
   return useQuery({
     enabled: enabled && !filters.mode,
     queryKey: ['photos', 'timeline', albumId ?? null, { ...sort, filters }],
-    queryFn: ({ signal }) => api.photoTimeline({ ...filters, ...sort }, albumId, signal),
+    queryFn: ({ signal }) => getPhotoTimeline({ ...filters, ...sort }, albumId, signal),
   });
 }
 
@@ -136,7 +142,7 @@ export function useAlbums(
     queryKey: ['albums', groupBy, sort],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) =>
-      api.albums({ groupBy, ...(sort && { sort }), skip: pageParam, take: PAGE_SIZE }, signal),
+      listAlbums({ groupBy, ...(sort && { sort }), skip: pageParam, take: PAGE_SIZE }, signal),
     getNextPageParam: nextPageOffset,
   });
 }
@@ -153,7 +159,7 @@ export function useScopedAlbums(
       const pages: AlbumGroupDto[][] = [];
       let skip: number | undefined = 0;
       while (skip !== undefined) {
-        const page = await api.albums(
+        const page = await listAlbums(
           { groupBy, ...(scope && { scope }), skip, take: 100 },
           signal,
         );
@@ -178,13 +184,14 @@ export function usePhotoAttributesMutation(onSaved?: () => void) {
   return useMutation({
     mutationKey: ['photo-attributes'],
     mutationFn: ({ photoId, body }: { photoId: string; body: PhotoAttributesBody }) =>
-      api.photoAttributes(photoId, body),
+      updatePhotoAttributes(photoId, body),
     onMutate: async ({ photoId, body }) => {
       if (body.rating === undefined) return;
-      await client.cancelQueries({ queryKey: ['photo', photoId] });
-      const previous = client.getQueryData<PhotoDetailDto>(['photo', photoId]);
+      const { queryKey } = photoQuery(photoId);
+      await client.cancelQueries({ queryKey });
+      const previous = client.getQueryData(queryKey);
       if (previous) {
-        client.setQueryData<PhotoDetailDto>(['photo', photoId], {
+        client.setQueryData(queryKey, {
           ...previous,
           rating: body.rating,
         });
@@ -194,15 +201,12 @@ export function usePhotoAttributesMutation(onSaved?: () => void) {
     onError: (_error, { photoId }, context) => {
       const rating = context?.previousRating;
       if (rating === undefined) return;
-      client.setQueryData<PhotoDetailDto>(['photo', photoId], (old) =>
-        old ? { ...old, rating } : old,
-      );
+      client.setQueryData(photoQuery(photoId).queryKey, (old) => (old ? { ...old, rating } : old));
     },
     onSuccess: async (attributes) => {
-      await client.cancelQueries({ queryKey: ['photo', attributes.photoId] });
-      client.setQueryData<PhotoDetailDto>(['photo', attributes.photoId], (old) =>
-        old ? { ...old, ...attributes } : old,
-      );
+      const { queryKey } = photoQuery(attributes.photoId);
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, (old) => (old ? { ...old, ...attributes } : old));
       await invalidateLibraryQueries(client);
       onSaved?.();
     },
@@ -223,7 +227,7 @@ export function useTags(
     queryKey: ['tags', 'list', albumId ?? null, search, { suggestionsOnly, excludeTagIds }],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) =>
-      api.tags(
+      listTags(
         { search, albumId, excludeTagIds, skip: pageParam, take: suggestionsOnly ? 5 : 50 },
         signal,
       ),
@@ -234,7 +238,7 @@ export function useTags(
 export function useSelectedTags(tagIds: string[]) {
   return useQuery({
     queryKey: ['tags', 'selected', tagIds],
-    queryFn: ({ signal }) => api.tags({ tagIds, skip: 0, take: 100 }, signal),
+    queryFn: ({ signal }) => listTags({ tagIds, skip: 0, take: 100 }, signal),
     enabled: tagIds.length > 0,
   });
 }
@@ -242,7 +246,7 @@ export function useSelectedTags(tagIds: string[]) {
 export function useTagsByNames(tagNames: string[], enabled = true) {
   return useQuery({
     queryKey: ['tags', 'names', tagNames],
-    queryFn: ({ signal }) => api.tags({ tagNames, skip: 0, take: 100 }, signal),
+    queryFn: ({ signal }) => listTags({ tagNames, skip: 0, take: 100 }, signal),
     enabled: enabled && tagNames.length > 0,
   });
 }
@@ -251,7 +255,7 @@ export function useTagCreation(search: string, tags: TagDto[], onCreated: (tag: 
   const name = tagNameSchema.safeParse(search);
   const key = name.success ? name.data.toLowerCase().normalize('NFC') : undefined;
   const exact = tags.some((tag) => tag.name.toLowerCase().normalize('NFC') === key);
-  const mutation = useLibraryMutation(api.createTag, onCreated);
+  const mutation = useLibraryMutation(createTag, onCreated);
   const conflict =
     mutation.error instanceof ApiError && mutation.error.code === 'TAG_NAME_CONFLICT';
   return { name, exact, mutation, conflict };

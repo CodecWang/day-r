@@ -6,7 +6,8 @@ import { ActionButton } from '@/components/loading';
 import { Badge } from '@/components/ui/badge';
 import { formatFileSize } from '@/lib/file-size';
 
-import { canWrite, locationsQuery, updateStorage } from './storage-api';
+import { locationsQuery } from './queries';
+import { canWrite, updateStorage } from './storage-api';
 
 export function DefaultLocation() {
   const t = useTranslations('storageSettings');

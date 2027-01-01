@@ -8,7 +8,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { findOrigin } from '@/hooks/use-browse-history';
 import { useLibraryMutation } from '@/hooks/use-library';
-import { api } from '@/lib/api';
+import { updateAlbum, setAlbumCover, deleteAlbum } from '@/lib/api/albums';
 import { cn } from '@/lib/utils';
 import type { AlbumDto } from '@day-r/dto';
 
@@ -62,7 +62,7 @@ export function AlbumActions({
     setDialog(null);
     triggerRef.current?.focus();
   };
-  const pin = useLibraryMutation((pinned: boolean) => api.updateAlbum(album.albumId, { pinned }));
+  const pin = useLibraryMutation((pinned: boolean) => updateAlbum(album.albumId, { pinned }));
   const reduced = useReducedMotion();
   const showResult = useEffectEvent((kind: 'pinned' | 'featured', saved: AlbumDto) => {
     const id = kind === 'pinned' ? pinId : featureId;
@@ -111,7 +111,7 @@ export function AlbumActions({
     };
   });
   const feature = useLibraryMutation((featured: boolean) =>
-    api.updateAlbum(album.albumId, { featured }),
+    updateAlbum(album.albumId, { featured }),
   );
   // Measure the destination after the refreshed row or showcase commits.
   useEffect(() => (pin.data ? showResult('pinned', pin.data) : undefined), [pin.data]);
@@ -119,7 +119,7 @@ export function AlbumActions({
     () => (feature.data ? showResult('featured', feature.data) : undefined),
     [feature.data],
   );
-  const cover = useLibraryMutation(() => api.cover(album.albumId, null));
+  const cover = useLibraryMutation(() => setAlbumCover(album.albumId, null));
   const busy = pin.isPending || feature.isPending || cover.isPending;
   const pinLabel = t(album.pinned ? 'unpin' : 'pin');
   const featureLabel = t(album.featured ? 'unfeatureAlbum' : 'featureAlbum');
@@ -224,7 +224,7 @@ export function AlbumActions({
           morphFrom={morphFrom}
           alignToolbar={morphFrom === 'toolbar'}
           refreshAfterClose
-          action={() => api.deleteAlbum(album.albumId)}
+          action={() => deleteAlbum(album.albumId)}
           onClose={closeDialog}
           onDone={() => {
             client.removeQueries({ queryKey: ['album', album.albumId] });

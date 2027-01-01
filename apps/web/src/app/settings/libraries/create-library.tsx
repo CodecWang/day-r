@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/dialog';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { api } from '@/lib/api';
+import { changeLibrary } from '@/lib/api/libraries';
 import { storageLabels } from '@day-r/dto';
 
 import { ChoiceGroup } from '../choice-group';
@@ -76,7 +76,7 @@ export function CreateLibrary({ disabled }: { disabled: boolean }) {
   const { libraryChanged } = useSession();
   const [open, setOpen] = useState(false);
   const pickerBackRef = useRef<(() => void) | null>(null);
-  const create = useMutation({ mutationFn: api.changeLibrary, onSuccess: () => libraryChanged() });
+  const create = useMutation({ mutationFn: changeLibrary, onSuccess: () => libraryChanged() });
   return (
     <Dialog
       open={open}

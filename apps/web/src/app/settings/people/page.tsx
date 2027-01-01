@@ -23,7 +23,8 @@ import {
 import { FieldDescription, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Separator } from '@/components/ui/separator';
 import { useFaceAction, useFaceSettings } from '@/hooks/use-people';
-import { api, ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api/client';
+import { getFaceClearPreview } from '@/lib/api/people';
 import { faceModelSchema, type FaceModel, type FaceSettings } from '@day-r/dto';
 
 import { ChoiceGroup } from '../choice-group';
@@ -49,7 +50,7 @@ function ModelControls({ settings }: { settings: FaceSettings }) {
   const [confirm, setConfirm] = useState<ConfirmAction>();
   const preview = useQuery({
     queryKey: ['face-clear-preview'],
-    queryFn: ({ signal }) => api.faceClearPreview(signal),
+    queryFn: ({ signal }) => getFaceClearPreview(signal),
     enabled: confirm === 'clear',
     staleTime: 0,
     refetchOnWindowFocus: false,

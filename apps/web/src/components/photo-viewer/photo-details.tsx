@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { lazy, Suspense, useContext, useId, useState } from 'react';
 
 import { CaptureTime, DateTime } from '@/components/date-time';
-import { queryString } from '@/lib/api';
+import { queryString } from '@/lib/api/client';
 import { formatExposureTime } from '@/lib/exposure';
 import { formatFileSize } from '@/lib/file-size';
 import { cameraSearchHref, searchHref, SearchFilterContext } from '@/lib/photo-search';

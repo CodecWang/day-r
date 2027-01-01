@@ -3,7 +3,8 @@ import { ArrowUp, ChevronRight, Ellipsis, Folder, FolderPlus, HardDrive } from '
 import { useTranslations } from 'next-intl';
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 
-import { api, ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api/client';
+import { createDirectory, getStorageRoots, listStorageDirectories } from '@/lib/api/storage';
 import { canIgnoreDirectory, displayPath, relativeDirectory } from '@/lib/content-sources';
 import {
   directoryNameSchema,
@@ -99,7 +100,7 @@ export function DirectoryPicker({
 
   const create = useMutation({
     mutationFn: ({ parent, name }: { parent: string; name: string }) =>
-      api.createDirectory(parent, name),
+      createDirectory(parent, name),
     onSuccess: ({ path }, { name }) => {
       navigate([...trail, { path, name }]);
       setCreating(false);
@@ -120,7 +121,7 @@ export function DirectoryPicker({
 
   const roots = useQuery({
     queryKey: ['storage', 'roots'],
-    queryFn: ({ signal }) => api.storageRoots(signal),
+    queryFn: ({ signal }) => getStorageRoots(signal),
     enabled: open && path === null,
   });
 
@@ -128,7 +129,7 @@ export function DirectoryPicker({
     queryKey: ['storage', 'directories', path, newLibrary],
     staleTime: 0,
     queryFn:
-      path === null ? skipToken : ({ signal }) => api.storageDirectories(path, signal, newLibrary),
+      path === null ? skipToken : ({ signal }) => listStorageDirectories(path, signal, newLibrary),
     enabled: open && path !== null,
   });
 

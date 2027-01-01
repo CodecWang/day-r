@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 
-import { thumbnailUrl } from '@/lib/api';
+import { thumbnailUrl } from '@/lib/api/photos';
 import type { ThumbnailDto } from '@day-r/dto';
 
 export type DecodedPhoto = {

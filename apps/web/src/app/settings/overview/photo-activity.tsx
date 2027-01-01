@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ErrorNotice } from '@/components/feedback';
 import { SectionSkeleton } from '@/components/loading';
 import { CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { api } from '@/lib/api';
+import { getPhotoActivity } from '@/lib/api/libraries';
 import { cn } from '@/lib/utils';
 
 import { OverviewCard } from './overview-card';
@@ -31,7 +31,7 @@ export function PhotoActivity() {
   const end = new Intl.DateTimeFormat('sv-SE', { timeZone }).format(now);
   const activity = useQuery({
     queryKey: ['photos', 'activity', end],
-    queryFn: ({ signal }) => api.photoActivity(end, signal),
+    queryFn: ({ signal }) => getPhotoActivity(end, signal),
   });
 
   return (
@@ -70,7 +70,7 @@ function CalendarGrid({
   entries,
 }: {
   end: string;
-  entries: Awaited<ReturnType<typeof api.photoActivity>>;
+  entries: Awaited<ReturnType<typeof getPhotoActivity>>;
 }) {
   const t = useTranslations();
   const format = useFormatter();

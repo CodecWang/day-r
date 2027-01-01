@@ -4,7 +4,8 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 
 import { useLibraryMutation, usePhotoAttributesMutation } from '@/hooks/use-library';
-import { api } from '@/lib/api';
+import { updatePhotoAttributesBatch } from '@/lib/api/photos';
+import { photoQuery } from '@/lib/queries';
 import type { PhotoAttributesDto, Rating, TagChanges } from '@day-r/dto';
 
 import { ErrorNotice } from './feedback';
@@ -142,8 +143,7 @@ function SinglePhotoAttributes({
   onSaved: () => void;
 }) {
   const query = useQuery({
-    queryKey: ['photo', photoId],
-    queryFn: ({ signal }) => api.photo(photoId, signal),
+    ...photoQuery(photoId),
     refetchOnMount: 'always',
   });
   return (
@@ -182,7 +182,7 @@ export function BulkPhotoAttributesDialog({
   const completedRef = useRef(false);
   const [singlePending, setSinglePending] = useState(false);
   const single = targets.length === 1;
-  const mutation = useLibraryMutation(api.batchPhotoAttributes, () => {
+  const mutation = useLibraryMutation(updatePhotoAttributesBatch, () => {
     completedRef.current = true;
     setOpen(false);
   });

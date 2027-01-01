@@ -11,7 +11,8 @@ import { ErrorNotice, ErrorState } from '@/components/feedback';
 import { PhotoGallery } from '@/components/gallery/photo-gallery';
 import { PhotoGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
-import { api, ApiError } from '@/lib/api';
+import { getAlbum } from '@/lib/api/albums';
+import { ApiError } from '@/lib/api/client';
 import { navigateBackFromCollection, returnFromCollection } from '@/lib/photo-search';
 import type { AlbumListDto } from '@day-r/dto';
 
@@ -22,7 +23,7 @@ export default function AlbumPage({ params }: { params: Promise<{ albumId: strin
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['album', albumId],
-    queryFn: () => api.album(albumId),
+    queryFn: () => getAlbum(albumId),
     placeholderData: () => {
       const lists = client.getQueriesData<InfiniteData<AlbumListDto>>({
         queryKey: ['albums'],

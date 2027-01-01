@@ -29,15 +29,8 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 
-import {
-  deleteLibrary,
-  leaveLibrary,
-  librariesQuery,
-  membersQuery,
-  previewDeletion,
-  renameLibrary,
-  type Library,
-} from './api';
+import { deleteLibrary, leaveLibrary, previewDeletion, renameLibrary, type Library } from './api';
+import { librariesQuery, membersQuery } from './queries';
 
 function OwnerDialog({
   library,

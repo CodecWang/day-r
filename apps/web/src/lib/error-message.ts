@@ -1,4 +1,4 @@
-import { ApiError, NetworkError } from './api';
+import { ApiError, NetworkError } from './api/client';
 
 export function errorKey(error: Error) {
   if (error instanceof ApiError) {

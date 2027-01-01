@@ -17,7 +17,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { api, ApiError } from '@/lib/api';
+import { getInvitation, getSession, acceptInvitation } from '@/lib/api/auth';
+import { ApiError } from '@/lib/api/client';
 
 function subscribe(callback: () => void) {
   window.addEventListener('hashchange', callback);
@@ -56,11 +57,11 @@ function Invitation({ token }: { token: string }) {
     gcTime: 0,
     retry: false,
     queryFn: async () => {
-      const [invite, session] = await Promise.all([api.invitation(token), api.session()]);
+      const [invite, session] = await Promise.all([getInvitation(token), getSession()]);
       return { invite, session };
     },
   });
-  const join = useMutation({ mutationFn: () => api.acceptInvitation(token), onSuccess: finish });
+  const join = useMutation({ mutationFn: () => acceptInvitation(token), onSuccess: finish });
   const error = preview.error ?? join.error;
   const invalid = !valid || (error instanceof ApiError && error.status === 404);
   const data = preview.data;
