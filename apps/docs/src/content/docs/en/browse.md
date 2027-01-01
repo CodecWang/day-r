@@ -55,19 +55,6 @@ In the viewer, press `+` to zoom in or `-` to zoom out one step at a time. When 
 
 On a computer, press `←` or `→` to switch photos and `F` to toggle full screen. Press `Esc` to leave the viewer. If photo details are open, the first press closes them.
 
-<a id="download"></a>
-
-## Download originals or a ZIP
-
-[Library members](/en/family/), including viewers, can download originals. People viewing only a [shared album](/en/albums/) get previews, not downloads. Check originals for sensitive details such as GPS coordinates before passing them on.
-
-- **One photo:** Open it and choose **Download original** on the toolbar, or press `Shift+D` on a computer.
-- **Multiple photos:** Select photos and choose **More actions → Download**. Split larger selections into batches of **up to 100 photos and 1 GiB** of originals each. Duplicate names get suffixes such as ` (2)` in the ZIP. Files on disk keep their names.
-
-If some originals are unavailable, check the counts before choosing **Download available photos**. If only one remains, you get the original instead of a ZIP. Start the batch download within five minutes of preparation. If it expires, request it again.
-
-Can you see a preview but not download the original? Ask the administrator to check the drive mount, read permissions and whether the original was replaced. Then ask the owner to [rescan](/en/import/). If the transfer stops early, download again and check the file count after extraction.
-
 ## What can other members see?
 
 - **Favorites:** Tap the heart in the viewer. Find them in **Photos → More actions → Favorites** in this library.

@@ -30,7 +30,6 @@ custom domain to `dayr.codec.wang`. Point the `dayr` DNS CNAME at
 
 Run from the repository root. Use a dedicated development database and queue;
 never point the worker at production. Shell variables take precedence over `.env`.
-If setup fails or jobs stall, see [local troubleshooting](troubleshooting.md).
 
 - `pnpm dev:setup` installs locked dependencies, generates Prisma Client, builds
   the shared database and queue libraries, checks storage and services, and

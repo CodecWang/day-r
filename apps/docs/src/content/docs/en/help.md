@@ -17,7 +17,7 @@ For source installations run `pnpm auth:setup` from the repository root. Already
 
 ## My folder has photos but the library is empty
 
-Check the current library and reset filters. Ask the administrator to check **Settings → Sources** for an enabled folder and ignored subfolders. [Start a scan](/en/import/) and [check Task center for failures](/en/import/#tasks). Previews may still be processing after a scan.
+Check the current library and reset filters. Ask the administrator to check **Settings → Sources** for an enabled folder and ignored subfolders. [Start a scan](/en/import/) and check the task center for failures. Previews may still be processing after a scan.
 
 <a id="upload"></a>
 

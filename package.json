@@ -2,7 +2,7 @@
   "name": "@day-r/source",
   "version": "0.0.0",
   "private": true,
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "scripts": {
     "dev:setup": "node tools/dev/setup.mjs",
     "dev:doctor": "node tools/dev/setup.mjs --doctor",

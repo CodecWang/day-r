@@ -32,19 +32,4 @@ In one library, identical content under a different name or folder writes anothe
 
 Uploads require an editor or owner and a writable source. If you only have read-only folders, [check upload permissions](/en/help/#upload) before trying again.
 
-<a id="tasks"></a>
-
-## Investigate failures in Task center
-
-Open **Settings → Task center** and check the library name at the top. Expand the scan, upload, preview, metadata, face recognition or semantic indexing card. Open the matching entry by time under **Task history**. **Queued** means work hasn’t started. For **Partially failed**, check how many succeeded and failed before uploading anything again.
-
-Progress measures work processed, not the success rate. Previews and AI tasks can continue after a scan or upload finishes. AI task counts cover one run. For overall library progress, see **Settings → AI models**.
-
-Read the error and the first failed item, if shown. If you need help, copy the task ID and send the administrator the time and message. **Mark as read** only acknowledges the notification. It doesn’t retry the task or delete its history.
-
-- **Stuck in the queue or failed to queue:** Ask the administrator to [check the worker and Redis](/en/operations/). Check whether the original task has started before resubmitting.
-- **Many files disappeared during a scan:** Check mounts, source paths and read permissions. Only after confirming the originals are present should the owner scan manually. For failed uploads, check the [destination and free space](/en/help/#upload) and resend only missing files.
-- **Preview or metadata problems:** Check that the original is intact and supported. The owner can open **Maintenance tools** and choose **Rebuild previews** or **Fill outdated metadata** as needed. **Deep verification** checks even photos with unchanged sizes and modification times and may take a while.
-- **AI failures:** Check [model files](/en/search/#offline) and previews first. The owner can choose **Retry recognition failures** under **Maintenance tools**. For semantic indexing, choose **Retry indexing** in **Settings → AI models → Semantic understanding**.
-
 Next, [browse by date](/en/browse/) or [create an album](/en/albums/).
