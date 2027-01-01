@@ -40,6 +40,7 @@ COPY apps/worker/tools/dayr-heic.c /
 RUN gcc -O2 -Wall -Wextra -o /dayr-heic /dayr-heic.c -lheif
 
 FROM node:26-trixie-slim AS runtime
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -62,5 +63,6 @@ COPY apps/web/scripts/standalone.mjs apps/web/scripts/
 COPY apps/web/src/lib/server-config.mjs apps/web/src/lib/
 COPY libs/db/prisma/schema.sql /app/schema.sql
 COPY tools/docker/init-postgres.sql /app/init-postgres.sql
+COPY LICENSE THIRD_PARTY_NOTICES.md /app/
 USER node
 CMD ["node", "apps/web/scripts/standalone.mjs"]
