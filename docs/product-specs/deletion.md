@@ -29,7 +29,8 @@ newest trashed first. Keep the grid free of captions and omit photo details in t
 The preview button opens the selection-mode viewer with navigation, zoom and
 selection, but no library edits. Closing returns to the displayed available
 photo and focuses its preview control. Selection replaces empty trash with restore
-and purge (up to 1,000 photos). Keep clear selection, the count and restore
+and purge. Apply the [gallery selection limit](gallery.md#selection-preview)
+before changing the selection, including in preview. Keep clear selection, the count and restore
 visible. When space is limited, move select-all and purge to More. Purge and
 empty are shown to owners of managed libraries and administrator owners. A selection with unavailable originals cannot be restored.
 Only editors and owners can read `/photos/:photoId/thumbnails/trash`,

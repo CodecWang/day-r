@@ -27,7 +27,7 @@ import {
 } from '../photo-viewer/photo-viewer-image';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import { useNotify } from '../ui/sonner';
+import type { usePhotoSelection } from './use-photo-selection';
 
 import styles from './photo-list.module.css';
 
@@ -323,13 +323,9 @@ type PhotoListProps = {
   onFavorite?: (photo: PhotoDto) => void;
   favoritePending?: boolean;
   groups: PhotoGroupDto[];
-  selected: string[];
+  selection: ReturnType<typeof usePhotoSelection>;
   selecting: boolean;
-  onSelect: (photo: PhotoDto) => void;
-  onRange: (ids: Set<string>) => void;
-  selectionLimit?: number;
   onOpen?: (photo: PhotoDto) => void;
-  onSelectGroup?: (photos: PhotoDto[], allSelected: boolean) => void;
   hiddenPhoto?: string | null;
   disabled?: boolean;
   offsets?: ReadonlyMap<string, number>;
@@ -340,7 +336,6 @@ type PhotoListProps = {
 };
 
 export function PhotoList({
-  selected,
   selectedTotal,
   pagination,
   total,
@@ -385,7 +380,6 @@ export function PhotoList({
     window.addEventListener('popstate', close);
     return () => window.removeEventListener('popstate', close);
   }, [previewOpen]);
-  const selectedIds = galleryViewer?.picking.selectedIds ?? new Set(selected);
   const photos = preview
     ? list.groups
         .flatMap((group) => group.photos)
@@ -397,7 +391,6 @@ export function PhotoList({
         {...list}
         sectionsRef={sectionsRef}
         pagination={pagination}
-        selectedIds={selectedIds}
         hiddenPhoto={hiddenPhoto}
         onPreview={(id, trigger) => {
           const tile = trigger.closest<HTMLElement>('[data-photo-id]')!;
@@ -418,7 +411,12 @@ export function PhotoList({
             selection={
               galleryViewer
                 ? undefined
-                : { selectedIds, selectedTotal, onSelect: list.onSelect, trash: !!list.trash }
+                : {
+                    selectedIds: list.selection.selectedIds,
+                    selectedTotal,
+                    onSelect: list.selection.onSelect,
+                    trash: !!list.trash,
+                  }
             }
             origin={preview.origin}
             getSource={getSource}
@@ -478,21 +476,16 @@ function PhotoSections({
   sectionsRef,
   pagination,
   trash,
-  selectedIds,
+  selection: { selectedIds, onSelect, onRange, onSelectGroup },
   selecting,
-  onSelect,
-  onRange,
-  selectionLimit = 1000,
   onOpen,
   onPreview,
-  onSelectGroup,
   hiddenPhoto,
   disabled = false,
   offsets,
   photoSize: sizeOverride,
-}: Omit<PhotoListProps, 'selected' | 'total'> & {
+}: Omit<PhotoListProps, 'total'> & {
   sectionsRef: React.RefObject<HTMLDivElement | null>;
-  selectedIds: ReadonlySet<string>;
   onPreview: (id: string, trigger: HTMLButtonElement) => void;
 }) {
   const t = useTranslations();
@@ -562,30 +555,6 @@ function PhotoSections({
     return () => cancelAnimationFrame(frame);
   }, [photoSize, sectionsRef]);
   const shortcuts = useAppStore((state) => state.keyboardShortcuts);
-  const notify = useNotify();
-  const rangeRef = useRef<{ anchor: string; base: Set<string>; result: Set<string> } | null>(null);
-
-  function selectRange(target: string, origin = target) {
-    const ids = groups.flatMap((group) => group.photos.map((photo) => photo.photoId));
-    const last = rangeRef.current;
-    const continuing =
-      last &&
-      ids.includes(last.anchor) &&
-      last.result.size === selectedIds.size &&
-      [...selectedIds].every((id) => last.result.has(id));
-    const anchor = continuing ? last.anchor : origin;
-    const base = continuing ? last.base : new Set(selectedIds);
-    const start = ids.indexOf(anchor);
-    const end = ids.indexOf(target);
-    const result = new Set(base);
-    for (let i = Math.min(start, end); i <= Math.max(start, end); i++) result.add(ids[i]);
-    if (result.size > selectionLimit) {
-      notify.warning('selection-limit', t('selectionLimit', { count: selectionLimit }));
-      return;
-    }
-    rangeRef.current = { anchor, base, result };
-    onRange(result);
-  }
 
   function moveFocus(photo: PhotoDto, key: string, extend: boolean) {
     const container = sectionsRef.current;
@@ -603,7 +572,7 @@ function PhotoSections({
       tile = spatialNeighbor(container, current, key);
     }
     if (!tile || tile === current) return;
-    if (extend && tile.dataset.photoId) selectRange(tile.dataset.photoId, photo.photoId);
+    if (extend && tile.dataset.photoId) onRange(groups, tile.dataset.photoId, photo.photoId);
     tile.querySelector<HTMLButtonElement>('[data-photo-action]')?.focus({ preventScroll: true });
     tile.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
@@ -622,14 +591,8 @@ function PhotoSections({
       selecting,
       hidden: hiddenPhoto === photo.photoId,
       disabled,
-      onSelect: () => {
-        const result = new Set(selectedIds);
-        if (result.has(photo.photoId)) result.delete(photo.photoId);
-        else result.add(photo.photoId);
-        rangeRef.current = result.size ? { anchor: photo.photoId, base: result, result } : null;
-        onSelect(photo);
-      },
-      onRange: shortcuts ? () => selectRange(photo.photoId) : undefined,
+      onSelect: () => onSelect(photo),
+      onRange: shortcuts ? () => onRange(groups, photo.photoId) : undefined,
       onOpen: () => onOpen?.(photo),
       onNavigate: (key: string, extend: boolean) => moveFocus(photo, key, extend),
       onPreview: (trigger: HTMLButtonElement) => onPreview(photo.photoId, trigger),
@@ -756,52 +719,42 @@ function PhotoSections({
         style={{ width: rowWidth }}
       >
         {group.title && (
-          <h2
-            aria-label={title}
-            className={cn(
-              'flex h-12 items-center gap-3 text-sm font-medium',
-              !onSelectGroup && 'px-4',
-            )}
-          >
-            {onSelectGroup ? (
-              <Checkbox.Root
-                asChild
-                aria-label={t('selectGroup', { title })}
-                checked={selectedCount > 0 && !allSelected ? 'indeterminate' : allSelected}
-                disabled={disabled}
-                onCheckedChange={() => onSelectGroup(group.photos, allSelected)}
+          <h2 aria-label={title} className="flex h-12 items-center gap-3 text-sm font-medium">
+            <Checkbox.Root
+              asChild
+              aria-label={t('selectGroup', { title })}
+              checked={selectedCount > 0 && !allSelected ? 'indeterminate' : allSelected}
+              disabled={disabled}
+              onCheckedChange={() => onSelectGroup(group.photos, allSelected)}
+            >
+              <Button
+                variant="ghost"
+                style={
+                  {
+                    '--indicator-inset': `calc(0.5rem + ${insets.selectionInset})`,
+                  } as React.CSSProperties
+                }
+                className="group/header h-10 gap-3 rounded-full pr-3 pl-(--indicator-inset) transition-colors duration-200 ease-out motion-reduce:transition-none"
               >
-                <Button
-                  variant="ghost"
-                  style={
-                    {
-                      '--indicator-inset': `calc(0.5rem + ${insets.selectionInset})`,
-                    } as React.CSSProperties
-                  }
-                  className="group/header h-10 gap-3 rounded-full pr-3 pl-(--indicator-inset) transition-colors duration-200 ease-out motion-reduce:transition-none"
+                <span
+                  data-slot="group-indicator"
+                  className={cn(
+                    'flex size-4 shrink-0 items-center justify-center rounded-full border border-primary shadow-xs',
+                    'motion-safe:transition-[margin-right,opacity,scale] motion-safe:ease-out',
+                    grouped
+                      ? 'motion-safe:duration-(--date-duration,0ms)'
+                      : 'motion-safe:duration-200',
+                    selectedCount > 0 && 'bg-primary text-primary-foreground',
+                    !selecting &&
+                      !selectedCount &&
+                      'group-hover/header:mr-0 group-hover/header:scale-100 group-hover/header:opacity-100 group-focus-visible/header:mr-0 group-focus-visible/header:scale-100 group-focus-visible/header:opacity-100 sm:fine-hover:mr-[calc(var(--date-inset,1rem)-var(--indicator-inset)-1.75rem)] sm:fine-hover:scale-90 sm:fine-hover:opacity-0',
+                  )}
                 >
-                  <span
-                    data-slot="group-indicator"
-                    className={cn(
-                      'flex size-4 shrink-0 items-center justify-center rounded-full border border-primary shadow-xs',
-                      'motion-safe:transition-[margin-right,opacity,scale] motion-safe:ease-out',
-                      grouped
-                        ? 'motion-safe:duration-(--date-duration,0ms)'
-                        : 'motion-safe:duration-200',
-                      selectedCount > 0 && 'bg-primary text-primary-foreground',
-                      !selecting &&
-                        !selectedCount &&
-                        'group-hover/header:mr-0 group-hover/header:scale-100 group-hover/header:opacity-100 group-focus-visible/header:mr-0 group-focus-visible/header:scale-100 group-focus-visible/header:opacity-100 sm:fine-hover:mr-[calc(var(--date-inset,1rem)-var(--indicator-inset)-1.75rem)] sm:fine-hover:scale-90 sm:fine-hover:opacity-0',
-                    )}
-                  >
-                    <Checkbox.Indicator>{allSelected ? <Check /> : <Minus />}</Checkbox.Indicator>
-                  </span>
-                  {label}
-                </Button>
-              </Checkbox.Root>
-            ) : (
-              label
-            )}
+                  <Checkbox.Indicator>{allSelected ? <Check /> : <Minus />}</Checkbox.Indicator>
+                </span>
+                {label}
+              </Button>
+            </Checkbox.Root>
           </h2>
         )}
         {arrangement !== 'grid' && arrangement !== 'square' ? (

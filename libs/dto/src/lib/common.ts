@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{8}$/);
-export const idListSchema = z.array(idSchema).min(1).max(1000);
+export const maxBatchIds = 1000;
+export const idListSchema = z.array(idSchema).min(1).max(maxBatchIds);
 export const paginationSchema = z.object({
   skip: z.coerce.number().int().min(0).default(0),
   take: z.coerce.number().int().min(1).max(100).default(50),

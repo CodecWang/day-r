@@ -8,6 +8,7 @@ import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { useAlbums, useLibraryMutation } from '@/hooks/use-library';
 import { setAlbumCover, updateAlbumPhotos } from '@/lib/api/albums';
 import { SearchFilterContext } from '@/lib/photo-search';
+import { canSelectPhotos } from '@/lib/photo-selection';
 import { invalidateAlbum } from '@/lib/query-invalidation';
 import type { AlbumDto } from '@day-r/dto';
 
@@ -199,7 +200,7 @@ export function AddToAlbumDialog({
             <IconButton
               {...triggerProps}
               label={t('addToAlbum')}
-              disabled={!photoIds.length || photoIds.length > 1000}
+              disabled={!canSelectPhotos(photoIds.length)}
             >
               <FolderPlus />
             </IconButton>
@@ -208,7 +209,7 @@ export function AddToAlbumDialog({
               {...triggerProps}
               variant="ghost"
               className="rounded-full"
-              disabled={!photoIds.length || photoIds.length > 1000}
+              disabled={!canSelectPhotos(photoIds.length)}
             >
               <FolderPlus />
               {t('addToAlbum')}

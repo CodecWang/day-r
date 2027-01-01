@@ -1,14 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { AlbumSummaryDto, PhotoDto } from '@day-r/dto';
 
 import { mergeAlbumPages, mergePhotoPages, nextPageOffset } from '../src/lib/api/pagination';
 import { timelineEntryAtOffset } from '../src/lib/photo-timeline';
-import { useAppStore } from '../src/lib/store';
-
-afterEach(() => {
-  useAppStore.getState().clearSelection();
-});
 
 const photo = (photoId: string): PhotoDto => ({
   photoId,
@@ -84,17 +79,5 @@ describe('gallery pagination', () => {
       { title: '2025', albums: [second] },
     ]);
     expect(pages[0][0].albums).toEqual([first]);
-  });
-});
-
-describe('selection scope', () => {
-  it('does not leak selected photos into another album', () => {
-    const state = useAppStore.getState();
-    state.togglePhoto('photo001', 'library');
-    state.togglePhoto('photo002', 'album001');
-    expect(useAppStore.getState().selected).toEqual(['photo002']);
-    expect(useAppStore.getState().selectionScope).toBe('album001');
-    state.togglePhoto('photo002', 'album001');
-    expect(useAppStore.getState().selected).toEqual([]);
   });
 });

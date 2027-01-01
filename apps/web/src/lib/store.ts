@@ -106,7 +106,6 @@ type State = Preferences & {
   explicitSelection: boolean;
   enterSelection: (scope: string) => void;
   setPreferences: (value: Partial<Preferences>) => void;
-  togglePhoto: (id: string, scope: string) => void;
   selectPhotos: (ids: string[], scope: string) => void;
   clearSelection: () => void;
   notifyTasks: (tasks: TaskDto[]) => void;
@@ -169,16 +168,6 @@ export const useAppStore = create<State>()(
             ? { ...value, previousArrangement: state.arrangement }
             : value,
         ),
-      togglePhoto: (id, scope) =>
-        set((state) => {
-          const selected = state.selectionScope === scope ? state.selected : [];
-          return {
-            selectionScope: scope,
-            selected: selected.includes(id)
-              ? selected.filter((item) => item !== id)
-              : [...selected, id],
-          };
-        }),
       selectPhotos: (ids, scope) => set({ selected: ids, selectionScope: scope }),
       clearSelection: () => set({ selected: [], selectionScope: '', explicitSelection: false }),
       notifyTasks: (tasks) =>

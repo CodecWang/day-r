@@ -83,8 +83,13 @@ With shortcuts enabled, Shift-click a thumbnail or its selection control to
 select from the most recent individual selection. Shift-arrow starts from the
 focused photo if there is no anchor. Both follow viewer order across loaded
 groups, keep selections outside the range and allow reversing to shrink it.
-Reject ranges over 1,000 selected photos; album drafts retain their separate
-1,000-change save limit.
+The gallery, viewer and trash share a 1,000-photo selection limit. Count
+distinct IDs, including earlier picks outside the loaded window. Reject a
+single pick, range or group that would exceed the limit with one warning.
+Do not partially select the group or move the range anchor. Deselecting
+remains available. Select-all replaces the selection with loaded photos
+and is unavailable when more than 1,000 are loaded. Album drafts retain
+their separate [1,000-change save limit](album-picker.md).
 
 In selection mode or with favorite indicators enabled, let users scroll the last row above the Shell dock
 with the same gap as between the toolbar and the first ungrouped row.

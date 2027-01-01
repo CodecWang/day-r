@@ -30,6 +30,7 @@ import {
   withSearchFilters,
   type SearchQuery,
 } from '@/lib/photo-search';
+import { canSelectPhotos } from '@/lib/photo-selection';
 import { firstVisiblePhoto } from '@/lib/photo-timeline';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -61,6 +62,7 @@ import { PhotoFilterPanel, usePhotoFilterControls } from './photo-filter-panel';
 import { type GalleryViewerProps, PhotoList } from './photo-list';
 import PhotoSelectionToolbar from './photo-selection-toolbar';
 import { PhotoTimeline, useGalleryOverflow } from './photo-timeline';
+import { useGallerySelection } from './use-photo-selection';
 
 const EMPTY_TAG_IDS: string[] = [];
 type GallerySearch = { draft: FilterDraft; query: SearchQuery };
@@ -106,13 +108,8 @@ function PhotoGalleryContent({
       showFavoriteIndicators: store.showFavoriteIndicators,
       immersiveBrowsing: store.immersiveBrowsing,
       viewerActive: store.viewerActive,
-      selectionScope: store.selectionScope,
-      selected: store.selected,
-      explicitSelection: store.explicitSelection,
       clearSelection: store.clearSelection,
       enterSelection: store.enterSelection,
-      togglePhoto: store.togglePhoto,
-      selectPhotos: store.selectPhotos,
     })),
   );
   const pathname = usePathname();
@@ -265,13 +262,7 @@ function PhotoGalleryContent({
   const scope = search
     ? `search:${JSON.stringify(conditions)}`
     : (albumId ?? (collection ? pathname : 'library'));
-  const selected = state.selectionScope === scope ? state.selected : [];
-  useEffect(() => {
-    return () => {
-      const current = useAppStore.getState();
-      if (current.selectionScope === scope) current.clearSelection();
-    };
-  }, [scope]);
+  const { selected, selecting, selection, onTrashed } = useGallerySelection(scope);
   const overflows = useGalleryOverflow(gallery, !semantic && state.showPhotoTimeline);
   const showTimeline =
     !semantic &&
@@ -363,36 +354,18 @@ function PhotoGalleryContent({
     const href = search ? searchHref(next) : `${pathname}${next.size ? `?${next}` : ''}`;
     updateViewerHistory(search ? 'photoSearchDepth' : 'collectionDepth', href, id);
   };
-  const selecting =
-    selected.length > 0 || (state.selectionScope === scope && state.explicitSelection);
   const galleryViewer: GalleryViewerProps = {
     albumId,
     coverId,
     picking: {
       selecting,
-      selectedIds: new Set(selected),
-      onSelect: ({ photoId }) => {
-        if (selected.length >= 1000 && !selected.includes(photoId)) {
-          notify.warning('selection-limit', t('selectionLimit', { count: 1000 }));
-          return;
-        }
-        state.togglePhoto(photoId, scope);
-      },
-      onTrashed: (id) => {
-        if (selected.includes(id))
-          state.selectPhotos(
-            selected.filter((item) => item !== id),
-            scope,
-          );
-      },
+      selectedIds: selection.selectedIds,
+      onSelect: selection.onSelect,
+      onTrashed,
     },
   };
-  const selectAllDisabled = !photos.length || photos.length > 1000 || query.isPending;
-  const selectAll = () =>
-    state.selectPhotos(
-      photos.map((photo) => photo.photoId),
-      scope,
-    );
+  const selectAllDisabled = !canSelectPhotos(photos.length) || query.isPending;
+  const selectAll = () => selection.selectAll(photos);
   useSelectAllShortcut(selectAll, selecting || selectAllDisabled);
   const selectionShortcut = useShortcut(
     selecting ? 'selection' : 'gallery',
@@ -706,22 +679,12 @@ function PhotoGalleryContent({
               pagination={query}
               total={total}
               offsets={offsets}
-              selected={selected}
+              selection={selection}
               selecting={selecting}
               hiddenPhoto={hiddenPhoto}
-              onSelect={(photo) => state.togglePhoto(photo.photoId, scope)}
-              onRange={(ids) => state.selectPhotos([...ids], scope)}
               onOpen={(photo) => {
                 setOpeningSource(getSource(photo.photoId));
                 setViewer(photo.photoId);
-              }}
-              onSelectGroup={(photos, allSelected) => {
-                const ids = new Set(selected);
-                for (const photo of photos) {
-                  if (allSelected) ids.delete(photo.photoId);
-                  else ids.add(photo.photoId);
-                }
-                state.selectPhotos([...ids], scope);
               }}
             />
             <InfiniteScroll query={query} paused={state.viewerActive} />

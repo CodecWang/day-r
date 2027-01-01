@@ -95,6 +95,10 @@ Extract pure selection or pagination rules before extracting a hook. Keep
 coupled animation, focus and cleanup steps under one lifecycle owner. Share
 the algorithm only when the rules match: selected photos and pending album
 membership changes are different limits even if the numbers coincide.
+The [selection hook](../../apps/web/src/components/gallery/use-photo-selection.ts)
+validates the next set before committing it or changing the range anchor.
+The gallery owns scoped store state, trash owns its local selection and the
+album picker compares its draft with the original memberships at save time.
 
 Keep browser-only dependencies behind client boundaries. Preserve deliberate
 lazy imports and avoid importing a heavy implementation from its own trigger.

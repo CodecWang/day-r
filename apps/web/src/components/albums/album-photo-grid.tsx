@@ -7,6 +7,7 @@ import { ALBUM_PICKER_PHOTO_SIZE, useAppStore } from '@/lib/store';
 
 import { EmptyState, ErrorNotice } from '../feedback';
 import { PhotoList } from '../gallery/photo-list';
+import { usePhotoSelection } from '../gallery/use-photo-selection';
 import { InfiniteScroll } from '../infinite-scroll';
 import { PhotoGridSkeleton } from '../loading';
 import type { useAlbumPickerPhotos } from './album-photo-picker';
@@ -35,17 +36,21 @@ export default function AlbumPhotoGrid({
   const selected = groups.flatMap((group) =>
     group.photos.filter((photo) => isSelected(photo.photoId)).map((photo) => photo.photoId),
   );
-  const setPhotoSelection = (photoIds: Iterable<string>, checked: boolean | Set<string>) => {
-    onChange((previous) => {
-      const next = new Map(previous);
-      for (const id of photoIds) {
-        const value = typeof checked === 'boolean' ? checked : checked.has(id);
-        if (value === members.has(id)) next.delete(id);
-        else next.set(id, value);
-      }
-      return next;
-    });
-  };
+  const selection = usePhotoSelection(
+    selected,
+    (ids) => {
+      onChange((previous) => {
+        const next = new Map(previous);
+        for (const id of new Set([...selected, ...ids])) {
+          const value = ids.has(id);
+          if (value === members.has(id)) next.delete(id);
+          else next.set(id, value);
+        }
+        return next;
+      });
+    },
+    'album-draft',
+  );
 
   if (query.isPending) return <PhotoGridSkeleton picker />;
   const memberCount = pages?.[0].memberCount;
@@ -63,20 +68,10 @@ export default function AlbumPhotoGrid({
         photoSize={ALBUM_PICKER_PHOTO_SIZE}
         pagination={query}
         total={pages?.[0].total}
-        selected={selected}
+        selection={selection}
         selectedTotal={memberCount === undefined ? undefined : memberCount + selectionDelta}
         selecting
         disabled={disabled}
-        onSelect={({ photoId }) => setPhotoSelection([photoId], !isSelected(photoId))}
-        // The picker limits changed memberships, not existing members.
-        selectionLimit={Infinity}
-        onRange={(ids) => setPhotoSelection(new Set([...selected, ...ids]), ids)}
-        onSelectGroup={(photos, allSelected) =>
-          setPhotoSelection(
-            photos.map((photo) => photo.photoId),
-            !allSelected,
-          )
-        }
       />
       <InfiniteScroll query={query} paused={viewerActive} />
     </>
