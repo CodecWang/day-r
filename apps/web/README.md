@@ -207,8 +207,8 @@ Group related components and their dedicated CSS together:
 - Browsing and editing: [gallery](src/components/gallery/), [photo viewer](src/components/photo-viewer/),
   [albums](src/components/albums/), [tags](src/components/tags/) and [search](src/components/search/).
 - Explore: [people](src/components/people/) and [places](src/components/places/).
-- Application controls: [shell](src/components/shell/), [tasks](src/components/tasks/)
-  and [storage](src/components/storage/).
+- Application controls: [shell](src/components/shell/), [authentication](src/components/auth/),
+  [tasks](src/components/tasks/) and [storage](src/components/storage/).
 
 Import feature modules directly so lazy boundaries stay explicit. Keep shared
 styles such as the collection card at the root.

@@ -90,6 +90,31 @@ trigger can disappear.
 
 ## Splitting and verifying changes
 
+### Workflow ownership
+
+- [PhotoGallery](../../apps/web/src/components/gallery/photo-gallery.tsx)
+  composes the page. Its hooks coordinate filters, uploads, favorites and
+  URL-backed viewer history. [PhotoList](../../apps/web/src/components/gallery/photo-list.tsx)
+  owns the same-URL selection preview and scroll restoration; sections handle
+  group layout and focus movement, and tiles own pointer and keyboard input.
+- [PhotoViewer](../../apps/web/src/components/photo-viewer/photo-viewer.tsx)
+  keeps the decoded frame and exit animation together. The requested photo
+  may not yet be the displayed photo. Keep actions on the displayed ID, use
+  the requested ID for loading and prefetch, and restore focus to the displayed
+  tile. Navigation owns pagination and deletion fallback; the return hook
+  measures the destination while the viewer exits.
+- [SessionGate](../../apps/web/src/components/session.tsx) owns account and
+  library transitions, not the [sign-in form](../../apps/web/src/components/auth/sign-in.tsx).
+  The [shell](../../apps/web/src/components/shell/shell.tsx) owns providers and
+  shared navigation state. The dock owns search transitions and focus; the
+  search submission hook owns parsing and cancellation.
+- [DirectoryPicker](../../apps/web/src/components/storage/directory-picker.tsx)
+  coordinates the dialog steps, Back and focus return. Listing, browsing,
+  folder creation and replacement confirmation share the same dialog, including
+  when the picker is embedded in new-library setup.
+
+### Refactoring checks
+
 Split by an independently understandable responsibility, not a line limit.
 Extract pure selection or pagination rules before extracting a hook. Keep
 coupled animation, focus and cleanup steps under one lifecycle owner. Share

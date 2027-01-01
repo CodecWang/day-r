@@ -5,9 +5,9 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
 
+import { SignIn } from '@/components/auth/sign-in';
 import { ErrorNotice } from '@/components/feedback';
 import { ActionButton, InlineLoading } from '@/components/loading';
-import { SignIn } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import {
   Card,
