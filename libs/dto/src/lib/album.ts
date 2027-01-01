@@ -41,17 +41,22 @@ export const albumPhotoPickerDtoSchema = photoListDtoSchema.extend({
   memberCount: z.number().int().nonnegative().optional(),
   memberPhotoIds: z.array(idSchema).max(100),
 });
+export const maxAlbumPhotoChanges = 1000;
 export const albumPhotosPatchBodySchema = z
   .strictObject({
-    addPhotoIds: z.array(idSchema).max(1000),
-    removePhotoIds: z.array(idSchema).max(1000),
+    addPhotoIds: z.array(idSchema).max(maxAlbumPhotoChanges),
+    removePhotoIds: z.array(idSchema).max(maxAlbumPhotoChanges),
   })
   .refine(
     ({ addPhotoIds, removePhotoIds }) => {
       const ids = [...addPhotoIds, ...removePhotoIds];
-      return ids.length > 0 && ids.length <= 1000 && new Set(ids).size === ids.length;
+      return (
+        ids.length > 0 && ids.length <= maxAlbumPhotoChanges && new Set(ids).size === ids.length
+      );
     },
-    { message: 'Provide 1-1000 distinct photo IDs across additions and removals' },
+    {
+      message: `Provide 1-${maxAlbumPhotoChanges} distinct photo IDs across additions and removals`,
+    },
   );
 export const albumPhotosPatchResultSchema = z.strictObject({
   added: z.number().int().nonnegative(),

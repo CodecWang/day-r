@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DeletionResults, PurgeDialog } from '@/components/deletion-dialog';
 import { EmptyState, ErrorNotice, ErrorState } from '@/components/feedback';
 import { PhotoList } from '@/components/gallery/photo-list';
+import { usePhotoSelection } from '@/components/gallery/use-photo-selection';
 import { IconButton } from '@/components/icon-button';
 import { ActionIcon, PhotoGridSkeleton } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
@@ -32,6 +33,7 @@ import {
 import { useLibraryMutation } from '@/hooks/use-library';
 import { useButtonShortcut, useSelectAllShortcut } from '@/hooks/use-shortcut';
 import { listTrash, restorePhotos } from '@/lib/api/trash';
+import { canSelectPhotos } from '@/lib/photo-selection';
 import { invalidateLibraryQueries } from '@/lib/query-invalidation';
 
 const trashPhotoSize = 112;
@@ -77,17 +79,18 @@ function TrashContent() {
   const selected = items.filter(({ photoId }) => selection.has(photoId));
   const ids = selected.map(({ photoId }) => photoId);
   const missing = selected.some((item) => !item.available);
-  const overLimit = ids.length > 1000;
   const clearShortcut = useButtonShortcut('selection', 'Escape');
   const clear = () => setSelection(new Set());
   const restore = useLibraryMutation(restorePhotos, invalidateLibraryQueries, clear);
   const busy = restore.isPending || query.isFetching;
-  const disabled = busy || overLimit || query.isError || selected.some((item) => item.pending);
-  const allDisabled = items.length > 1000 || ids.length === items.length;
-  const selectAll = () => {
+  const disabled =
+    busy || !canSelectPhotos(ids.length) || query.isError || selected.some((item) => item.pending);
+  const allDisabled = !canSelectPhotos(items.length) || ids.length === items.length;
+  const picks = usePhotoSelection(ids, (next) => {
     restore.reset();
-    setSelection(new Set(items.map(({ photoId }) => photoId)));
-  };
+    setSelection(next);
+  });
+  const selectAll = () => picks.selectAll(items);
   const selectAllShortcut = useSelectAllShortcut(selectAll, allDisabled || restore.isPending);
 
   return (
@@ -255,7 +258,6 @@ function TrashContent() {
             {canPurge && <sup aria-hidden="true">*</sup>}
           </p>
           {pending > 0 && <output>{t('trash.purging', { count: pending })}</output>}
-          {overLimit && <p className="text-warning">{t('trash.limit')}</p>}
         </div>
         {query.isPending && <PhotoGridSkeleton fixedSquareSize={trashPhotoSize} />}
         {query.data ? (
@@ -271,20 +273,9 @@ function TrashContent() {
             photoSize={trashPhotoSize}
             trash={new Set(items.filter((item) => !item.available).map((item) => item.photoId))}
             total={items.length}
-            selected={ids}
+            selection={picks}
             selecting
             disabled={restore.isPending}
-            onRange={(next) => {
-              restore.reset();
-              setSelection(next);
-            }}
-            onSelect={({ photoId }) => {
-              restore.reset();
-              const next = new Set(ids);
-              if (next.has(photoId)) next.delete(photoId);
-              else next.add(photoId);
-              setSelection(next);
-            }}
           />
         )}
         {canPurge && (

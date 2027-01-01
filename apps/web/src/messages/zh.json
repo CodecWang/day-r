@@ -629,7 +629,7 @@
     "prepareError": "无法准备下载",
     "failed": "无法准备下载，请重试。"
   },
-  "selectionLimit": "一次最多选择 {count} 张照片。",
+  "selectionLimit": "一次最多选择 {count, number} 张照片。",
   "shortcutHelp": {
     "extend": "扩展或收缩选择范围",
     "rangeClick": "按住并点击照片以选择连续范围",
@@ -783,7 +783,6 @@
     "purge": "删除原始文件",
     "purgeSingleHint": "将删除这张照片的原始文件。删除后，照片的星级、标签和相册关联将无法恢复。",
     "purgeBatchHint": "将删除所选 {count, number} 张照片的全部原始文件。已删除照片的星级、标签和相册关联将无法恢复。",
-    "limit": "每次最多可处理 1000 张照片，请减少选择数量。",
     "copies": "删除重复文件",
     "copiesHint": "请选择要删除的原始文件，至少保留一份。",
     "moveHint": "原始文件会移至所属源的 .dayr-trash 隐藏文件夹，仍占用磁盘空间。可用文件管理器找回原始文件，但无法恢复已删除的星级、标签和相册关联。",
@@ -819,7 +818,7 @@
   "addPhotosTo": "添加照片到「{title}」",
   "addPhotosHint": "选择要添加的照片。已在相册中的照片默认选中，取消选择后将从相册中移除。",
   "albumPhotoChanges": "将添加 {added, number} 张 · 移除 {removed, number} 张",
-  "albumPhotoChangeLimit": "每次最多更改 1000 张照片，请撤回部分更改后再保存。",
+  "albumPhotoChangeLimit": "每次最多更改 {count, number} 张照片，请撤回部分更改后再保存。",
   "reset": "重置",
   "resetChanges": "重置更改",
   "saveChanges": "保存更改",

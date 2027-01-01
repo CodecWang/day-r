@@ -18,6 +18,7 @@ import { useRef, useState } from 'react';
 import { useButtonShortcut, useSelectAllShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { updateAlbumPhotos } from '@/lib/api/albums';
 import { deletePhotos } from '@/lib/api/photos';
+import { canSelectPhotos } from '@/lib/photo-selection';
 import { invalidateAlbum, invalidateLibraryQueries } from '@/lib/query-invalidation';
 import { DELETE_SHORTCUTS } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
@@ -73,7 +74,7 @@ export default function PhotoSelectionToolbar({
 
   const cover = useAlbumCover(clear);
 
-  const selectionDisabled = !selected.length || selected.length > 1000;
+  const selectionDisabled = !canSelectPhotos(selected.length);
   // Timeline jumps replace the loaded window without clearing the selection.
   const [snapshot, setSnapshot] = useState(() => ({
     photos,

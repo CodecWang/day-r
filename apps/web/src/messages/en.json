@@ -629,7 +629,7 @@
     "prepareError": "Could not prepare the download",
     "failed": "Could not prepare the download. Try again."
   },
-  "selectionLimit": "Select up to {count} photos at a time.",
+  "selectionLimit": "Select up to {count, number} photos at a time.",
   "shortcutHelp": {
     "extend": "Extend or shrink selection",
     "rangeClick": "Hold and click a photo to select a range",
@@ -783,7 +783,6 @@
     "purge": "Delete original files",
     "purgeSingleHint": "This photo’s original file will be deleted. Its rating, tags and album memberships cannot be restored after deletion.",
     "purgeBatchHint": "All eligible original files for {count, plural, one {the selected photo} other {the # selected photos}} will be deleted. Ratings, tags and album memberships for deleted photos cannot be restored.",
-    "limit": "Select up to 1,000 photos at a time.",
     "copies": "Delete duplicate files",
     "copiesHint": "Select the files to delete and keep at least one copy.",
     "moveHint": "Deleting originals from disk does not permanently erase them. Files go to the hidden .dayr-trash folder in each source and still use disk space. You can recover the files with a file manager, but not deleted ratings, tags or album memberships.",
@@ -819,7 +818,7 @@
   "addPhotosTo": "Add photos to “{title}”",
   "addPhotosHint": "Select photos to add. Photos already in the album are selected by default. Deselect them to remove them from the album.",
   "albumPhotoChanges": "To add: {added, number} · To remove: {removed, number}",
-  "albumPhotoChangeLimit": "Change up to 1000 photos per save. Undo some changes before saving.",
+  "albumPhotoChangeLimit": "Change up to {count, number} photos per save. Undo some changes before saving.",
   "reset": "Reset",
   "resetChanges": "Reset changes",
   "saveChanges": "Save changes",

@@ -10,6 +10,7 @@ import { flushSync } from 'react-dom';
 import { getAlbumPickerPhotos, patchAlbumPhotos } from '@/lib/api/albums';
 import { nextPhotoPage, type PhotoPage } from '@/lib/api/pagination';
 import { invalidateAlbum } from '@/lib/query-invalidation';
+import { maxAlbumPhotoChanges } from '@day-r/dto';
 
 import { ErrorNotice } from '../feedback';
 import { ActionButton, PhotoGridSkeleton } from '../loading';
@@ -82,7 +83,7 @@ export default function AlbumPhotoPicker({
   };
   const addPhotoIds = [...changes].filter(([, checked]) => checked).map(([id]) => id);
   const removePhotoIds = [...changes].filter(([, checked]) => !checked).map(([id]) => id);
-  const overLimit = changes.size > 1000;
+  const overLimit = changes.size > maxAlbumPhotoChanges;
   const mutation = useMutation({
     mutationFn: () => patchAlbumPhotos(albumId, { addPhotoIds, removePhotoIds }),
     onSuccess: () => {
@@ -159,7 +160,11 @@ export default function AlbumPhotoPicker({
           </div>
           <div className="flex shrink-0 flex-col gap-3 border-t p-4">
             {!confirmation && <ErrorNotice error={mutation.error} />}
-            {overLimit && <Alert variant="warning">{t('albumPhotoChangeLimit')}</Alert>}
+            {overLimit && (
+              <Alert variant="warning">
+                {t('albumPhotoChangeLimit', { count: maxAlbumPhotoChanges })}
+              </Alert>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <output className="text-sm text-muted-foreground tabular-nums">
                 {t('albumPhotoChanges', {
