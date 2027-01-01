@@ -12,16 +12,13 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type KeyboardEvent,
   type Ref,
   type RefObject,
 } from 'react';
 import { RemoveScroll } from 'react-remove-scroll';
 
-import { useSemanticStatus } from '@/hooks/use-semantic';
 import { getPhotoSuggestions } from '@/lib/api/photos';
-import { parseSemanticQuery } from '@/lib/api/semantic';
 import {
   looksLikeFilename,
   SearchFilterContext,
@@ -30,7 +27,7 @@ import {
 } from '@/lib/photo-search';
 import { SEARCH_SHORTCUT } from '@/lib/shortcuts';
 import { photoSearchKey, useAppStore, type SearchCollection } from '@/lib/store';
-import { PHOTO_SEARCH_MAX_LENGTH, photoSearchTermSchema } from '@day-r/dto';
+import { PHOTO_SEARCH_MAX_LENGTH } from '@day-r/dto';
 
 import { ErrorNotice } from '../feedback';
 import { IconButton } from '../icon-button';
@@ -38,13 +35,9 @@ import { InlineLoading } from '../loading';
 import { Button } from '../ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '../ui/input-group';
 import { morphTransition } from '../ui/morph-origin';
+import { useSearchSubmission } from './use-search-submission';
 
 const SearchSuggestions = dynamic(() => import('./search-suggestions'), { ssr: false });
-
-function subscribeToHistory(notify: () => void) {
-  window.addEventListener('popstate', notify);
-  return () => window.removeEventListener('popstate', notify);
-}
 
 export function ShellSearch({
   ref,
@@ -80,34 +73,23 @@ export function ShellSearch({
   const composingRef = useRef(false);
   const panelId = useId();
   const [suggestionsOpen, setSuggestionsOpen] = useState(focusOnOpen);
-  const originalText = useSyncExternalStore(
-    subscribeToHistory,
-    () => {
-      const text: unknown = window.history.state?.photoSearchText;
-      return !modal && typeof text === 'string' ? text : committed.q;
-    },
-    () => committed.q,
-  );
-  const [draft, setDraft] = useState(originalText ?? '');
-  const [parsing, setParsing] = useState(false);
-  const [parseError, setParseError] = useState<Error | null>(null);
-  const requestRef = useRef<AbortController | null>(null);
-  const [previous, setPrevious] = useState({ text: originalText, place: committed.place });
-  if (previous.text !== originalText || previous.place !== committed.place) {
-    setPrevious({ text: originalText, place: committed.place });
-    if (previous.text !== originalText) setDraft(originalText ?? '');
-    setParsing(false);
-    setParseError(null);
-  }
-  const status = useSemanticStatus();
+  const {
+    draft,
+    changeDraft,
+    term,
+    parsing,
+    parseError,
+    status,
+    submit,
+    finish,
+    cancelParse,
+    remember,
+  } = useSearchSubmission({ committed, modal, present, inputRef, onSubmit, setSuggestionsOpen });
   const enabled = status.data?.enabled;
-  const parsed = photoSearchTermSchema.safeParse(draft);
-  const term = parsed.success ? parsed.data : '';
   const [debounced, setDebounced] = useState('');
   const recent = useAppStore((state) => state.recentPhotoSearches);
   const shortcutsEnabled = useAppStore((state) => state.keyboardShortcuts);
   const forget = useAppStore((state) => state.forgetPhotoSearch);
-  const remember = useAppStore((state) => state.rememberPhotoSearch);
   const panelOpen = suggestionsOpen;
   const filename = looksLikeFilename(term);
   const matching = Boolean(term && debounced === term);
@@ -139,58 +121,6 @@ export function ShellSearch({
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [present, modal, inputRef]);
 
-  useEffect(() => () => requestRef.current?.abort(), [present, originalText, committed.place]);
-  const cancelParse = () => {
-    requestRef.current?.abort();
-    setParsing(false);
-    setParseError(null);
-  };
-
-  const finish = (search: SearchSubmission, original = search.q) => {
-    cancelParse();
-    setDraft(original ?? '');
-    // Keep focus on a mounted control until the results page releases the focus trap.
-    if (modal) inputRef.current?.focus({ preventScroll: true });
-    else inputRef.current?.blur();
-    setSuggestionsOpen(false);
-    if (original) remember(original);
-    onSubmit(search, original);
-  };
-  const submit = async (text: string) => {
-    if (looksLikeFilename(text) || (!enabled && !status.isPending)) {
-      finish({ q: text });
-      return;
-    }
-    requestRef.current?.abort();
-    const request = new AbortController();
-    requestRef.current = request;
-    setParsing(true);
-    setParseError(null);
-    try {
-      if (status.isPending) {
-        const current = await status.refetch();
-        if (request.signal.aborted) return;
-        if (!current.data?.enabled) {
-          finish({ q: text });
-          return;
-        }
-      }
-      const parsedQuery = await parseSemanticQuery(text, request.signal);
-      if (!request.signal.aborted) {
-        finish(
-          { ...parsedQuery, mode: 'hybrid', place: parsedQuery.place ?? committed.place },
-          text,
-        );
-      }
-    } catch (error) {
-      if (!request.signal.aborted) {
-        setParseError(error instanceof Error ? error : new Error());
-        setSuggestionsOpen(true);
-      }
-    } finally {
-      if (!request.signal.aborted) setParsing(false);
-    }
-  };
   const collections = {
     person: { path: '/people', icon: UserRound, label: common('people.title') },
     tag: { path: '/tags', icon: Tag, label: t('tag') },
@@ -268,9 +198,7 @@ export function ShellSearch({
               value={draft}
               onFocus={() => setSuggestionsOpen(true)}
               onChange={(event) => {
-                cancelParse();
-                setDraft(event.target.value);
-                setSuggestionsOpen(true);
+                changeDraft(event.target.value);
               }}
               onCompositionStart={() => {
                 composingRef.current = true;
@@ -309,10 +237,8 @@ export function ShellSearch({
                   type="button"
                   label={t('clearText')}
                   onClick={() => {
-                    cancelParse();
-                    setDraft('');
+                    changeDraft('');
                     inputRef.current?.focus();
-                    setSuggestionsOpen(true);
                   }}
                 >
                   <X />
