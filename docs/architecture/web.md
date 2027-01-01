@@ -51,6 +51,25 @@ does not import its loader.
   resources. Narrow invalidation only with coverage for the affected views.
   Keep session changes responsible for clearing private caches.
 
+### Store slices and persistence
+
+Use one [Zustand store](../../apps/web/src/lib/store.ts) and subscribe to the
+fields a component needs. The [slices](../../apps/web/src/lib/store/) own
+display and map preferences, albums, selection and viewer state, recent searches,
+and task notifications. Apply `persist` once at composition, not per slice.
+
+- Keep the flat state and action names stable. Slices depend on the store's
+  creator type only; they must not import the live store.
+- [Persistence](../../apps/web/src/lib/store/persistence.ts) uses the same
+  allowlist for writing and restoring data. Keep selection, viewer visibility
+  and the current showcase slide in memory. Hydrate on the client.
+- Account storage uses `day-r-preferences:<userId>`. Only the first account
+  can inherit the unscoped legacy preferences. Do not use the previous
+  account's state as the next account's defaults.
+- Changing library or signing out clears private state across slices in one
+  update. Restoring interface defaults is a different operation: it preserves
+  language, recent searches, map settings and task notices.
+
 ### Request and query boundaries
 
 - Import named operations directly from the relevant [API domain](../../apps/web/src/lib/api/).

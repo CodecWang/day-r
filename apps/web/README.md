@@ -225,11 +225,14 @@ for mutations. For example, changing an album cover doesn't reload its photos,
 and toggling a favorite updates existing tiles but rechecks lists filtered by
 favorite status.
 
-Zustand owns selection (scoped to the current album/library), display preferences,
+One [Zustand store](src/lib/store.ts) composes [feature slices](src/lib/store/).
+It owns selection (scoped to the current album/library), display preferences,
 language, recent searches and task notifications. Preferences persist in
 localStorage. Signing out or reaching session expiry clears private data,
 including saved searches and task notifications, but retains display settings.
-`next-themes` owns theme persistence/system detection.
+`next-themes` owns theme persistence/system detection. See
+[store slices and persistence](../../docs/architecture/web.md#store-slices-and-persistence)
+before changing account storage or reset behavior.
 
 The UI follows the reference app's active full-width layout: a compact sticky
 header, translucent pill toolbars, a bottom floating navigation dock, square
