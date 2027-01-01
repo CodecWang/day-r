@@ -1,11 +1,11 @@
+<p align="right"><a href="README.md">English</a></p>
+
 <p align="center">
   <img src="apps/docs/public/orbit.svg" width="88" height="88" alt="DayR 星轨标志">
 </p>
 
 <h1 align="center">Dayℝ</h1>
 <p align="center"><strong>你的每一天，都在这。</strong></p>
-<p align="center"><a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue" alt="开源协议：AGPL-3.0-only"></a></p>
-<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 <p align="center"><a href="https://dayr-demo.codec.wang/">在线演示</a> · <a href="https://dayr.codec.wang/">使用指南</a> · <a href="docs/README.md">开发者文档</a></p>
 
 Dayℝ 是一款高性能、自部署的 AI 照片管理应用，兼具流畅的交互动效与隐私优先的设计。支持多用户，可灵活配置权限。
@@ -46,6 +46,8 @@ pnpm dev
 
 ## 开源协议
 
-除另有说明外，Dayℝ 的自有代码采用 [GNU Affero 通用公共许可证，仅第 3 版](LICENSE)（`AGPL-3.0-only`）。如果你修改了 Dayℝ，并让用户通过网络与修改版交互，必须在显著位置向这些用户提供免费获取该版本对应源码的途径（第 13 条）。
+[![开源协议：AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE)
 
-此次变更不撤销早期版本已授予的 MIT 许可。依赖、模型和地图数据适用各自的许可，详见[第三方声明](THIRD_PARTY_NOTICES.md)。提交贡献前请阅读[贡献指南](CONTRIBUTING.md)。
+Dayℝ 的自有代码采用 [GNU Affero 通用公共许可证，仅第 3 版](LICENSE)（`AGPL-3.0-only`）。
+
+依赖、模型和地图数据适用各自的许可，详见[第三方声明](THIRD_PARTY_NOTICES.md)。提交贡献前请阅读[贡献指南](CONTRIBUTING.md)。
