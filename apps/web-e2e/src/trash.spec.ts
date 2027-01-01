@@ -340,6 +340,7 @@ test('editors can restore available photos but cannot purge', async ({ page }) =
   await expect(page.getByRole('button', { name: '删除原始文件' })).toHaveCount(0);
   await restore.click();
   await expect(page.getByText('回收站为空')).toBeVisible();
+  await expect(page.getByText('已恢复 1 张照片')).toBeVisible();
   await page.getByRole('link', { name: '返回', exact: true }).click();
   await expect(page).toHaveURL(/\/photos$/);
   await more.click();

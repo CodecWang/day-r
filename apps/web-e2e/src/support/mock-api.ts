@@ -57,6 +57,7 @@ export async function mockApi(
     }));
   let generated = typeof count === 'number';
   let photos = createPhotos(typeof count === 'number' ? count : 0);
+  const trashed = new Map<string, (typeof photos)[number]>();
   const tags = [
     { tagId: 'tag00001', name: '旅行' },
     { tagId: 'tag00002', name: '风景' },
@@ -623,8 +624,16 @@ export async function mockApi(
     }
     if (path === '/photos' && method === 'DELETE') {
       const ids: string[] = request.postDataJSON().photoIds;
+      for (const item of photos) if (ids.includes(item.photoId)) trashed.set(item.photoId, item);
       photos = photos.filter((item) => !ids.includes(item.photoId));
       return respond({ count: ids.length });
+    }
+    if (path === '/trash/photos/restore') {
+      const ids: string[] = request.postDataJSON().photoIds;
+      const restored = [...trashed.values()].filter((item) => ids.includes(item.photoId));
+      for (const item of restored) trashed.delete(item.photoId);
+      photos = [...photos, ...restored].sort((a, b) => a.photoId.localeCompare(b.photoId));
+      return respond({ count: restored.length });
     }
     if (path === '/photos' || path.endsWith('/photos') || path.endsWith('/photo-picker')) {
       const picker = path.endsWith('/photo-picker');

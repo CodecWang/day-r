@@ -183,7 +183,9 @@ export function useBatchPhotoAttributesMutation(onSaved?: () => void) {
   );
 }
 
-export function usePhotoAttributesMutation(onSaved?: () => void) {
+export function usePhotoAttributesMutation(
+  onSaved?: (photoId: string, body: PhotoAttributesBody) => void,
+) {
   const client = useQueryClient();
   return useMutation({
     mutationKey: ['photo-attributes'],
@@ -212,7 +214,7 @@ export function usePhotoAttributesMutation(onSaved?: () => void) {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, (old) => (old ? { ...old, ...attributes } : old));
       await invalidatePhotoAttributes(client, [attributes.photoId], body);
-      onSaved?.();
+      onSaved?.(attributes.photoId, body);
     },
   });
 }

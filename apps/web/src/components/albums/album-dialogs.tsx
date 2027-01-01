@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 
 import { useAlbums, useLibraryMutation } from '@/hooks/use-library';
-import { setAlbumCover, updateAlbumPhotos } from '@/lib/api/albums';
+import { patchAlbumPhotos, setAlbumCover, updateAlbumPhotos } from '@/lib/api/albums';
 import { SearchFilterContext } from '@/lib/photo-search';
 import { canSelectPhotos } from '@/lib/photo-selection';
 import { invalidateAlbum } from '@/lib/query-invalidation';
@@ -137,11 +137,56 @@ export function useAlbumCover(onDone?: () => void) {
   return { setCover, isPending: cover.isPending };
 }
 
+export function useRemoveFromAlbum() {
+  const client = useQueryClient();
+  const notify = useNotify();
+  const t = useTranslations();
+  return async (albumId: string, photoIds: string[]) => {
+    const album = client.getQueryData<AlbumDto>(['album', albumId]);
+    const { count } = await updateAlbumPhotos(albumId, photoIds, 'DELETE');
+    await invalidateAlbum(client, albumId, 'membership');
+    if (count !== photoIds.length) {
+      notify.warning(
+        `removed:${albumId}`,
+        t('partialAlbumRemoval', { count, total: photoIds.length }),
+      );
+      return;
+    }
+    notify.undo(t('removedFromAlbum', { count }), async () => {
+      // POST overwrites the cover. PATCH only fills an empty cover with the first addition.
+      const cover = album?.coverId;
+      const addPhotoIds =
+        cover && photoIds.includes(cover)
+          ? [cover, ...photoIds.filter((id) => id !== cover)]
+          : photoIds;
+      await patchAlbumPhotos(albumId, { addPhotoIds, removePhotoIds: [] });
+      await invalidateAlbum(client, albumId, 'membership');
+    });
+  };
+}
+
+type Destination = Pick<AlbumDto, 'albumId' | 'title'> & { created?: boolean };
+
 export function useAddToAlbum(photoIds: string[], onDone: () => void) {
+  const t = useTranslations();
+  const router = useRouter();
+  const notify = useNotify();
   return useLibraryMutation(
-    (id: string) => updateAlbumPhotos(id, photoIds, 'POST'),
-    (client, id) => invalidateAlbum(client, id, 'membership'),
-    onDone,
+    async (album: Destination) => {
+      const { count } = await updateAlbumPhotos(album.albumId, photoIds, 'POST');
+      return { ...album, count };
+    },
+    (client, album) => invalidateAlbum(client, album.albumId, 'membership'),
+    ({ albumId, title, created, count }) => {
+      onDone();
+      const message = created
+        ? t('savedAndAdded', { title })
+        : t(count ? 'addedToAlbum' : 'alreadyInAlbum', { title });
+      notify.success(`album:${albumId}`, message, 5000, {
+        label: t('viewAlbumResult'),
+        onClick: () => router.push(`/albums/${encodeURIComponent(albumId)}`),
+      });
+    },
   );
 }
 
@@ -162,7 +207,6 @@ export function AddToAlbumDialog({
 }) {
   const t = useTranslations();
   const [open, setOpen] = useState(!!onMenuClose);
-  const notify = useNotify();
   const completedRef = useRef(false);
   const [creating, setCreating] = useState(false);
   const [createdAlbum, setCreatedAlbum] = useState<AlbumDto | null>(null);
@@ -175,10 +219,12 @@ export function AddToAlbumDialog({
   });
   const create = useAlbumMutation((saved) => {
     setCreatedAlbum(saved);
-    add.mutate(saved.albumId, {
-      onError: () => setCreating(false),
-      onSuccess: () => notify.success(`album:${saved.albumId}`, t('savedAndAdded')),
-    });
+    add.mutate(
+      { ...saved, created: true },
+      {
+        onError: () => setCreating(false),
+      },
+    );
   });
   useLayoutEffect(() => {
     if (creating) titleInputRef.current?.focus();

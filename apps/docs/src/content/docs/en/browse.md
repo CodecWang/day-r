@@ -76,4 +76,6 @@ Can you see a preview but not download the original? Ask the administrator to ch
 
 ## Remove or trash?
 
-If a photo is in the wrong album, remove it from that album. Moving it to trash hides it from everyone in the library and all its albums. [Restore a photo from trash](/en/help/#trash).
+If a photo is in the wrong album, remove it from that album. Moving it to trash hides it from everyone in the library and all its albums.
+
+If you selected the wrong photos, choose **Undo** in the notification. After it disappears, you can add photos back to the album or [restore them from trash](/en/help/#trash).

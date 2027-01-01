@@ -1107,6 +1107,74 @@ test('batch deletion sends selected IDs and refreshes the library', async ({ pag
   await page.getByRole('dialog').getByRole('button', { name: '移入回收站', exact: true }).click();
   expect((await deleted).postDataJSON()).toEqual({ photoIds: ['p0000001'] });
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
+  await expect(page.getByText('已恢复 1 张照片')).toBeVisible();
+});
+
+test('compact English undo reports a failed restore without returning the photo', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() => {
+    localStorage.setItem('theme', 'dark');
+    localStorage.setItem(
+      'day-r-preferences',
+      JSON.stringify({ state: { language: 'en', material: 'solid' }, version: 0 }),
+    );
+  });
+  await page.route('**/api/v1/trash/photos/restore', (route) => route.fulfill({ status: 409 }));
+  await page.goto('/photos');
+  await page.getByRole('button', { name: 'Select p0000001' }).click();
+  await page.keyboard.press('Delete');
+  await page.getByRole('dialog').getByRole('button', { name: 'Move to trash' }).click();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeInViewport({ ratio: 1 });
+  await undo.click();
+  await expect(page.getByText('Couldn’t undo this change')).toBeVisible();
+  await expect(page.locator('[data-photo-id="p0000001"]')).toHaveCount(0);
+});
+
+test('partial moves never offer to restore photos already in Trash', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/api/v1/photos', (route) =>
+    route.request().method() === 'DELETE'
+      ? route.fulfill({ json: { count: 1 } })
+      : route.fallback(),
+  );
+  await page.goto('/photos');
+  for (const id of ['p0000001', 'p0000002']) {
+    await page.getByRole('button', { name: `选择 ${id}`, exact: true }).click();
+  }
+  await page.getByRole('button', { name: '移入回收站', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '移入回收站' }).click();
+  const warning = page.locator('[data-sonner-toast][data-type="warning"]');
+  await expect(warning).toContainText('2 张照片中的 1 张');
+  await expect(warning.getByRole('button', { name: '撤销' })).toHaveCount(0);
+});
+
+test('covered trash undo stays available for the original photo after the newer notice expires', async ({
+  page,
+}) => {
+  await mockApi(page, 3);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/photos');
+  for (const id of ['p0000001', 'p0000002']) {
+    await page.getByRole('button', { name: `选择 ${id}`, exact: true }).click();
+    await page.getByRole('button', { name: '移入回收站', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '移入回收站' });
+    await dialog.getByRole('button', { name: '移入回收站' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.mouse.move(0, 0);
+  const notices = page.locator('[data-sonner-toast]');
+  await expect(notices).toHaveCount(2);
+  await expect(notices).toHaveCount(1, { timeout: 10000 });
+  await notices.getByRole('button', { name: '撤销' }).click();
+  await expect(page.locator('[data-photo-id="p0000001"]')).toBeVisible();
+  await expect(page.locator('[data-photo-id="p0000002"]')).toHaveCount(0);
 });
 
 test('offline gallery gives English recovery guidance without showing an empty library', async ({

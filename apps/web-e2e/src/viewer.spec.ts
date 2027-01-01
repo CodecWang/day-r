@@ -502,6 +502,13 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await expect(page).toHaveURL(/photo=p0000002/);
   expect(deletions).toEqual([{ photoIds: ['p0000001'] }]);
   expect(requestsAfterDelete).toEqual([]);
+  await viewer.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(viewer.getByText('已恢复 1 张照片')).toBeVisible();
+  await expect(page).toHaveURL(/photo=p0000002/);
+  await expect(viewer.getByRole('button', { name: '上一张' })).toBeEnabled();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page).toHaveURL(/photo=p0000001/);
+  await expect(viewer.locator('[data-viewer-image="p0000001"]')).toBeVisible();
 });
 
 test('trashing photos advances in order, falls back at the end and closes only when empty', async ({

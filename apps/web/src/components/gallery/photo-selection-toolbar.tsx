@@ -16,21 +16,20 @@ import dynamic from 'next/dynamic';
 import { useRef, useState } from 'react';
 
 import { useButtonShortcut, useSelectAllShortcut, useShortcut } from '@/hooks/use-shortcut';
-import { updateAlbumPhotos } from '@/lib/api/albums';
-import { deletePhotos } from '@/lib/api/photos';
 import { canSelectPhotos } from '@/lib/photo-selection';
-import { invalidateAlbum, invalidateLibraryQueries } from '@/lib/query-invalidation';
+import { invalidateLibraryQueries } from '@/lib/query-invalidation';
 import { DELETE_SHORTCUTS } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDto } from '@day-r/dto';
 
-import { AddToAlbumDialog, useAlbumCover } from '../albums/album-dialogs';
+import { AddToAlbumDialog, useAlbumCover, useRemoveFromAlbum } from '../albums/album-dialogs';
 import { ConfirmDialog } from '../confirm-dialog';
 import { IconButton } from '../icon-button';
 import { ActionIcon } from '../loading';
 import { PhotoSelectionMenu } from '../photo-download';
 import { ActionToolbar } from '../ui/action-toolbar';
 import { DropdownMenuGroup, DropdownMenuItem } from '../ui/dropdown-menu';
+import { useMoveToTrash } from '../use-move-to-trash';
 
 const BulkPhotoAttributesDialog = dynamic(
   () => import('../photo-attributes').then((module) => module.BulkPhotoAttributesDialog),
@@ -73,6 +72,8 @@ export default function PhotoSelectionToolbar({
   };
 
   const cover = useAlbumCover(clear);
+  const moveToTrash = useMoveToTrash();
+  const removeFromAlbum = useRemoveFromAlbum();
 
   const selectionDisabled = !canSelectPhotos(selected.length);
   // Timeline jumps replace the loaded window without clearing the selection.
@@ -183,8 +184,7 @@ export default function PhotoSelectionToolbar({
               icon={<ImageMinus />}
               iconOnly
               disabled={selectionDisabled}
-              action={() => updateAlbumPhotos(albumId, selected, 'DELETE')}
-              refresh={(client) => invalidateAlbum(client, albumId, 'membership')}
+              action={() => removeFromAlbum(albumId, selected)}
               onDone={clear}
             />
           )}
@@ -301,7 +301,7 @@ export default function PhotoSelectionToolbar({
           description={t('deletePhotosHint')}
           defaultOpen
           hideTrigger
-          action={() => deletePhotos(selected)}
+          action={() => moveToTrash(selected)}
           refresh={invalidateLibraryQueries}
           onClose={closeSelectionDialog}
           onDone={clear}

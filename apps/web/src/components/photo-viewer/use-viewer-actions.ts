@@ -5,13 +5,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePhotoAttributesMutation } from '@/hooks/use-library';
 import type { Rating } from '@day-r/dto';
 
+import { useSingleFavorite } from '../gallery/use-gallery-favorites';
 import { usePhotoDownload } from '../photo-download';
 
 export function useViewerActions(id: string, displayedId: string) {
   const reduced = useReducedMotion();
   const download = usePhotoDownload();
   const ratingMutation = usePhotoAttributesMutation();
-  const favoriteMutation = usePhotoAttributesMutation();
+  const favoriteMutation = useSingleFavorite();
   const attributesPending = useIsMutating({ mutationKey: ['photo-attributes'] }) > 0;
   const [ratingFeedback, setRatingFeedback] = useState<{
     photoId: string;
