@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useLibraryMutation } from '@/hooks/use-library';
 import { updateAlbum, createAlbum, getAlbumCaptureRange } from '@/lib/api/albums';
 import { ApiError } from '@/lib/api/client';
+import { invalidateAlbum } from '@/lib/query-invalidation';
 import { albumDatesSchema, type AlbumCreateBody, type AlbumDto } from '@day-r/dto';
 
 import { EmptyText, ErrorNotice } from '../feedback';
@@ -20,8 +21,8 @@ import { AlbumDates } from './album-preview';
 export function useAlbumMutation(onSuccess: (saved: AlbumDto) => void, albumId?: string) {
   return useLibraryMutation(
     (body: AlbumCreateBody) => (albumId ? updateAlbum(albumId, body) : createAlbum(body)),
+    albumId ? false : (client, _, saved) => invalidateAlbum(client, saved.albumId, 'create'),
     onSuccess,
-    { invalidateOnSuccess: !albumId },
   );
 }
 

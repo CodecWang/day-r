@@ -6,7 +6,6 @@ import { useTranslations } from 'next-intl';
 import { Checkbox } from 'radix-ui';
 import { useRef, useState } from 'react';
 
-import { invalidateLibraryQueries } from '@/hooks/use-library';
 import { ApiError } from '@/lib/api/client';
 import {
   DeletionTaskError,
@@ -19,6 +18,7 @@ import {
 } from '@/lib/api/trash';
 import { fileLocations } from '@/lib/content-sources';
 import { contentSourcesQuery } from '@/lib/queries';
+import { invalidateLibraryQueries } from '@/lib/query-invalidation';
 import type { DeletionPreview } from '@day-r/dto';
 
 import { ConfirmDialog } from './confirm-dialog';
@@ -91,6 +91,7 @@ export function DeletionResults() {
                   <ConfirmDialog
                     morphFrom="shell"
                     label={t('trash.retry')}
+                    refresh={invalidateLibraryQueries}
                     description={t('trash.retryHint')}
                     details={<FileWithLocation file={locations.get(file.path)!} />}
                     action={async () => {

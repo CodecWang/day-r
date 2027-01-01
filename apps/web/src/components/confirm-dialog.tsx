@@ -1,8 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
-import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
 import { DeletionTaskError } from '@/lib/api/trash';
 
 import { ErrorNotice } from './feedback';
@@ -34,6 +33,7 @@ export function ConfirmDialog({
   hideTrigger = false,
   onClose,
   morphFrom = 'toolbar',
+  refresh,
   refreshAfterClose = false,
   alignToolbar = false,
   triggerProps,
@@ -51,6 +51,7 @@ export function ConfirmDialog({
   hideTrigger?: boolean;
   onClose?: () => void;
   morphFrom?: MorphOrigin;
+  refresh?: (client: QueryClient) => Promise<unknown>;
   refreshAfterClose?: boolean;
   alignToolbar?: boolean;
   triggerProps?: Pick<React.ComponentProps<'button'>, 'ref' | 'aria-keyshortcuts'>;
@@ -63,15 +64,15 @@ export function ConfirmDialog({
   const setOpen = (value: boolean) => {
     setInternalOpen(value);
   };
-  const mutation = useLibraryMutation(
-    action,
-    () => {
+  const mutation = useMutation({
+    mutationFn: action,
+    onSuccess: async () => {
+      if (!refreshAfterClose) await refresh?.(client);
       completedRef.current = true;
       refreshAfterExitRef.current = refreshAfterClose;
       setOpen(false);
     },
-    { invalidateOnSuccess: !refreshAfterClose },
-  );
+  });
   const submitted = mutation.error instanceof DeletionTaskError;
   return (
     <Dialog
@@ -105,14 +106,14 @@ export function ConfirmDialog({
         onMorphExitComplete={() => {
           if (refreshAfterExitRef.current) {
             refreshAfterExitRef.current = false;
-            void invalidateLibraryQueries(client);
+            void refresh?.(client);
           }
         }}
         onCloseAutoFocus={(event) => {
           if (hideTrigger) event.preventDefault();
           onClose?.();
           if (submitted) {
-            void invalidateLibraryQueries(client);
+            void refresh?.(client);
             void client.invalidateQueries({ queryKey: ['deletions'] });
             onDone?.();
           }

@@ -9,6 +9,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { findOrigin } from '@/hooks/use-browse-history';
 import { useLibraryMutation } from '@/hooks/use-library';
 import { updateAlbum, setAlbumCover, deleteAlbum } from '@/lib/api/albums';
+import { invalidateAlbum } from '@/lib/query-invalidation';
 import { cn } from '@/lib/utils';
 import type { AlbumDto } from '@day-r/dto';
 
@@ -62,7 +63,11 @@ export function AlbumActions({
     setDialog(null);
     triggerRef.current?.focus();
   };
-  const pin = useLibraryMutation((pinned: boolean) => updateAlbum(album.albumId, { pinned }));
+  const refresh = () => invalidateAlbum(client, album.albumId, 'presentation');
+  const pin = useLibraryMutation(
+    (pinned: boolean) => updateAlbum(album.albumId, { pinned }),
+    refresh,
+  );
   const reduced = useReducedMotion();
   const showResult = useEffectEvent((kind: 'pinned' | 'featured', saved: AlbumDto) => {
     const id = kind === 'pinned' ? pinId : featureId;
@@ -110,8 +115,9 @@ export function AlbumActions({
       notify.dismiss(id);
     };
   });
-  const feature = useLibraryMutation((featured: boolean) =>
-    updateAlbum(album.albumId, { featured }),
+  const feature = useLibraryMutation(
+    (featured: boolean) => updateAlbum(album.albumId, { featured }),
+    refresh,
   );
   // Measure the destination after the refreshed row or showcase commits.
   useEffect(() => (pin.data ? showResult('pinned', pin.data) : undefined), [pin.data]);
@@ -119,7 +125,7 @@ export function AlbumActions({
     () => (feature.data ? showResult('featured', feature.data) : undefined),
     [feature.data],
   );
-  const cover = useLibraryMutation(() => setAlbumCover(album.albumId, null));
+  const cover = useLibraryMutation(() => setAlbumCover(album.albumId, null), refresh);
   const busy = pin.isPending || feature.isPending || cover.isPending;
   const pinLabel = t(album.pinned ? 'unpin' : 'pin');
   const featureLabel = t(album.featured ? 'unfeatureAlbum' : 'featureAlbum');
@@ -224,6 +230,7 @@ export function AlbumActions({
           morphFrom={morphFrom}
           alignToolbar={morphFrom === 'toolbar'}
           refreshAfterClose
+          refresh={(client) => invalidateAlbum(client, album.albumId, 'delete')}
           action={() => deleteAlbum(album.albumId)}
           onClose={closeDialog}
           onDone={() => {

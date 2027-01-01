@@ -1052,6 +1052,12 @@ test('keeps album selection actions reachable at 320px and disables cover while 
 test('album details confirm pin and feature changes without a View action', async ({ page }) => {
   await mockApi(page);
   await page.goto('/albums/album001');
+  await expect(page.locator('[data-photo-id]').first()).toBeVisible();
+  const refetches: string[] = [];
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith('/api/v1/albums/album001/photos')) refetches.push(pathname);
+  });
   for (const [action, message] of [
     ['置顶', '已置顶「Weekend」'],
     ['取消置顶', '已取消置顶「Weekend」'],
@@ -1064,6 +1070,7 @@ test('album details confirm pin and feature changes without a View action', asyn
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '查看', exact: true })).toHaveCount(0);
   }
+  expect(refetches).toEqual([]);
 });
 
 test('creates an album and manages membership and covers', async ({ page }) => {

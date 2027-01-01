@@ -32,6 +32,7 @@ import { useBrowseHistory } from '@/hooks/use-browse-history';
 import { useLibraryMutation, useTagCreation, useTags } from '@/hooks/use-library';
 import { ApiError } from '@/lib/api/client';
 import { renameTag, deleteTag } from '@/lib/api/tags';
+import { invalidateTag } from '@/lib/query-invalidation';
 import { tagNameSchema, type TagListDto } from '@day-r/dto';
 
 type ManagedTag = TagListDto['tags'][number];
@@ -101,6 +102,7 @@ function TagNameDialog({ tag, onClose, toolbar = false }: TagDialogProps) {
 
   const mutation = useLibraryMutation(
     (value: string) => renameTag(tag.tagId, value),
+    (client) => invalidateTag(client, tag.tagId),
     () => setOpen(false),
   );
   const nameConflict =
@@ -203,6 +205,7 @@ function DeleteTagDialog({
       morphFrom={toolbar ? 'toolbar' : 'shell'}
       alignToolbar={toolbar}
       refreshAfterClose
+      refresh={(client) => invalidateTag(client, tag.tagId)}
       label={t('deleteTag')}
       description={t('deleteHint', { name: tag.name, count: tag.photosCount })}
       action={() => deleteTag(tag.tagId)}

@@ -22,6 +22,7 @@ import { fileLocations } from '@/lib/content-sources';
 import { formatFileSize } from '@/lib/file-size';
 import { navigateBackFromCollection } from '@/lib/photo-search';
 import { contentSourcesQuery } from '@/lib/queries';
+import { invalidateLibraryQueries } from '@/lib/query-invalidation';
 
 export default function DuplicatesPage() {
   const back = useButtonShortcut<HTMLAnchorElement>('page', 'b');
@@ -120,6 +121,7 @@ export default function DuplicatesPage() {
           <ConfirmDialog
             morphFrom="shell"
             refreshAfterClose
+            refresh={invalidateLibraryQueries}
             label={t('trash.deleteFiles')}
             disabled={
               wouldRemoveLast ||

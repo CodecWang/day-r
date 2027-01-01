@@ -17,8 +17,9 @@ The main and settings navigation links disable viewport prefetch so a single
 visit does not download every visible destination. Gallery routes include
 the viewer and selection toolbar so preview and keyboard actions are ready
 immediately. Photo details, bulk attribute editing, filters, search suggestions,
-album pickers and directory browsing load on demand. A smaller Turbopack minimum chunk size trades
-more requests for less duplicated code across routes and dynamic imports.
+album pickers and directory browsing load on demand. The 6,500-byte Turbopack
+minimum chunk size trades more requests for less duplicated code across routes
+and dynamic imports. Recheck it when moving shared query or mutation helpers.
 Recheck both page loads and total output with the [quality gate](../../docs/architecture/quality-gate.md)
 when changing these boundaries or upgrading Next.js. See the
 [production loading benchmark](../../docs/architecture/benchmarks/2026-12-20-web-loading.md)
@@ -218,6 +219,11 @@ merged because the API groups after pagination. Photo galleries, album lists,
 and the album picker automatically fetch the next page as their bottom sentinel
 comes into view (with viewport prefetching). Loaded items remain visible if the
 next page fails; automatic loading pauses until the user explicitly retries.
+
+Use the [refresh policy](../../docs/architecture/web.md#refresh-after-a-write)
+for mutations. For example, changing an album cover doesn't reload its photos,
+and toggling a favorite updates existing tiles but rechecks lists filtered by
+favorite status.
 
 Zustand owns selection (scoped to the current album/library), display preferences,
 language, recent searches and task notifications. Preferences persist in

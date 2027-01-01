@@ -1,15 +1,15 @@
 'use client';
 
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
 import { getAlbumPickerPhotos, patchAlbumPhotos } from '@/lib/api/albums';
 import { nextPhotoPage, type PhotoPage } from '@/lib/api/pagination';
+import { invalidateAlbum } from '@/lib/query-invalidation';
 
 import { ErrorNotice } from '../feedback';
 import { ActionButton, PhotoGridSkeleton } from '../loading';
@@ -83,14 +83,13 @@ export default function AlbumPhotoPicker({
   const addPhotoIds = [...changes].filter(([, checked]) => checked).map(([id]) => id);
   const removePhotoIds = [...changes].filter(([, checked]) => !checked).map(([id]) => id);
   const overLimit = changes.size > 1000;
-  const mutation = useLibraryMutation(
-    () => patchAlbumPhotos(albumId, { addPhotoIds, removePhotoIds }),
-    () => {
+  const mutation = useMutation({
+    mutationFn: () => patchAlbumPhotos(albumId, { addPhotoIds, removePhotoIds }),
+    onSuccess: () => {
       completedRef.current = true;
       closePicker();
     },
-    { invalidateOnSuccess: false },
-  );
+  });
   const showConfirmation = (value: 'remove' | 'discard', trigger = document.activeElement) => {
     confirmationTriggerRef.current = trigger instanceof HTMLElement ? trigger : null;
     setConfirmation(value);
@@ -129,7 +128,7 @@ export default function AlbumPhotoPicker({
           // A native chooser can return before the previous focus scope finishes unmounting.
           if (!closingRef.current) return;
           onClose();
-          if (completedRef.current) void invalidateLibraryQueries(client);
+          if (completedRef.current) void invalidateAlbum(client, albumId, 'membership');
         }}
       >
         <div

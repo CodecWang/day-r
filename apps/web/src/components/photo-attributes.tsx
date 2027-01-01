@@ -3,8 +3,7 @@ import { Star } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 
-import { useLibraryMutation, usePhotoAttributesMutation } from '@/hooks/use-library';
-import { updatePhotoAttributesBatch } from '@/lib/api/photos';
+import { useBatchPhotoAttributesMutation, usePhotoAttributesMutation } from '@/hooks/use-library';
 import { photoQuery } from '@/lib/queries';
 import type { PhotoAttributesDto, Rating, TagChanges } from '@day-r/dto';
 
@@ -182,7 +181,7 @@ export function BulkPhotoAttributesDialog({
   const completedRef = useRef(false);
   const [singlePending, setSinglePending] = useState(false);
   const single = targets.length === 1;
-  const mutation = useLibraryMutation(updatePhotoAttributesBatch, () => {
+  const mutation = useBatchPhotoAttributesMutation(() => {
     completedRef.current = true;
     setOpen(false);
   });

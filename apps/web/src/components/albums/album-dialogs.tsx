@@ -5,9 +5,10 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 
-import { invalidateLibraryQueries, useAlbums, useLibraryMutation } from '@/hooks/use-library';
+import { useAlbums, useLibraryMutation } from '@/hooks/use-library';
 import { setAlbumCover, updateAlbumPhotos } from '@/lib/api/albums';
 import { SearchFilterContext } from '@/lib/photo-search';
+import { invalidateAlbum } from '@/lib/query-invalidation';
 import type { AlbumDto } from '@day-r/dto';
 
 import { IconButton } from '../icon-button';
@@ -98,7 +99,7 @@ export function AlbumTitleDialog({
         onCloseAutoFocus={(event) => {
           if (hideTrigger) event.preventDefault();
           onClose?.();
-          if (album && savedRef.current) void invalidateLibraryQueries(client);
+          if (album && savedRef.current) void invalidateAlbum(client, album.albumId, 'edit');
         }}
       >
         <AlbumTitleForm
@@ -115,8 +116,9 @@ export function AlbumTitleDialog({
 export function useAlbumCover(onDone?: () => void) {
   const t = useTranslations();
   const notify = useNotify();
-  const cover = useLibraryMutation(({ albumId, photoId }: { albumId: string; photoId: string }) =>
-    setAlbumCover(albumId, photoId),
+  const cover = useLibraryMutation(
+    ({ albumId, photoId }: { albumId: string; photoId: string }) => setAlbumCover(albumId, photoId),
+    (client, { albumId }) => invalidateAlbum(client, albumId, 'presentation'),
   );
   const setCover = (albumId: string, photoId: string) => {
     const key = `cover:${albumId}`;
@@ -135,7 +137,11 @@ export function useAlbumCover(onDone?: () => void) {
 }
 
 export function useAddToAlbum(photoIds: string[], onDone: () => void) {
-  return useLibraryMutation((id: string) => updateAlbumPhotos(id, photoIds, 'POST'), onDone);
+  return useLibraryMutation(
+    (id: string) => updateAlbumPhotos(id, photoIds, 'POST'),
+    (client, id) => invalidateAlbum(client, id, 'membership'),
+    onDone,
+  );
 }
 
 export function AddToAlbumDialog({
