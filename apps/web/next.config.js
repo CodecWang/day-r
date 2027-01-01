@@ -4,7 +4,7 @@
 const nextConfig = {
   transpilePackages: ['@day-r/dto'],
   experimental: {
-    turbopackChunking: { minChunkSize: 7000 },
+    turbopackChunking: { minChunkSize: 6500 },
   },
   ...(process.env.NODE_ENV === 'development' && {
     pageExtensions: ['dev.tsx', 'tsx', 'ts', 'jsx', 'js'],

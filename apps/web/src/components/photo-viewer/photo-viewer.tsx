@@ -32,6 +32,7 @@ import { thumbnailUrl, deletePhotos } from '@/lib/api/photos';
 import { errorKey } from '@/lib/error-message';
 import { selectPreview } from '@/lib/photo-previews';
 import { photoQuery } from '@/lib/queries';
+import { invalidateLibraryQueries } from '@/lib/query-invalidation';
 import { DELETE_SHORTCUTS, DOWNLOAD_SHORTCUT, isPlainKey } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -919,6 +920,7 @@ export function PhotoViewer({
                         label={t('trash.move')}
                         description={t('deletePhotosHint')}
                         action={moveToTrash}
+                        refresh={invalidateLibraryQueries}
                         onDone={() => setTrashed(trashedRef.current)}
                         icon={<Trash2 />}
                         iconOnly

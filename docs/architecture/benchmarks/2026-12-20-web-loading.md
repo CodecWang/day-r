@@ -68,7 +68,7 @@ This decision does not disable photo pagination or adjacent-image loading.
   than per tile, and memoize page merging and offsets. The bundle measurement
   does not quantify CPU or frame-rate improvements.
 - Tune Turbopack's minimum chunk size against both shared code duplication and
-  request counts. The current 7,000-byte setting is a build heuristic, not a
+  request counts. The 7,000-byte setting used in this benchmark is a build heuristic, not a
   gzip budget. Tailwind scans application sources explicitly.
 
 ## Reproduction and interaction checks

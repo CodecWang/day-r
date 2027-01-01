@@ -10,7 +10,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { useImmersiveBrowsing } from '@/hooks/use-immersive-browsing';
 import {
-  useLibraryMutation,
+  useBatchPhotoAttributesMutation,
   usePhotoAttributesMutation,
   usePhotoGroups,
   usePhotoTimeline,
@@ -20,7 +20,6 @@ import { usePhotoFilters, type FilterDraft } from '@/hooks/use-photo-filters';
 import { usePhotoNavigation } from '@/hooks/use-photo-navigation';
 import { useCoarsePointer, useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useSelectAllShortcut, useShortcut } from '@/hooks/use-shortcut';
-import { updatePhotoAttributesBatch } from '@/lib/api/photos';
 import {
   SearchFilterContext,
   navigateBackFromCollection,
@@ -284,7 +283,7 @@ function PhotoGalleryContent({
   const [draggingFiles, setDraggingFiles] = useState(false);
   const notify = useNotify();
   const favorite = usePhotoAttributesMutation();
-  const batchFavorite = useLibraryMutation(updatePhotoAttributesBatch);
+  const batchFavorite = useBatchPhotoAttributesMutation();
   const favoriteError = (error: Error) =>
     notify.error('favorite-error', t('favorites.failed'), error);
   const updateFavorites = (photoIds: string[], value: boolean) => {

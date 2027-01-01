@@ -68,6 +68,26 @@ does not import its loader.
   merges repeated group titles and keeps the first occurrence of each ID across
   pages. Do not sort merged groups by date: a showcase can follow activation order.
 
+### Refresh after a write
+
+Choose the [invalidation policy](../../apps/web/src/lib/query-invalidation.ts)
+at the mutation site. A confirmation dialog does not imply a library refresh.
+Preserve deferred refreshes when a dialog must finish closing before its
+trigger can disappear.
+
+- Photo lists, timelines and maps declare their filter dependencies in query
+  metadata. Mark new consumers too. A photo can enter a filtered result even
+  if its ID is absent from the cached pages.
+- Patch favorite markers on settled, unfiltered-by-favorite lists without
+  advancing their freshness timestamp. Refresh favorite filters and counts.
+  Ratings affect rating filters and map cover ranking. Tags affect tag counts,
+  suggestions, keyword searches, tag scopes and untagged filters.
+- Revalidate affected photo details after a write. Retrying a failed read must
+  never replay the write. Keep optimistic rating rollback on write failure.
+- Album presentation changes refresh album data, not gallery pages. Membership
+  also affects that album’s gallery, timeline, filters, map, tags and statistics.
+  Keep broad refreshes for changes to photo availability, such as trash and restore.
+
 ## Splitting and verifying changes
 
 Split by an independently understandable responsibility, not a line limit.

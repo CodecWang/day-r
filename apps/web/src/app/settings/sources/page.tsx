@@ -212,6 +212,7 @@ function DirectorySettings({
           'tags',
           'people',
           'face-settings',
+          'trash',
           'viewer-image',
         ].map((key) => {
           client.removeQueries({ queryKey: [key], type: 'inactive' });

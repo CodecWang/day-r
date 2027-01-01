@@ -32,6 +32,7 @@ import {
 import { useLibraryMutation } from '@/hooks/use-library';
 import { useButtonShortcut, useSelectAllShortcut } from '@/hooks/use-shortcut';
 import { listTrash, restorePhotos } from '@/lib/api/trash';
+import { invalidateLibraryQueries } from '@/lib/query-invalidation';
 
 const trashPhotoSize = 112;
 
@@ -79,7 +80,7 @@ function TrashContent() {
   const overLimit = ids.length > 1000;
   const clearShortcut = useButtonShortcut('selection', 'Escape');
   const clear = () => setSelection(new Set());
-  const restore = useLibraryMutation(restorePhotos, clear);
+  const restore = useLibraryMutation(restorePhotos, invalidateLibraryQueries, clear);
   const busy = restore.isPending || query.isFetching;
   const disabled = busy || overLimit || query.isError || selected.some((item) => item.pending);
   const allDisabled = items.length > 1000 || ids.length === items.length;

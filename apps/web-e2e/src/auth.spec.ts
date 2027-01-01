@@ -499,6 +499,15 @@ test('favorite indicators persist and mixed selection undo preserves earlier fav
   await expect(heart).toHaveCSS('opacity', '0');
   await first.hover();
   await expect(heart).toHaveCSS('opacity', '1');
+  const refetches: string[] = [];
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    if (
+      request.method() === 'GET' &&
+      ['/api/v1/photos', '/api/v1/trash/photos/count'].includes(pathname)
+    )
+      refetches.push(pathname);
+  });
   await heart.click();
   await expect(heart).toHaveAttribute('aria-pressed', 'true');
   await first.getByRole('button', { name: '选择 p0000001' }).click();
@@ -511,6 +520,7 @@ test('favorite indicators persist and mixed selection undo preserves earlier fav
   await page.getByRole('button', { name: '撤销', exact: true }).click();
   await expect(otherHeart).toHaveAttribute('aria-pressed', 'false');
   await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  expect(refetches).toEqual([]);
   await page.goto('/settings/appearance');
   await page.getByRole('switch', { name: '收藏标记' }).click();
   await page.goto('/photos');

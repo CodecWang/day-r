@@ -24,10 +24,12 @@ import {
   listPhotos,
   getPhotoTimeline,
   updatePhotoAttributes,
+  updatePhotoAttributesBatch,
 } from '@/lib/api/photos';
 import { listTags, createTag } from '@/lib/api/tags';
 import type { SearchQuery } from '@/lib/photo-search';
-import { photoQuery } from '@/lib/queries';
+import { photoDependencies, photoQuery } from '@/lib/queries';
+import { invalidatePhotoAttributes } from '@/lib/query-invalidation';
 import { useAppStore } from '@/lib/store';
 import {
   tagNameSchema,
@@ -77,6 +79,7 @@ export function usePhotos(albumId?: string, start = 0, filters: GalleryCondition
     cursor: filters.mode && filters.q ? undefined : 'start',
   };
   return useInfiniteQuery({
+    meta: { ...photoDependencies(filters), photoList: true },
     queryKey: filters.mode
       ? ['photos', 'semantic', filters]
       : ['photos', albumId ?? null, { timeline, ...sort, start, filters }],
@@ -129,6 +132,7 @@ export function usePhotoTimeline(albumId?: string, filters: GalleryConditions = 
   const enabled = useAppStore((state) => state.showPhotoTimeline);
   return useQuery({
     enabled: enabled && !filters.mode,
+    meta: photoDependencies(filters),
     queryKey: ['photos', 'timeline', albumId ?? null, { ...sort, filters }],
     queryFn: ({ signal }) => getPhotoTimeline({ ...filters, ...sort }, albumId, signal),
   });
@@ -171,11 +175,11 @@ export function useScopedAlbums(
   });
 }
 
-export function invalidateLibraryQueries(client: QueryClient) {
-  return Promise.all(
-    ['photos', 'photo', 'albums', 'album', 'tags', 'people', 'face-settings', 'trash'].map((key) =>
-      client.invalidateQueries({ queryKey: [key] }),
-    ),
+export function useBatchPhotoAttributesMutation(onSaved?: () => void) {
+  return useLibraryMutation(
+    updatePhotoAttributesBatch,
+    (client, body) => invalidatePhotoAttributes(client, body.photoIds, body),
+    onSaved,
   );
 }
 
@@ -203,11 +207,11 @@ export function usePhotoAttributesMutation(onSaved?: () => void) {
       if (rating === undefined) return;
       client.setQueryData(photoQuery(photoId).queryKey, (old) => (old ? { ...old, rating } : old));
     },
-    onSuccess: async (attributes) => {
+    onSuccess: async (attributes, { body }) => {
       const { queryKey } = photoQuery(attributes.photoId);
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, (old) => (old ? { ...old, ...attributes } : old));
-      await invalidateLibraryQueries(client);
+      await invalidatePhotoAttributes(client, [attributes.photoId], body);
       onSaved?.();
     },
   });
@@ -255,7 +259,11 @@ export function useTagCreation(search: string, tags: TagDto[], onCreated: (tag: 
   const name = tagNameSchema.safeParse(search);
   const key = name.success ? name.data.toLowerCase().normalize('NFC') : undefined;
   const exact = tags.some((tag) => tag.name.toLowerCase().normalize('NFC') === key);
-  const mutation = useLibraryMutation(createTag, onCreated);
+  const mutation = useLibraryMutation(
+    createTag,
+    (client) => client.invalidateQueries({ queryKey: ['tags'] }),
+    onCreated,
+  );
   const conflict =
     mutation.error instanceof ApiError && mutation.error.code === 'TAG_NAME_CONFLICT';
   return { name, exact, mutation, conflict };
@@ -263,14 +271,14 @@ export function useTagCreation(search: string, tags: TagDto[], onCreated: (tag: 
 
 export function useLibraryMutation<T, V>(
   mutationFn: (value: V) => Promise<T>,
+  refresh: ((client: QueryClient, variables: V, saved: T) => Promise<unknown>) | false,
   onSuccess?: (value: T) => void,
-  { invalidateOnSuccess = true }: { invalidateOnSuccess?: boolean } = {},
 ) {
   const client = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: async (value) => {
-      if (invalidateOnSuccess) await invalidateLibraryQueries(client);
+    onSuccess: async (value, variables) => {
+      if (refresh) await refresh(client, variables, value);
       onSuccess?.(value);
     },
   });

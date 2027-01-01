@@ -18,6 +18,7 @@ import { useRef, useState } from 'react';
 import { useButtonShortcut, useSelectAllShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { updateAlbumPhotos } from '@/lib/api/albums';
 import { deletePhotos } from '@/lib/api/photos';
+import { invalidateAlbum, invalidateLibraryQueries } from '@/lib/query-invalidation';
 import { DELETE_SHORTCUTS } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDto } from '@day-r/dto';
@@ -182,6 +183,7 @@ export default function PhotoSelectionToolbar({
               iconOnly
               disabled={selectionDisabled}
               action={() => updateAlbumPhotos(albumId, selected, 'DELETE')}
+              refresh={(client) => invalidateAlbum(client, albumId, 'membership')}
               onDone={clear}
             />
           )}
@@ -299,6 +301,7 @@ export default function PhotoSelectionToolbar({
           defaultOpen
           hideTrigger
           action={() => deletePhotos(selected)}
+          refresh={invalidateLibraryQueries}
           onClose={closeSelectionDialog}
           onDone={clear}
         />
