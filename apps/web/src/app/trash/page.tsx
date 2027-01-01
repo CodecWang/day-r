@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useLibraryMutation } from '@/hooks/use-library';
 import { useButtonShortcut, useSelectAllShortcut } from '@/hooks/use-shortcut';
-import { api } from '@/lib/api';
+import { listTrash, restorePhotos } from '@/lib/api/trash';
 
 const trashPhotoSize = 112;
 
@@ -55,7 +55,7 @@ function TrashContent() {
   const query = useQuery({
     queryKey: ['trash'],
     staleTime: 0,
-    queryFn: ({ signal }) => api.trash(signal),
+    queryFn: ({ signal }) => listTrash(signal),
     refetchInterval: ({ state }) => (state.data?.items.some((item) => item.pending) ? 2000 : false),
   });
   const items = query.data?.items ?? [];
@@ -79,7 +79,7 @@ function TrashContent() {
   const overLimit = ids.length > 1000;
   const clearShortcut = useButtonShortcut('selection', 'Escape');
   const clear = () => setSelection(new Set());
-  const restore = useLibraryMutation(api.restore, clear);
+  const restore = useLibraryMutation(restorePhotos, clear);
   const busy = restore.isPending || query.isFetching;
   const disabled = busy || overLimit || query.isError || selected.some((item) => item.pending);
   const allDisabled = items.length > 1000 || ids.length === items.length;

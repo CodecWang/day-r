@@ -28,9 +28,10 @@ import { usePreviewBounds, usePreviewCandidate } from '@/hooks/use-preview-candi
 import { useCompactLayout, useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useButtonShortcut, useShortcut } from '@/hooks/use-shortcut';
 import { viewerImageOptions } from '@/hooks/use-viewer-image';
-import { api, thumbnailUrl } from '@/lib/api';
+import { thumbnailUrl, deletePhotos } from '@/lib/api/photos';
 import { errorKey } from '@/lib/error-message';
 import { selectPreview } from '@/lib/photo-previews';
+import { photoQuery } from '@/lib/queries';
 import { DELETE_SHORTCUTS, DOWNLOAD_SHORTCUT, isPlainKey } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -209,12 +210,12 @@ export function PhotoViewer({
   const trashedRef = useRef<{ id: string; index: number } | null>(null);
   const [trashed, setTrashed] = useState<{ id: string; index: number } | null>(null);
   async function moveToTrash() {
-    const result = await api.deletePhotos([displayedId]);
+    const result = await deletePhotos([displayedId]);
     picking?.onTrashed(displayedId);
     // The library refresh runs before the confirmation and viewer finish closing.
     trashedRef.current = { id: displayedId, index: ids.indexOf(displayedId) };
     pendingNextRef.current = false;
-    await client.cancelQueries({ queryKey: ['photo', displayedId] });
+    await client.cancelQueries({ queryKey: photoQuery(displayedId).queryKey });
     return result;
   }
   const ratingMutation = usePhotoAttributesMutation();
@@ -235,8 +236,7 @@ export function PhotoViewer({
   const viewport = usePreviewBounds(stage);
   const listedPhoto = photos.find((photo) => photo.photoId === id);
   const metadataQuery = useQuery({
-    queryKey: [trash ? 'trash-photo' : 'photo', id],
-    queryFn: ({ signal }) => api.photo(id, signal),
+    ...photoQuery(id, trash),
     enabled: () => !trash && present && !listedPhoto && trashedRef.current?.id !== id,
   });
   const metadata = listedPhoto ?? metadataQuery.data;
@@ -263,8 +263,7 @@ export function PhotoViewer({
     if (imageQuery.data) commit();
   }, [imageQuery.data, commit]);
   const query = useQuery({
-    queryKey: [trash ? 'trash-photo' : 'photo', displayedId],
-    queryFn: ({ signal }) => api.photo(displayedId, signal),
+    ...photoQuery(displayedId, trash),
     enabled: () => !trash && present && trashedRef.current?.id !== displayedId,
   });
   const photoOffset = offsets ? offsets.get(displayedId) : ids.indexOf(displayedId);
@@ -508,8 +507,7 @@ export function PhotoViewer({
     queries: trash
       ? []
       : neighbors.map((neighbor) => ({
-          queryKey: ['photo', neighbor],
-          queryFn: ({ signal }) => api.photo(neighbor, signal),
+          ...photoQuery(neighbor),
           staleTime: 30_000,
         })),
   });

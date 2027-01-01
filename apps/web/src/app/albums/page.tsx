@@ -24,7 +24,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Separator } from '@/components/ui/separator';
 import { useAlbums, useScopedAlbums } from '@/hooks/use-library';
 import { useButtonShortcut } from '@/hooks/use-shortcut';
-import { mergeAlbumPages } from '@/lib/api';
+import { mergeAlbumPages } from '@/lib/api/pagination';
 import { useAppStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { AlbumGroupDto, AlbumSummaryDto } from '@day-r/dto';

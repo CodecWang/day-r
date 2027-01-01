@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { PAGE_SIZE } from '@/lib/api';
+import { PAGE_SIZE } from '@/lib/api/pagination';
 import { photoScrollTarget, PHOTO_SCROLL_INSET } from '@/lib/photo-timeline';
 
 import { usePhotos, type GalleryConditions } from './use-library';

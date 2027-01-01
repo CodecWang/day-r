@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
-import { ApiError, request } from '@/lib/api';
+import { ApiError, request } from '@/lib/api/client';
 import { sharedGallerySchema } from '@day-r/dto';
 
 import { EmptyState, ErrorState, MediaError } from './feedback';

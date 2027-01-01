@@ -4,7 +4,8 @@ import { useTranslations } from 'next-intl';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { useLibraryMutation } from '@/hooks/use-library';
-import { api, ApiError } from '@/lib/api';
+import { updateAlbum, createAlbum, getAlbumCaptureRange } from '@/lib/api/albums';
+import { ApiError } from '@/lib/api/client';
 import { albumDatesSchema, type AlbumCreateBody, type AlbumDto } from '@day-r/dto';
 
 import { EmptyText, ErrorNotice } from '../feedback';
@@ -18,7 +19,7 @@ import { AlbumDates } from './album-preview';
 
 export function useAlbumMutation(onSuccess: (saved: AlbumDto) => void, albumId?: string) {
   return useLibraryMutation(
-    (body: AlbumCreateBody) => (albumId ? api.updateAlbum(albumId, body) : api.createAlbum(body)),
+    (body: AlbumCreateBody) => (albumId ? updateAlbum(albumId, body) : createAlbum(body)),
     onSuccess,
     { invalidateOnSuccess: !albumId },
   );
@@ -49,7 +50,7 @@ export function AlbumTitleForm({
   const [startDate, setStartDate] = useState(album?.startDate ?? '');
   const [endDate, setEndDate] = useState(album?.endDate ?? '');
   const fill = useMutation({
-    mutationFn: api.albumCaptureRange,
+    mutationFn: getAlbumCaptureRange,
     onSuccess: (dates) => {
       if (!dates.startDate) return;
       setStartDate(dates.startDate);

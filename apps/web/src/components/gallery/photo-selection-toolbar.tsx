@@ -16,7 +16,8 @@ import dynamic from 'next/dynamic';
 import { useRef, useState } from 'react';
 
 import { useButtonShortcut, useSelectAllShortcut, useShortcut } from '@/hooks/use-shortcut';
-import { api } from '@/lib/api';
+import { updateAlbumPhotos } from '@/lib/api/albums';
+import { deletePhotos } from '@/lib/api/photos';
 import { DELETE_SHORTCUTS } from '@/lib/shortcuts';
 import { useAppStore } from '@/lib/store';
 import type { PhotoDto } from '@day-r/dto';
@@ -180,7 +181,7 @@ export default function PhotoSelectionToolbar({
               icon={<ImageMinus />}
               iconOnly
               disabled={selectionDisabled}
-              action={() => api.albumPhotos(albumId, selected, 'DELETE')}
+              action={() => updateAlbumPhotos(albumId, selected, 'DELETE')}
               onDone={clear}
             />
           )}
@@ -297,7 +298,7 @@ export default function PhotoSelectionToolbar({
           description={t('deletePhotosHint')}
           defaultOpen
           hideTrigger
-          action={() => api.deletePhotos(selected)}
+          action={() => deletePhotos(selected)}
           onClose={closeSelectionDialog}
           onDone={clear}
         />

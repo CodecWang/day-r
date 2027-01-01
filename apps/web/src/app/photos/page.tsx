@@ -17,14 +17,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { api } from '@/lib/api';
+import { getTrashCount } from '@/lib/api/trash';
 
 function TrashMenuItem() {
   const t = useTranslations('trash');
   const format = useFormatter();
   const trash = useQuery({
     queryKey: ['trash', 'count'],
-    queryFn: ({ signal }) => api.trashCount(signal),
+    queryFn: ({ signal }) => getTrashCount(signal),
     staleTime: 0,
   });
   return (

@@ -9,7 +9,12 @@ import {
   parsePhotoFilters,
   usePhotoFilters,
 } from '../src/hooks/use-photo-filters';
-import { api } from '../src/lib/api';
+import {
+  updatePhotoAttributes,
+  updatePhotoAttributesBatch,
+  listPhotos,
+  getPhotoTimeline,
+} from '../src/lib/api/photos';
 import { formatExposureTime } from '../src/lib/exposure';
 import { useAppStore } from '../src/lib/store';
 
@@ -131,7 +136,7 @@ describe('photo filter requests', () => {
         new Response(JSON.stringify({ photoId: 'photo001', rating: 2, favorite: true, tags: [] })),
       );
     vi.stubGlobal('fetch', fetch);
-    const result = await api.photoAttributes('photo001', { favorite: true });
+    const result = await updatePhotoAttributes('photo001', { favorite: true });
     expect(result).toMatchObject({ favorite: true, rating: 2 });
     expect(fetch.mock.calls[0]).toMatchObject([
       '/api/v1/photos/photo001/attributes',
@@ -147,8 +152,8 @@ describe('photo filter requests', () => {
       )
       .mockResolvedValueOnce(new Response('{"count":2}'));
     vi.stubGlobal('fetch', fetch);
-    await api.photoAttributes('photo001', { rating: null });
-    await api.batchPhotoAttributes({
+    await updatePhotoAttributes('photo001', { rating: null });
+    await updatePhotoAttributesBatch({
       photoIds: ['photo001', 'photo002'],
       tags: { operation: 'remove', tagIds: ['tag00001'] },
     });
@@ -260,11 +265,11 @@ describe('photo filter requests', () => {
       isoMin: 100,
       timelineFrom: undefined,
     };
-    await api.photos(
+    await listPhotos(
       { ...filters, orderBy: 'timelineAt', order: 'desc', timeline: 'none', take: 10, skip: 0 },
       'album001',
     );
-    await api.photoTimeline({ ...filters, orderBy: 'timelineAt', order: 'desc' }, 'album001');
+    await getPhotoTimeline({ ...filters, orderBy: 'timelineAt', order: 'desc' }, 'album001');
     for (const [path] of fetch.mock.calls) {
       const url = new URL(String(path), 'http://localhost');
       expect(url.pathname).toContain('/albums/album001/photos');

@@ -6,13 +6,13 @@ import { useContext, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { CardDisclosure } from '@/components/ui/card-disclosure';
-import type { api } from '@/lib/api';
+import { type getLibraryStats } from '@/lib/api/libraries';
 import { cameraSearchHref, SearchFilterContext } from '@/lib/photo-search';
 import { cn } from '@/lib/utils';
 
 import { OverviewCard } from './overview-card';
 
-type Cameras = Awaited<ReturnType<typeof api.libraryStats>>['cameras'];
+type Cameras = Awaited<ReturnType<typeof getLibraryStats>>['cameras'];
 
 export function CameraStats({ cameras }: { cameras: Cameras }) {
   const t = useTranslations();

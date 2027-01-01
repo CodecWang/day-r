@@ -16,7 +16,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useButtonShortcut } from '@/hooks/use-shortcut';
-import { api } from '@/lib/api';
+import { getTask } from '@/lib/api/tasks';
 import { navigateBackFromCollection } from '@/lib/photo-search';
 import { isTaskActive, needsAcknowledgement, taskHints, taskLabels } from '@/lib/task-state';
 
@@ -28,7 +28,7 @@ export default function TaskDetailPage() {
   const { acknowledgeTasks, notifications } = useTaskActivity();
   const query = useQuery({
     queryKey: ['tasks', 'detail', taskId],
-    queryFn: ({ signal }) => api.taskById(taskId, signal),
+    queryFn: ({ signal }) => getTask(taskId, signal),
     staleTime: 0,
   });
   const task = query.data;

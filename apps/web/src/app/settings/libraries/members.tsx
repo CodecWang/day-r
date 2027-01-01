@@ -36,16 +36,8 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 
 import { ChoiceGroup } from '../choice-group';
-import {
-  invite,
-  librariesQuery,
-  membersQuery,
-  revoke,
-  transferLibrary,
-  updateMember,
-  type GuestRole,
-  type Library,
-} from './api';
+import { invite, revoke, transferLibrary, updateMember, type GuestRole, type Library } from './api';
+import { librariesQuery, membersQuery } from './queries';
 
 function RoleChoice({
   label,

@@ -20,7 +20,8 @@ import {
 import { FieldDescription } from '@/components/ui/field';
 import { Separator } from '@/components/ui/separator';
 import { useSemanticAction, useSemanticStatus } from '@/hooks/use-semantic';
-import { api, ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api/client';
+import { getSemanticStatus } from '@/lib/api/semantic';
 import { SEMANTIC_MODEL_BYTES, type SemanticAction } from '@day-r/dto';
 
 import { OfflineModelSetup } from './offline-model-setup';
@@ -45,7 +46,7 @@ export function SemanticSettings() {
   const [invalid, setInvalid] = useState(false);
   const preview = useQuery({
     queryKey: ['semantic-clear-preview'],
-    queryFn: ({ signal }) => api.semanticStatus(signal),
+    queryFn: ({ signal }) => getSemanticStatus(signal),
     enabled: dialog === 'reset',
     staleTime: 0,
     refetchOnWindowFocus: false,

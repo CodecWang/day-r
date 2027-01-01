@@ -1,7 +1,7 @@
 import { useTranslations } from 'next-intl';
 
 import type { useAlbums } from '@/hooks/use-library';
-import { mergeAlbumPages } from '@/lib/api';
+import { mergeAlbumPages } from '@/lib/api/pagination';
 import type { AlbumDto, AlbumSummaryDto } from '@day-r/dto';
 
 import { EmptyText, ErrorNotice } from '../feedback';

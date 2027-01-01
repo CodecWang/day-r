@@ -20,7 +20,7 @@ import { usePhotoFilters, type FilterDraft } from '@/hooks/use-photo-filters';
 import { usePhotoNavigation } from '@/hooks/use-photo-navigation';
 import { useCoarsePointer, useExpandedLayout } from '@/hooks/use-responsive-layout';
 import { useSelectAllShortcut, useShortcut } from '@/hooks/use-shortcut';
-import { api } from '@/lib/api';
+import { updatePhotoAttributesBatch } from '@/lib/api/photos';
 import {
   SearchFilterContext,
   navigateBackFromCollection,
@@ -284,7 +284,7 @@ function PhotoGalleryContent({
   const [draggingFiles, setDraggingFiles] = useState(false);
   const notify = useNotify();
   const favorite = usePhotoAttributesMutation();
-  const batchFavorite = useLibraryMutation(api.batchPhotoAttributes);
+  const batchFavorite = useLibraryMutation(updatePhotoAttributesBatch);
   const favoriteError = (error: Error) =>
     notify.error('favorite-error', t('favorites.failed'), error);
   const updateFavorites = (photoIds: string[], value: boolean) => {

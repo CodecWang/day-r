@@ -8,7 +8,8 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
-import { api, nextPhotoPage, type PhotoPage } from '@/lib/api';
+import { getAlbumPickerPhotos, patchAlbumPhotos } from '@/lib/api/albums';
+import { nextPhotoPage, type PhotoPage } from '@/lib/api/pagination';
 
 import { ErrorNotice } from '../feedback';
 import { ActionButton, PhotoGridSkeleton } from '../loading';
@@ -36,7 +37,7 @@ export function useAlbumPickerPhotos(albumId: string, open: boolean) {
   return useInfiniteQuery({
     queryKey: ['photos', 'album-picker', albumId, sessionId],
     initialPageParam,
-    queryFn: ({ pageParam, signal }) => api.albumPhotoPicker(albumId, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => getAlbumPickerPhotos(albumId, pageParam, signal),
     getNextPageParam: nextPhotoPage,
     // Keep the membership baseline stable for this editing session.
     staleTime: Infinity,
@@ -83,7 +84,7 @@ export default function AlbumPhotoPicker({
   const removePhotoIds = [...changes].filter(([, checked]) => !checked).map(([id]) => id);
   const overLimit = changes.size > 1000;
   const mutation = useLibraryMutation(
-    () => api.patchAlbumPhotos(albumId, { addPhotoIds, removePhotoIds }),
+    () => patchAlbumPhotos(albumId, { addPhotoIds, removePhotoIds }),
     () => {
       completedRef.current = true;
       closePicker();

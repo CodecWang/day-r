@@ -24,9 +24,9 @@ import { useSession } from '@/components/session';
 import { Button } from '@/components/ui/button';
 import { CardDescription } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { api, request } from '@/lib/api';
+import { getLibraryStats } from '@/lib/api/libraries';
+import { getStorageResources, getStorageSummary } from '@/lib/api/storage';
 import { formatFileSize } from '@/lib/file-size';
-import { resourceStorageSchema } from '@day-r/dto';
 
 import { useSettingsAnchor, useSettingsHash } from '../use-settings-anchor';
 import { CameraStats } from './camera-stats';
@@ -100,7 +100,7 @@ function StorageChart({ bytes, previews }: { bytes: number; previews: number }) 
 function StorageSummary({
   originals,
 }: {
-  originals: UseQueryResult<Awaited<ReturnType<typeof api.storageSummary>>>;
+  originals: UseQueryResult<Awaited<ReturnType<typeof getStorageSummary>>>;
 }) {
   const t = useTranslations();
   const format = useFormatter();
@@ -110,7 +110,7 @@ function StorageSummary({
   const [healthOpen, setHealthOpen] = useState(false);
   const resources = useQuery({
     queryKey: ['storage-resources'],
-    queryFn: ({ signal }) => request('/storage/resources', resourceStorageSchema, { signal }),
+    queryFn: ({ signal }) => getStorageResources(signal),
     enabled: storageOpen,
     staleTime: 0,
   });
@@ -305,7 +305,7 @@ function StorageSummary({
   );
 }
 
-function LibraryMetrics({ stats }: { stats: Awaited<ReturnType<typeof api.libraryStats>> }) {
+function LibraryMetrics({ stats }: { stats: Awaited<ReturnType<typeof getLibraryStats>> }) {
   const t = useTranslations();
   const format = useFormatter();
   const share = (count: number) =>
@@ -375,13 +375,13 @@ export default function OverviewPage() {
   const canManageStorage = user.systemAdmin && user.role === 'OWNER';
   const storage = useQuery({
     queryKey: ['photos', 'storage-summary'],
-    queryFn: ({ signal }) => api.storageSummary(signal),
+    queryFn: ({ signal }) => getStorageSummary(signal),
     enabled: canManageStorage,
     staleTime: 0,
   });
   const metrics = useQuery({
     queryKey: ['photos', 'library-stats', user.libraryId, user.userId, timeZone],
-    queryFn: ({ signal }) => api.libraryStats(timeZone, signal),
+    queryFn: ({ signal }) => getLibraryStats(timeZone, signal),
     staleTime: 0,
   });
 

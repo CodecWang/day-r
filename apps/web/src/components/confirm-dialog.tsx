@@ -3,7 +3,7 @@ import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
 import { invalidateLibraryQueries, useLibraryMutation } from '@/hooks/use-library';
-import { DeletionTaskError } from '@/lib/api';
+import { DeletionTaskError } from '@/lib/api/trash';
 
 import { ErrorNotice } from './feedback';
 import { IconButton } from './icon-button';

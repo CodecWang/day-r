@@ -15,10 +15,13 @@ import { PhotoImage } from '@/components/photo-image';
 import { FileWithLocation } from '@/components/storage/file-location';
 import { Button } from '@/components/ui/button';
 import { useButtonShortcut } from '@/hooks/use-shortcut';
-import { api, PAGE_SIZE } from '@/lib/api';
+import { PAGE_SIZE } from '@/lib/api/pagination';
+import { listDuplicates } from '@/lib/api/storage';
+import { deleteCopies } from '@/lib/api/trash';
 import { fileLocations } from '@/lib/content-sources';
 import { formatFileSize } from '@/lib/file-size';
 import { navigateBackFromCollection } from '@/lib/photo-search';
+import { contentSourcesQuery } from '@/lib/queries';
 
 export default function DuplicatesPage() {
   const back = useButtonShortcut<HTMLAnchorElement>('page', 'b');
@@ -27,10 +30,10 @@ export default function DuplicatesPage() {
   const format = useFormatter();
   const [skip, setSkip] = useState(0);
   const [selected, setSelected] = useState<number[]>([]);
-  const sources = useQuery({ queryKey: ['content-sources'], queryFn: api.contentSources });
+  const sources = useQuery(contentSourcesQuery);
   const query = useQuery({
     queryKey: ['photos', 'duplicates', skip],
-    queryFn: ({ signal }) => api.duplicates({ skip, take: PAGE_SIZE }, signal),
+    queryFn: ({ signal }) => listDuplicates({ skip, take: PAGE_SIZE }, signal),
     staleTime: 0,
     refetchOnWindowFocus: false,
   });
@@ -134,9 +137,7 @@ export default function DuplicatesPage() {
                 ))}
               </ul>
             }
-            action={() =>
-              api.deleteCopies([...new Set(chosen.map((file) => file.photoId))], chosen)
-            }
+            action={() => deleteCopies([...new Set(chosen.map((file) => file.photoId))], chosen)}
             onDone={() => changePage(0)}
           />
         </div>

@@ -30,7 +30,8 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/c
 import { Input } from '@/components/ui/input';
 import { useBrowseHistory } from '@/hooks/use-browse-history';
 import { useLibraryMutation, useTagCreation, useTags } from '@/hooks/use-library';
-import { api, ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api/client';
+import { renameTag, deleteTag } from '@/lib/api/tags';
 import { tagNameSchema, type TagListDto } from '@day-r/dto';
 
 type ManagedTag = TagListDto['tags'][number];
@@ -99,7 +100,7 @@ function TagNameDialog({ tag, onClose, toolbar = false }: TagDialogProps) {
   const parsed = tagNameSchema.safeParse(name);
 
   const mutation = useLibraryMutation(
-    (value: string) => api.renameTag(tag.tagId, value),
+    (value: string) => renameTag(tag.tagId, value),
     () => setOpen(false),
   );
   const nameConflict =
@@ -204,7 +205,7 @@ function DeleteTagDialog({
       refreshAfterClose
       label={t('deleteTag')}
       description={t('deleteHint', { name: tag.name, count: tag.photosCount })}
-      action={() => api.deleteTag(tag.tagId)}
+      action={() => deleteTag(tag.tagId)}
       onClose={onClose}
       onDone={onDone}
     />

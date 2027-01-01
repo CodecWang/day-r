@@ -3,7 +3,8 @@ import { Download, Ellipsis } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ReactNode, RefObject } from 'react';
 
-import { api, ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api/client';
+import { checkOriginal, prepareDownload } from '@/lib/api/photos';
 import { timestampFormatter } from '@/lib/date-time';
 import { maxDownloadBytes, maxDownloadPhotos } from '@day-r/dto';
 
@@ -42,11 +43,11 @@ function save(url: string) {
 
 async function prepare({ photoIds, albumId }: { photoIds: string[]; albumId?: string }) {
   if (photoIds.length === 1) {
-    return { url: await api.checkOriginal(photoIds[0]), available: 1, unavailable: 0 };
+    return { url: await checkOriginal(photoIds[0]), available: 1, unavailable: 0 };
   }
   if (photoIds.length > maxDownloadPhotos) throw new ApiError(413, 'Too many photos');
   const { full } = timestampFormatter()(new Date());
-  const { downloadId, available, unavailable, expiresAt } = await api.prepareDownload({
+  const { downloadId, available, unavailable, expiresAt } = await prepareDownload({
     photoIds,
     albumId,
     timestamp: full.replace(/[-:]/g, '').replace(' ', '-'),

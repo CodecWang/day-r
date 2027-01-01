@@ -24,7 +24,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { useNotify } from '@/components/ui/sonner';
 import { useBrowseHistory } from '@/hooks/use-browse-history';
 import { useFaceAction, useFaceSettings } from '@/hooks/use-people';
-import { api, nextPageOffset } from '@/lib/api';
+import { nextPageOffset } from '@/lib/api/pagination';
+import { listTasks, scanPhotos, maintainPhotos } from '@/lib/api/tasks';
 import { taskLabels, taskPercentage } from '@/lib/task-state';
 import type { TaskDto } from '@day-r/dto';
 
@@ -43,7 +44,7 @@ function TaskTypeCard({ type }: { type: TaskDto['type'] }) {
   const active = activity.data?.tasks.filter((task) => task.type === type) ?? [];
   const history = useInfiniteQuery({
     queryKey: ['tasks', 'history', type],
-    queryFn: ({ pageParam, signal }) => api.tasks({ type, skip: pageParam, take: 20 }, signal),
+    queryFn: ({ pageParam, signal }) => listTasks({ type, skip: pageParam, take: 20 }, signal),
     initialPageParam: 0,
     getNextPageParam: nextPageOffset,
     staleTime: 0,
@@ -176,24 +177,24 @@ const actions = {
     type: 'scan',
     label: 'deepScan',
     description: 'deepScanConfirm',
-    run: () => api.scan(undefined, true),
+    run: () => scanPhotos(undefined, true),
   },
   preview: {
     type: 'preview',
     label: 'rebuildPreviews',
     description: 'rebuildPreviewsConfirm',
-    run: () => api.maintain('preview', true),
+    run: () => maintainPhotos('preview', true),
   },
   backfill: {
     type: 'metadata-refresh',
     label: 'metadataRefreshAction',
-    run: () => api.maintain('metadata-refresh', false),
+    run: () => maintainPhotos('metadata-refresh', false),
   },
   reread: {
     type: 'metadata-refresh',
     label: 'rereadMetadata',
     description: 'rereadMetadataConfirm',
-    run: () => api.maintain('metadata-refresh', true),
+    run: () => maintainPhotos('metadata-refresh', true),
   },
 } as const;
 

@@ -17,13 +17,17 @@ import {
 
 import { localeNames } from '@/i18n/config';
 import {
-  api,
-  ApiError,
-  sessionExpiredEvent,
-  setRequestLibrary,
   type Session,
   type SessionUser,
-} from '@/lib/api';
+  getSession,
+  signOut,
+  updateUsername,
+  updatePassword,
+  registerAccount,
+  signIn,
+} from '@/lib/api/auth';
+import { ApiError, sessionExpiredEvent, setRequestLibrary } from '@/lib/api/client';
+import { changeLibrary } from '@/lib/api/libraries';
 import { resetPrivateState, selectAccountPreferences, useAppStore } from '@/lib/store';
 
 import { CopyButton } from './copy-button';
@@ -150,8 +154,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    api
-      .session(controller.signal)
+    getSession(controller.signal)
       .then((next) => {
         if (!controller.signal.aborted) applySession(next);
       })
@@ -224,7 +227,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
 
   async function logout() {
     try {
-      await api.logout();
+      await signOut();
     } catch (reason) {
       if (!(reason instanceof ApiError && reason.status === 401)) throw reason;
     }
@@ -233,7 +236,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
 
   async function changeUsername(currentPassword: string, newUsername: string) {
     try {
-      const next = await api.changeUsername({ currentPassword, newUsername });
+      const next = await updateUsername({ currentPassword, newUsername });
       if (next.user && useAppStore.getState().sessionOwner === session?.user?.username) {
         useAppStore.setState({ sessionOwner: next.user.username });
       }
@@ -247,7 +250,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
 
   async function changePassword(currentPassword: string, newPassword: string) {
     try {
-      await api.changePassword({ currentPassword, newPassword });
+      await updatePassword({ currentPassword, newPassword });
     } catch (reason) {
       if (!(reason instanceof ApiError && reason.status === 401)) throw reason;
       leave();
@@ -305,7 +308,7 @@ function NoLibrary({
   logout: () => Promise<void>;
 }) {
   const t = useTranslations();
-  const create = useMutation({ mutationFn: api.changeLibrary, onSuccess: onCreated });
+  const create = useMutation({ mutationFn: changeLibrary, onSuccess: onCreated });
   const signOut = useMutation({ mutationFn: logout });
   return (
     <Card className="w-full max-w-sm">
@@ -402,8 +405,8 @@ export function SignIn({
       };
       const next =
         invitation && register
-          ? await api.register(invitation.token, credentials)
-          : await api.signIn({
+          ? await registerAccount(invitation.token, credentials)
+          : await signIn({
               ...credentials,
               ...(isSetup && { code: String(data.get('code')) }),
             });

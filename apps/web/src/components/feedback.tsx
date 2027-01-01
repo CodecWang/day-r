@@ -1,7 +1,7 @@
 import { ImageOff, RotateCw, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { DeletionTaskError } from '@/lib/api';
+import { DeletionTaskError } from '@/lib/api/trash';
 import { errorKey } from '@/lib/error-message';
 
 import { EmptyIllustration, type Illustration } from './empty-illustration';

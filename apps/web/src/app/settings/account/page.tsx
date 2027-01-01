@@ -21,9 +21,9 @@ import {
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
-import { ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api/client';
 
-import { useLibraries } from '../libraries/api';
+import { useLibraries } from '../libraries/queries';
 import { SignOutButton } from '../sign-out-button';
 
 const fields = {

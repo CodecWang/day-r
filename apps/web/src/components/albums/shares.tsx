@@ -6,7 +6,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
 
-import { ApiError, request } from '@/lib/api';
+import { ApiError, request } from '@/lib/api/client';
 import {
   type AlbumDto,
   type ShareCreate,

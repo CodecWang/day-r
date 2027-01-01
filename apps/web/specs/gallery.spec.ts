@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { type PhotoDto } from '@day-r/dto';
+import type { AlbumSummaryDto, PhotoDto } from '@day-r/dto';
 
-import { mergePhotoPages, nextPageOffset } from '../src/lib/api';
+import { mergeAlbumPages, mergePhotoPages, nextPageOffset } from '../src/lib/api/pagination';
 import { timelineEntryAtOffset } from '../src/lib/photo-timeline';
 import { useAppStore } from '../src/lib/store';
 
@@ -33,7 +33,7 @@ describe('continuous photo timeline', () => {
   });
 });
 
-describe('photo pagination', () => {
+describe('gallery pagination', () => {
   it.each([
     { total: 61, skip: 0, take: 60, next: 60 },
     { total: 60, skip: 0, take: 60, next: undefined },
@@ -57,6 +57,33 @@ describe('photo pagination', () => {
       ['2025-12', ['photo003']],
     ]);
     expect(pages[0][0].photos).toHaveLength(1);
+  });
+
+  it('preserves featured order and the first album across non-adjacent year groups', () => {
+    const first: AlbumSummaryDto = {
+      albumId: 'album001',
+      title: 'First',
+      featured: true,
+      pinned: false,
+      cover: null,
+      coverId: null,
+      photosCount: 0,
+      startDate: null,
+      endDate: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+    const second = { ...first, albumId: 'album002' };
+    const third = { ...first, albumId: 'album003' };
+    const pages = [
+      [{ title: '2026', albums: [first] }],
+      [{ title: '2025', albums: [second, { ...first, title: 'Duplicate' }] }],
+      [{ title: '2026', albums: [third] }],
+    ];
+    expect(mergeAlbumPages(pages)).toEqual([
+      { title: '2026', albums: [first, third] },
+      { title: '2025', albums: [second] },
+    ]);
+    expect(pages[0][0].albums).toEqual([first]);
   });
 });
 
