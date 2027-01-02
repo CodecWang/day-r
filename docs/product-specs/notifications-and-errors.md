@@ -57,10 +57,11 @@ explain consequences before submission and are not failure messages.
 
 ## Toasts
 
-One Sonner host displays up to three visible notices at the top right from
-640px. On compact screens show one notice above the bottom Shell, away from
-the first row of selection controls. Users can dismiss
-them manually. Repeated notifications with the same ID update one toast.
+One Sonner host shows the latest notice above the bottom Dock or viewer
+controls at all widths. Hover or press `Alt+T` to expand up to three notices.
+`Escape` collapses the focused stack or dismisses a single focused notice.
+Swipe to dismiss. Undo, warning and error notices also have a close button.
+Repeated notifications with the same ID update one toast.
 Recovery actions remain available outside timed notices. Hidden notices and
 their controls are not tab stops. Keep a 32px close target around the compact
 close glyph. Warnings, errors and actionable notices get their full lifetime

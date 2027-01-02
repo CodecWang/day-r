@@ -1,0 +1,100 @@
+/* Anchor horizontally to the canvas: browsers disagree on the translated Dock's center. */
+.stack[data-sonner-toaster][data-x-position='center'] {
+  left: 50%;
+  right: auto;
+  bottom: calc(var(--shell-clearance) + 0.75rem);
+  width: min(26.25rem, 100% - 2 * var(--shell-gutter));
+  transform: translateX(-50%);
+  font-family: inherit;
+
+  @supports (bottom: anchor(top)) {
+    left: anchor(--toast-center center, 50%);
+    bottom: calc(anchor(--toast-anchor top, var(--shell-bottom)) + 0.75rem);
+  }
+}
+
+.stack [data-sonner-toast][data-x-position='center'] {
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+  width: max-content;
+  max-width: 100%;
+
+  &:focus-visible,
+  & button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  &[data-expanded='false'][data-front='false'] {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  /* Hint at the queue without exposing wider cards or their hidden controls. */
+  &[data-expanded='false'][data-front='true']:not(
+      :only-child,
+      [data-swiping='true'],
+      [data-removed='true']
+    )::before {
+    content: '';
+    position: absolute;
+    inset: -6px 1.25rem auto;
+    height: 5px;
+    border-radius: 1rem 1rem 0 0;
+    background: var(--material-background);
+    border: 1px solid var(--material-border);
+    border-bottom: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    --enter: cubic-bezier(0.22, 1, 0.36, 1);
+
+    &:not([data-swiping='true']) {
+      transition:
+        transform 240ms var(--enter),
+        opacity 180ms ease-out;
+    }
+
+    &[data-mounted='false'] {
+      --y: translateY(12px) scale(0.98);
+    }
+
+    &[data-expanded='false'][data-front='false'] {
+      --y: translateY(-6px) scale(0.98);
+    }
+
+    /* Let only the copy fade out when covered; never delay hiding controls. */
+    &[data-visible='true'] [data-content] {
+      visibility: visible;
+      transition: opacity 150ms ease-out;
+    }
+
+    &[data-expanded='false'][data-front='false'] [data-content] {
+      visibility: hidden;
+      pointer-events: none;
+      opacity: 0;
+      transition:
+        opacity 100ms ease-out,
+        visibility 0s 100ms;
+    }
+
+    &[data-removed='true'][data-swipe-out='false'] {
+      --y: translateY(6px) scale(0.99);
+      transition-duration: 160ms;
+      transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+    }
+
+    & button {
+      transition:
+        background-color 120ms ease-out,
+        color 120ms ease-out,
+        scale 150ms var(--enter);
+
+      &:active {
+        scale: 0.96;
+        transition-duration: 80ms;
+      }
+    }
+  }
+}

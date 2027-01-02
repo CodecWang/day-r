@@ -235,7 +235,7 @@ function PhotoGalleryContent({
       <div className="flex items-start">
         <div
           className={cn(
-            'empty-page min-w-0 flex-1 self-stretch',
+            'empty-page min-w-0 flex-1 self-stretch [anchor-name:--toast-center]',
             query.isPending && 'flex h-[calc(100dvh-env(safe-area-inset-bottom))] flex-col',
           )}
         >

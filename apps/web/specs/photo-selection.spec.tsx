@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { toast } from 'sonner';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -66,10 +66,10 @@ it('rejects oversized picks atomically and keeps deselection available at the li
   act(() => result.current.selection.selectAll(photos));
   expect(result.current.selected).toHaveLength(1000);
   expect(warning).toHaveBeenCalledTimes(3);
-  expect(warning).toHaveBeenCalledWith(
-    'Select up to 1,000 photos at a time.',
-    expect.objectContaining({ id: 'selection-limit' }),
-  );
+  const [notice, options] = warning.mock.calls[0];
+  expect(options?.id).toBe('selection-limit');
+  const { queryByText } = render(typeof notice === 'function' ? notice() : notice);
+  expect(queryByText('Select up to 1,000 photos at a time.')).not.toBeNull();
   act(() => result.current.selection.onSelect(photos[0]));
   act(() => result.current.selection.onSelect(photos[1000]));
   expect(result.current.selected).not.toContain(photos[0].photoId);

@@ -540,7 +540,7 @@ export function PhotoViewer({
                 animate={{ opacity: present ? 1 : 0 }}
                 transition={{ duration: reduced ? 0 : 0.15 }}
               >
-                <div className="absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-2">
+                <div className="absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-2 [anchor-name:--toast-anchor,--toast-center]">
                   {retryNextPage && (
                     <div className="pointer-events-auto w-full max-w-xl px-4">
                       <ErrorNotice error={nextPageError} retry={onLoadNextPage} />

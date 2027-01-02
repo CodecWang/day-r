@@ -208,7 +208,7 @@ export function ShellDock({
         data-searching={searching}
         style={{ left: filterOpen && desktop ? `calc(50% - ${SIDE_PANEL_WIDTH / 2}px)` : '50%' }}
         className={cn(
-          'absolute bottom-[calc(var(--shell-keyboard,0px)+var(--shell-bottom))] flex max-w-[calc(100%-2*var(--shell-gutter))] -translate-x-1/2 items-end gap-2',
+          'absolute bottom-[calc(var(--shell-keyboard,0px)+var(--shell-bottom))] flex max-w-[calc(100%-2*var(--shell-gutter))] -translate-x-1/2 items-end gap-2 [anchor-name:--toast-anchor]',
           !modalSearch && 'pointer-events-auto',
           chrome.dock,
           searching && 'w-[min(34rem,calc(100%-2rem))]',
