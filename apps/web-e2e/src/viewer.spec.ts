@@ -502,6 +502,15 @@ test('viewer action shortcuts reveal the header, toggle details and require dele
   await expect(page).toHaveURL(/photo=p0000002/);
   expect(deletions).toEqual([{ photoIds: ['p0000001'] }]);
   expect(requestsAfterDelete).toEqual([]);
+  const notice = viewer.locator('[data-sonner-toast]');
+  await expect(notice).toBeVisible();
+  await expect
+    .poll(async () => {
+      const counter = (await viewer.locator('[data-slot="viewer-counter"]').boundingBox())!;
+      const toast = (await notice.boundingBox())!;
+      return Math.abs(counter.y - toast.y - toast.height - 12);
+    })
+    .toBeLessThan(1);
   await viewer.getByRole('button', { name: '撤销', exact: true }).click();
   await expect(viewer.getByText('已恢复 1 张照片')).toBeVisible();
   await expect(page).toHaveURL(/photo=p0000002/);

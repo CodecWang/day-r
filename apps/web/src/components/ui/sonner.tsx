@@ -1,21 +1,62 @@
 'use client';
 
+import { AnimatePresence, useIsPresent, useReducedMotion } from 'motion/react';
+import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import { useEffect } from 'react';
 import { Toaster as Sonner, toast, useSonner, type Action } from 'sonner';
 
-import { useCompactLayout } from '@/hooks/use-responsive-layout';
 import { errorKey } from '@/lib/error-message';
 import { useAppStore } from '@/lib/store';
+
+import styles from './sonner.module.css';
 
 const durations = { success: 2500, info: 3000, warning: 5000, error: 7000, undo: 7000, view: 5000 };
 let nextUndo = 0;
 
+type MessageProps = { title: string; description?: string };
+
+function MessageLayer({ title, description }: MessageProps) {
+  const present = useIsPresent();
+  const reduced = useReducedMotion();
+  return (
+    <m.span
+      className={present ? 'block' : 'pointer-events-none absolute inset-0 overflow-hidden'}
+      aria-hidden={!present}
+      initial={reduced ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={reduced ? undefined : { opacity: 0, transition: { duration: 0.1 } }}
+      transition={{ duration: 0.15, ease: 'easeOut' }}
+    >
+      <span className={description ? 'font-medium' : undefined}>{title}</span>
+      {description && (
+        <span className="block text-[0.8125rem] leading-relaxed text-muted-foreground">
+          {description}
+        </span>
+      )}
+    </m.span>
+  );
+}
+
+function ToastMessage({ title, description }: MessageProps) {
+  return (
+    <span className="relative block">
+      <AnimatePresence initial={false}>
+        <MessageLayer
+          key={JSON.stringify([title, description])}
+          title={title}
+          description={description}
+        />
+      </AnimatePresence>
+    </span>
+  );
+}
+
 export function Toaster() {
   const t = useTranslations();
   const { resolvedTheme } = useTheme();
-  const compact = useCompactLayout();
+  const viewer = useAppStore((state) => state.viewerActive);
   const { toasts } = useSonner();
   useEffect(() => {
     // Sonner times even obscured notices. Give actionable notices and problems their full
@@ -36,32 +77,35 @@ export function Toaster() {
       if (duration !== lifetime) toast[type](title, { id, duration: lifetime });
     }
   }, [toasts]);
-  const bottom = 'calc(var(--shell-clearance) + 1rem)';
   return (
-    <div data-toast-host="">
+    <div
+      data-toast-host=""
+      onKeyDownCapture={(event) => {
+        // Sonner handles Escape for expanded stacks, but not for a lone notice.
+        if (event.key === 'Escape' && toasts.length === 1) toast.dismiss(toasts[0].id);
+      }}
+    >
       <Sonner
-        theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
-        position={compact ? 'bottom-center' : 'top-right'}
-        visibleToasts={compact ? 1 : 3}
-        closeButton
-        offset={{
-          top: 'calc(4.5rem + env(safe-area-inset-top))',
-          right: 'max(1.5rem, env(safe-area-inset-right))',
-          bottom,
-        }}
+        className={styles.stack}
+        theme={viewer || resolvedTheme === 'dark' ? 'dark' : 'light'}
+        position="bottom-center"
+        gap={8}
+        icons={{ success: null, info: null }}
         containerAriaLabel={t('errors.notifications')}
-        mobileOffset={{ bottom, left: 'var(--shell-gutter)', right: 'var(--shell-gutter)' }}
         toastOptions={{
+          unstyled: true,
           closeButtonAriaLabel: t('close'),
           classNames: {
             toast:
-              'material-surface shadow-sm! focus-visible:ring-2 focus-visible:ring-ring/50 data-[visible=false]:invisible [--normal-bg:var(--material-background)] [--normal-border:var(--material-border)] [--normal-text:var(--card-foreground)]',
-            closeButton: 'after:absolute after:size-8',
-            actionButton: 'h-8! rounded-full! px-3!',
-            description: 'text-muted-foreground!',
-            error: '**:data-icon:text-destructive',
+              'material-surface flex min-h-11 items-center gap-2 rounded-3xl border px-4 py-1.5 text-sm font-normal text-card-foreground shadow-sm! has-[[data-close-button]]:pe-1.5 has-[[data-action]]:pe-1.5 data-[visible=false]:invisible',
+            content: 'min-w-0',
+            icon: 'shrink-0',
+            closeButton:
+              'order-last grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-transparent! text-muted-foreground! hover:bg-(--bar-hover)! hover:text-foreground! [&_svg]:size-3.5',
+            actionButton:
+              'h-8 shrink-0 cursor-pointer rounded-full bg-(--bar-selected) px-3 font-medium hover:bg-foreground/15',
+            error: '**:data-icon:text-destructive-ink',
             warning: '**:data-icon:text-warning',
-            success: '**:data-icon:text-success',
           },
         }}
       />
@@ -77,9 +121,10 @@ export function useNotify() {
       const current = () => owner === useAppStore.getState().sessionOwner;
       if (!current()) return;
       let started = false;
-      toast.success(message, {
+      toast.success(<ToastMessage title={message} />, {
         id: `undo:${key}`,
         duration: durations.undo,
+        closeButton: true,
         action: {
           label: t('undo'),
           onClick: (event) => {
@@ -92,28 +137,38 @@ export function useNotify() {
             }
             void reverse().catch((error: unknown) => {
               if (current())
-                toast.error(t('undoFailed'), {
-                  description: t(error instanceof Error ? errorKey(error) : 'errors.unknown'),
-                  duration: durations.error,
-                });
+                toast.error(
+                  <ToastMessage
+                    title={t('undoFailed')}
+                    description={t(error instanceof Error ? errorKey(error) : 'errors.unknown')}
+                  />,
+                  {
+                    closeButton: true,
+                    duration: durations.error,
+                  },
+                );
             });
           },
         },
       });
     },
     error: (id: string, title: string, error: Error) =>
-      toast.error(title, {
+      toast.error(<ToastMessage title={title} description={t(errorKey(error))} />, {
         id,
-        description: t(errorKey(error)),
         duration: durations.error,
+        closeButton: true,
         action: null,
       }),
     warning: (id: string, message: string) =>
-      toast.warning(message, { id, description: null, duration: durations.warning }),
+      toast.warning(<ToastMessage title={message} />, {
+        id,
+        duration: durations.warning,
+        closeButton: true,
+      }),
     info: (id: string, message: string) =>
-      toast.info(message, { id, description: null, duration: durations.info }),
+      toast.info(<ToastMessage title={message} />, { id, duration: durations.info }),
     success: (id: string, message: string, duration = durations.success, action?: Action) =>
-      toast.success(message, { id, description: null, duration, action }),
+      toast.success(<ToastMessage title={message} />, { id, duration, action, closeButton: false }),
     dismiss: toast.dismiss,
   };
 }

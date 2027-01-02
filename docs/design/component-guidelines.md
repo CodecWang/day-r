@@ -917,6 +917,20 @@ semantic icon, wrapping description and optional pill action. Field errors
 belong next to the control. Keep media retries inside the affected image or
 viewer. Use the shared Sonner host for transient feedback outside dialogs,
 never for task completion or individual thumbnail failures.
+Center the stack 12px above the Dock, following its shift for the filter
+panel. In the viewer, anchor above the counter and any preview feedback.
+Use the shared material and a light shadow, a content-sized pill for short
+notices and wrapping text with large rounded corners up to 420px wide.
+Keep success and information neutral. Reserve semantic icons for problems,
+use quiet pill actions and keep the close target inside the trailing edge.
+Hint at queued notices without displaying their text or controls until expanded.
+Use regular 14px text, medium actions and error titles, and muted 13px
+descriptions. Keep the 14px close glyph inside a 32px target.
+Enter with a 12px rise over 240ms and a 180ms fade. Exit with a shorter
+6px drop over 160ms. When a notice changes, fade out the old text in 100ms
+and fade in its replacement over 150ms. Only the current message determines
+layout and is announced. Keep button press feedback subtle and disable motion
+for reduced motion, including stack changes.
 Keep the 5 KiB gzip budget per illustration including its dedicated styles.
 Check layout shifts and frame timing, and preview both themes, materials,
 languages and reduced motion in the development [Feedback Playground](../../apps/web/README.md).

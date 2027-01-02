@@ -1107,6 +1107,21 @@ test('batch deletion sends selected IDs and refreshes the library', async ({ pag
   await page.getByRole('dialog').getByRole('button', { name: '移入回收站', exact: true }).click();
   expect((await deleted).postDataJSON()).toEqual({ photoIds: ['p0000001'] });
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
+  const notice = page.locator('[data-sonner-toast]');
+  await expect(notice).toBeVisible();
+  const dock = page.locator('[data-slot="shell-dock"]');
+  const aligned = async () => {
+    const bar = (await dock.boundingBox())!;
+    const toast = (await notice.boundingBox())!;
+    return (
+      Math.abs(toast.x + toast.width / 2 - (bar.x + bar.width / 2)) < 1 &&
+      Math.abs(bar.y - toast.y - toast.height - 12) < 1
+    );
+  };
+  await expect.poll(aligned).toBe(true);
+  await page.getByRole('button', { name: '筛选照片', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: '筛选照片' })).toBeVisible();
+  await expect.poll(aligned).toBe(true);
   await page.getByRole('button', { name: '撤销', exact: true }).click();
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
   await expect(page.getByText('已恢复 1 张照片')).toBeVisible();

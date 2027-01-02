@@ -1029,10 +1029,18 @@ test('keeps album selection actions reachable at 320px and disables cover while 
   await expect
     .poll(async () => {
       const toast = (await saved.boundingBox())!;
-      return toast.y > 320 && toast.y + toast.height < dock.y;
+      return (
+        Math.abs(toast.x + toast.width / 2 - (dock.x + dock.width / 2)) < 1 &&
+        Math.abs(dock.y - toast.y - toast.height - 12) < 1 &&
+        toast.width < 250 &&
+        toast.height >= 44 &&
+        toast.height <= 48
+      );
     })
     .toBe(true);
-  await saved.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(saved.getByRole('button')).toHaveCount(0);
+  await page.keyboard.press('Alt+t');
+  await page.keyboard.press('Escape');
   await expect(saved).toHaveCount(0);
   await expect(toolbar.getByText(/^已选择/)).toHaveCount(0);
   await expect(toolbar.getByRole('button', { name: '照片布局', exact: true })).toBeVisible();
