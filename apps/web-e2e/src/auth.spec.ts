@@ -483,6 +483,8 @@ test('favorites can be added and removed by a viewer without editing the library
   await expect(add).toBeEnabled();
   await page.getByRole('button', { name: '返回', exact: true }).click();
   await expect(page.getByRole('heading', { name: '还没有收藏的照片' })).toBeVisible();
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(photo).toBeVisible();
 });
 
 test('favorite indicators persist and mixed selection undo preserves earlier favorites', async ({

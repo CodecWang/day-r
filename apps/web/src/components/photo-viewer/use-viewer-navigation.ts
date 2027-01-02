@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { deletePhotos } from '@/lib/api/photos';
 import { photoQuery } from '@/lib/queries';
 
 import type { PaginationQuery } from '../infinite-scroll';
+import { useMoveToTrash } from '../use-move-to-trash';
 import { type ImageOrigin } from './photo-viewer-image';
 
 export function useViewerNavigation({
@@ -38,6 +38,7 @@ export function useViewerNavigation({
   const nextPageError = pagination?.isFetchNextPageError ? pagination.error : null;
   const onLoadNextPage = () => void pagination?.fetchNextPage({ cancelRefetch: false });
   const client = useQueryClient();
+  const trashPhotos = useMoveToTrash();
   const requestedRef = useRef(id);
   const navigatedRef = useRef(false);
   const closeRequestedRef = useRef(false);
@@ -45,13 +46,17 @@ export function useViewerNavigation({
   const trashedRef = useRef<{ id: string; index: number } | null>(null);
   const [trashed, setTrashed] = useState<{ id: string; index: number } | null>(null);
   async function moveToTrash() {
-    const result = await deletePhotos([displayedId]);
+    await trashPhotos([displayedId], () => {
+      if (trashedRef.current?.id === displayedId) {
+        trashedRef.current = null;
+        setTrashed(null);
+      }
+    });
     onTrashed?.(displayedId);
     // The library refresh runs before the confirmation and viewer finish closing.
     trashedRef.current = { id: displayedId, index: ids.indexOf(displayedId) };
     pendingNextRef.current = false;
     await client.cancelQueries({ queryKey: photoQuery(displayedId).queryKey });
-    return result;
   }
   const requestedIndex = ids.indexOf(id);
   const previous = requestedIndex > 0 ? ids[requestedIndex - 1] : undefined;

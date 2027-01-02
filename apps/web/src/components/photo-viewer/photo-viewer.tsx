@@ -101,6 +101,17 @@ export function PhotoViewer({
   }, [setViewerActive]);
   const compact = useCompactLayout();
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    // Keep the same live notices inside the modal's focus trap, including in fullscreen.
+    const host = document.querySelector('[data-toast-host]');
+    const parent = host?.parentNode;
+    if (!viewer || !host || !parent) return;
+    const next = host.nextSibling;
+    viewer.append(host);
+    return () => {
+      parent.insertBefore(host, next?.parentNode === parent ? next : null);
+    };
+  }, [viewer]);
   const [zoom, setZoom] = useState<{ id: string; mode: 'actual' | 'pinch' } | null>(null);
   if (zoom && zoom.id !== id) setZoom(null);
   const zoomed = zoom?.id === id;
@@ -334,6 +345,12 @@ export function PhotoViewer({
           animated={false}
           overlayClassName="bg-transparent backdrop-blur-none"
           className="block overflow-hidden bg-transparent transition-none"
+          onInteractOutside={(event) => {
+            // The shared toast host is inside the viewer DOM but outside Radix's React tree.
+            if (event.target instanceof Element && event.target.closest('[data-toast-host]')) {
+              event.preventDefault();
+            }
+          }}
           onEscapeKeyDown={(event) => {
             // The viewer's key handler owns dismissal, including the details-first rule.
             event.preventDefault();

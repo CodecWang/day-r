@@ -30,6 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useNotify } from '@/components/ui/sonner';
 import { useLibraryMutation } from '@/hooks/use-library';
 import { useButtonShortcut, useSelectAllShortcut } from '@/hooks/use-shortcut';
 import { listTrash, restorePhotos } from '@/lib/api/trash';
@@ -81,7 +82,11 @@ function TrashContent() {
   const missing = selected.some((item) => !item.available);
   const clearShortcut = useButtonShortcut('selection', 'Escape');
   const clear = () => setSelection(new Set());
-  const restore = useLibraryMutation(restorePhotos, invalidateLibraryQueries, clear);
+  const notify = useNotify();
+  const restore = useLibraryMutation(restorePhotos, invalidateLibraryQueries, ({ count }) => {
+    clear();
+    notify.success('trash-restored', t('trash.restored', { count }));
+  });
   const busy = restore.isPending || query.isFetching;
   const disabled =
     busy || !canSelectPhotos(ids.length) || query.isError || selected.some((item) => item.pending);

@@ -1,11 +1,11 @@
+<p align="right"><a href="README.cn.md">简体中文</a></p>
+
 <p align="center">
   <img src="apps/docs/public/orbit.svg" width="88" height="88" alt="DayR Orbit logo">
 </p>
 
 <h1 align="center">Dayℝ</h1>
 <p align="center"><strong>Your days, all here.</strong></p>
-<p align="center"><a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue" alt="License: AGPL-3.0-only"></a></p>
-<p align="center"><strong>English</strong> · <a href="README.cn.md">简体中文</a></p>
 <p align="center"><a href="https://dayr-demo.codec.wang/">Try demo</a> · <a href="https://dayr.codec.wang/en/">User guide</a> · <a href="docs/README.md">Developer docs</a></p>
 
 Dayℝ is a fast, self-hosted AI photo management app with fluid animations and a privacy-first design. Multi-user support with flexible permissions.
@@ -43,6 +43,8 @@ For [HTTPS development or access from other devices on a trusted LAN](docs/dev-h
 
 ## License
 
-Unless otherwise noted, Dayℝ's original code is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). If you modify Dayℝ and users interact with your modified version over a network, you must prominently offer those users access to its Corresponding Source at no charge (section 13).
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE)
 
-This change does not revoke MIT permissions already granted for earlier versions. See [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies, models and map data, and [Contributing](CONTRIBUTING.md) for contribution terms.
+Dayℝ's original code is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`).
+
+Dependencies, models and map data retain their own licenses. See [third-party notices](THIRD_PARTY_NOTICES.md) and the [contribution guide](CONTRIBUTING.md).

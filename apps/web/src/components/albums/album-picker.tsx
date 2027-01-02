@@ -47,11 +47,11 @@ export default function AlbumPicker({
                   ref={album.albumId === createdAlbum?.albumId ? createdButtonRef : undefined}
                   aria-label={`${album.title} ${t('photoCount', { count: album.photosCount })}`}
                   title={album.title}
-                  busy={mutation.isPending && mutation.variables === album.albumId}
+                  busy={mutation.isPending && mutation.variables.albumId === album.albumId}
                   className="absolute inset-0 h-full w-full rounded-2xl p-0 hover:bg-accent/30 focus:ring-2 focus:ring-ring"
                   variant="ghost"
                   disabled={mutation.isPending}
-                  onClick={() => mutation.mutate(album.albumId)}
+                  onClick={() => mutation.mutate(album)}
                 />
               </div>
             ))}

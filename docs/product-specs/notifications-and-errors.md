@@ -63,8 +63,8 @@ the first row of selection controls. Users can dismiss
 them manually. Repeated notifications with the same ID update one toast.
 Recovery actions remain available outside timed notices. Hidden notices and
 their controls are not tab stops. Keep a 32px close target around the compact
-close glyph. Warnings and errors get their full lifetime at the front of the
-stack. Routine success and information notices may expire while covered.
+close glyph. Warnings, errors and actionable notices get their full lifetime
+at the front of the stack. Routine success and information notices may expire while covered.
 
 | Tone | Lifetime | Examples |
 | --- | --- | --- |
@@ -72,6 +72,16 @@ stack. Routine success and information notices may expire while covered.
 | Information | 3 s | Scan, metadata refresh or direct upload accepted, not completed |
 | Warning | 5 s | Rejected file drop, such as a non-image file |
 | Error | 7 s | Pinning, unpinning, setting or clearing a cover failed |
+| View | 5 s | Open the destination after adding photos to a new or existing album |
+| Undo | 7 s | Move to Trash, remove from an album, batch favorite changes or a single unfavorite in Favorites |
+
+Keep confirmation before moving photos to Trash or removing them from an album.
+Undo targets only the original operation and is available in the open viewer
+as well as the gallery. Restore reports the number recovered. If a batch
+removal or move reports fewer changes than requested, show the counts without
+Undo: the response does not identify which photos changed. Never offer Undo
+for permanent deletion. Failed reversals show an error; switching accounts
+or libraries clears notices. Single favorite changes outside Favorites remain silent.
 
 Username changes use the standard success duration; password changes use 4 s
 to explain the sign-out and next step. Gallery download limits, missing

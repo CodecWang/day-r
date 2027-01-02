@@ -1047,6 +1047,12 @@ test('keeps album selection actions reachable at 320px and disables cover while 
   await expect(confirmation).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(1);
   await expect(toolbar.getByText(/^已选择/)).toHaveCount(0);
+  const undo = page.waitForRequest(
+    (request) => request.method() === 'PATCH' && request.url().endsWith('/albums/album001/photos'),
+  );
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  expect((await undo).postDataJSON()).toEqual({ addPhotoIds: ['p0000001'], removePhotoIds: [] });
+  await expect(page.getByRole('button', { name: /^照片 p/ })).toHaveCount(2);
 });
 
 test('album details confirm pin and feature changes without a View action', async ({ page }) => {
@@ -1102,6 +1108,12 @@ test('creates an album and manages membership and covers', async ({ page }) => {
     .getByRole('button', { name: /Weekend/ })
     .click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: '已加入「Weekend」' })
+    .getByRole('button', { name: '查看' })
+    .click();
+  await expect(page).toHaveURL(/\/albums\/album001$/);
   await page.goto('/albums/album002');
   await page.getByRole('button', { name: '更多操作', exact: true }).click();
   await page.getByRole('menuitem', { name: '编辑相册', exact: true }).click();
@@ -1267,9 +1279,11 @@ test('creates an album in the same picker and adds selected photos immediately',
   );
   await create.getByRole('button', { name: '保存并加入', exact: true }).click();
   expect((await add).postDataJSON()).toEqual({ photoIds: ['p0000001', 'p0000002'] });
-  await expect(page.getByText('已新建相册并加入照片', { exact: true })).toBeVisible();
+  await expect(page.getByText('已新建「Holidays」并加入照片', { exact: true })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(/\/photos$/);
+  await page.getByRole('button', { name: '查看', exact: true }).click();
+  await expect(page).toHaveURL(/\/albums\/album002$/);
 });
 
 test('retries a failed add without creating the album twice', async ({ page }) => {
